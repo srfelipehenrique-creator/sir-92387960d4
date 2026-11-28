@@ -43,13 +43,16 @@ async function updateStaleWarning() {
   const min = Math.max(0, Math.floor((Date.now() - at) / 60000));
   const hhmm = new Date(at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
 
-  /* Rodapé: idade dos dados */
+  /* Rodapé: idade dos dados + LED vermelho intermitente se parado/offline */
   if (foot) {
     let age = document.getElementById('data-age');
     if (!age) { age = document.createElement('span'); age.id = 'data-age'; foot.insertAdjacentElement('afterend', age); }
     age.textContent = `atualizado ${_staleAgo(min)}`;
     age.className = 'data-age' + (min >= STALE_CRIT_MIN ? ' crit' : min >= STALE_WARN_MIN ? ' warn' : '');
     age.title = `Última atualização da fonte: ${hhmm}`;
+    const ds = appState.dataSource || {};
+    const serverOff = !!appState.isOffline || ds.src === 'publica' || min >= STALE_WARN_MIN;
+    foot.classList.toggle('ds-off', serverOff);
   }
 
   if (min < STALE_WARN_MIN) { bar?.remove(); _staleDismissed = 0; return; }
