@@ -7,7 +7,7 @@
 
 
 /* v67: preferências lidas e gravadas pelo SirStore (js/store.js) */
-function getLayout()  { return SirStore.get('layout'); }
+function getLayout() { return SirStore.get('layout'); }
 /* Com áreas salvas, o padrão é mostrar só elas (em qualquer aparelho) */
 function getV2Scope() { return SirStore.get('scope'); }
 
@@ -144,7 +144,7 @@ function v2SummaryText(cf) {
   if (cf !== V2_MY) {
     const name = CF_NAMES[cf] || '';
     return [`📊 *RESUMO ${cf}*${name ? ` — ${name}` : ''}`, `🕒 ${now}`, '',
-            ..._v2SumLines('ral', cf), '', ..._v2SumLines('rec', cf)].join('\n');
+    ..._v2SumLines('ral', cf), '', ..._v2SumLines('rec', cf)].join('\n');
   }
   /* Minhas áreas: 1 mensagem com o total e cada área separada */
   const areas = getUserSavedAreas();
@@ -191,8 +191,8 @@ function _v2Tile(cf, ralV, recV, mine) {
   return SirUI.cardCF({
     cf, nome: CF_NAMES[cf] || '', minha: !!mine, aberto,
     resumoHTML: aberto ? _v2SumHTML(cf) : '',
-    ral:  { valor: ralV, delta: _delta('ral', cf, ralV), titulo: _cfTitle('ral', cf) },
-    rec:  { valor: recV, delta: _delta('rec', cf, recV), titulo: _cfTitle('rec', cf) },
+    ral: { valor: ralV, delta: _delta('ral', cf, ralV), titulo: _cfTitle('ral', cf) },
+    rec: { valor: recV, delta: _delta('rec', cf, recV), titulo: _cfTitle('rec', cf) },
     qual: { valor: qualCount(cf), chave: QKEY + cf, titulo: listTitle('qual', cf) },
   });
 }
@@ -211,8 +211,8 @@ function _v2Kpi(label, key, ralV, recV, accent) {
   return SirUI.cardTotal({
     rotulo: label, chave: key, destaque: !!accent, expansivel, aberto, idCard: V2_MY,
     resumoHTML: aberto ? _v2SumHTML(V2_MY) : '',
-    ral:  { valor: ralV, titulo: 'RAL · ' + label },
-    rec:  { valor: recV, titulo: 'REC · ' + label },
+    ral: { valor: ralV, titulo: 'RAL · ' + label },
+    rec: { valor: recV, titulo: 'REC · ' + label },
     qual: { valor: qualCount(key), chave: QKEY + key, titulo: listTitle('qual', key) },
   });
 }
@@ -226,9 +226,9 @@ function _buildMyAreasModalData(areas) {
 }
 
 function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
-  const areas   = Array.isArray(userSavedAreas) ? userSavedAreas : [];
+  const areas = Array.isArray(userSavedAreas) ? userSavedAreas : [];
   const hasMine = areas.length > 0;
-  const scope   = hasMine ? getV2Scope() : 'all';
+  const scope = hasMine ? getV2Scope() : 'all';
 
   /* ── Faixa de totais ── */
   let kpiMine = '';
@@ -269,7 +269,7 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
 
   /* v67: na primeira vez desenha tudo; depois só altera o que mudou (js/morph.js).
      A Linha do Tempo, logo abaixo, é mantida e atualizada pelo próprio código dela. */
-  const grid  = document.getElementById('main-grid');
+  const grid = document.getElementById('main-grid');
   const kHtml = `<div class="v2-kpis${scope === 'mine' ? ' v2-kpis-mine' : ''}">${kpis}</div>`;
   const rHtml = `<div class="v2-regions">${regions}</div>`;
   const oldK = grid.querySelector(':scope > .v2-kpis'), oldR = grid.querySelector(':scope > .v2-regions');
@@ -299,9 +299,9 @@ renderDashboard = function (ralRes, ralR, recRes, recR, userSavedAreas) {
    Layout (Painel / Grafana): dentro do menu lateral (☰).
    A legenda de cores (1–5 · 6–9 · 10+) fica só dentro dos gráficos. */
 function renderV2Bar() {
-  const layout  = getLayout();
+  const layout = getLayout();
   const hasMine = getUserSavedAreas().length > 0;
-  const scope   = hasMine ? getV2Scope() : 'all';
+  const scope = hasMine ? getV2Scope() : 'all';
 
   const bar = document.getElementById('v2-bar');
   if (bar) bar.innerHTML = '';
@@ -337,14 +337,14 @@ function _rerender() {
 }
 
 function setV2Scope(s) { SirStore.set('scope', s); _rerender(); }
-function setLayout(l)  { SirStore.set('layout', l); applyLayoutClass(); _rerender(); }
+function setLayout(l) { SirStore.set('layout', l); applyLayoutClass(); _rerender(); }
 
 function applyLayoutClass() {
   document.body.classList.toggle('layout-v2', getLayout() === 'v2');
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v109';
+const SIR_APP_VERSION = 'v113';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -376,7 +376,7 @@ function _addAreasToToolGrid() {
 }
 
 /* O app sempre abre no topo, com os botões à vista */
-try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) {}
+try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) { }
 window.addEventListener('load', () => window.scrollTo(0, 0));
 
 document.addEventListener('DOMContentLoaded', () => {

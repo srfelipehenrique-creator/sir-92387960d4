@@ -162,8 +162,9 @@ function setDataSource(src, at) {
     footer.insertBefore(el, footer.lastElementChild);
   }
   const [txt, cls] = DATA_SRC_LABEL[src] || DATA_SRC_LABEL.publica;
+  const isOff = appState.isOffline || cls === 'pub';
   el.textContent = txt;
-  el.className = 'data-source ds-' + cls;
+  el.className = 'data-source ds-' + cls + (isOff ? ' ds-off' : '');
   el.title = src === 'publica'
     ? 'Seu servidor não respondeu (ou falta a chave neste aparelho). Usando a fonte pública como reserva.'
     : (src === 'coletor' ? 'Dados coletados no SIR com o seu login' : 'Dados lidos do seu servidor (cópia da fonte pública)') + (at ? ' · última mudança ' + new Date(at).toLocaleString('pt-BR') : '') + ' — toque para ver detalhes';
@@ -371,6 +372,7 @@ async function loadFromSnapshot(userSavedAreas) {
     onDataReady(ralRes, recRes, null, null, userSavedAreas);
     appState.isOffline = true;
     setOfflineBanner(true);
+    document.getElementById('data-source')?.classList.add('ds-off');
     document.getElementById('last-update').textContent = `Offline — snapshot de ${new Date(snap.ts).toLocaleTimeString('pt-BR')}`;
     return true;
   } catch(e) {
@@ -408,6 +410,7 @@ async function loadAll(userSavedAreas) {
     }
   } catch(err) {
     document.getElementById('status-dot').style.background = '#c62828';
+    document.getElementById('data-source')?.classList.add('ds-off');
     let fallback = false;
     try { fallback = await loadFromSnapshot(userSavedAreas); } catch (e) {}
     if (!fallback) {
