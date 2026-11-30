@@ -270,8 +270,10 @@ function _mergeWithFallbackInline(primary, fallback, coveredCFs) {
   return primary;
 }
 
-/* Garante zero duplicidade final após mesclar offline, manuais e associadas */
-function dedupeParsedResult(res) {
+/* Garante zero duplicidade final após mesclar offline, manuais e associadas.
+   Regra: RAL associada a RAL fica na tabela de RAL (sinalizada), mas NÃO soma na contagem de RAL.
+   E nenhuma RAL entra nem soma na tabela/contagem de REC. */
+function dedupeParsedResult(res, isRal) {
   if (!res || !res.details) return res;
   const normTk = t => (typeof normTicket === 'function' ? normTicket(t) : String(t || '').replace(/\s+/g, '').replace(/[^A-Za-z0-9/-]/g, '').toUpperCase());
   const seen = new Set();
@@ -279,22 +281,26 @@ function dedupeParsedResult(res) {
   for (const p of Object.keys(patternToCF)) {
     const arr = res.details[p] || [];
     const kept = [];
+    let cnt = 0;
     for (const it of arr) {
+      if (!isRal && /^RAL\b/i.test(String((it && it.ticket) || '').trim())) continue;
       const k = normTk(it && it.ticket);
       if (k && k !== 'N/D' && k !== 'ND') {
         if (seen.has(k)) continue;
         seen.add(k);
       }
       kept.push(it);
+      if (!(isRal && (it.assoc || it.ralMae))) cnt++;
     }
     res.details[p] = kept;
-    res.counts[p] = kept.length;
-    total += kept.length;
+    res.counts[p] = cnt;
+    total += cnt;
   }
   res.total = total;
   if (Array.isArray(res.dpDetails) && res.dpDetails.length) {
     const seenDp = new Set(seen);
     res.dpDetails = res.dpDetails.filter(it => {
+      if (!isRal && /^RAL\b/i.test(String((it && it.ticket) || '').trim())) return false;
       const k = normTk(it && it.ticket);
       if (k && k !== 'N/D' && k !== 'ND') {
         if (seenDp.has(k)) return false;
@@ -438,9 +444,9 @@ function onDataReady(ralRes, recRes, ralText, recText, userSavedAreas) {
   /* RECs e RALs associadas (inclusive de RALs em DP) entram com ticket mãe */
   if (typeof mergeAssociatedRecs === 'function') mergeAssociatedRecs(ralRes, recRes);
 
-  /* Garantia final: nenhuma RAL ou REC repetida é contabilizada */
-  dedupeParsedResult(ralRes);
-  dedupeParsedResult(recRes);
+  /* Garantia final: nenhuma RAL ou REC repetida é contabilizada (e RAL associada não soma na contagem) */
+  dedupeParsedResult(ralRes, true);
+  dedupeParsedResult(recRes, false);
 
   /* Captura de DP para a Visualização SIR e o Painel Geral (ESRC já integra REGIONS) */
   appState.sirExtra = {

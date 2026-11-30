@@ -21,7 +21,7 @@
     const scope = hasMine && typeof getV2Scope === 'function' ? getV2Scope() : 'all';
     const baseKey = scope === 'mine' ? 'MY_AREAS_V2' : 'ALL';
 
-    const ralList = (typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral[baseKey]) || [];
+    const ralList = ((typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral[baseKey]) || []).filter(it => !it.assoc && !it.ralMae);
     const recList = (typeof modalData !== 'undefined' && modalData && modalData.rec && modalData.rec[baseKey]) || [];
     const qualList = (typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral['Q:' + baseKey]) || [];
 
@@ -49,7 +49,7 @@
       for (const cfs of Object.values(REGIONS)) {
         for (const cf of Object.keys(cfs)) {
           if (scope === 'mine' && !areas.includes(cf)) continue;
-          const r = (modalData.ral && modalData.ral[cf] || []).length;
+          const r = ((modalData.ral && modalData.ral[cf]) || []).filter(it => !it.assoc && !it.ralMae).length;
           const c = (modalData.rec && modalData.rec[cf] || []).length;
           if (r + c > 0) {
             porCf.push({
