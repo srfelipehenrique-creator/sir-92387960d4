@@ -81,6 +81,10 @@ function parseRawInline(text, isRal) {
   const dpDetails = [];
   allP.forEach(p => { counts[p] = 0; details[p] = []; qualidadeDetails[p] = []; });
   let total = 0;
+  const normTk = t => (typeof normTicket === 'function' ? normTicket(t) : String(t || '').replace(/\s+/g, '').replace(/[^A-Za-z0-9/-]/g, '').toUpperCase());
+  const seenMain = new Map();
+  const seenQual = new Set();
+  const seenDp   = new Set();
 
   for (let i = headerIdx + 1; i < lines.length; i++) {
     const line = lines[i];
@@ -91,8 +95,14 @@ function parseRawInline(text, isRal) {
       if (qCells.length > cfIdx) {
         const qp = normToPattern[normCF(qCells[cfIdx])];
         if (qp) {
+          const qTk = numIdx > -1 && qCells[numIdx] ? qCells[numIdx] : 'N/D';
+          const qKey = normTk(qTk);
+          if (qKey && qKey !== 'N/D' && qKey !== 'ND') {
+            if (seenQual.has(qKey)) continue;
+            seenQual.add(qKey);
+          }
           qualidadeDetails[qp].push({
-            ticket:     numIdx > -1 && qCells[numIdx]     ? qCells[numIdx]     : 'N/D',
+            ticket:     qTk,
             designacao: desigIdx > -1 && qCells[desigIdx] ? qCells[desigIdx]   : 'N/D',
             cfOrigem:   patternToCF[qp],
             abertura:   aberturaIdx > -1 && qCells[aberturaIdx] ? qCells[aberturaIdx] : '',
@@ -127,10 +137,27 @@ function parseRawInline(text, isRal) {
     const ncf = normCF(cf);
     const matchedP = normToPattern[ncf];
     if (matchedP) {
+      const it = buildItem(patternToCF[matchedP]);
+      const tkKey = normTk(it.ticket);
+      if (tkKey && tkKey !== 'N/D' && tkKey !== 'ND') {
+        const prev = seenMain.get(tkKey);
+        if (prev) {
+          if (isRal && (it.ass || 0) > (prev.ass || 0)) prev.ass = it.ass;
+          if (isRal && Array.isArray(it.recs) && it.recs.length && (!prev.recs || !prev.recs.length)) prev.recs = it.recs;
+          continue;
+        }
+        seenMain.set(tkKey, it);
+      }
       counts[matchedP]++; total++;
-      details[matchedP].push(buildItem(patternToCF[matchedP]));
+      details[matchedP].push(it);
     } else if (ncf.startsWith('DP/')) {
-      dpDetails.push(buildItem('DP'));
+      const it = buildItem('DP');
+      const tkKey = normTk(it.ticket);
+      if (tkKey && tkKey !== 'N/D' && tkKey !== 'ND') {
+        if (seenDp.has(tkKey) || seenMain.has(tkKey)) continue;
+        seenDp.add(tkKey);
+      }
+      dpDetails.push(it);
     }
   }
   return { counts, details, total, qualidadeDetails, dpDetails };
@@ -201,10 +228,29 @@ function _needsAreaSupplementInline(ralRes, recRes) {
 
 function _mergeWithFallbackInline(primary, fallback, coveredCFs) {
   if (!fallback || !fallback.counts) return primary;
+  const normTk = t => (typeof normTicket === 'function' ? normTicket(t) : String(t || '').replace(/\s+/g, '').replace(/[^A-Za-z0-9/-]/g, '').toUpperCase());
+  const seen = new Set();
+  for (const p of Object.keys(patternToCF)) {
+    if (coveredCFs.has(patternToCF[p])) {
+      for (const it of (primary.details[p] || [])) {
+        const k = normTk(it.ticket);
+        if (k && k !== 'N/D' && k !== 'ND') seen.add(k);
+      }
+    }
+  }
   for (const p of Object.keys(patternToCF)) {
     if (!coveredCFs.has(patternToCF[p])) {
-      primary.counts[p] = fallback.counts[p] || 0;
-      primary.details[p] = fallback.details[p] || [];
+      const kept = [];
+      for (const it of (fallback.details[p] || [])) {
+        const k = normTk(it.ticket);
+        if (k && k !== 'N/D' && k !== 'ND') {
+          if (seen.has(k)) continue;
+          seen.add(k);
+        }
+        kept.push(it);
+      }
+      primary.details[p] = kept;
+      primary.counts[p] = kept.length;
       if (primary.qualidadeDetails && fallback.qualidadeDetails) {
         primary.qualidadeDetails[p] = fallback.qualidadeDetails[p] || [];
       }
@@ -212,9 +258,52 @@ function _mergeWithFallbackInline(primary, fallback, coveredCFs) {
   }
   primary.total = Object.values(primary.counts).reduce((a, b) => a + b, 0);
   if ((!primary.dpDetails || primary.dpDetails.length === 0) && fallback.dpDetails && fallback.dpDetails.length > 0) {
-    primary.dpDetails = fallback.dpDetails;
+    primary.dpDetails = fallback.dpDetails.filter(it => {
+      const k = normTk(it.ticket);
+      if (k && k !== 'N/D' && k !== 'ND') {
+        if (seen.has(k)) return false;
+        seen.add(k);
+      }
+      return true;
+    });
   }
   return primary;
+}
+
+/* Garante zero duplicidade final após mesclar offline, manuais e associadas */
+function dedupeParsedResult(res) {
+  if (!res || !res.details) return res;
+  const normTk = t => (typeof normTicket === 'function' ? normTicket(t) : String(t || '').replace(/\s+/g, '').replace(/[^A-Za-z0-9/-]/g, '').toUpperCase());
+  const seen = new Set();
+  let total = 0;
+  for (const p of Object.keys(patternToCF)) {
+    const arr = res.details[p] || [];
+    const kept = [];
+    for (const it of arr) {
+      const k = normTk(it && it.ticket);
+      if (k && k !== 'N/D' && k !== 'ND') {
+        if (seen.has(k)) continue;
+        seen.add(k);
+      }
+      kept.push(it);
+    }
+    res.details[p] = kept;
+    res.counts[p] = kept.length;
+    total += kept.length;
+  }
+  res.total = total;
+  if (Array.isArray(res.dpDetails) && res.dpDetails.length) {
+    const seenDp = new Set(seen);
+    res.dpDetails = res.dpDetails.filter(it => {
+      const k = normTk(it && it.ticket);
+      if (k && k !== 'N/D' && k !== 'ND') {
+        if (seenDp.has(k)) return false;
+        seenDp.add(k);
+      }
+      return true;
+    });
+  }
+  return res;
 }
 
 async function fetchAndParseInline(userSavedAreas) {
@@ -348,6 +437,10 @@ function onDataReady(ralRes, recRes, ralText, recText, userSavedAreas) {
 
   /* RECs e RALs associadas (inclusive de RALs em DP) entram com ticket mãe */
   if (typeof mergeAssociatedRecs === 'function') mergeAssociatedRecs(ralRes, recRes);
+
+  /* Garantia final: nenhuma RAL ou REC repetida é contabilizada */
+  dedupeParsedResult(ralRes);
+  dedupeParsedResult(recRes);
 
   /* Captura de DP para a Visualização SIR e o Painel Geral (ESRC já integra REGIONS) */
   appState.sirExtra = {

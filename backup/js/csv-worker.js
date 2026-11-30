@@ -3,6 +3,7 @@
 const CF_COL = 'CF Exec.';
 
 const normalizeStr = s => String(s||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const normTkKey    = s => String(s||'').replace(/\s+/g,'').replace(/[^A-Za-z0-9/-]/g,'').toUpperCase();
 
 const REGIONS = {
   'CAPITAL': { 'NO1':['RT/RJO /NO1/NET/FO','RC/RJO /NO1/NET/FO'], 'NO2':['RT/RJO /NO2/NET/FO','RC/RJO /NO2/NET/FO'], 'NO3':['RT/RJO /NO3/PCS/FO','RC/RJO /NO3/NET/FO'], 'OE1':['RT/RJO /OE1/NET/FO','RC/RJO /OE1/NET/FO'], 'SU2':['RT/RJO /SU2/NET/FO','RC/RJO /SU2/NET/FO'], 'CZS':['RT/RJO /CZS/NET/FO','RC/RJO /CZS/NET/FO'] },
@@ -82,6 +83,9 @@ function parseWithSep(lines, headerIdx, cfIdx, sep, isRal, headers) {
   const dpDetails = [];
   allP.forEach(p => { counts[p] = 0; details[p] = []; qualidadeDetails[p] = []; });
   let total = 0;
+  const seenMain = new Map();  /* normTkKey → item já incluído (evita duplicidade entre itens/CFs) */
+  const seenQual = new Set();
+  const seenDp   = new Set();
 
   for (let i = headerIdx + 1; i < lines.length; i++) {
     const line = lines[i];
@@ -92,8 +96,14 @@ function parseWithSep(lines, headerIdx, cfIdx, sep, isRal, headers) {
       if (qCells.length > cfIdx) {
         const qp = normToPattern[normCFKey(qCells[cfIdx])];
         if (qp) {
+          const qTk = numIdx > -1 && qCells[numIdx] ? qCells[numIdx] : 'N/D';
+          const qKey = normTkKey(qTk);
+          if (qKey && qKey !== 'N/D' && qKey !== 'ND') {
+            if (seenQual.has(qKey)) continue;
+            seenQual.add(qKey);
+          }
           qualidadeDetails[qp].push({
-            ticket:     numIdx > -1 && qCells[numIdx]     ? qCells[numIdx]     : 'N/D',
+            ticket:     qTk,
             designacao: desigIdx > -1 && qCells[desigIdx] ? qCells[desigIdx]   : 'N/D',
             cfOrigem:   patternToCF[qp],
             abertura:   aberturaIdx > -1 && qCells[aberturaIdx] ? qCells[aberturaIdx] : '',
@@ -128,10 +138,27 @@ function parseWithSep(lines, headerIdx, cfIdx, sep, isRal, headers) {
     const ncf = normCFKey(cf);
     const matchedP = normToPattern[ncf];
     if (matchedP) {
+      const it = buildItem(patternToCF[matchedP]);
+      const tkKey = normTkKey(it.ticket);
+      if (tkKey && tkKey !== 'N/D' && tkKey !== 'ND') {
+        const prev = seenMain.get(tkKey);
+        if (prev) {
+          if (isRal && (it.ass || 0) > (prev.ass || 0)) prev.ass = it.ass;
+          if (isRal && Array.isArray(it.recs) && it.recs.length && (!prev.recs || !prev.recs.length)) prev.recs = it.recs;
+          continue;
+        }
+        seenMain.set(tkKey, it);
+      }
       counts[matchedP]++; total++;
-      details[matchedP].push(buildItem(patternToCF[matchedP]));
+      details[matchedP].push(it);
     } else if (ncf.startsWith('DP/')) {
-      dpDetails.push(buildItem('DP'));
+      const it = buildItem('DP');
+      const tkKey = normTkKey(it.ticket);
+      if (tkKey && tkKey !== 'N/D' && tkKey !== 'ND') {
+        if (seenDp.has(tkKey) || seenMain.has(tkKey)) continue;
+        seenDp.add(tkKey);
+      }
+      dpDetails.push(it);
     }
   }
   return { counts, details, total, qualidadeDetails, dpDetails };
@@ -163,11 +190,29 @@ function needsAreaSupplement(ralRes, recRes) {
 
 function mergeWithFallback(primary, fallback, coveredCFs) {
   if (!fallback || !fallback.counts) return primary;
+  const seen = new Set();
+  for (const p of Object.keys(patternToCF)) {
+    if (coveredCFs.has(patternToCF[p])) {
+      for (const it of (primary.details[p] || [])) {
+        const k = normTkKey(it.ticket);
+        if (k && k !== 'N/D' && k !== 'ND') seen.add(k);
+      }
+    }
+  }
   for (const p of Object.keys(patternToCF)) {
     const cf = patternToCF[p];
     if (!coveredCFs.has(cf)) {
-      primary.counts[p] = fallback.counts[p] || 0;
-      primary.details[p] = fallback.details[p] || [];
+      const kept = [];
+      for (const it of (fallback.details[p] || [])) {
+        const k = normTkKey(it.ticket);
+        if (k && k !== 'N/D' && k !== 'ND') {
+          if (seen.has(k)) continue;
+          seen.add(k);
+        }
+        kept.push(it);
+      }
+      primary.details[p] = kept;
+      primary.counts[p] = kept.length;
       if (primary.qualidadeDetails && fallback.qualidadeDetails) {
         primary.qualidadeDetails[p] = fallback.qualidadeDetails[p] || [];
       }
@@ -175,7 +220,14 @@ function mergeWithFallback(primary, fallback, coveredCFs) {
   }
   primary.total = Object.values(primary.counts).reduce((a, b) => a + b, 0);
   if ((!primary.dpDetails || primary.dpDetails.length === 0) && fallback.dpDetails && fallback.dpDetails.length > 0) {
-    primary.dpDetails = fallback.dpDetails;
+    primary.dpDetails = fallback.dpDetails.filter(it => {
+      const k = normTkKey(it.ticket);
+      if (k && k !== 'N/D' && k !== 'ND') {
+        if (seen.has(k)) return false;
+        seen.add(k);
+      }
+      return true;
+    });
   }
   return primary;
 }
