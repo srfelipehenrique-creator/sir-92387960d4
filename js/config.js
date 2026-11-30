@@ -1,6 +1,9 @@
 const URLS = {
-  ral: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
-  rec: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_rec.csv'
+  ral:         'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-dados/refs/heads/main/dados_ral.csv',
+  rec:         'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-dados/refs/heads/main/dados_rec.csv',
+  status:      'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-dados/refs/heads/main/status.json',
+  fallbackRal: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
+  fallbackRec: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_rec.csv'
 };
 
 const INTERVAL   = 120000; /* 2 min */
