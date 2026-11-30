@@ -148,13 +148,45 @@ function fetchLimite(url, opt, ms = 30000) {
   }, e => { clearTimeout(t); throw e; });
 }
 
+function needsAreaSupplement(ralRes, recRes) {
+  const covered = new Set();
+  for (const p of Object.keys(patternToCF)) {
+    const qLen = (ralRes.qualidadeDetails && ralRes.qualidadeDetails[p]) ? ralRes.qualidadeDetails[p].length : 0;
+    if ((ralRes.counts[p] || 0) > 0 || (recRes.counts[p] || 0) > 0 || qLen > 0) {
+      covered.add(patternToCF[p]);
+    }
+  }
+  const hasRegion = reg => Object.keys(REGIONS[reg] || {}).some(cf => covered.has(cf));
+  const needs = covered.size < 8 || !hasRegion('ES') || !hasRegion('INTERIOR') || !hasRegion('CAPITAL');
+  return { needs, covered };
+}
+
+function mergeWithFallback(primary, fallback, coveredCFs) {
+  if (!fallback || !fallback.counts) return primary;
+  for (const p of Object.keys(patternToCF)) {
+    const cf = patternToCF[p];
+    if (!coveredCFs.has(cf)) {
+      primary.counts[p] = fallback.counts[p] || 0;
+      primary.details[p] = fallback.details[p] || [];
+      if (primary.qualidadeDetails && fallback.qualidadeDetails) {
+        primary.qualidadeDetails[p] = fallback.qualidadeDetails[p] || [];
+      }
+    }
+  }
+  primary.total = Object.values(primary.counts).reduce((a, b) => a + b, 0);
+  if ((!primary.dpDetails || primary.dpDetails.length === 0) && fallback.dpDetails && fallback.dpDetails.length > 0) {
+    primary.dpDetails = fallback.dpDetails;
+  }
+  return primary;
+}
+
 self.onmessage = async function(e) {
   const { type } = e.data;
 
   if (type === 'FETCH_PARSE') {
     const { ralUrl, recUrl, statusUrl, fallbackRalUrl, fallbackRecUrl, own } = e.data;
     try {
-      let ralText = null, recText = null, src = 'publica', srcAt = 0;
+      let ralText = null, recText = null, src = 'publica', srcAt = 0, merged = false;
       const ts = Date.now();
       /* 1º (principal): seu repositório GitHub (srfelipehenrique-creator/sir-dados) */
       try {
@@ -189,8 +221,8 @@ self.onmessage = async function(e) {
       }
 
       /* 3º (reserva): fonte pública do Pralon */
+      const fbRal = fallbackRalUrl || ralUrl, fbRec = fallbackRecUrl || recUrl;
       if (ralText === null) {
-        const fbRal = fallbackRalUrl || ralUrl, fbRec = fallbackRecUrl || recUrl;
         const [ralResp, recResp] = await Promise.all([
           fetchLimite(`${fbRal}?_=${ts}`, { cache: 'no-store' }),
           fetchLimite(`${fbRec}?_=${ts}`, { cache: 'no-store' })
@@ -199,9 +231,32 @@ self.onmessage = async function(e) {
         [ralText, recText] = await Promise.all([ralResp.text(), recResp.text()]);
         src = 'publica';
       }
-      const ralRes = parseRaw(ralText, true);
-      const recRes = parseRaw(recText, false);
-      self.postMessage({ type: 'RESULT', ralRes, recRes, ralText, recText, src, srcAt });
+      let ralRes = parseRaw(ralText, true);
+      let recRes = parseRaw(recText, false);
+
+      /* Complemento automático: se o seu login no SIR enxerga apenas parte das áreas (ex: só NO2),
+         mantém os seus dados ao vivo nas áreas coletadas e completa as demais com a reserva (Pralon). */
+      if (src !== 'publica' && fbRal && fbRec) {
+        const chk = needsAreaSupplement(ralRes, recRes);
+        if (chk.needs) {
+          try {
+            const [fbRalResp, fbRecResp] = await Promise.all([
+              fetchLimite(`${fbRal}?_=${ts}`, { cache: 'no-store' }, 20000),
+              fetchLimite(`${fbRec}?_=${ts}`, { cache: 'no-store' }, 20000)
+            ]);
+            if (fbRalResp.ok && fbRecResp.ok) {
+              const [fbRalTxt, fbRecTxt] = await Promise.all([fbRalResp.text(), fbRecResp.text()]);
+              const fbRalRes = parseRaw(fbRalTxt, true);
+              const fbRecRes = parseRaw(fbRecTxt, false);
+              ralRes = mergeWithFallback(ralRes, fbRalRes, chk.covered);
+              recRes = mergeWithFallback(recRes, fbRecRes, chk.covered);
+              merged = true;
+              if (chk.covered.size <= 3) { ralText = fbRalTxt; recText = fbRecTxt; }
+            }
+          } catch (err) { /* mantém apenas os dados já coletados */ }
+        }
+      }
+      self.postMessage({ type: 'RESULT', ralRes, recRes, ralText, recText, src, srcAt, merged });
     } catch(err) {
       self.postMessage({ type: 'ERROR', message: err.message });
     }
