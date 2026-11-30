@@ -11,17 +11,19 @@
    ══════════════════════════════════════════════════════════════ */
 
 const STALE_WARN_MIN = 20, STALE_CRIT_MIN = 60;
-const STALE_GH_API = 'https://api.github.com/repos/cpralonrj-pralon/embratel-sir/commits?path=dados_ral.csv&per_page=1';
-let _staleGh = { at: 0, checked: 0 }, _staleDismissed = 0;
+const STALE_OWN_GH_API = 'https://api.github.com/repos/srfelipehenrique-creator/sir-dados/commits?path=dados_ral.csv&per_page=1';
+const STALE_GH_API     = 'https://api.github.com/repos/cpralonrj-pralon/embratel-sir/commits?path=dados_ral.csv&per_page=1';
+let _staleGh = { at: 0, checked: 0, src: '' }, _staleDismissed = 0;
 
 async function _staleSourceTime() {
   const ds = appState.dataSource || {};
   if (ds.src && ds.src !== 'publica' && ds.at) return ds.at;
-  /* Reserva pública: pergunta ao GitHub quando os arquivos foram enviados (no máx. a cada 4 min) */
-  if (Date.now() - _staleGh.checked > 4 * 60000) {
-    _staleGh.checked = Date.now();
+  const api = ds.src === 'github' ? STALE_OWN_GH_API : STALE_GH_API;
+  /* Consulta a data do último envio no GitHub (no máx. a cada 4 min) */
+  if (_staleGh.src !== ds.src || Date.now() - _staleGh.checked > 4 * 60000) {
+    _staleGh.checked = Date.now(); _staleGh.src = ds.src || '';
     try {
-      const r = await fetch(STALE_GH_API, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+      const r = await fetch(api, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
       if (r.ok) { const j = await r.json(); const d = j && j[0] && j[0].commit && j[0].commit.committer && j[0].commit.committer.date; if (d) _staleGh.at = Date.parse(d); }
     } catch (e) {}
   }

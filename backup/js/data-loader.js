@@ -147,6 +147,7 @@ function _ownSource() {
   } catch (e) { return null; }
 }
 const DATA_SRC_LABEL = {
+  github:  ['Fonte: meu GitHub', 'own'],
   coletor: ['Fonte: meu coletor', 'own'],
   espelho: ['Fonte: meu servidor', 'mir'],
   publica: ['Fonte: pública (reserva)', 'pub'],
@@ -165,9 +166,14 @@ function setDataSource(src, at) {
   const isOff = appState.isOffline || cls === 'pub';
   el.textContent = txt;
   el.className = 'data-source ds-' + cls + (isOff ? ' ds-off' : '');
-  el.title = src === 'publica'
-    ? 'Seu servidor não respondeu (ou falta a chave neste aparelho). Usando a fonte pública como reserva.'
-    : (src === 'coletor' ? 'Dados coletados no SIR com o seu login' : 'Dados lidos do seu servidor (cópia da fonte pública)') + (at ? ' · última mudança ' + new Date(at).toLocaleString('pt-BR') : '') + ' — toque para ver detalhes';
+  const desc = src === 'github'
+    ? 'Dados coletados no seu repositório GitHub (srfelipehenrique-creator/sir-dados)'
+    : src === 'coletor'
+      ? 'Dados coletados no SIR com o seu login (Worker)'
+      : src === 'espelho'
+        ? 'Dados lidos do seu servidor (Cloudflare Worker)'
+        : 'Seu repositório GitHub e servidor não responderam. Usando a fonte pública (Pralon) como reserva.';
+  el.title = desc + (at ? ' · última mudança ' + new Date(at).toLocaleString('pt-BR') : '') + ' — toque para ver detalhes';
   el.setAttribute('role', 'button'); el.tabIndex = 0;
 }
 
@@ -184,21 +190,44 @@ function _fetchLimite(url, opt, ms = 30000) {
 
 async function fetchAndParseInline(userSavedAreas) {
   let ralText = null, recText = null, src = 'publica', srcAt = 0;
-  const own = _ownSource();
-  if (own) {
-    try {
-      const r = await _fetchLimite(own.url + '/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: own.key }), cache: 'no-store' });
-      if (r.ok) { const d = await r.json(); if (d && d.ral && d.rec) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; } }
-    } catch (e) {}
-  }
+  const ts = Date.now();
+  /* 1º: seu repositório GitHub (srfelipehenrique-creator/sir-dados) */
+  try {
+    const [ralResp, recResp, stResp] = await Promise.all([
+      _fetchLimite(`${URLS.ral}?_=${ts}`, { cache: 'no-store' }, 15000),
+      _fetchLimite(`${URLS.rec}?_=${ts}`, { cache: 'no-store' }, 15000),
+      URLS.status ? _fetchLimite(`${URLS.status}?_=${ts}`, { cache: 'no-store' }, 8000).catch(() => null) : Promise.resolve(null)
+    ]);
+    if (ralResp.ok && recResp.ok) {
+      const [rt, ct] = await Promise.all([ralResp.text(), recResp.text()]);
+      if (rt && rt.trim().length > 20 && ct && ct.trim().length > 20) {
+        ralText = rt; recText = ct; src = 'github';
+        if (stResp && stResp.ok) {
+          try { const j = await stResp.json(); if (j && j.atualizadoEm) srcAt = Date.parse(j.atualizadoEm) || 0; } catch (e) {}
+        }
+      }
+    }
+  } catch (e) {}
+  /* 2º: seu servidor Cloudflare Worker */
   if (ralText === null) {
-    const ts = Date.now();
+    const own = _ownSource();
+    if (own) {
+      try {
+        const r = await _fetchLimite(own.url + '/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: own.key }), cache: 'no-store' }, 12000);
+        if (r.ok) { const d = await r.json(); if (d && d.ral && d.rec) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; } }
+      } catch (e) {}
+    }
+  }
+  /* 3º (reserva): repositório público do Pralon */
+  if (ralText === null) {
+    const fbRal = URLS.fallbackRal || URLS.ral, fbRec = URLS.fallbackRec || URLS.rec;
     const [ralResp, recResp] = await Promise.all([
-      _fetchLimite(`${URLS.ral}?_=${ts}`, { cache: 'no-store' }),
-      _fetchLimite(`${URLS.rec}?_=${ts}`, { cache: 'no-store' })
+      _fetchLimite(`${fbRal}?_=${ts}`, { cache: 'no-store' }),
+      _fetchLimite(`${fbRec}?_=${ts}`, { cache: 'no-store' })
     ]);
     if (!ralResp.ok || !recResp.ok) throw new Error(`HTTP ${ralResp.status}/${recResp.status}`);
     [ralText, recText] = await Promise.all([ralResp.text(), recResp.text()]);
+    src = 'publica';
   }
   const ralRes = parseRawInline(ralText, true);
   const recRes = parseRawInline(recText, false);
@@ -232,7 +261,12 @@ async function fetchAndParseWorker(userSavedAreas) {
       if (csvWorker === worker) csvWorker = null;
       reject(new Error('tempo esgotado ao buscar os dados'));
     }, 45000);
-    worker.postMessage({ type: 'FETCH_PARSE', ralUrl: URLS.ral, recUrl: URLS.rec, own: _ownSource() });
+    worker.postMessage({
+      type: 'FETCH_PARSE',
+      ralUrl: URLS.ral, recUrl: URLS.rec, statusUrl: URLS.status || '',
+      fallbackRalUrl: URLS.fallbackRal || '', fallbackRecUrl: URLS.fallbackRec || '',
+      own: _ownSource()
+    });
   });
 }
 
