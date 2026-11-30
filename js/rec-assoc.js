@@ -19,7 +19,7 @@ function _normCFPattern(s) {
 }
 
 function mergeAssociatedRecs(ralRes, recRes) {
-  const info = { rals: 0, esperado: 0, lidas: 0, adicionadas: 0, jaNaLista: 0, ralAdicionadas: 0, ralJaNaLista: 0, temLista: false, divergentes: [] };
+  const info = { rals: 0, esperado: 0, lidas: 0, adicionadas: 0, jaNaLista: 0, ralAdicionadas: 0, ralJaNaLista: 0, placeholders: 0, temLista: false, divergentes: [] };
   const normToPattern = {};
   for (const p of Object.keys(patternToCF)) normToPattern[_normCFPattern(p)] = p;
 
@@ -72,13 +72,13 @@ function mergeAssociatedRecs(ralRes, recRes) {
   for (const [p, ral] of pais) {
     const ralKey = normTicket(ral.ticket);
     info.rals++; info.esperado += ral.ass || 0;
-    if (!Array.isArray(ral.recs)) continue;
-    info.temLista = true;
-    const validas = ral.recs.filter(r => normTicket(r.ticket) !== ralKey);
-    byParent.set(ralKey, validas);
+    const temListaNesta = Array.isArray(ral.recs) && ral.recs.length > 0;
+    if (Array.isArray(ral.recs)) info.temLista = true;
+    const validas = temListaNesta ? ral.recs.filter(r => normTicket(r.ticket) !== ralKey) : [];
+    const listaPai = [...validas];
     const nLidas = validas.length;
     info.lidas += nLidas;
-    if (nLidas !== (ral.ass || 0))
+    if (temListaNesta && nLidas !== (ral.ass || 0))
       info.divergentes.push({ ral: ral.ticket, cf: ral.cfOrigem, ass: ral.ass || 0, lidas: nLidas });
 
     for (const r of validas) {
@@ -91,13 +91,13 @@ function mergeAssociatedRecs(ralRes, recRes) {
         if (qualExist.has(key) || /QUALIDADE/i.test(r.tipo || '')) continue;
         const curRal = existingRal.get(key);
         if (curRal) {
-          curRal.vide = ral.ticket; curRal.ralMae = ral.ticket;
+          curRal.vide = ral.ticket; curRal.ralMae = ral.ticket; curRal.assoc = true;
           info.ralJaNaLista++;
           continue;
         }
         const curDpRal = dpRalExist.get(key);
         if (curDpRal) {
-          curDpRal.vide = ral.ticket; curDpRal.ralMae = ral.ticket;
+          curDpRal.vide = ral.ticket; curDpRal.ralMae = ral.ticket; curDpRal.assoc = true;
           continue;
         }
         if (tp) {
@@ -134,14 +134,14 @@ function mergeAssociatedRecs(ralRes, recRes) {
       /* REC associada */
       const curRec = existingRec.get(key);
       if (curRec) {
-        curRec.vide = ral.ticket; curRec.ralMae = ral.ticket;
+        curRec.vide = ral.ticket; curRec.ralMae = ral.ticket; curRec.assoc = true;
         if (r.tipo && !curRec.tipoRec) curRec.tipoRec = r.tipo;
         info.jaNaLista++;
         continue;
       }
       const curDpRec = dpRecExist.get(key);
       if (curDpRec) {
-        curDpRec.vide = ral.ticket; curDpRec.ralMae = ral.ticket;
+        curDpRec.vide = ral.ticket; curDpRec.ralMae = ral.ticket; curDpRec.assoc = true;
         if (r.tipo && !curDpRec.tipoRec) curDpRec.tipoRec = r.tipo;
         continue;
       }
@@ -175,6 +175,40 @@ function mergeAssociatedRecs(ralRes, recRes) {
         dpRecExist.set(key, item);
       }
     }
+
+    /* Quando a fonte informa Ass. > 0 mas não trouxe todos os números (ex: áreas vindas da reserva Pralon),
+       contabiliza e gera 1 card por associada informando claramente a associação ao ticket principal. */
+    const faltam = Math.max(0, (ral.ass || 0) - nLidas);
+    for (let idx = 1; idx <= faltam; idx++) {
+      const labelNum = faltam > 1 ? `ASSOC #${idx} (${ral.ticket})` : `ASSOC (${ral.ticket})`;
+      const pKey = normTicket(labelNum);
+      if (via.has(pKey)) continue;
+      via.set(pKey, ral.ticket);
+      const item = {
+        ticket: labelNum,
+        designacao: ral.designacao || 'N/D',
+        extra: `Associado ao ticket principal ${ral.ticket}`,
+        cfOrigem: (p && patternToCF[p]) ? patternToCF[p] : 'DP',
+        cfRaw: ral.cfRaw || p || 'DP/RJO',
+        abertura: ral.abertura || '',
+        vide: ral.ticket,
+        ralMae: ral.ticket,
+        assoc: true,
+        assocPlaceholder: true,
+      };
+      if (p && patternToCF[p]) {
+        if (!recRes.details[p]) recRes.details[p] = [];
+        recRes.details[p].push(item);
+        recRes.counts[p] = (recRes.counts[p] || 0) + 1;
+        recRes.total = (recRes.total || 0) + 1;
+      } else if (_normCFPattern(ral.cfRaw).startsWith('DP/')) {
+        recRes.dpDetails = recRes.dpDetails || [];
+        recRes.dpDetails.push(item);
+      }
+      listaPai.push({ ticket: labelNum, kind: 'rec', cliente: item.extra, designacao: item.designacao, abertura: item.abertura, cf: item.cfRaw });
+      info.placeholders++;
+    }
+    byParent.set(ralKey, listaPai);
   }
 
   /* Mudanças desde a última atualização (entradas, saídas e trocas de RAL mãe) */
@@ -217,19 +251,15 @@ function renderAssocStatus() {
     footer.insertBefore(el, footer.lastElementChild);
   }
   let txt, cls, tip;
-  if (!info.temLista) {
-    txt = `Associadas em RAL: ${info.esperado} (sem lista)`;
-    cls = 'warn';
-    tip = 'A fonte em uso só informa a quantidade (coluna Ass.), sem listar os números. Ligue o Coletor SIR (w9) para contabilizar os tickets reais com ticket mãe nos dois dashboards.';
-  } else {
-    const ok = !info.divergentes.length;
-    txt = `Associadas em RAL: ${info.lidas}/${info.esperado}${ok ? ' ✓' : ' ⚠'}`;
-    cls = ok ? 'ok' : 'warn';
-    tip = `${info.rals} RAL com associadas · ${info.lidas} lidas de ${info.esperado} informadas na coluna Ass.\n` +
-      `REC: ${info.adicionadas} somadas · ${info.jaNaLista} já estavam na lista (não repetidas)\n` +
-      `RAL: ${info.ralAdicionadas} somadas · ${info.ralJaNaLista} já estavam na lista (não repetidas)` +
-      (info.divergentes.length ? '\nQuantidade diferente em: ' + info.divergentes.slice(0, 8).map(d => `${d.ral} (${d.cf}) Ass. ${d.ass}, lidas ${d.lidas}`).join('; ') + (info.divergentes.length > 8 ? '…' : '') : '');
-  }
+  const totalCont = info.lidas + (info.placeholders || 0);
+  const ok = !info.divergentes.length && totalCont >= info.esperado;
+  txt = `Associadas em RAL: ${totalCont}/${info.esperado}${ok ? ' ✓' : ' ⚠'}`;
+  cls = ok ? 'ok' : 'warn';
+  tip = `${info.rals} RAL com associadas · ${totalCont} contabilizadas de ${info.esperado} informadas na coluna Ass.\n` +
+    `REC reais: ${info.adicionadas} somadas · ${info.jaNaLista} já na lista\n` +
+    `RAL reais: ${info.ralAdicionadas} somadas · ${info.ralJaNaLista} já na lista` +
+    (info.placeholders ? `\nCards por quantidade (Ass. sem lista detalhada): ${info.placeholders}` : '') +
+    (info.divergentes.length ? '\nQuantidade diferente em: ' + info.divergentes.slice(0, 8).map(d => `${d.ral} (${d.cf}) Ass. ${d.ass}, lidas ${d.lidas}`).join('; ') + (info.divergentes.length > 8 ? '…' : '') : '');
   el.textContent = txt;
   el.className = 'assoc-status as-' + cls;
   el.title = tip;
