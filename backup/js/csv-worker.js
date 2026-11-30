@@ -5,9 +5,9 @@ const CF_COL = 'CF Exec.';
 const normalizeStr = s => String(s||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 
 const REGIONS = {
-  'ES':    { 'MTN':['RT/VTA /MTN/FFA/FO'], 'MTS':['RT/VTA /MTS/FFA/FO'], 'NOR':['RT/VTA /NOR/FFA/FO'], 'SUL':['RT/VTA /SUL/FFA/FO'], 'ESRC':['RC/VTA /MTP/NET/FO','RC/VTA /SUL/NET/FO','RC/VTA /NOR/NET/FO','RC/VTA /JM/NET/FO'] },
+  'CAPITAL': { 'NO1':['RT/RJO /NO1/NET/FO','RC/RJO /NO1/NET/FO'], 'NO2':['RT/RJO /NO2/NET/FO','RC/RJO /NO2/NET/FO'], 'NO3':['RT/RJO /NO3/PCS/FO','RC/RJO /NO3/NET/FO'], 'OE1':['RT/RJO /OE1/NET/FO','RC/RJO /OE1/NET/FO'], 'SU2':['RT/RJO /SU2/NET/FO','RC/RJO /SU2/NET/FO'], 'CZS':['RT/RJO /CZS/NET/FO','RC/RJO /CZS/NET/FO'] },
   'INTERIOR': { 'SUF':['RT/RJO /SUF/NET/FO','RC/RJO /SUF/NET/FO'], 'SEF':['RT/RJO /SEF/NET/FO','RC/RJO /SEF/NET/FO'], 'NOF':['RT/RJO /NOF/NET/FO','RC/RJO /NOF/NET/FO'], 'LGS':['RT/RJO /LGS/NET/FO','RC/RJO /LGS/NET/FO'], 'BX1':['RT/RJO /BX1/NET/FO','RC/RJO /BX1/NET/FO'], 'MTP':['RT/RJO /MTP/NET/FO','RC/RJO /MTP/NET/FO'] },
-  'CAPITAL': { 'NO1':['RT/RJO /NO1/NET/FO','RC/RJO /NO1/NET/FO'], 'NO2':['RT/RJO /NO2/NET/FO','RC/RJO /NO2/NET/FO'], 'NO3':['RT/RJO /NO3/PCS/FO','RC/RJO /NO3/NET/FO'], 'OE1':['RT/RJO /OE1/NET/FO','RC/RJO /OE1/NET/FO'], 'SU2':['RT/RJO /SU2/NET/FO','RC/RJO /SU2/NET/FO'], 'CZS':['RT/RJO /CZS/NET/FO','RC/RJO /CZS/NET/FO'] }
+  'ES':    { 'MTN':['RT/VTA /MTN/FFA/FO'], 'MTS':['RT/VTA /MTS/FFA/FO'], 'NOR':['RT/VTA /NOR/FFA/FO'], 'SUL':['RT/VTA /SUL/FFA/FO'], 'ESRC':['RC/VTA /MTP/NET/FO','RC/VTA /SUL/NET/FO','RC/VTA /NOR/NET/FO','RC/VTA /JM/NET/FO'] }
 };
 
 const normCFKey = s => String(s || '').toUpperCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim();
