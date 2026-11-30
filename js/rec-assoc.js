@@ -114,8 +114,7 @@ function mergeAssociatedRecs(ralRes, recRes) {
             assoc: true,
           };
           ralRes.details[tp].push(item);
-          ralRes.counts[tp] = (ralRes.counts[tp] || 0) + 1;
-          ralRes.total = (ralRes.total || 0) + 1;
+          /* RAL associada a RAL fica na tabela de RAL, sinalizada, mas NÃO contabiliza na contagem de RAL */
           existingRal.set(key, item);
           info.ralAdicionadas++;
         } else if (_normCFPattern(r.cf || ral.cfRaw).startsWith('DP/')) {
@@ -131,7 +130,8 @@ function mergeAssociatedRecs(ralRes, recRes) {
         continue;
       }
 
-      /* REC associada */
+      /* REC associada (nunca cria card de RAL dentro da tabela de REC) */
+      if (/^RAL\b/i.test(String(r.ticket || '').trim())) continue;
       const curRec = existingRec.get(key);
       if (curRec) {
         curRec.vide = ral.ticket; curRec.ralMae = ral.ticket; curRec.assoc = true;
@@ -176,38 +176,6 @@ function mergeAssociatedRecs(ralRes, recRes) {
       }
     }
 
-    /* Quando a fonte informa Ass. > 0 mas não trouxe todos os números (ex: áreas vindas da reserva Pralon),
-       contabiliza e gera 1 card por associada informando claramente a associação ao ticket principal. */
-    const faltam = Math.max(0, (ral.ass || 0) - nLidas);
-    for (let idx = 1; idx <= faltam; idx++) {
-      const labelNum = faltam > 1 ? `ASSOC #${idx} (${ral.ticket})` : `ASSOC (${ral.ticket})`;
-      const pKey = normTicket(labelNum);
-      if (via.has(pKey)) continue;
-      via.set(pKey, ral.ticket);
-      const item = {
-        ticket: labelNum,
-        designacao: ral.designacao || 'N/D',
-        extra: `Associado ao ticket principal ${ral.ticket}`,
-        cfOrigem: (p && patternToCF[p]) ? patternToCF[p] : 'DP',
-        cfRaw: ral.cfRaw || p || 'DP/RJO',
-        abertura: ral.abertura || '',
-        vide: ral.ticket,
-        ralMae: ral.ticket,
-        assoc: true,
-        assocPlaceholder: true,
-      };
-      if (p && patternToCF[p]) {
-        if (!recRes.details[p]) recRes.details[p] = [];
-        recRes.details[p].push(item);
-        recRes.counts[p] = (recRes.counts[p] || 0) + 1;
-        recRes.total = (recRes.total || 0) + 1;
-      } else if (_normCFPattern(ral.cfRaw).startsWith('DP/')) {
-        recRes.dpDetails = recRes.dpDetails || [];
-        recRes.dpDetails.push(item);
-      }
-      listaPai.push({ ticket: labelNum, kind: 'rec', cliente: item.extra, designacao: item.designacao, abertura: item.abertura, cf: item.cfRaw });
-      info.placeholders++;
-    }
     byParent.set(ralKey, listaPai);
   }
 
@@ -228,13 +196,30 @@ function mergeAssociatedRecs(ralRes, recRes) {
   return info;
 }
 
-/* Depois de montar as listas: marca o VIDE / ticket mãe pela identidade da linha */
+/* Depois de montar as listas: marca o VIDE / ticket mãe pela identidade da linha.
+   Em RAL:RAL, inclui também a RAL principal no mesmo grupo VIDE automático (como ★ PRINCIPAL). */
 function buildRecVideMap() {
   const m = new Map();
+  const paisComRalAssoc = new Set();
+  const paisId = new Map();
   for (const tk of ['rec', 'ral'])
-    for (const it of ((modalData[tk] && modalData[tk]['ALL']) || []))
-      if (it.vide || it.ralMae) m.set(makeIdentity(tk, it), it.ralMae || it.vide);
+    for (const it of ((modalData[tk] && modalData[tk]['ALL']) || [])) {
+      const mae = it.ralMae || it.vide;
+      if (mae) {
+        m.set(makeIdentity(tk, it), mae);
+        if (tk === 'ral') paisComRalAssoc.add(normTicket(mae));
+      }
+    }
+  for (const it of ((modalData.ral && modalData.ral['ALL']) || [])) {
+    const k = normTicket(it.ticket);
+    if (paisComRalAssoc.has(k) && !(it.ralMae || it.vide)) {
+      const id = makeIdentity('ral', it);
+      m.set(id, it.ticket);
+      paisId.set(k, id);
+    }
+  }
   appState.recVide = m;
+  appState.recVideParentId = paisId;
   renderAssocStatus();
 }
 
@@ -251,15 +236,19 @@ function renderAssocStatus() {
     footer.insertBefore(el, footer.lastElementChild);
   }
   let txt, cls, tip;
-  const totalCont = info.lidas + (info.placeholders || 0);
-  const ok = !info.divergentes.length && totalCont >= info.esperado;
-  txt = `Associadas em RAL: ${totalCont}/${info.esperado}${ok ? ' ✓' : ' ⚠'}`;
-  cls = ok ? 'ok' : 'warn';
-  tip = `${info.rals} RAL com associadas · ${totalCont} contabilizadas de ${info.esperado} informadas na coluna Ass.\n` +
-    `REC reais: ${info.adicionadas} somadas · ${info.jaNaLista} já na lista\n` +
-    `RAL reais: ${info.ralAdicionadas} somadas · ${info.ralJaNaLista} já na lista` +
-    (info.placeholders ? `\nCards por quantidade (Ass. sem lista detalhada): ${info.placeholders}` : '') +
-    (info.divergentes.length ? '\nQuantidade diferente em: ' + info.divergentes.slice(0, 8).map(d => `${d.ral} (${d.cf}) Ass. ${d.ass}, lidas ${d.lidas}`).join('; ') + (info.divergentes.length > 8 ? '…' : '') : '');
+  if (!info.temLista) {
+    txt = `Associadas em RAL: ${info.esperado} (sem lista)`;
+    cls = 'warn';
+    tip = 'A fonte em uso só informa a quantidade (coluna Ass.), sem listar os números reais.';
+  } else {
+    const ok = !info.divergentes.length;
+    txt = `Associadas em RAL: ${info.lidas}/${info.esperado}${ok ? ' ✓' : ' ⚠'}`;
+    cls = ok ? 'ok' : 'warn';
+    tip = `${info.rals} RAL com associadas · ${info.lidas} lidas de ${info.esperado} informadas na coluna Ass.\n` +
+      `REC associadas: ${info.adicionadas} somadas · ${info.jaNaLista} já na lista (sinalizadas)\n` +
+      `RAL associadas: ${info.ralAdicionadas + info.ralJaNaLista} na tabela RAL (sinalizadas, sem somar na contagem)` +
+      (info.divergentes.length ? '\nQuantidade diferente em: ' + info.divergentes.slice(0, 8).map(d => `${d.ral} (${d.cf}) Ass. ${d.ass}, lidas ${d.lidas}`).join('; ') + (info.divergentes.length > 8 ? '…' : '') : '');
+  }
   el.textContent = txt;
   el.className = 'assoc-status as-' + cls;
   el.title = tip;
@@ -278,6 +267,8 @@ function _assocToast() {
     if (e) return e;
     const ral = appState.recVide && appState.recVide.get(identity);
     if (!ral) return null;
-    return { id: 'auto-' + normTicket(ral), n: `VIDE ${ral}`, k: 'vide', pt: ral, pi: '', auto: true };
+    const rk = normTicket(ral);
+    const pi = (appState.recVideParentId && appState.recVideParentId.get(rk)) || '';
+    return { id: 'auto-' + rk, n: `VIDE ${ral}`, k: 'vide', pt: ral, pi, auto: true };
   };
 })();

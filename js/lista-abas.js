@@ -9,11 +9,10 @@
    ══════════════════════════════════════════════════════════════ */
 
 const TRASH_KEY = 'LIXO';
-const _isH = k => typeof isHfcKey === 'function' && isHfcKey(k);
-function listBase(key) { return isQualKey(key) ? key.slice(QKEY.length) : _isH(key) ? key.slice(HKEY.length) : String(key || ''); }
-function listKind(key, isRal) { return isQualKey(key) ? 'qual' : _isH(key) ? 'hfc' : (isRal ? 'ral' : 'rec'); }
+function listBase(key) { return isQualKey(key) ? key.slice(QKEY.length) : String(key || ''); }
+function listKind(key, isRal) { return isQualKey(key) ? 'qual' : (isRal ? 'ral' : 'rec'); }
 function isTrashKey(key) { return listBase(key) === TRASH_KEY; }
-function listKeyFor(kind, base) { return kind === 'qual' ? QKEY + base : kind === 'hfc' ? HKEY + base : base; }
+function listKeyFor(kind, base) { return kind === 'qual' ? QKEY + base : base; }
 function currentListKind() { return listKind(appState.currentModalKey, appState.currentModalType === 'ral'); }
 
 let _listLast = null;   /* [chave, isRal, título] da lista aberta */
@@ -49,12 +48,15 @@ function renderListBar() {
   if (!bar) return;
   const key = appState.currentModalKey, base = listBase(key), kind = currentListKind();
   const hasTabs = modalData.ral[QKEY + base] !== undefined;
-  const n = { ral: (modalData.ral[base] || []).length, rec: (modalData.rec[base] || []).length, qual: (modalData.ral[QKEY + base] || []).length,
-    hfc: typeof HKEY !== 'undefined' ? (modalData.ral[HKEY + base] || []).length : 0 };
+  const n = {
+    ral: (modalData.ral[base] || []).filter(it => !it.assoc && !it.ralMae).length,
+    rec: (modalData.rec[base] || []).length,
+    qual: (modalData.ral[QKEY + base] || []).length
+  };
   const tab = (k, label) => `<button type="button" role="tab" data-kind="${k}" class="${kind === k ? 'on' : ''}" aria-selected="${kind === k}"><span class="lt-label">${label}</span> <b>${n[k]}</b></button>`;
   const view = getTicketView();
   bar.innerHTML =
-    (hasTabs ? `<div class="v2-seg list-tabs" role="tablist" aria-label="Tipo de ticket">${tab('ral', 'RAL')}${tab('rec', 'REC')}${tab('qual', '<span class="lt-long">RAL </span>Qualidade')}${typeof HKEY !== 'undefined' && modalData.ral[HKEY + base] !== undefined ? tab('hfc', 'HFC') : ''}</div>` : '<span></span>') +
+    (hasTabs ? `<div class="v2-seg list-tabs" role="tablist" aria-label="Tipo de ticket">${tab('ral', 'RAL')}${tab('rec', 'REC')}${tab('qual', '<span class="lt-long">RAL </span>Qualidade')}</div>` : '<span></span>') +
     `<span class="list-bar-extra" id="list-bar-extra"></span>` +
     `<div class="v2-seg list-view" role="group" aria-label="Exibir tickets como">
        <button type="button" data-view="cards" class="${view === 'cards' ? 'on' : ''}" title="Exibir os tickets em cards">Cards</button>
@@ -91,7 +93,7 @@ document.addEventListener('DOMContentLoaded', () => {
   openModal = function (dataKey, isRal, title) {
     _listLast = [dataKey, isRal, title];
     const ov = document.getElementById('modal-overlay');
-    if (ov) { ov.classList.toggle('is-qual', isQualKey(dataKey)); ov.classList.toggle('is-hfc', _isH(dataKey)); ov.classList.toggle('trash-ro', isTrashKey(dataKey)); }
+    if (ov) { ov.classList.toggle('is-qual', isQualKey(dataKey)); ov.classList.toggle('trash-ro', isTrashKey(dataKey)); }
     const r = _open.apply(this, arguments);
     /* Com a tela já aberta: redesenha notas, classificações e (na lixeira) a hora da saída */
     if (typeof _snRefreshOpenModal === 'function') _snRefreshOpenModal();

@@ -82,23 +82,21 @@
 #modal-overlay .btn-copy-all.copied::before { color: #fff !important; }
 #modal-overlay .copy-btn { border-radius: var(--tk-r); text-transform: none; }
 
-/* Selo de ticket principal em cards/linhas de tickets associados (1º dashboard) */
+/* Selo neon de associação ao ticket principal (1º dashboard) */
 .ticket-mae-badge {
   display: inline-flex; align-items: center; gap: 4px;
   margin-left: 6px; padding: 2px 8px; border-radius: 6px;
-  background: rgba(59, 114, 240, .18); border: 1px solid rgba(59, 114, 240, .5);
-  color: #93c5fd; font: 700 11px/17px var(--font-mono, monospace);
+  background: rgba(56, 189, 248, .14); border: 1px solid rgba(56, 189, 248, .65);
+  box-shadow: 0 0 8px rgba(56, 189, 248, .32), inset 0 0 4px rgba(56, 189, 248, .15);
+  color: #7dd3fc; font: 700 11px/17px var(--font-mono, monospace);
   white-space: nowrap; vertical-align: middle;
 }
 html[data-mode="light"] .ticket-mae-badge {
-  background: rgba(24, 81, 173, .1); border-color: rgba(24, 81, 173, .38); color: #1851ad;
-}
-.ticket-assoc-id {
-  font: 700 12.5px/1.2 var(--font-mono, monospace);
-  color: var(--text-main);
+  background: rgba(24, 81, 173, .1); border-color: rgba(24, 81, 173, .45);
+  box-shadow: 0 0 6px rgba(24, 81, 173, .18); color: #1851ad;
 }
 tr.ticket-row.is-assoc {
-  box-shadow: inset 3px 0 0 rgba(59, 114, 240, .75);
+  box-shadow: inset 3px 0 0 rgba(56, 189, 248, .85);
 }
 
 /* ── Abas e Cards/Lista ── */
