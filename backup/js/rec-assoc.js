@@ -196,13 +196,30 @@ function mergeAssociatedRecs(ralRes, recRes) {
   return info;
 }
 
-/* Depois de montar as listas: marca o VIDE / ticket mãe pela identidade da linha */
+/* Depois de montar as listas: marca o VIDE / ticket mãe pela identidade da linha.
+   Em RAL:RAL, inclui também a RAL principal no mesmo grupo VIDE automático (como ★ PRINCIPAL). */
 function buildRecVideMap() {
   const m = new Map();
+  const paisComRalAssoc = new Set();
+  const paisId = new Map();
   for (const tk of ['rec', 'ral'])
-    for (const it of ((modalData[tk] && modalData[tk]['ALL']) || []))
-      if (it.vide || it.ralMae) m.set(makeIdentity(tk, it), it.ralMae || it.vide);
+    for (const it of ((modalData[tk] && modalData[tk]['ALL']) || [])) {
+      const mae = it.ralMae || it.vide;
+      if (mae) {
+        m.set(makeIdentity(tk, it), mae);
+        if (tk === 'ral') paisComRalAssoc.add(normTicket(mae));
+      }
+    }
+  for (const it of ((modalData.ral && modalData.ral['ALL']) || [])) {
+    const k = normTicket(it.ticket);
+    if (paisComRalAssoc.has(k) && !(it.ralMae || it.vide)) {
+      const id = makeIdentity('ral', it);
+      m.set(id, it.ticket);
+      paisId.set(k, id);
+    }
+  }
   appState.recVide = m;
+  appState.recVideParentId = paisId;
   renderAssocStatus();
 }
 
@@ -250,6 +267,8 @@ function _assocToast() {
     if (e) return e;
     const ral = appState.recVide && appState.recVide.get(identity);
     if (!ral) return null;
-    return { id: 'auto-' + normTicket(ral), n: `VIDE ${ral}`, k: 'vide', pt: ral, pi: '', auto: true };
+    const rk = normTicket(ral);
+    const pi = (appState.recVideParentId && appState.recVideParentId.get(rk)) || '';
+    return { id: 'auto-' + rk, n: `VIDE ${ral}`, k: 'vide', pt: ral, pi, auto: true };
   };
 })();
