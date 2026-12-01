@@ -799,7 +799,15 @@ export default {
     const url = new URL(req.url);
 
     /* v104: contas, níveis de acesso e 2 fatores */
-    if (url.pathname.startsWith('/auth/')) return rotasAuth(req, env, h, url, k => chaveCompartilhada(env, k), req.headers.get('CF-Connecting-IP') || '');
+    if (url.pathname.startsWith('/auth/')) {
+      /* v124: erro interno vira resposta legível (antes o navegador só mostrava "Failed to fetch") */
+      try { return await rotasAuth(req, env, h, url, k => chaveCompartilhada(env, k), req.headers.get('CF-Connecting-IP') || ''); }
+      catch (e) {
+        const msg = String(e && e.message || e).slice(0, 200);
+        try { await env.SIR_KV.put('lasterr_auth', JSON.stringify({ at: Date.now(), rota: url.pathname, msg })); } catch (err) {}
+        return new Response(JSON.stringify({ error: 'Falha no servidor de login. Tente de novo em instantes.', detalhe: msg }), { status: 500, headers: { ...h, 'Content-Type': 'application/json' } });
+      }
+    }
 
     if (req.method === 'GET' && url.pathname === '/vapid') {
       const v = await getVapid(env);
