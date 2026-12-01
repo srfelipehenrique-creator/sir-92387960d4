@@ -77,9 +77,24 @@ function sirAplicarNivel() {
   if (typeof renderHdrUser === 'function') renderHdrUser();
 }
 
+/* v124: "Gerenciar usuários" no topo do menu — só Desenvolvedor, Gerência e Gestor */
+function _sirMenuAdmin(body) {
+  let adm = document.getElementById('menu-admin');
+  if (!sirPode('usuarios')) { adm?.remove(); return; }
+  if (!adm) {
+    adm = document.createElement('div');
+    adm.id = 'menu-admin'; adm.className = 'menu-layout menu-admin';
+    body.insertBefore(adm, body.firstChild);
+  }
+  adm.innerHTML = `<button type="button" class="menu-layout-opt menu-admin-btn" onclick="closeAppMenu(); abrirUsuarios();">
+      <i data-lucide="users-round"></i><span>Gerenciar usuários</span></button>`;
+  if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(adm.querySelectorAll('[data-lucide]')) });
+}
+
 function _sirMenuConta() {
   const body = document.querySelector('#app-menu .app-menu-body');
   if (!body) return;
+  _sirMenuAdmin(body);
   let box = document.getElementById('menu-conta');
   if (!box) {
     box = document.createElement('div');
@@ -100,7 +115,6 @@ function _sirMenuConta() {
       <span class="menu-conta-nivel nivel-${escapeHtml(u.nivel)}">${escapeHtml(SIR_NIVEIS[u.nivel] || u.nivel)}</span>
       ${Array.isArray(u.ipsAtivos) ? `<span class="menu-conta-ips" title="Você pode ficar conectado em até 2 redes (IPs) ao mesmo tempo">Conectado em ${u.ipsAtivos.length || 1} de 2 redes</span>` : ''}
     </div>
-    ${sirPode('usuarios') ? `<button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirUsuarios();"><i data-lucide="users"></i><span>Usuários e acessos</span></button>` : ''}
     <button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirMeusDados();"><i data-lucide="user-cog"></i><span>Meus dados</span></button>
     <button type="button" class="menu-layout-opt" onclick="sirSair()"><i data-lucide="log-out"></i><span>Sair</span></button>`;
   if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(box.querySelectorAll('[data-lucide]')) });

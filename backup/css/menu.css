@@ -298,3 +298,8 @@ body.layout-v2 .inbox-section.inbox-collapsed { max-height: none; }
 .md-del:hover { background: rgba(248,113,113,.1); }
 .md-nota { margin: 0; font-size: 11.5px; color: var(--text-muted); }
 .md-fila { color: #fbbf24; }
+
+/* ── v124: "Gerenciar usuários" no topo do menu ── */
+.menu-admin { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line-strong, rgba(255,255,255,.1)); }
+.menu-admin-btn { font-weight: 700; white-space: nowrap; }
+.menu-admin-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
