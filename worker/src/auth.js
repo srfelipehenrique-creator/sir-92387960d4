@@ -162,8 +162,10 @@ async function _conta(env, k, ok) {
   await env.SIR_KV.put(k, JSON.stringify(t), { expirationTtl: BLOQ_S });
 }
 async function tentativa(env, email, ok, ip) {
-  await _conta(env, 'tent:' + email, ok);
-  if (ip && !ok) await _conta(env, 'tentip:' + ip, false);   /* o contador do IP só zera sozinho (15 min) */
+  try {   /* v124: contador nunca derruba o login */
+    await _conta(env, 'tent:' + email, ok);
+    if (ip && !ok) await _conta(env, 'tentip:' + ip, false);   /* o contador do IP só zera sozinho (15 min) */
+  } catch (e) {}
 }
 async function bloqueado(env, email, ip) {
   const t = await env.SIR_KV.get('tent:' + email, 'json');
@@ -242,6 +244,26 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
   }
 
   /* ── Entrar ── */
+  /* v124 — Esqueci a senha: e-mail + código do app autenticador + senha nova.
+     Encerra todas as sessões abertas da conta. Mesmo limite de tentativas do login. */
+  if (rota === 'recuperar') {
+    const email = normEmail(b.email), nova = String(b.novaSenha || '');
+    if (await bloqueado(env, email, ip)) return J({ error: 'Muitas tentativas. Aguarde 15 minutos.' }, 429);
+    if (nova.length < 10) return J({ error: 'A senha nova precisa ter pelo menos 10 caracteres' }, 400);
+    if (nova.length > 200) return J({ error: 'Senha longa demais' }, 400);
+    const u = await getU(env, email);
+    if (!u || !u.totpAtivo || !(await totpOk(u, b.codigo))) { await tentativa(env, email, false, ip); return J({ error: 'E-mail ou código do autenticador não conferem' }, 403); }
+    if (u.status === 'bloqueado') return J({ error: 'Acesso bloqueado. Fale com seu gestor.' }, 403);
+    u.sal = hex(rand(16));
+    u.senha = await pbkdf2(nova, u.sal);
+    for (const x of u.sessoes || []) { try { await env.SIR_KV.delete('sess:' + x.h); } catch (e) {} }
+    u.sessoes = [];
+    await putU(env, u);
+    await tentativa(env, email, true, ip);
+    await auditar(env, email, 'redefiniu a senha (autenticador)', email);
+    return J({ ok: true });
+  }
+
   if (rota === 'entrar') {
     const email = normEmail(b.email);
     if (await bloqueado(env, email, ip)) return J({ error: 'Muitas tentativas. Aguarde 15 minutos.' }, 429);

@@ -148,9 +148,9 @@ async function sendPush(env, vapid, sub, payloadObj) {
   try {
     let reason = '';
     if (res.status >= 300) { try { reason = (await res.text()).slice(0, 200); } catch (e) {} }
-    const log = (await env.SIR_KV.get('pushlog', 'json')) || [];
+    const log = (await hotGet(env, 'pushlog')) || [];
     log.unshift({ at: Date.now(), host: new URL(sub.endpoint).host, status: res.status, reason, title: payloadObj.title });
-    await env.SIR_KV.put('pushlog', JSON.stringify(log.slice(0, 10)));
+    await hotPut(env, 'pushlog', log.slice(0, 10));
   } catch (e) {}
   return res.status;
 }
@@ -184,10 +184,29 @@ function buildPayload(items) {
 const OWN_FRESH_MS = 25 * 60000;   /* coletor é considerado ativo se enviou há menos de 25 min */
 const HB_EVERY_MS  = 8 * 60000;    /* grava o "sinal de vida" no máximo a cada 8 min (limite do plano grátis) */
 
+/* ══ v124 — Armazenamento "quente" ═══════════════════════════════
+   O KV grátis aceita só 1.000 gravações por dia. O robô (a cada 2 min),
+   o coletor e os avisos gastavam esse limite e o LOGIN parava de
+   funcionar até as 21h. Estas chaves agora ficam num Durable Object
+   (SQLite, limite muito maior). Leitura cai no KV antigo se ainda não existir. */
+const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok']);
+const _hotStub = env => env.NOTES.get(env.NOTES.idFromName('hot'));
+async function hotGet(env, k) {
+  try {
+    const r = await _hotStub(env).fetch('https://notes/hot', { method: 'POST', body: JSON.stringify({ op: 'get', k }) });
+    if (r.ok) { const j = await r.json(); if (j.v !== null && j.v !== undefined) return j.v; }
+  } catch (e) {}
+  try { return await env.SIR_KV.get(k, 'json'); } catch (e) { return null; }
+}
+async function hotPut(env, k, v) {
+  const r = await _hotStub(env).fetch('https://notes/hot', { method: 'POST', body: JSON.stringify({ op: 'put', k, v }) });
+  if (!r.ok) throw new Error('hot put ' + r.status);
+}
+
 async function processData(env, ralTxt, recTxt, src) {
   const ts = Date.now();
   const fp = await sha256Hex(ralTxt + '\u0001' + recTxt);
-  const state = (await env.SIR_KV.get('state', 'json')) || null;
+  const state = (await hotGet(env, 'state')) || null;
   /* Nada mudou e a cópia guardada já é esta → nada a fazer */
   if (state && state.fp === fp && state.dfp === fp) return { changed: false, fonte: state.src || src };
 
@@ -196,7 +215,7 @@ async function processData(env, ralTxt, recTxt, src) {
 
   /* 1º guarda os dados; se falhar, para aqui */
   if (!state || state.dfp !== fp) {
-    try { await env.SIR_KV.put('data', JSON.stringify({ ral: ralTxt, rec: recTxt, at: ts, src, fp })); }
+    try { await hotPut(env, 'data', { ral: ralTxt, rec: recTxt, at: ts, src, fp }); }
     catch (e) { return { changed: true, erro: 'kv-data' }; }
   }
 
@@ -205,7 +224,7 @@ async function processData(env, ralTxt, recTxt, src) {
   const fresh = state ? tickets.filter(t => !known.has(idOf(t))) : [];   /* 1ª execução: só memoriza */
 
   /* Se não conseguir gravar o estado, não envia nada (evita avisar o mesmo ticket de novo) */
-  try { await env.SIR_KV.put('state', JSON.stringify({ fp, dfp: fp, ids, at: ts, src, pfp: src === 'espelho' ? fp : lastPublicFp(state) })); }
+  try { await hotPut(env, 'state', { fp, dfp: fp, ids, at: ts, src, pfp: src === 'espelho' ? fp : lastPublicFp(state) }); }
   catch (e) { return { changed: true, erro: 'kv' }; }
   if (!fresh.length) return { changed: true, novos: 0, fonte: src };
 
@@ -237,7 +256,7 @@ function lastPublicFp(state) {
 async function check(env) {
   const ts = Date.now();
   /* Seu coletor está ativo → ele mesmo entrega os dados; não usa a fonte pública */
-  const hb = await env.SIR_KV.get('data_hb', 'json');
+  const hb = await hotGet(env, 'data_hb');
   if (hb && ts - hb.at < OWN_FRESH_MS) return { changed: false, fonte: 'coletor' };
 
   const [ralTxt, recTxt] = await Promise.all(Object.values(CSV_URLS).map(u =>
@@ -246,13 +265,13 @@ async function check(env) {
   /* A fonte pública só entra se ELA mudou desde a última vez que foi vista.
      Parada (mesmo conteúdo de antes), ela nunca troca dados mais novos do seu
      coletor por dados velhos — nem dispara avisos de tickets antigos. */
-  const state = (await env.SIR_KV.get('state', 'json')) || null;
+  const state = (await hotGet(env, 'state')) || null;
   const fp = await sha256Hex(ralTxt + '\u0001' + recTxt);
   const last = lastPublicFp(state);
   if (state && last === fp) return { changed: false, fonte: state.src || 'espelho', publica: 'sem mudança' };
   if (state && state.src === 'coletor' && !last) {
     /* 1ª vez que vê a fonte pública depois do coletor: só memoriza */
-    try { await env.SIR_KV.put('state', JSON.stringify({ ...state, pfp: fp })); } catch (e) {}
+    try { await hotPut(env, 'state', { ...state, pfp: fp }); } catch (e) {}
     return { changed: false, fonte: 'coletor', publica: 'memorizada' };
   }
   return processData(env, ralTxt, recTxt, 'espelho');
@@ -338,6 +357,12 @@ export class NotesStore {
     const path = new URL(request.url).pathname;
     if (path === '/mapa') return this.mapa(request);
     if (path === '/presenca') return this.presenca(request);
+    if (path === '/hot') {   /* v124: chaves gravadas o tempo todo (fora do KV, que só aceita 1.000 gravações/dia) */
+      const b = await request.json();
+      if (b.op === 'put') { await this.state.storage.put('hot:' + b.k, b.v); return jsonPlain({ ok: true }, 200); }
+      const v = await this.state.storage.get('hot:' + b.k);
+      return jsonPlain({ v: v === undefined ? null : v }, 200);
+    }
     if (path === '/status') { const n = await this.load(); return jsonPlain({ tickets: Object.keys(n).length, notas: Object.values(n).reduce((a, x) => a + (Array.isArray(x.list) ? x.list.length : (x.obs ? 1 : 0)), 0) }, 200); }
     const body = await request.json();
       const notes = await this.load();
@@ -789,7 +814,7 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(check(env).catch(async e => {
       console.log('check error', e && e.message);
-      try { await env.SIR_KV.put('lasterr', JSON.stringify({ at: Date.now(), msg: String(e && e.message || e) })); } catch (err) {}
+      try { await hotPut(env, 'lasterr', { at: Date.now(), msg: String(e && e.message || e) }); } catch (err) {}
     }));
   },
 
@@ -804,7 +829,7 @@ export default {
       try { return await rotasAuth(req, env, h, url, k => chaveCompartilhada(env, k), req.headers.get('CF-Connecting-IP') || ''); }
       catch (e) {
         const msg = String(e && e.message || e).slice(0, 200);
-        try { await env.SIR_KV.put('lasterr_auth', JSON.stringify({ at: Date.now(), rota: url.pathname, msg })); } catch (err) {}
+        try { await hotPut(env, 'lasterr_auth', { at: Date.now(), rota: url.pathname, msg }); } catch (err) {}
         return new Response(JSON.stringify({ error: 'Falha no servidor de login. Tente de novo em instantes.', detalhe: msg }), { status: 500, headers: { ...h, 'Content-Type': 'application/json' } });
       }
     }
@@ -814,16 +839,16 @@ export default {
       return json({ publicKey: v.publicKey }, 200, h);
     }
     if (req.method === 'GET' && url.pathname === '/') {
-      const st = await env.SIR_KV.get('state', 'json');
-      const le = await env.SIR_KV.get('lasterr', 'json');
+      const st = await hotGet(env, 'state');
+      const le = await hotGet(env, 'lasterr');
       const subs = (await env.SIR_KV.list({ prefix: 'sub:' })).keys.length;
-      const hb = await env.SIR_KV.get('data_hb', 'json');
-      const tk = await env.SIR_KV.get('ingest_tok', 'json');
+      const hb = await hotGet(env, 'data_hb');
+      const tk = await hotGet(env, 'ingest_tok');
       return json({ ok: true, coletorConfigurado: !!tk, ultimaMudanca: st ? new Date(st.at).toISOString() : null, ticketsConhecidos: st ? st.ids.length : 0,
                     fonte: st ? (st.src || 'espelho') : null, dadosGuardados: !!(st && st.dfp),
                     coletor: hb ? { ultimoEnvio: new Date(hb.at).toISOString(), ativo: Date.now() - hb.at < OWN_FRESH_MS, por: hb.by || '' } : null,
                     aparelhos: subs, ultimoErro: le ? { em: new Date(le.at).toISOString(), msg: le.msg } : null,
-                    envios: ((await env.SIR_KV.get('pushlog', 'json')) || []).map(x => ({ em: new Date(x.at).toISOString(), servico: x.host, status: x.status, motivo: x.reason, titulo: x.title })) }, 200, h);
+                    envios: ((await hotGet(env, 'pushlog')) || []).map(x => ({ em: new Date(x.at).toISOString(), servico: x.host, status: x.status, motivo: x.reason, titulo: x.title })) }, 200, h);
     }
     /* Diagnóstico: roda a verificação agora e devolve só contagens (sem dados de tickets) */
     if (req.method === 'GET' && url.pathname === '/diag') {
@@ -843,9 +868,9 @@ export default {
       if (!(await authorizedNivel(env, body.key, ['dev']))) return json({ error: 'chave' }, 403, h);
       const token = b64u(crypto.getRandomValues(new Uint8Array(24)));
       /* Valem os 5 códigos mais recentes: baixar o coletor de novo não derruba o que já está rodando */
-      const prev = await env.SIR_KV.get('ingest_tok', 'json');
+      const prev = await hotGet(env, 'ingest_tok');
       const hashes = [await sha256Hex(token), ...((prev && (prev.hashes || (prev.hash ? [prev.hash] : []))) || [])].slice(0, 5);
-      await env.SIR_KV.put('ingest_tok', JSON.stringify({ hashes, at: Date.now() }));
+      await hotPut(env, 'ingest_tok', { hashes, at: Date.now() });
       return json({ ok: true, token }, 200, h);
     }
 
@@ -854,14 +879,14 @@ export default {
       /* v104: ler (/data) = qualquer acesso válido; gravar (/ingest) = chave, sessão de Desenvolvedor ou código do coletor */
       let allowed = url.pathname === '/ingest' ? await authorizedNivel(env, body.key, ['dev']) : await authorized(env, body.key);
       if (!allowed && url.pathname === '/ingest' && typeof body.token === 'string' && body.token.length >= 20) {
-        const tk = await env.SIR_KV.get('ingest_tok', 'json');
+        const tk = await hotGet(env, 'ingest_tok');
         const th = await sha256Hex(body.token);
         allowed = !!(tk && ((tk.hashes || []).includes(th) || tk.hash === th));
       }
       if (!allowed) return json({ error: 'chave' }, 403, h);
 
       if (url.pathname === '/data') {
-        const d = await env.SIR_KV.get('data', 'json');
+        const d = await hotGet(env, 'data');
         if (!d || !d.ral || !d.rec) return json({ empty: true }, 200, h);
         if (body.since && Number(body.since) === d.at) return json({ same: true, at: d.at, src: d.src }, 200, h);
         return json({ at: d.at, src: d.src, ral: d.ral, rec: d.rec }, 200, h);
@@ -874,9 +899,9 @@ export default {
       const hasCf = t => (t.split('\n').find(l => l.trim()) || '').toLowerCase().includes(CF_COL.toLowerCase());
       if (!hasCf(ral) || !hasCf(rec)) return json({ error: 'formato' }, 400, h);
       const now = Date.now();
-      const hb = await env.SIR_KV.get('data_hb', 'json');
+      const hb = await hotGet(env, 'data_hb');
       if (!hb || now - hb.at > HB_EVERY_MS)
-        await env.SIR_KV.put('data_hb', JSON.stringify({ at: now, by: String(body.by || '').slice(0, 40) }));
+        await hotPut(env, 'data_hb', { at: now, by: String(body.by || '').slice(0, 40) });
       const r = await processData(env, ral, rec, 'coletor');
       return json({ ok: !r.erro && !r.warn, ...r }, r.erro ? 500 : 200, h);
     }
