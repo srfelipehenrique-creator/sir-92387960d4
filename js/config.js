@@ -54,8 +54,8 @@ const REGIONS = {
     'MTN':  ['RT/VTA /MTN/FFA/FO'],
     'MTS':  ['RT/VTA /MTS/FFA/FO'],
     'NOR':  ['RT/VTA /NOR/FFA/FO'],
-    'SUL':  ['RT/VTA /SUL/FFA/FO'],
-    'ESRC': ['RC/VTA /MTP/NET/FO','RC/VTA /SUL/NET/FO','RC/VTA /NOR/NET/FO','RC/VTA /JM/NET/FO']
+    'SUL':  ['RT/VTA /SUL/FFA/FO']
+    /* v123: CF ESRC (RC-ES) removida do grupo ES a pedido do usuário */
   }
 };
 
@@ -64,7 +64,6 @@ const CF_NAMES = {
   'MTS': 'Metropolitana Sul - ES',
   'NOR': 'Norte - ES',
   'SUL': 'Sul - ES',
-  'ESRC': 'RC-ES - ES',
   'SUF': 'Sul Fluminense - RJ',
   'SEF': 'Serra Fluminense - RJ',
   'NOF': 'Norte Fluminense - RJ',

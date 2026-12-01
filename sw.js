@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '122';
+const CACHE_NAME = CACHE_PREFIX + '123';
 const SHELL_ASSETS = [
   './',
   'index.html',
@@ -63,6 +63,7 @@ const SHELL_ASSETS = [
   'js/scripts.js',
   'js/historico.js',
   'js/timer.js',
+  'js/desig-cache.js',
   'js/data-loader.js',
   'js/componentes/celula.js',
   'js/componentes/card-cf.js',
@@ -86,6 +87,7 @@ const SHELL_ASSETS = [
   'js/manual-tickets.js',
   'js/hfc.js',
   'js/sessao.js',
+  'js/minha-conta.js',
   'js/usuarios.js',
   'js/presenca.js',
   'js/qrcode.js',

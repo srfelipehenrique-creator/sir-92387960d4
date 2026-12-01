@@ -46,7 +46,7 @@ function parseRawInline(text, isRal) {
     const t = lines[i].trim();
     if (t) { headerLine = t; headerIdx = i; break; }
   }
-  const clean = s => s.replace(/^["'\s]+|["'\s]+$/g,'').trim();
+  const clean = s => fixMojibake(s).replace(/^["'\s]+|["'\s]+$/g,'').trim();
   const trySep = sep => {
     const a = headerLine.split(sep).map(clean);
     const i = a.findIndex(h => h.toLowerCase() === CF_COL.toLowerCase());
@@ -62,16 +62,20 @@ function parseRawInline(text, isRal) {
   if (numIdx === -1) numIdx = getIdx('NUM.RAL');
   if (numIdx === -1) numIdx = headers.findIndex(h => { const n = normalizeStr(h); return n === 'TICKET' || n === 'NUMERO' || n === 'NUM'; });
 
-  const desigIdx    = getIdx('DESIGNACAO');
+  let desigIdx      = getIdx('DESIGNA');
   const tipoIdx     = getIdx('TIPO RAL');
-  const cliIdx      = getIdx('CLIENTE');
+  let cliIdx        = getIdx('CLIENTE');
   const aberturaIdx = getIdx('ABERTURA');
-  const durIdx      = getIdx('DURACAO');
+  const durIdx      = getIdx('DURA');
   const tecIdx      = headers.findIndex(h => { const n = normalizeStr(h).trim(); return n === 'TECN.' || n === 'TECN' || n === 'TECNICO'; });
   const itemIdx     = headers.findIndex(h => normalizeStr(h).trim() === 'ITEM');
   /* RECs associadas à RAL: "Ass." = quantidade; "RECs Assoc." = lista (só o seu coletor envia) */
   const assIdx      = headers.findIndex(h => { const n = normalizeStr(h).trim(); return n === 'ASS.' || n === 'ASS'; });
   const recsAssIdx  = getIdx('RECS ASSOC');
+
+  /* v123: cabeçalho com acento estragado ou trocado → usa a posição padrão do SIR */
+  if (desigIdx === -1) desigIdx = isRal ? (tipoIdx === 1 ? 0 : -1) : (numIdx === 2 ? 4 : -1);
+  if (!isRal && cliIdx === -1 && numIdx === 2) cliIdx = 3;
 
   const allP = Object.keys(patternToCF);
   const normCF = s => String(s || '').toUpperCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim();
@@ -435,6 +439,8 @@ function onDataReady(ralRes, recRes, ralText, recText, userSavedAreas) {
   if (typeof mergeOfflineFeed === 'function') mergeOfflineFeed(ralRes, recRes, ralText, recText);
   /* v101: RAL/REC inseridas à mão na tela do CF */
   if (typeof mergeManualTickets === 'function') mergeManualTickets(ralRes, recRes);
+  /* v123: designação/cliente que vieram vazios são completados (guardado no aparelho / fonte pública) */
+  if (typeof completarDesignacoes === 'function') completarDesignacoes(ralRes, recRes);
   appState._snapTexts = null;
 
   /* Alimenta o módulo de qualidade com as RALs capturadas separadamente */
@@ -448,7 +454,7 @@ function onDataReady(ralRes, recRes, ralText, recText, userSavedAreas) {
   dedupeParsedResult(ralRes, true);
   dedupeParsedResult(recRes, false);
 
-  /* Captura de DP para a Visualização SIR e o Painel Geral (ESRC já integra REGIONS) */
+  /* Captura de DP para a Visualização SIR e o Painel Geral (v123: sem ESRC) */
   appState.sirExtra = {
     dp: { ral: Array.isArray(ralRes.dpDetails) ? ralRes.dpDetails : [], rec: Array.isArray(recRes.dpDetails) ? recRes.dpDetails : [] },
     updatedAt: Date.now()
@@ -505,28 +511,7 @@ function onDataReady(ralRes, recRes, ralText, recText, userSavedAreas) {
 
   if (ralText && recText) dbSaveSnapshot(ralText, recText).catch(() => {});
 
-  /* Se o modal de tickets do 1º dashboard estiver aberto (e não for Lixeira, nem houver
-     popup aberto ou digitação em andamento), atualiza na hora para refletir entradas/saídas */
-  try {
-    const mOv = document.getElementById('modal-overlay');
-    const isTrash = typeof isTrashKey === 'function' && isTrashKey(appState.currentModalKey);
-    const hasPopup = !!document.querySelector('#tag-picker-popup, #obs-picker-popup, #color-picker-popup');
-    if (mOv && mOv.classList.contains('active') && appState.currentModalType && appState.currentModalKey && !isTrash && !hasPopup) {
-      const typing = mOv.querySelector('.obs-input:focus, .note-who-input:focus, #modal-filter-input:focus');
-      if (!typing && typeof openModal === 'function') {
-        const sc = document.getElementById('modal-body-scroll');
-        const prevY = sc ? sc.scrollTop : 0;
-        const prevFilter = document.getElementById('modal-filter-input')?.value || '';
-        const titleTxt = document.getElementById('modal-title')?.textContent || '';
-        openModal(appState.currentModalKey, appState.currentModalType === 'ral', titleTxt);
-        if (prevFilter) {
-          const inp = document.getElementById('modal-filter-input');
-          if (inp) { inp.value = prevFilter; if (typeof filterModalTable === 'function') filterModalTable(); }
-        }
-        if (sc && prevY) sc.scrollTop = prevY;
-      }
-    }
-  } catch (e) {}
+  _refreshOpenTicketModal();
 
   try { window.dispatchEvent(new CustomEvent('sir:data-ready', { detail: { at: now } })); } catch (e) {}
 }
@@ -558,6 +543,32 @@ async function loadFromSnapshot(userSavedAreas) {
   } catch(e) {
     return false;
   }
+}
+
+/* Se o modal de tickets do 1º dashboard estiver aberto (e não for Lixeira, nem houver
+   popup aberto ou digitação em andamento), atualiza na hora para refletir entradas/saídas */
+function _refreshOpenTicketModal() {
+  try {
+    const mOv = document.getElementById('modal-overlay');
+    const isTrash = typeof isTrashKey === 'function' && isTrashKey(appState.currentModalKey);
+    const hasPopup = !!document.querySelector('#tag-picker-popup, #obs-picker-popup, #color-picker-popup');
+    if (mOv && mOv.classList.contains('active') && appState.currentModalType && appState.currentModalKey && !isTrash && !hasPopup) {
+      const typing = mOv.querySelector('.obs-input:focus, .note-who-input:focus, #modal-filter-input:focus');
+      if (!typing && typeof openModal === 'function') {
+        const sc = document.getElementById('modal-body-scroll');
+        const prevY = sc ? sc.scrollTop : 0;
+        const prevFilter = document.getElementById('modal-filter-input')?.value || '';
+        const titleTxt = document.getElementById('modal-title')?.textContent || '';
+        openModal(appState.currentModalKey, appState.currentModalType === 'ral', titleTxt);
+        if (prevFilter) {
+          const inp = document.getElementById('modal-filter-input');
+          if (inp) { inp.value = prevFilter; if (typeof filterModalTable === 'function') filterModalTable(); }
+        }
+        if (sc && prevY) sc.scrollTop = prevY;
+      }
+    }
+  } catch (e) {}
+
 }
 
 /* ── Main load cycle ── */

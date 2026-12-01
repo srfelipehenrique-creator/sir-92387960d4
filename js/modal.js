@@ -454,7 +454,7 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
         <td class="color-cycle-col"><span class="color-cycle-dot ev-none" onclick="cycleEventColor(this)" title="Clique para colorir"></span></td>
         <td><span class="cf-tag">${escapeHtml(item.cfOrigem)}</span></td>
         <td>${item.hfc && typeof hfcTicketHTML === 'function' ? hfcTicketHTML(item) : makeTicketHTML(item.ticket, isRal, item.designacao)}${isNew ? '<span class="new-badge">NOVO</span>' : ''}${typeof manualSeloHTML === 'function' ? manualSeloHTML(tk, item) : ''}${mae ? `<span class="ticket-mae-badge" title="Associado ao ticket principal no SIR: ${escapeHtml(mae)}">🔗 Associado a ${escapeHtml(mae)}</span>` : ''}</td>
-        <td>${item.designacao ? makeDesigHTML(item.designacao, isRal) : '<span style="color:var(--text-muted)">—</span>'}</td>
+        <td>${item.designacao && item.designacao !== 'N/D' ? makeDesigHTML(item.designacao, isRal) : '<span style="color:var(--text-muted)">—</span>'}</td>
         <td style="white-space:nowrap;font-size:12px;color:var(--text-muted);">${escapeHtml(item.abertura || '—')}</td>
         <td class="sla-col">${buildSlaCellHTML(item.abertura || '', isRal, item.slaH || 0)}</td>
         <td>${escapeHtml(item.extra)}</td>

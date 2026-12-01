@@ -1,4 +1,10 @@
 const normalizeStr = s => String(s||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+/* v123: texto com acento "quebrado" (UTF-8 lido como Latin-1: "DesignaÃ§Ã£o") volta ao normal */
+const fixMojibake = s => {
+  s = String(s || '');
+  if (!/[ÃÂ][\u0080-\u00BF]/.test(s)) return s;
+  try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
+};
 const escapeHtml   = s => String(s??'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const normTicket   = t => String(t||'').replace(/\s+/g,'').replace(/[^A-Za-z0-9/-]/g,'').toUpperCase();
 
