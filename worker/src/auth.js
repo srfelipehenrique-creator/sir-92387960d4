@@ -67,23 +67,66 @@ async function totpOk(u, codigo) {
   return false;
 }
 
+
+/* ══ v124 — Dados de login fora do KV ════════════════════════════
+   O KV grátis aceita só 1.000 gravações/dia; quando acabava, ninguém
+   conseguia entrar. Contas, sessões, convites e tentativas agora ficam no
+   Durable Object 'auth' (SQLite). Mesma interface do KV; o que ainda não
+   existe lá é lido do KV antigo (migração automática, sem perder contas). */
+const _kvStub = env => env.NOTES.get(env.NOTES.idFromName('auth'));
+async function _kvDo(env, body) {
+  const r = await _kvStub(env).fetch('https://notes/kv', { method: 'POST', body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('auth-store ' + r.status);
+  return r.json();
+}
+const _kvCache = new WeakMap();
+function KV(env) {
+  if (_kvCache.has(env)) return _kvCache.get(env);
+  const api = {
+    async get(k, type) {
+      const j = await _kvDo(env, { op: 'get', k });
+      let v;
+      if (j.found) { if (j.del) return null; v = j.s; }
+      else v = await env.SIR_KV.get(k);
+      if (v === null || v === undefined) return null;
+      return type === 'json' ? JSON.parse(v) : v;
+    },
+    async put(k, v, opts) { await _kvDo(env, { op: 'put', k, s: String(v), ttl: (opts && opts.expirationTtl) || 0 }); },
+    async delete(k) { await _kvDo(env, { op: 'del', k }); },
+    async list(o) {
+      const prefix = (o && o.prefix) || '';
+      const j = await _kvDo(env, { op: 'list', prefix });
+      const nomes = new Set(j.keys), dels = new Set(j.dels);
+      let c;
+      do {
+        const r = await env.SIR_KV.list({ prefix, cursor: c });
+        for (const x of r.keys) if (!dels.has(x.name)) nomes.add(x.name);
+        c = r.list_complete ? null : r.cursor;
+      } while (c);
+      return { keys: [...nomes].map(name => ({ name })), list_complete: true };
+    }
+  };
+  _kvCache.set(env, api);
+  return api;
+}
+
 /* ── Armazenamento ── */
-const getU = (env, e) => env.SIR_KV.get('user:' + e, 'json');
-const putU = (env, u) => env.SIR_KV.put('user:' + u.email, JSON.stringify(u));
+const getU = (env, e) => KV(env).get('user:' + e, 'json');
+const putU = (env, u) => KV(env).put('user:' + u.email, JSON.stringify(u));
 async function listarUsuarios(env) {
   const out = []; let cursor;
   do {
-    const r = await env.SIR_KV.list({ prefix: 'user:', cursor });
-    for (const k of r.keys) { const u = await env.SIR_KV.get(k.name, 'json'); if (u) out.push(u); }
+    const r = await KV(env).list({ prefix: 'user:', cursor });
+    for (const k of r.keys) { const u = await KV(env).get(k.name, 'json'); if (u) out.push(u); }
     cursor = r.list_complete ? null : r.cursor;
   } while (cursor);
   return out;
 }
 async function auditar(env, quem, acao, alvo, extra) {
   try {
-    const log = (await env.SIR_KV.get('audit', 'json')) || [];
+    const log = (await KV(env).get('audit', 'json')) || [];
     log.unshift({ at: now(), quem, acao, alvo: alvo || '', extra: extra || '' });
-    await env.SIR_KV.put('audit', JSON.stringify(log.slice(0, 500)));
+    await KV(env).put('audit', JSON.stringify(log.slice(0, 500)));
   } catch (e) {}
 }
 const publico = u => ({ email: u.email, nome: u.nome, nivel: u.nivel, nomeNivel: NOME_NIVEL[u.nivel], areas: u.areas || [],
@@ -104,15 +147,15 @@ async function criarSessao(env, u, ipReq) {
     const ultimo = x => Math.max(...ses.filter(s => s.ip === x).map(s => s.at));
     ips.sort((a, b) => ultimo(a) - ultimo(b));
     const sai = ips.shift();
-    for (const s of ses.filter(s => s.ip === sai)) await env.SIR_KV.delete('sess:' + s.h);
+    for (const s of ses.filter(s => s.ip === sai)) await KV(env).delete('sess:' + s.h);
     ses = ses.filter(s => s.ip !== sai);
     encerrados.push(sai);
   }
   ses.push({ h: hTok, ip, at: now() });
   /* guarda as 10 mais novas; as que saem da lista são encerradas também */
-  for (const s of ses.slice(0, Math.max(0, ses.length - 10))) await env.SIR_KV.delete('sess:' + s.h);
+  for (const s of ses.slice(0, Math.max(0, ses.length - 10))) await KV(env).delete('sess:' + s.h);
   u.sessoes = ses.slice(-10);
-  await env.SIR_KV.put('sess:' + hTok, JSON.stringify({ email: u.email, ip, at: now() }), { expirationTtl: SESS_TTL });
+  await KV(env).put('sess:' + hTok, JSON.stringify({ email: u.email, ip, at: now() }), { expirationTtl: SESS_TTL });
   await putU(env, u);
   if (encerrados.length) await auditar(env, u.email, 'sessão encerrada (limite de 2 IPs)', u.email, encerrados.map(mascaraIp).join(', '));
   return { token, encerrados: encerrados.length };
@@ -121,7 +164,7 @@ const mascaraIp = ip => String(ip).includes(':') ? String(ip).split(':').slice(0
 const ipsAtivos = u => [...new Set((u.sessoes || []).filter(s => s.at > now() - SESS_TTL * 1000).map(s => s.ip))];
 export async function usuarioDaSessao(env, token) {
   if (typeof token !== 'string' || !token.startsWith('S1.')) return null;
-  const s = await env.SIR_KV.get('sess:' + await sha256Hex(token), 'json');
+  const s = await KV(env).get('sess:' + await sha256Hex(token), 'json');
   if (!s) return null;
   const u = await getU(env, s.email);
   return u && u.status === 'ativo' ? u : null;
@@ -156,10 +199,10 @@ const areasPermitidas = (quem, areas) => vêTodos(quem) ? areas : areas.filter(a
 function resp(h) { return (obj, st = 200) => new Response(JSON.stringify(obj), { status: st, headers: { ...h, 'Content-Type': 'application/json' } }); }
 
 async function _conta(env, k, ok) {
-  if (ok) { await env.SIR_KV.delete(k); return; }
-  const t = (await env.SIR_KV.get(k, 'json')) || { n: 0 };
+  if (ok) { await KV(env).delete(k); return; }
+  const t = (await KV(env).get(k, 'json')) || { n: 0 };
   t.n++; t.at = now();
-  await env.SIR_KV.put(k, JSON.stringify(t), { expirationTtl: BLOQ_S });
+  await KV(env).put(k, JSON.stringify(t), { expirationTtl: BLOQ_S });
 }
 async function tentativa(env, email, ok, ip) {
   try {   /* v124: contador nunca derruba o login */
@@ -168,10 +211,10 @@ async function tentativa(env, email, ok, ip) {
   } catch (e) {}
 }
 async function bloqueado(env, email, ip) {
-  const t = await env.SIR_KV.get('tent:' + email, 'json');
+  const t = await KV(env).get('tent:' + email, 'json');
   if (t && t.n >= MAX_TENT) return true;
   if (!ip) return false;
-  const ti = await env.SIR_KV.get('tentip:' + ip, 'json');
+  const ti = await KV(env).get('tentip:' + ip, 'json');
   return !!(ti && ti.n >= MAX_TENT_IP);
 }
 
@@ -200,13 +243,13 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     /* Convite */
     if (b.convite) {
       const k = 'inv:' + await sha256Hex(String(b.convite));
-      const inv = await env.SIR_KV.get(k, 'json');
+      const inv = await KV(env).get(k, 'json');
       if (!inv) return J({ error: 'Convite inválido ou vencido' }, 400);
       if (inv.email && inv.email !== email) return J({ error: 'Este convite foi feito para outro e-mail' }, 400);
       nivel = inv.nivel; areas = inv.areas.length ? inv.areas : areas; status = 'ativo'; origem = 'convite'; por = inv.por;
-      await env.SIR_KV.delete(k);   /* uso único */
+      await KV(env).delete(k);   /* uso único */
     } else {
-      const pre = await env.SIR_KV.get('pre:' + email, 'json');
+      const pre = await KV(env).get('pre:' + email, 'json');
       /* Pré-autorizado: o nível reservado já vem marcado, mas a entrada ainda passa por aprovação
          (ninguém consegue tomar o lugar de outra pessoa só sabendo o e-mail dela) */
       if (pre) { nivel = pre.nivel; if (pre.areas && pre.areas.length) areas = pre.areas; origem = 'pre-autorizado'; por = pre.por; }
@@ -214,7 +257,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     /* Refazendo um cadastro que não terminou: mantém o que convite/pré-autorização já deram */
     if (ja && !ja.totpAtivo && ja.status === 'ativo' && origem === 'cadastro') { nivel = ja.nivel; status = ja.status; areas = ja.areas; origem = ja.origem; por = ja.aprovadoPor || ''; }
     /* 1º Desenvolvedor: com a chave atual do SIR, só enquanto não houver nenhum */
-    if (b.chave && !(await env.SIR_KV.get('auth:dev'))) {
+    if (b.chave && !(await KV(env).get('auth:dev'))) {
       if (!(await chaveValida(b.chave))) return J({ error: 'Chave de acesso incorreta' }, 403);
       nivel = 'dev'; status = 'ativo'; origem = 'primeiro-dev'; areas = [];
     }
@@ -235,7 +278,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     if (!(await totpOk(u, b.codigo))) { await tentativa(env, email, false, ip); return J({ error: 'Código incorreto. Confira o horário do celular e tente o código novo.' }, 403); }
     u.totpAtivo = true;
     await putU(env, u); await tentativa(env, email, true, ip);
-    if (u.origem === 'primeiro-dev') await env.SIR_KV.put('auth:dev', email);
+    if (u.origem === 'primeiro-dev') await KV(env).put('auth:dev', email);
     await auditar(env, email, 'cadastro', email, `${u.origem} · ${NOME_NIVEL[u.nivel]} · ${u.status}`);
     if (u.status !== 'ativo') return J({ ok: true, pendente: true });
     u.ultimoAcesso = now();
@@ -256,7 +299,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     if (u.status === 'bloqueado') return J({ error: 'Acesso bloqueado. Fale com seu gestor.' }, 403);
     u.sal = hex(rand(16));
     u.senha = await pbkdf2(nova, u.sal);
-    for (const x of u.sessoes || []) { try { await env.SIR_KV.delete('sess:' + x.h); } catch (e) {} }
+    for (const x of u.sessoes || []) { try { await KV(env).delete('sess:' + x.h); } catch (e) {} }
     u.sessoes = [];
     await putU(env, u);
     await tentativa(env, email, true, ip);
@@ -292,7 +335,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
 
   if (rota === 'sair') {
     const hTok = await sha256Hex(b.token);
-    await env.SIR_KV.delete('sess:' + hTok);
+    await KV(env).delete('sess:' + hTok);
     eu.sessoes = (eu.sessoes || []).filter(x => x.h !== hTok); await putU(env, eu);
     return J({ ok: true });
   }
@@ -310,8 +353,8 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
       const devs = (await listarUsuarios(env)).filter(u => u.nivel === 'dev' && u.status === 'ativo');
       if (devs.length <= 1) return J({ error: 'Precisa ficar pelo menos um Desenvolvedor' }, 400);
     }
-    for (const x of eu.sessoes || []) await env.SIR_KV.delete('sess:' + x.h);
-    await env.SIR_KV.delete('user:' + eu.email);
+    for (const x of eu.sessoes || []) await KV(env).delete('sess:' + x.h);
+    await KV(env).delete('user:' + eu.email);
     await auditar(env, eu.email, 'excluiu a própria conta', eu.email);
     return J({ ok: true });
   }
@@ -321,8 +364,8 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     const todos = (await listarUsuarios(env)).filter(u => u.totpAtivo && podeVer(eu, u));
     const lista = todos.map(u => ({ ...publico(u), podeGerir: podeGerir(eu, u), podeAprovar: podeAprovar(eu, u) }));
     const pre = [];
-    if (vêTodos(eu)) { const r = await env.SIR_KV.list({ prefix: 'pre:' }); for (const k of r.keys) { const p = await env.SIR_KV.get(k.name, 'json'); if (p) pre.push({ email: k.name.slice(4), ...p }); } }
-    let audit = ((await env.SIR_KV.get('audit', 'json')) || []);
+    if (vêTodos(eu)) { const r = await KV(env).list({ prefix: 'pre:' }); for (const k of r.keys) { const p = await KV(env).get(k.name, 'json'); if (p) pre.push({ email: k.name.slice(4), ...p }); } }
+    let audit = ((await KV(env).get('audit', 'json')) || []);
     if (!vêTodos(eu)) { const vis = new Set(todos.map(u => u.email)); audit = audit.filter(a => vis.has(a.quem) || vis.has(a.alvo)); }
     return J({ ok: true, usuarios: lista, preAutorizados: pre, registro: audit.slice(0, 200), nivelMax: nivelMax(eu) });
   }
@@ -330,7 +373,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
   if (rota === 'aprovar' || rota === 'recusar') {
     const alvo = await getU(env, normEmail(b.email));
     if (!alvo || !podeAprovar(eu, alvo)) return J({ error: 'permissao' }, 403);
-    if (rota === 'recusar') { await env.SIR_KV.delete('user:' + alvo.email); await auditar(env, eu.email, 'recusou', alvo.email); return J({ ok: true }); }
+    if (rota === 'recusar') { await KV(env).delete('user:' + alvo.email); await auditar(env, eu.email, 'recusou', alvo.email); return J({ ok: true }); }
     const nivel = b.nivel && podeDarNivel(eu, b.nivel) ? b.nivel : alvo.nivel;
     if (!podeDarNivel(eu, nivel)) return J({ error: 'permissao' }, 403);
     alvo.nivel = nivel; alvo.status = 'ativo'; alvo.aprovadoPor = eu.email;
@@ -353,7 +396,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     }
     if (Array.isArray(b.areas)) alvo.areas = areasPermitidas(eu, areasOk(b.areas));
     if (b.status === 'bloqueado' || b.status === 'ativo') alvo.status = b.status;
-    if (alvo.status === 'bloqueado') { for (const x of alvo.sessoes || []) await env.SIR_KV.delete('sess:' + x.h); alvo.sessoes = []; }
+    if (alvo.status === 'bloqueado') { for (const x of alvo.sessoes || []) await KV(env).delete('sess:' + x.h); alvo.sessoes = []; }
     await putU(env, alvo);
     await auditar(env, eu.email, 'alterou', alvo.email, [b.nivel && NOME_NIVEL[b.nivel], b.status, Array.isArray(b.areas) && 'áreas'].filter(Boolean).join(' · '));
     return J({ ok: true });
@@ -367,7 +410,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     const areas = areasPermitidas(eu, areasOk(b.areas));
     if (eu.nivel === 'gestor' && !areas.length) return J({ error: 'Escolha pelo menos uma das suas áreas' }, 400);
     const codigo = b64u(rand(18));
-    await env.SIR_KV.put('inv:' + await sha256Hex(codigo), JSON.stringify({ nivel, areas, email, por: eu.email, at: now() }), { expirationTtl: INV_TTL });
+    await KV(env).put('inv:' + await sha256Hex(codigo), JSON.stringify({ nivel, areas, email, por: eu.email, at: now() }), { expirationTtl: INV_TTL });
     await auditar(env, eu.email, 'convidou', email || '(link)', NOME_NIVEL[nivel]);
     return J({ ok: true, codigo, validade: now() + INV_TTL * 1000 });
   }
@@ -376,9 +419,9 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     if (!vêTodos(eu)) return J({ error: 'permissao' }, 403);
     const email = normEmail(b.email);
     if (!emailOk(email)) return J({ error: 'E-mail inválido' }, 400);
-    if (rota === 'remover-pre') { await env.SIR_KV.delete('pre:' + email); await auditar(env, eu.email, 'removeu pré-autorização', email); return J({ ok: true }); }
+    if (rota === 'remover-pre') { await KV(env).delete('pre:' + email); await auditar(env, eu.email, 'removeu pré-autorização', email); return J({ ok: true }); }
     if (!podeDarNivel(eu, b.nivel)) return J({ error: 'permissao' }, 403);
-    await env.SIR_KV.put('pre:' + email, JSON.stringify({ nivel: b.nivel, areas: areasOk(b.areas), por: eu.email, at: now() }));
+    await KV(env).put('pre:' + email, JSON.stringify({ nivel: b.nivel, areas: areasOk(b.areas), por: eu.email, at: now() }));
     await auditar(env, eu.email, 'pré-autorizou', email, NOME_NIVEL[b.nivel]);
     return J({ ok: true });
   }

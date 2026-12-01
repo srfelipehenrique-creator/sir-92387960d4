@@ -357,6 +357,24 @@ export class NotesStore {
     const path = new URL(request.url).pathname;
     if (path === '/mapa') return this.mapa(request);
     if (path === '/presenca') return this.presenca(request);
+    if (path === '/kv') {   /* v124: armazenamento das contas/sessões (ver auth.js) */
+      const b = await request.json(), K = 'kv:' + b.k, agora = Date.now(), st = this.state.storage;
+      if (b.op === 'put') { await st.put(K, { s: b.s, exp: b.ttl ? agora + b.ttl * 1000 : 0 }); return jsonPlain({ ok: true }, 200); }
+      if (b.op === 'del') { await st.put(K, { del: true }); return jsonPlain({ ok: true }, 200); }   /* marca: não ressuscita do KV antigo */
+      if (b.op === 'get') {
+        const v = await st.get(K);
+        if (!v) return jsonPlain({ found: false }, 200);
+        if (v.del) return jsonPlain({ found: true, del: true }, 200);
+        if (v.exp && v.exp < agora) { await st.put(K, { del: true }); return jsonPlain({ found: true, del: true }, 200); }
+        return jsonPlain({ found: true, s: v.s }, 200);
+      }
+      if (b.op === 'list') {
+        const m = await st.list({ prefix: 'kv:' + (b.prefix || '') }), keys = [], dels = [];
+        for (const [k, v] of m) { const nome = k.slice(3); (v.del || (v.exp && v.exp < agora) ? dels : keys).push(nome); }
+        return jsonPlain({ keys, dels }, 200);
+      }
+      return jsonPlain({ error: 'op' }, 400);
+    }
     if (path === '/hot') {   /* v124: chaves gravadas o tempo todo (fora do KV, que só aceita 1.000 gravações/dia) */
       const b = await request.json();
       if (b.op === 'put') { await this.state.storage.put('hot:' + b.k, b.v); return jsonPlain({ ok: true }, 200); }
