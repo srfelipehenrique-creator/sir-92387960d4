@@ -11,10 +11,10 @@ const TICKET_TAGS = [
   { key: 'tratativa',         label: 'EQUIPE ACIONADA',    bg: '#4f8fd8', fg: '#ffffff', emoji: '🔵' },
   { key: 'transferir',        label: 'TRANSFERIR',         bg: '#c9bee0', fg: '#2b2140', emoji: '🟣' },
   { key: 'falha-concorrente', label: 'FALHA CONCORRENTE',  bg: '#f7cbaa', fg: '#5a2e10', emoji: '🟠' },
-  { key: 'validacao',         label: 'VALIDAÇÃO',          bg: '#ffff00', fg: '#3a3500', emoji: '🟡' },
+  { key: 'validacao',         label: 'VALIDAR',            bg: '#c4d79b', fg: '#24320a', emoji: '🟢' },
   { key: 'conjunta',          label: 'CONJUNTA',           bg: '#f79646', fg: '#3d1a00', emoji: '🟠' },
   { key: 'area-risco',        label: 'ÁREA DE RISCO',      bg: '#ff0000', fg: '#ffffff', emoji: '🔴' },
-  { key: 'pend-encerramento', label: 'PEND. ENCERRAMENTO', bg: '#c4d79b', fg: '#24320a', emoji: '🟢' },
+  { key: 'pend-encerramento', label: 'NORMALIZADO',        bg: '#ffff00', fg: '#3a3500', emoji: '🟡' },
   { key: 'acesso',            label: 'ACESSO',             bg: '#8c8c8c', fg: '#ffffff', emoji: '⚪' },
   { key: 'indisp-tecnica',    label: 'INDISP. TÉCNICA',    bg: '#c00000', fg: '#ffffff', emoji: '🔴' },
 ];

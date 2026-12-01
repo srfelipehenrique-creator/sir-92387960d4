@@ -423,3 +423,20 @@ html:not([data-papel="dev"]) .cfg-action-btn[onclick*="openColetor"] { display: 
 .presenca-ver.ver-backup { color: #fbbf24; border-color: rgba(251,191,36,.45); }
 .presenca-min { font-size: 11px; color: var(--text-muted); }
 @media (pointer: coarse) { .presenca-ativos { min-height: 40px; } }
+
+/* v127: NORMALIZADO pisca suave no card (e na etiqueta) */
+@keyframes tk-normalizado {
+  0%, 100% { box-shadow: inset 4px 0 0 var(--tag-color), 0 0 0 0 rgba(255,255,0,0); }
+  50%      { box-shadow: inset 4px 0 0 var(--tag-color), 0 0 18px 2px rgba(255,255,0,.45); }
+}
+@keyframes tk-normalizado-pill { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+#modal-overlay tr.ticket-row[data-event-color="pend-encerramento"][data-tag-on] {
+  animation: tk-normalizado 2.4s ease-in-out infinite;
+}
+#modal-overlay tr.ticket-row[data-event-color="pend-encerramento"] .tag-pill {
+  animation: tk-normalizado-pill 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #modal-overlay tr.ticket-row[data-event-color="pend-encerramento"][data-tag-on],
+  #modal-overlay tr.ticket-row[data-event-color="pend-encerramento"] .tag-pill { animation: none; }
+}
