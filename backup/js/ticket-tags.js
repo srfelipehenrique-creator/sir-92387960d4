@@ -34,11 +34,9 @@ function renderTicketTag(row) {
   if (tag) { row.style.setProperty('--tag-color', tag.bg); row.setAttribute('data-tag-on', ''); }
   else { row.style.removeProperty('--tag-color'); row.removeAttribute('data-tag-on'); }
 
-  /* v128: a etiqueta fica embaixo do número do ticket (3ª célula), alinhada a ele */
-  const cell = row.querySelector('td:nth-child(3)');
-  if (cell) {
-    row.querySelectorAll('.tag-pill').forEach(p => p.remove());
-    cell.classList.toggle('ticket-cell-tag', !!tag);
+  const sla = row.querySelector('td.sla-col');
+  if (sla) {
+    sla.querySelector('.tag-pill')?.remove();
     if (tag) {
       const pill = document.createElement('div');
       pill.className = 'tag-pill';
@@ -47,7 +45,7 @@ function renderTicketTag(row) {
       pill.textContent = tag.label;
       pill.title = 'Clique para alterar a classificação';
       pill.addEventListener('click', e => showTagPicker(e, row));
-      cell.appendChild(pill);
+      sla.appendChild(pill);
     }
   }
 }
