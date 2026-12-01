@@ -275,6 +275,25 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     return J({ ok: true });
   }
 
+  /* v123 — "Meus dados" (LGPD): a própria pessoa altera o nome ou exclui a conta */
+  if (rota === 'eu-alterar') {
+    const nome = String(b.nome || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (nome.length < 2) return J({ error: 'Informe seu nome' }, 400);
+    eu.nome = nome; await putU(env, eu);
+    await auditar(env, eu.email, 'alterou o próprio nome', eu.email);
+    return J({ ok: true, usuario: publico(eu) });
+  }
+  if (rota === 'eu-excluir') {
+    if (eu.nivel === 'dev') {
+      const devs = (await listarUsuarios(env)).filter(u => u.nivel === 'dev' && u.status === 'ativo');
+      if (devs.length <= 1) return J({ error: 'Precisa ficar pelo menos um Desenvolvedor' }, 400);
+    }
+    for (const x of eu.sessoes || []) await env.SIR_KV.delete('sess:' + x.h);
+    await env.SIR_KV.delete('user:' + eu.email);
+    await auditar(env, eu.email, 'excluiu a própria conta', eu.email);
+    return J({ ok: true });
+  }
+
   if (rota === 'usuarios') {
     if (eu.nivel === 'apoio') return J({ error: 'permissao' }, 403);
     const todos = (await listarUsuarios(env)).filter(u => u.totpAtivo && podeVer(eu, u));
