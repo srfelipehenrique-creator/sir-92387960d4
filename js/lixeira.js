@@ -41,7 +41,11 @@ function _trashPurge() {
 function _trashLoad() {
   const v = _trashRead(LS_TRASH, []);
   _trash = Array.isArray(v) ? v : [];
-  const done = () => { _trashLoaded = true; _trashPurge(); if (_trashDirty || _trash.length) _trashSave(); _trashDirty = false; if (typeof updateTrashBadge === 'function') updateTrashBadge(); };
+  const done = () => {
+    _trashLoaded = true; _trashPurge(); if (_trashDirty || _trash.length) _trashSave(); _trashDirty = false;
+    if (typeof updateTrashBadge === 'function') updateTrashBadge();
+    try { window.dispatchEvent(new CustomEvent('sir:trash-ready')); } catch (e) {}
+  };
   if (typeof tx !== 'function') { _trashLoaded = true; _trashPurge(); return; }
   tx('snapshots', 'readonly', st => st.get('trash_v1')).then(rec => {
     const saved = rec && Array.isArray(rec.list) ? rec.list : [];
@@ -51,6 +55,16 @@ function _trashLoad() {
   }).catch(done);
 }
 function _trashSlim(i) { return { ticket: i.ticket, designacao: i.designacao, extra: i.extra, cfOrigem: i.cfOrigem, abertura: i.abertura || '' }; }
+function getTrashItemsFor(tk, cf) {
+  if (!Array.isArray(_trash) || !_trash.length) return [];
+  const out = [];
+  for (const e of _trash) {
+    if (!e || e.tk !== tk || !e.item) continue;
+    if (cf && e.item.cfOrigem !== cf) continue;
+    out.push(e.item);
+  }
+  return out;
+}
 function _trashIdTk(tk) { return tk === 'rec' ? 'rec' : 'ral'; }
 
 /* Tudo o que está em tela agora: identidade → { tk, item } */

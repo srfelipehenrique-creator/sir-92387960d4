@@ -14,16 +14,32 @@
   const ligado = () => typeof SirRecursos === 'undefined' || SirRecursos.ativo('mini');
   const N = 24, HORA = 3600000, JAN = 3, W = 200, H = 46, TOPO = 4, BASE = H - 1;
 
-  /* aberturas por hora (24 pontos + 2 de folga para a soma móvel; o último é a hora atual) */
+  /* aberturas por hora (24 pontos + 2 de folga para a soma móvel; o último é a hora atual).
+     Considera abertos + encerrados nas últimas 24h (Lixeira), sem duplicar por ticket e sem RAL associada. */
   function porHora(tk, cf, fim) {
     const v = new Array(N + JAN - 1).fill(0);
-    const lista = (typeof modalData !== 'undefined' && modalData && modalData[tk] && modalData[tk][cf]) || [];
-    for (const it of lista) {
-      const t = typeof parseAbertura === 'function' ? parseAbertura(it.abertura) : 0;
-      if (!t) continue;
-      const k = Math.floor((fim - t) / HORA);
-      if (k >= 0 && k < v.length) v[v.length - 1 - k]++;
-    }
+    const abertos = (typeof modalData !== 'undefined' && modalData && modalData[tk] && modalData[tk][cf]) || [];
+    const fechados = typeof getTrashItemsFor === 'function' ? getTrashItemsFor(tk, cf) : [];
+    const seen = new Set();
+    const normTk = s => (typeof normTicket === 'function' ? normTicket(s) : String(s || '').replace(/\s+/g, '').toUpperCase());
+    const processar = lista => {
+      for (const it of lista) {
+        if (!it) continue;
+        if (tk === 'ral' && (it.assoc || it.ralMae)) continue;
+        const kTk = normTk(it.ticket);
+        if (kTk && kTk !== 'N/D' && kTk !== 'ND') {
+          if (seen.has(kTk)) continue;
+          seen.add(kTk);
+        }
+        const t = typeof parseAbertura === 'function' ? parseAbertura(it.abertura) : 0;
+        if (!t) continue;
+        if (t - fim > 15 * 60000) continue; /* tolerância de até 15 min de relógio adiantado */
+        const k = Math.max(0, Math.floor((fim - t) / HORA));
+        if (k < v.length) v[v.length - 1 - k]++;
+      }
+    };
+    processar(abertos);
+    processar(fechados);
     return v;
   }
   /* soma móvel de 3h → curva legível; e total real das 24h */
@@ -33,10 +49,11 @@
     return { s, total: v.slice(JAN - 1).reduce((a, b) => a + b, 0) };
   }
 
-  /* Escala comum (pico do painel), recalculada quando o minuto ou os dados mudam */
+  /* Escala comum (pico do painel), recalculada quando o minuto, os dados ou a lixeira mudam */
   let escala = { k: '', max: 3 };
   function maxPainel(fim) {
-    const k = Math.floor(Date.now() / 60000) + ':' + (((typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral.ALL) || []).length) + ':' + (((typeof modalData !== 'undefined' && modalData && modalData.rec && modalData.rec.ALL) || []).length);
+    const tLen = typeof getTrashItemsFor === 'function' ? (getTrashItemsFor('ral').length + getTrashItemsFor('rec').length) : 0;
+    const k = Math.floor(Date.now() / 60000) + ':' + (((typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral.ALL) || []).length) + ':' + (((typeof modalData !== 'undefined' && modalData && modalData.rec && modalData.rec.ALL) || []).length) + ':' + tLen;
     if (escala.k === k) return escala.max;
     let m = 3;
     const cfs = typeof REGIONS !== 'undefined' ? Object.values(REGIONS).flatMap(o => Object.keys(o)) : [];
@@ -117,4 +134,17 @@
         <i class="ml-ral" aria-hidden="true"></i>RAL <i class="ml-rec" aria-hidden="true"></i>REC <span>· aberturas 24h ·</span> <b class="ml-agora" aria-hidden="true"></b>agora</span>`;
     return html.replace(/(<span class="v2-region-count">[^<]*<\/span>)/, m => m + leg);
   };
+  /* Quando a Lixeira termina de carregar do IndexedDB, atualiza os mini-gráficos já na tela */
+  window.addEventListener('sir:trash-ready', () => {
+    if (!ligado()) return;
+    escala.k = '';
+    document.querySelectorAll('#main-grid .v2-tile[data-cf]').forEach(tile => {
+      const cf = tile.dataset.cf;
+      const box = tile.querySelector(':scope > .mini-box');
+      if (!cf || !box) return;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = SirUI.miniGrafico(cf);
+      if (tmp.firstElementChild) box.replaceWith(tmp.firstElementChild);
+    });
+  });
 })();
