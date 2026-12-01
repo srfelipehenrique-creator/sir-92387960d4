@@ -1,6 +1,6 @@
 /* ══════════════════════════════════════════════════════════════
    Regras do SIR (Auto Embratel adaptado ao SIR Dashboard)
-   Áreas (Espírito Santo incl. ESRC, Rio A, Rio B), SLA (RAL 6h / REC 4h),
+   Áreas (Espírito Santo, Rio A, Rio B), SLA (RAL 6h / REC 4h),
    Critel, links do SIR (REDE 1 e REDE 2), Rota de Ação, Plantão e Voz.
    ══════════════════════════════════════════════════════════════ */
 'use strict';
@@ -35,8 +35,7 @@
         { cod: 'MTN',  nome: 'Metropolitana Norte - ES', cfs: ['RT/VTA /MTN/FFA/FO'] },
         { cod: 'MTS',  nome: 'Metropolitana Sul - ES',   cfs: ['RT/VTA /MTS/FFA/FO'] },
         { cod: 'NOR',  nome: 'Norte - ES',               cfs: ['RT/VTA /NOR/FFA/FO'] },
-        { cod: 'SUL',  nome: 'Sul - ES',                 cfs: ['RT/VTA /SUL/FFA/FO'] },
-        { cod: 'ESRC', nome: 'RC-ES - ES',               cfs: ['RC/VTA /MTP/NET/FO', 'RC/VTA /SUL/NET/FO', 'RC/VTA /NOR/NET/FO', 'RC/VTA /JM/NET/FO'] }
+        { cod: 'SUL',  nome: 'Sul - ES',                 cfs: ['RT/VTA /SUL/FFA/FO'] }
       ]
     },
     {
@@ -283,7 +282,7 @@
     };
 
     /* Lê direto de modalData (fonte única compartilhada com o 1º dashboard,
-       já incluindo ESRC e todos os tickets associados reais) → contagem 100% idêntica! */
+       e todos os tickets associados reais) → contagem 100% idêntica! */
     ['ral', 'rec'].forEach(tk => {
       const tipo = tk.toUpperCase();
       const list = (typeof modalData !== 'undefined' && modalData[tk] && modalData[tk]['ALL']) || [];

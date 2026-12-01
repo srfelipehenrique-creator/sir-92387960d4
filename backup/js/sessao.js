@@ -34,7 +34,7 @@ function sirSair(motivo) {
   if (s && typeof SIR_PUSH_URL === 'string') {
     try { fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/sair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }), keepalive: true }); } catch (e) {}
   }
-  try { localStorage.removeItem(LS_SESS); localStorage.removeItem('sir_auth_v1'); } catch (e) {}   /* Sair também tira o acesso pela chave */
+  try { localStorage.removeItem(LS_SESS); localStorage.removeItem('sir_auth_v1'); localStorage.removeItem('sir_conta_fila_v1'); } catch (e) {}   /* Sair também tira o acesso pela chave */
   location.replace('pages/login.html?sair=1' + (motivo ? '&motivo=' + encodeURIComponent(motivo) : ''));
 }
 
@@ -56,6 +56,7 @@ async function sirConferirSessao() {
       if (j.usuario) {
         const mudou = j.usuario.nivel !== s.usuario.nivel;
         s.usuario = j.usuario;
+        const nPend = _sirNomePendente(); if (nPend) s.usuario.nome = nPend;   /* v123: nome alterado ainda não chegou ao servidor */
         try { localStorage.setItem(LS_SESS, JSON.stringify(s)); } catch (e) {}
         sirAplicarNivel();
         if (mudou && typeof showActionToast === 'function') showActionToast(`Seu nível de acesso agora é ${SIR_NIVEIS[j.usuario.nivel]}`, 'info');
@@ -64,10 +65,16 @@ async function sirConferirSessao() {
   } catch (e) {}
 }
 
+/* v123: nome alterado em "Meus dados" que ainda está na fila para o servidor */
+function _sirNomePendente() {
+  try { const u = sirUsuario(); const f = JSON.parse(localStorage.getItem('sir_conta_fila_v1') || '[]') || []; const p = u && f.find(x => x.rota === 'eu-alterar' && x.email === u.email); return p && p.corpo ? p.corpo.nome : ''; } catch (e) { return ''; }
+}
+
 function sirAplicarNivel() {
   const u = sirUsuario();
   document.documentElement.dataset.papel = u ? u.nivel : '';
   _sirMenuConta();
+  if (typeof renderHdrUser === 'function') renderHdrUser();
 }
 
 function _sirMenuConta() {
@@ -94,6 +101,7 @@ function _sirMenuConta() {
       ${Array.isArray(u.ipsAtivos) ? `<span class="menu-conta-ips" title="Você pode ficar conectado em até 2 redes (IPs) ao mesmo tempo">Conectado em ${u.ipsAtivos.length || 1} de 2 redes</span>` : ''}
     </div>
     ${sirPode('usuarios') ? `<button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirUsuarios();"><i data-lucide="users"></i><span>Usuários e acessos</span></button>` : ''}
+    <button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirMeusDados();"><i data-lucide="user-cog"></i><span>Meus dados</span></button>
     <button type="button" class="menu-layout-opt" onclick="sirSair()"><i data-lucide="log-out"></i><span>Sair</span></button>`;
   if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(box.querySelectorAll('[data-lucide]')) });
 }
@@ -111,7 +119,7 @@ if (typeof canManageNote === 'function') {
 
 document.addEventListener('DOMContentLoaded', () => {
   const u = sirUsuario();
-  if (u) { try { localStorage.setItem('sir_user_name', u.nome); } catch (e) {} }
+  if (u && !_sirNomePendente()) { try { localStorage.setItem('sir_user_name', u.nome); } catch (e) {} }
   sirAplicarNivel();
   /* v105: entrou de um 3º IP e a sessão mais antiga foi encerrada */
   try {

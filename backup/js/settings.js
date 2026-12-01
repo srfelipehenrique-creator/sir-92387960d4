@@ -1,5 +1,5 @@
-﻿let userSavedAreas = JSON.parse(localStorage.getItem('sir_minhas_areas')) || [];
-let userPresets    = JSON.parse(localStorage.getItem('sir_presets'))    || [];
+let userSavedAreas = (JSON.parse(localStorage.getItem('sir_minhas_areas')) || []).filter(cf => cf !== 'ESRC');   /* v123: ESRC saiu do grupo ES */
+let userPresets    = (JSON.parse(localStorage.getItem('sir_presets')) || []).map(p => (p && Array.isArray(p.areas) ? { ...p, areas: p.areas.filter(cf => cf !== 'ESRC') } : p));
 
 function getUserSavedAreas() { return userSavedAreas; }
 function getUserPresets()    { return userPresets; }
