@@ -440,3 +440,7 @@ html:not([data-papel="dev"]) .cfg-action-btn[onclick*="openColetor"] { display: 
   #modal-overlay tr.ticket-row[data-event-color="pend-encerramento"][data-tag-on],
   #modal-overlay tr.ticket-row[data-event-color="pend-encerramento"] .tag-pill { animation: none; }
 }
+
+/* v128: etiqueta de classificação (EQUIPE ACIONADA etc.) fica na célula do ticket, embaixo do número e alinhada a ele */
+td.ticket-cell-tag { display: flex; flex-direction: column; align-items: flex-start; }
+td.ticket-cell-tag > .tag-pill { margin: 4px 0 0; }
