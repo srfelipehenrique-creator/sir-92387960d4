@@ -323,3 +323,8 @@ body.layout-v2 .inbox-section.inbox-collapsed { max-height: none; }
 @keyframes v2FavPulso { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
 @media (prefers-reduced-motion: reduce) { .v2-fav-pulso { animation: none; outline: 2px solid var(--accent); } }
 @media (max-width: 640px) { .pend-aviso { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: calc(100vw - 24px); } }
+
+/* v134: alternância simples de áreas no topo */
+.hdr-scope-alt { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hdr-scope-alt .hdr-scope-ico { font-style: normal; font-size: 13px; opacity: .7; }
+.hdr-scope-alt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -311,11 +311,12 @@ function renderV2Bar() {
     if (layout !== 'v2') { hs.innerHTML = ''; hs.hidden = true; }
     else {
       hs.hidden = false;
-      const opt = (val, lbl) => `<button type="button" class="hdr-scope-opt${scope === val ? ' on' : ''}"
-          aria-pressed="${scope === val}" onclick="setV2Scope('${val}')" ${!hasMine ? 'disabled' : ''}>${lbl}</button>`;
-      hs.innerHTML = `<div class="hdr-scope-grp${hasMine ? '' : ' dis'}" role="group" aria-label="Áreas exibidas"${hasMine ? '' : ' title="Selecione suas áreas em Minhas Áreas"'}>
-          ${opt('all', 'Todas as áreas')}<span class="hdr-scope-sep" aria-hidden="true">|</span>${opt('mine', 'Só minhas')}
-        </div>${_v2FavHTML()}`;
+      /* v134: um botão só, que alterna entre "Todas as áreas" e "Só minhas".
+         Sem áreas salvas ele não fica travado: abre "Minhas Áreas" para escolher. */
+      const proximo = !hasMine ? 'Escolher minhas áreas' : scope === 'mine' ? 'Mostrar todas as áreas' : 'Mostrar só as minhas áreas';
+      hs.innerHTML = `<button type="button" class="hdr-scope-opt hdr-scope-alt on" onclick="alternarV2Scope()"
+          title="${proximo}" aria-label="Áreas exibidas: ${scope === 'mine' ? 'só as minhas' : 'todas'}. ${proximo}">
+          <span>${scope === 'mine' ? 'Só minhas' : 'Todas as áreas'}</span><i aria-hidden="true" class="hdr-scope-ico">⇄</i></button>${_v2FavHTML()}`;
     }
   }
 
@@ -374,6 +375,14 @@ function _rerender() {
 }
 
 function setV2Scope(s) { SirStore.set('scope', s); _rerender(); }
+function alternarV2Scope() {
+  if (!getUserSavedAreas().length) {
+    if (typeof openSettings === 'function') openSettings();
+    if (typeof showActionToast === 'function') showActionToast('Escolha suas áreas para usar "Só minhas"', 'info');
+    return;
+  }
+  setV2Scope(getV2Scope() === 'mine' ? 'all' : 'mine');
+}
 function setLayout(l) { SirStore.set('layout', l); applyLayoutClass(); _rerender(); }
 
 function applyLayoutClass() {
@@ -381,7 +390,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v133';
+const SIR_APP_VERSION = 'v134';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
