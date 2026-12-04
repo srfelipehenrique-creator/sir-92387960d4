@@ -16,6 +16,46 @@ function sirSessao() {
   try { const s = JSON.parse(localStorage.getItem(LS_SESS) || 'null'); return s && s.token && s.expira > Date.now() ? s : null; } catch (e) { return null; }
 }
 function sirUsuario() { const s = sirSessao(); return s ? s.usuario : null; }
+/* v146 — "Como quer ser chamado". Fica na conta, no servidor (usuario.chamado; vazio =
+   nome completo), e vale em todos os aparelhos. No aparelho fica só qual opção foi
+   marcada (sir_chamado_v1) e os nomes já usados, para a pessoa continuar dona das notas antigas. */
+const LS_CHAMADO = 'sir_chamado_v1';
+function sirChamadoPref() {
+  const u = sirUsuario();
+  try { const p = JSON.parse(localStorage.getItem(LS_CHAMADO) || 'null'); return p && u && p.email === u.email ? p : null; } catch (e) { return null; }
+}
+function sirNomeOpcoes(nomeCompleto) {
+  const partes = String(nomeCompleto || '').trim().split(/\s+/).filter(Boolean);
+  const op = { completo: partes.join(' ') };
+  op.primeiro = partes[0] || '';
+  op['primeiro-ultimo'] = partes.length > 1 ? partes[0] + ' ' + partes[partes.length - 1] : op.primeiro;
+  return op;
+}
+function _sirChamadoPendente() {
+  try { const u = sirUsuario(); const f = JSON.parse(localStorage.getItem('sir_conta_fila_v1') || '[]') || []; const p = u && [...f].reverse().find(x => x.rota === 'eu-alterar' && x.email === u.email && x.corpo && 'chamado' in x.corpo); return p ? p.corpo.chamado : null; } catch (e) { return null; }
+}
+function sirNomeExibicao() {
+  const u = sirUsuario(); if (!u) return '';
+  return u.chamado || u.nome || '';
+}
+function sirMeusNomes() {
+  const u = sirUsuario(), p = sirChamadoPref();
+  return [...new Set([sirNomeExibicao(), u && u.nome, u && u.chamado, ...(u && Array.isArray(u.nomesAnt) ? u.nomesAnt : []), ...(p && Array.isArray(p.hist) ? p.hist : [])])].filter(Boolean);
+}
+/* Grava a escolha: devolve o nome que vai aparecer */
+function sirSalvarChamado(modo, apelido) {
+  const s = sirSessao(); if (!s || !s.usuario) return '';
+  const u = s.usuario, ant = sirChamadoPref() || {};
+  apelido = String(apelido || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+  const nome = modo === 'apelido' ? apelido : (sirNomeOpcoes(u.nome)[modo] || u.nome);
+  const chamado = nome === u.nome ? '' : nome;
+  const hist = [...new Set([...(ant.hist || []), sirNomeExibicao()].filter(Boolean))].slice(-10);
+  try { localStorage.setItem(LS_CHAMADO, JSON.stringify({ email: u.email, modo, apelido: modo === 'apelido' ? apelido : (ant.apelido || ''), hist })); } catch (e) {}
+  u.chamado = chamado;
+  try { localStorage.setItem(LS_SESS, JSON.stringify(s)); localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) {}
+  return sirNomeExibicao();
+}
+
 function sirNivel() { const u = sirUsuario(); return u ? u.nivel : ''; }
 function sirPode(acao) {
   const n = sirNivel();
@@ -53,7 +93,8 @@ async function sirConferirSessao() {
         const mudou = j.usuario.nivel !== s.usuario.nivel;
         s.usuario = j.usuario;
         const nPend = _sirNomePendente(); if (nPend) s.usuario.nome = nPend;   /* v123: nome alterado ainda não chegou ao servidor */
-        try { localStorage.setItem(LS_SESS, JSON.stringify(s)); } catch (e) {}
+        const cPend = _sirChamadoPendente(); if (cPend !== null) s.usuario.chamado = cPend;   /* v146 */
+        try { localStorage.setItem(LS_SESS, JSON.stringify(s)); localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) {}
         sirAplicarNivel();
         if (typeof _mcConferirTermos === 'function') _mcConferirTermos();   /* v130 */
         if (mudou && typeof showActionToast === 'function') showActionToast(`Seu nível de acesso agora é ${SIR_NIVEIS[j.usuario.nivel]}`, 'info');
@@ -122,7 +163,7 @@ function _sirMenuConta() {
   }
   box.innerHTML = `
     <div class="menu-conta-id" title="${escapeHtml(u.email)}">
-      <span class="menu-conta-nome">${escapeHtml(u.nome)}</span>
+      <span class="menu-conta-nome">${escapeHtml(sirNomeExibicao() || u.nome)}</span>
       <span class="menu-conta-nivel nivel-${escapeHtml(u.nivel)}">${escapeHtml(SIR_NIVEIS[u.nivel] || u.nivel)}</span>
       ${Array.isArray(u.ipsAtivos) ? `<span class="menu-conta-ips" title="Você pode ficar conectado em até 2 redes (IPs) ao mesmo tempo">Conectado em ${u.ipsAtivos.length || 1} de 2 redes</span>` : ''}
     </div>
@@ -145,7 +186,7 @@ if (typeof canManageNote === 'function') {
 
 document.addEventListener('DOMContentLoaded', () => {
   const u = sirUsuario();
-  if (u && !_sirNomePendente()) { try { localStorage.setItem('sir_user_name', u.nome); } catch (e) {} }
+  if (u && !_sirNomePendente()) { try { localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) {} }
   sirAplicarNivel();
   /* v105: entrou de um 3º IP e a sessão mais antiga foi encerrada */
   try {

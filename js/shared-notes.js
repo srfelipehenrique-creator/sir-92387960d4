@@ -19,7 +19,20 @@ let _snLastPull = 0, _snPulling = false, _snKeyAsked = false;
 
 function _snUrl()  { return typeof _pushUrl === 'function' ? _pushUrl() : ''; }
 function _snKey()  { return typeof _pushKey === 'function' ? _pushKey() : ''; }
-function _snUser() { try { return localStorage.getItem(LS_USER_NAME) || ''; } catch (e) { return ''; } }
+function _snUser() {
+  if (typeof sirNomeExibicao === 'function') { const n = sirNomeExibicao(); if (n) return n; }   /* v146: nome da conta, como a pessoa quer ser chamada */
+  try { return localStorage.getItem(LS_USER_NAME) || ''; } catch (e) { return ''; }
+}
+/* v146: todos os nomes desta pessoa (atual, cadastro e apelidos anteriores) */
+function _snMeusNomes() {
+  const l = typeof sirMeusNomes === 'function' ? sirMeusNomes() : [];
+  return [...l, _snUser()].filter(Boolean).map(_snNormName);
+}
+/* Nome com que a nota foi escrita, se for minha (o servidor confere o autor pelo nome) */
+function _snAutorDaNota(n) {
+  if (n && n.by && _snMeusNomes().includes(_snNormName(n.by))) return n.by;
+  return _snUser();
+}
 function sharedNotesReady() { return !!(_snUrl() && location.protocol === 'https:'); }
 function _snNewId() { return 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
@@ -75,11 +88,14 @@ function _snWhen(ts) {
 function _snNormName(v) { return String(v || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' '); }
 function canManageNote(n) {
   if (!n || !n.by) return true;
-  const me = _snNormName(_snUser());
-  return !!me && me === _snNormName(n.by);
+  return _snMeusNomes().includes(_snNormName(n.by));
 }
 function noteMetaText(n) {
   return `${n.by ? n.by + ' · ' : ''}${_snWhen(n.at)}${n.et ? ' (editada)' : ''}`;
+}
+/* v146: nome de quem escreveu em destaque, antes do horário */
+function noteMetaHTML(n) {
+  return `${n.by ? `<span class="note-by">${escapeHtml(n.by)}</span> · ` : ''}${escapeHtml(_snWhen(n.at))}${n.et ? ' (editada)' : ''}`;
 }
 
 /* ── Desenho da célula de notas ── */
@@ -94,7 +110,7 @@ function renderNotesCell(row) {
       <div class="note-item" data-nid="${escapeHtml(n.i)}">
         <div class="note-text">${escapeHtml(n.t)}</div>
         <div class="note-foot">
-          <span class="note-meta">${escapeHtml(noteMetaText(n))}</span>
+          <span class="note-meta" title="${escapeHtml(noteMetaText(n))}">${noteMetaHTML(n)}</span>
           ${canManageNote(n) ? `<button type="button" class="note-btn" data-act="edit" title="Editar nota" aria-label="Editar nota">✎</button>
           <button type="button" class="note-btn note-del" data-act="del" title="Excluir nota" aria-label="Excluir nota">✕</button>` : `<span class="note-lock" title="Só ${escapeHtml(n.by)} pode editar ou excluir esta nota" aria-label="Nota de outra pessoa">🔒</span>`}
         </div>
@@ -105,6 +121,7 @@ function renderNotesCell(row) {
       ? mapaBotaoHTML(String(row.dataset.identity || '').startsWith('rec') ? 'rec' : 'ral', { ticket: row.dataset.ticket }) : '');
 }
 
+function _snLogado() { return typeof sirUsuario === 'function' && !!sirUsuario() && !!_snUser(); }
 function _snInputHTML(value, withName) {
   return `<div class="obs-input-wrap${withName ? ' with-name' : ''}">
     <div class="obs-input-row">
@@ -112,7 +129,9 @@ function _snInputHTML(value, withName) {
       <button class="btn-obs-confirm" title="Salvar">✓</button>
       <button class="btn-obs-cancel" title="Cancelar">×</button>
     </div>
-    ${withName ? `<label class="note-who" title="Responsável pela nota">
+    ${withName && _snLogado() ? `<div class="note-who note-who-conta">Nota como <b>${escapeHtml(_snUser())}</b>
+      <button type="button" class="note-who-alt" onclick="event.stopPropagation(); if (typeof abrirMeusDados === 'function') abrirMeusDados()" title="Escolher como quer ser chamado">alterar</button>
+    </div>` : withName ? `<label class="note-who" title="Responsável pela nota">
       <span>Responsável</span>
       <input type="text" class="note-who-input" maxlength="30" placeholder="Nome" autocomplete="name" value="${escapeHtml(_snUser())}">
     </label>` : ''}
@@ -149,7 +168,8 @@ async function notesOp(identity, op, args = {}) {
     }
   }
   const list = getTicketNotes(identity).filter(n => n.i !== 'legacy' || op !== 'del' || args.nid !== 'legacy');
-  const user = (op === 'add' && args.by !== undefined) ? args.by : _snUser();
+  const alvoNota = (op === 'edit' || op === 'del') ? getTicketNotes(identity).find(x => x.i === args.nid) : null;
+  const user = (op === 'add' && args.by) ? args.by : alvoNota ? _snAutorDaNota(alvoNota) : _snUser();
   let nid = args.nid;
   if (op === 'add') { nid = _snNewId(); list.push({ i: nid, t: args.text, by: user, at: Date.now() }); }
   if (op === 'edit') { const n = list.find(x => x.i === nid); if (n) { n.t = args.text; n.et = Date.now(); } }

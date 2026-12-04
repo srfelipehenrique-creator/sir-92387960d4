@@ -34,7 +34,6 @@ img, video { height: auto; }
 
 /* ── 2. Telefone pequeno / tela externa de dobrável (≤ 320px) ─────────────── */
 @media (max-width: 320px) {
-  html { font-size: 15px; }
   header, body.layout-v2 header { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
   body.layout-v2 .page-shell, .page-shell { padding-left: 8px !important; padding-right: 8px !important; }
   .header-actions, .footer-ctrls { flex-wrap: wrap; gap: 4px; }

@@ -328,3 +328,19 @@ body.layout-v2 .inbox-section.inbox-collapsed { max-height: none; }
 .hdr-scope-alt { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .hdr-scope-alt .hdr-scope-ico { font-style: normal; font-size: 13px; opacity: .7; }
 .hdr-scope-alt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* v146: "Como quer ser chamado" em Minha conta */
+.md-chamado { border: 0; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.md-chamado legend { padding: 0; margin-bottom: 6px; }
+.md-opt {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line-strong, rgba(255,255,255,.16));
+}
+.md-opt:hover { background: var(--bg-hover); }
+.md-opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft, rgba(99,102,241,.1)); }
+.md-opt input[type="radio"] { accent-color: var(--accent); width: 16px; height: 16px; flex: none; margin: 0; }
+.md-opt > span { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.md-opt b { font-size: 14px; color: var(--text-main); }
+.md-opt small { font-size: 11px; color: var(--text-muted); }
+.md-opt-apelido .md-inp { min-height: 32px; padding: 5px 8px; }
+.md-chamado .md-inline { margin-top: 4px; }
