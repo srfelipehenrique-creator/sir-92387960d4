@@ -250,8 +250,8 @@ self.onmessage = async function(e) {
     try {
       let ralText = null, recText = null, src = 'publica', srcAt = 0, merged = false;
       const ts = Date.now();
-      /* 1º (principal): seu repositório GitHub (srfelipehenrique-creator/sir-dados) */
-      try {
+      /* 1º (principal): seu repositório GitHub (srfelipehenrique-creator/sir-dados) — desligado na v143 */
+      if (ralUrl) try {
         const [ralResp, recResp, stResp] = await Promise.all([
           fetchLimite(`${ralUrl}?_=${ts}`, { cache: 'no-store' }, 15000),
           fetchLimite(`${recUrl}?_=${ts}`, { cache: 'no-store' }, 15000),
