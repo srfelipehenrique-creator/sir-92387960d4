@@ -907,8 +907,11 @@ async function avisarPendente(env, alvo) {
 }
 
 /* ─────────────────────────── API ─────────────────────────── */
+/* v142: a chave compartilhada (acesso sem conta) deixa de valer em 03/12/2026 às 23:59 (Brasília).
+   Depois disso só entra quem tem conta aprovada (e-mail + senha + autenticador). */
+const FIM_CHAVE = Date.parse('2026-12-04T02:59:00Z');
 async function chaveCompartilhada(env, key) {
-  if (!key || !env.KEY_HASH) return false;
+  if (!key || !env.KEY_HASH || Date.now() >= FIM_CHAVE) return false;
   return (await sha256Hex(String(key).trim())) === env.KEY_HASH;
 }
 /* v104: vale a chave compartilhada OU o token de uma sessão ativa (login com 2 fatores) */

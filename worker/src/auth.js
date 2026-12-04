@@ -36,7 +36,10 @@ async function sha256Hex(s) { return hex(await crypto.subtle.digest('SHA-256', e
 const rand = n => crypto.getRandomValues(new Uint8Array(n));
 const b64u = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const normEmail = e => String(e || '').trim().toLowerCase();
-const emailOk = e => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(e);
+/* v142: só e-mails da Claro ou do Gmail */
+const DOMINIOS = ['claro.com.br', 'gmail.com', 'gmail.com.br'];
+const emailOk = e => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(e) && DOMINIOS.includes(e.split('@').pop());
+const ERRO_DOMINIO = 'Use um e-mail @claro.com.br ou @gmail.com';
 const areasOk = a => (Array.isArray(a) ? a : []).map(x => String(x).toUpperCase().trim()).filter(x => /^[A-Z0-9]{2,5}$/.test(x)).slice(0, 40);
 const now = () => Date.now();
 
@@ -301,7 +304,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
   /* ── Cadastro (passo 1): cria a conta e devolve o segredo do autenticador ── */
   if (rota === 'cadastro') {
     const email = normEmail(b.email), nome = String(b.nome || '').trim().slice(0, 60), senha = String(b.senha || '');
-    if (!emailOk(email)) return J({ error: 'E-mail inválido' }, 400);
+    if (!emailOk(email)) return J({ error: ERRO_DOMINIO }, 400);
     if (nome.length < 3) return J({ error: 'Informe seu nome' }, 400);
     if (senha.length < 10) return J({ error: 'A senha precisa ter pelo menos 10 caracteres' }, 400);
     if (senha.length > 200) return J({ error: 'Senha longa demais' }, 400);
@@ -335,11 +338,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
     }
     /* Refazendo um cadastro que não terminou: mantém o que convite/pré-autorização já deram */
     if (ja && !ja.totpAtivo && ja.status === 'ativo' && origem === 'cadastro') { nivel = ja.nivel; status = ja.status; areas = ja.areas; origem = ja.origem; por = ja.aprovadoPor || ''; }
-    /* 1º Desenvolvedor: com a chave atual do SIR, só enquanto não houver nenhum */
-    if (b.chave && !(await KV(env).get('auth:dev'))) {
-      if (!(await chaveValida(b.chave))) return J({ error: 'Chave de acesso incorreta' }, 403);
-      nivel = 'dev'; status = 'ativo'; origem = 'primeiro-dev'; areas = [];
-    }
+    /* v142: o cadastro do 1º Desenvolvedor pela chave foi retirado (o Desenvolvedor já tem conta) */
     if (origem === 'cadastro' && status === 'pendente' && areas.length !== 1) return J({ error: 'Escolha a sua área de origem' }, 400);
     const sal = hex(rand(16)), regToken = b64u(rand(18));
     /* Só o necessário para o painel funcionar: nome, e-mail, nível, área, senha cifrada, 2º fator e o aceite dos termos */
@@ -531,7 +530,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
     const nivel = b.nivel || 'apoio';
     if (!podeDarNivel(eu, nivel)) return J({ error: 'permissao' }, 403);
     const email = b.email ? normEmail(b.email) : '';
-    if (email && !emailOk(email)) return J({ error: 'E-mail inválido' }, 400);
+    if (email && !emailOk(email)) return J({ error: ERRO_DOMINIO }, 400);
     const areas = areasPermitidas(eu, areasOk(b.areas));
     if ((eu.nivel === 'gestor' || (eu.nivel === 'gmaster' && (eu.areas || []).length)) && !areas.length) return J({ error: 'Escolha pelo menos uma das suas áreas' }, 400);
     const codigo = b64u(rand(18));
@@ -543,7 +542,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
   if (rota === 'pre-autorizar' || rota === 'remover-pre') {
     if (!vêTodos(eu)) return J({ error: 'permissao' }, 403);
     const email = normEmail(b.email);
-    if (!emailOk(email)) return J({ error: 'E-mail inválido' }, 400);
+    if (rota !== 'remover-pre' && !emailOk(email)) return J({ error: ERRO_DOMINIO }, 400);
     if (rota === 'remover-pre') { await KV(env).delete('pre:' + email); await auditar(env, eu.email, 'removeu pré-autorização', email); return J({ ok: true }); }
     if (!podeDarNivel(eu, b.nivel)) return J({ error: 'permissao' }, 403);
     await KV(env).put('pre:' + email, JSON.stringify({ nivel: b.nivel, areas: areasOk(b.areas), por: eu.email, at: now() }));

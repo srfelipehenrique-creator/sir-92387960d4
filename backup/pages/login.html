@@ -100,18 +100,13 @@
       <p class="sub" id="cad-sub">Seu acesso fica pendente até o gestor imediato da sua área (ou um nível acima) aprovar. Todo cadastro entra como Apoio técnico.</p>
       <div class="msg info" id="cad-convite" hidden></div>
       <label>Nome<input id="cad-nome" autocomplete="name" required maxlength="60"></label>
-      <label>E-mail<input type="email" id="cad-email" autocomplete="username" required inputmode="email"></label>
+      <label>E-mail (@claro.com.br ou @gmail.com)<input type="email" id="cad-email" autocomplete="username" required inputmode="email" placeholder="nome@claro.com.br"></label>
       <label>Senha (mínimo 10 caracteres)<input type="password" id="cad-senha" autocomplete="new-password" required minlength="10"></label>
       <label>Repita a senha<input type="password" id="cad-senha2" autocomplete="new-password" required minlength="10"></label>
       <div id="cad-areas-box">
         <label style="margin-bottom:6px" id="cad-areas-rot">Sua área de origem (escolha uma)</label>
         <div class="areas" id="cad-areas" role="radiogroup" aria-labelledby="cad-areas-rot"></div>
       </div>
-      <details id="cad-dev">
-        <summary>Primeiro acesso do Desenvolvedor</summary>
-        <label>Chave de acesso atual do SIR<input type="password" id="cad-chave" autocomplete="off"></label>
-        <p class="sub" style="margin:6px 0 0">Só vale uma vez, enquanto ainda não existir nenhum Desenvolvedor.</p>
-      </details>
       <label class="termos"><input type="checkbox" id="cad-termos" required>
         <span>Li e aceito os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso e Privacidade</a>. Só são guardados nome, e-mail, área, nível e os dados de segurança do acesso.</span></label>
       <div class="msg" id="cad-msg" role="alert" aria-live="polite"></div>
@@ -212,7 +207,7 @@
     aba('cad');
     $('cad-convite').hidden = false;
     $('cad-convite').textContent = 'Você recebeu um convite: o nível e as áreas já vêm definidos por quem convidou e o acesso fica liberado assim que você ativar o autenticador.';
-    $('cad-sub').hidden = true; $('cad-areas-box').hidden = true; $('cad-dev').hidden = true;
+    $('cad-sub').hidden = true; $('cad-areas-box').hidden = true;
   }
 
   /* ── Recuperar senha (v124) ── */
@@ -254,12 +249,12 @@
     const f = e.currentTarget;
     if ($('cad-senha').value !== $('cad-senha2').value) { msg($('cad-msg'), 'As senhas não são iguais'); $('cad-senha2').focus(); return; }
     const area = (document.querySelector('#cad-areas input:checked') || {}).value || '';
-    const chave = $('cad-chave').value.trim();
-    if (!convite && !chave && !area) { msg($('cad-msg'), 'Escolha a sua área de origem'); return; }
+    if (!/@(claro\.com\.br|gmail\.com|gmail\.com\.br)$/i.test($('cad-email').value.trim())) { msg($('cad-msg'), 'Use um e-mail @claro.com.br ou @gmail.com'); $('cad-email').focus(); return; }
+    if (!convite && !area) { msg($('cad-msg'), 'Escolha a sua área de origem'); return; }
     if (!$('cad-termos').checked) { msg($('cad-msg'), 'Leia e aceite os Termos de Uso e Privacidade para continuar'); $('cad-termos').focus(); return; }
     ocupado(f, true); msg($('cad-msg'), '');
     try {
-      const j = await api('cadastro', { nome: $('cad-nome').value, email: $('cad-email').value, senha: $('cad-senha').value, area: area || undefined, termos: SIR_TERMOS_VERSAO, convite: convite || undefined, chave: chave || undefined, regToken: regToken || undefined });
+      const j = await api('cadastro', { nome: $('cad-nome').value, email: $('cad-email').value, senha: $('cad-senha').value, area: area || undefined, termos: SIR_TERMOS_VERSAO, convite: convite || undefined, regToken: regToken || undefined });
       regToken = j.regToken || '';
       pend = { email: $('cad-email').value, senha: $('cad-senha').value };
       try { const q = qrcode(0, 'M'); q.addData(j.otpauth); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
