@@ -9,6 +9,69 @@
 (function () {
   const ligado = () => typeof SirRecursos === 'undefined' || SirRecursos.ativo('netflix');
 
+  /* v154 — no computador o Hero ocupa a largura toda e o bloco da direita
+     (medidores + Novas Entradas, que o Hero já mostra) sai da tela.
+     A lista completa abre por cima, pelo "Ver todas" / "Novas entradas". */
+  const MQ_PC = window.matchMedia ? matchMedia('(min-width: 1101px)') : null;
+  const MQ_DOBRA = window.matchMedia ? matchMedia('(horizontal-viewport-segments: 2)') : null;   /* dobrável aberto: mantém a lista na 2ª tela */
+  let _voltaFoco = null;
+  function posicionarHero(el) {
+    const largo = !!(MQ_PC && MQ_PC.matches) && !(MQ_DOBRA && MQ_DOBRA.matches) && ligado() && !!el && !el.hidden;
+    document.body.classList.toggle('nf-hero-largo', largo);
+    if (!largo) fecharEntradas();
+    if (!el) return;
+    const shell = document.querySelector('.page-shell');
+    const col = document.querySelector('.v2-dash-col');
+    const grid = document.getElementById('main-grid');
+    if (largo && shell && el.parentNode !== shell) shell.insertBefore(el, shell.firstChild);
+    else if (!largo && col && grid && grid.parentNode === col && el.parentNode !== col) col.insertBefore(el, grid);
+    if (typeof sirFitTela === 'function') sirFitTela();
+  }
+  function _botaoFechar(sec) {
+    if (sec.querySelector('.nf-inbox-fechar')) return;
+    const alvo = sec.querySelector('.inbox-header > div:last-child') || sec;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'nf-inbox-fechar'; b.textContent = '×';
+    b.title = 'Fechar'; b.setAttribute('aria-label', 'Fechar novas entradas');
+    b.addEventListener('click', fecharEntradas);
+    alvo.appendChild(b);
+  }
+  function abrirEntradas(origem) {
+    const sec = document.getElementById('inbox-section');
+    if (!sec) return;
+    if (typeof setInboxBodyVisible === 'function') setInboxBodyVisible(true);
+    if (!document.body.classList.contains('nf-hero-largo')) {
+      sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (!document.body.classList.contains('nf-entradas-aberto')) _voltaFoco = origem || document.activeElement;
+    _botaoFechar(sec);
+    sec.setAttribute('role', 'dialog');
+    sec.setAttribute('aria-label', 'Novas entradas');
+    document.body.classList.add('nf-entradas-aberto');
+    const b = sec.querySelector('.nf-inbox-fechar');
+    if (b) b.focus({ preventScroll: true });
+  }
+  function fecharEntradas() {
+    if (!document.body.classList.contains('nf-entradas-aberto')) return;
+    document.body.classList.remove('nf-entradas-aberto');
+    const sec = document.getElementById('inbox-section');
+    if (sec) { sec.removeAttribute('role'); sec.removeAttribute('aria-label'); }
+    if (_voltaFoco && document.contains(_voltaFoco) && _voltaFoco.offsetParent) _voltaFoco.focus({ preventScroll: true });
+    _voltaFoco = null;
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !document.body.classList.contains('nf-entradas-aberto')) return;
+    /* com uma janela aberta por cima (ex.: ticket aberto pela lista), o Esc fecha só ela */
+    if (!document.querySelector('.modal-overlay.active')) fecharEntradas();
+  });
+  document.addEventListener('pointerdown', e => {
+    if (!document.body.classList.contains('nf-entradas-aberto')) return;
+    const sec = document.getElementById('inbox-section');
+    if (sec && !sec.contains(e.target) && !e.target.closest('[data-nf-act="inbox"], .modal-overlay, .nt-card')) fecharEntradas();
+  }, true);
+  [MQ_PC, MQ_DOBRA].forEach(mq => { if (mq && mq.addEventListener) mq.addEventListener('change', () => posicionarHero(document.getElementById('nf-hero'))); });
+
   function esc(s) {
     return typeof escapeHtml === 'function'
       ? escapeHtml(s)
@@ -155,11 +218,7 @@
         else if (act === 'siglas' && typeof openSiglas === 'function') openSiglas();
         else if (act === 'areas' && typeof openSettings === 'function') openSettings();
         else if (act === 'inbox') {
-          const sec = document.getElementById('inbox-section');
-          if (sec) {
-            if (sec.classList.contains('inbox-collapsed') && typeof toggleInboxBody === 'function') toggleInboxBody(true);
-            sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }
+          abrirEntradas(btn);
         }
         else if (act === 'buscar') {
           const cmdBtn = document.getElementById('btn-cmd');
@@ -178,11 +237,13 @@
     const existing = document.getElementById('nf-hero');
     if (!ligado()) {
       if (existing) existing.hidden = true;
+      posicionarHero(existing);
       return;
     }
     const el = garantirHero();
     if (!el) return;
     el.hidden = false;
+    posicionarHero(el);
 
     const d = calcularResumo();
     const critico = d.top[0] && d.top[0].crit;
@@ -442,5 +503,6 @@
   });
 
   /* API pública mínima (usada pelos ganchos acima e por verificações) */
-  window.SirNetflix = { renderHero, renderTicker, calcularResumo };
+  window.SirNetflix = { renderHero, renderTicker, calcularResumo, abrirEntradas, fecharEntradas,
+    inboxOculta: () => document.body.classList.contains('nf-hero-largo') && !document.body.classList.contains('nf-entradas-aberto') };
 })();

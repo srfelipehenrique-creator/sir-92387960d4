@@ -39,6 +39,8 @@ function _ntContainer() {
 
 /* Avisos de RAL/REC novas: aparecem só dentro do cartão "Novas Entradas" */
 function _ntInboxContainer() {
+  /* v154: com a lista escondida (Hero largo no computador), o aviso sai no canto da tela */
+  if (typeof SirNetflix !== 'undefined' && SirNetflix.inboxOculta && SirNetflix.inboxOculta()) return _ntContainer();
   let c = document.getElementById('inbox-notify');
   if (c) return c;
   const sec = document.getElementById('inbox-section');
@@ -152,7 +154,8 @@ function _ntSummaryCard(rest) {
   _ntShowCard(html, card => {
     card.querySelector('[data-act="inbox"]').addEventListener('click', () => {
       const sec = document.getElementById('inbox-section');
-      if (sec) { if (!appState.inboxBodyVisible && typeof toggleInboxBody === 'function') toggleInboxBody(); sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      if (typeof SirNetflix !== 'undefined' && SirNetflix.abrirEntradas && document.body.classList.contains('nf-hero-largo')) SirNetflix.abrirEntradas();
+      else if (sec) { if (!appState.inboxBodyVisible && typeof toggleInboxBody === 'function') toggleInboxBody(); sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       _ntRemove(card);
     });
   }, true);
@@ -262,6 +265,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (d.type !== 'sir-notification-click') return;
       if (d.pendentes) { if (typeof abrirUsuarios === 'function') abrirUsuarios('pend'); return; }   /* v132 */
       if (d.cf) notifyOpenTicket(d.cf, d.tk, d.ticket);
+      else if (typeof SirNetflix !== 'undefined' && SirNetflix.abrirEntradas && document.body.classList.contains('nf-hero-largo')) SirNetflix.abrirEntradas();
       else document.getElementById('inbox-section')?.scrollIntoView({ behavior: 'smooth' });
     });
   }

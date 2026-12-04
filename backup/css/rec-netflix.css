@@ -1387,3 +1387,32 @@ html[class] body.layout-v2 .v2-regions .v2-tiles>.v2-tile.v2-open{grid-column:sp
   html.rec-netflix .nf-hero-sla { gap: 6px 16px; }
   html.rec-netflix .nf-sla-pct { font-size: 17px; }
 }
+
+/* ── v154 — Computador: Hero na largura toda; sai o bloco da direita repetido ──
+   Os medidores "RAL/REC no prazo" e a lista Novas Entradas já aparecem no Hero
+   (descritivo + letreiro). A lista completa abre por cima pelo "Ver todas". */
+html.rec-netflix #hud-prazo { display: none !important; }
+@media (min-width: 1101px) {   /* a classe nf-hero-largo (JS) já exclui o dobrável aberto */
+  html.rec-netflix body.layout-v2.nf-hero-largo .page-shell {
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "hero hero" "bar inbox" "dash inbox";
+  }
+  html.rec-netflix body.layout-v2.nf-hero-largo .page-shell > #nf-hero { grid-area: hero; min-width: 0; margin-bottom: 0; }
+  html.rec-netflix body.layout-v2.nf-hero-largo:not(.nf-entradas-aberto) #inbox-section { display: none !important; }
+  html.rec-netflix body.layout-v2.nf-hero-largo.nf-entradas-aberto #inbox-section {
+    position: fixed !important; top: 72px; right: 20px; z-index: 950;
+    width: min(420px, calc(100vw - 40px));
+    max-height: calc(100dvh - 140px) !important;
+    display: flex !important; flex-direction: column;
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.6) !important;
+  }
+}
+.nf-inbox-fechar { display: none; }
+body.nf-entradas-aberto .nf-inbox-fechar {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 32px; height: 32px; padding: 0; border-radius: 6px;
+  background: transparent; border: 1px solid var(--line); color: var(--text-main);
+  font-size: 20px; line-height: 1; cursor: pointer;
+}
+body.nf-entradas-aberto .nf-inbox-fechar:hover { background: color-mix(in srgb, var(--text-main) 10%, transparent); }
+body.nf-entradas-aberto .nf-inbox-fechar:focus-visible { outline: 2px solid var(--accent, #E50914); outline-offset: 2px; }
