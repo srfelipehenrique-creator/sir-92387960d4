@@ -14,6 +14,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="SIR">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<script>/* v144: ícone verde na versão backup (mesmo código nas duas; decide pelo endereço) */
+(function () { if (!/\/backup\//.test(location.pathname)) return;
+  var novo = { icon: 'icon-backup.svg', 'apple-touch-icon': 'apple-touch-icon-backup.png', manifest: 'manifest-backup.json' };
+  document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"],link[rel="manifest"]').forEach(function (l) {
+    var h = l.getAttribute('href'), base = /^https?:/.test(h) ? 'assets/' : h.replace(/[^\/]*$/, '');
+    l.href = base + novo[l.rel]; if (l.rel === 'icon') l.type = 'image/svg+xml';
+  }); })();</script>
 <script>
   /* Porta de entrada (v130): só entra com sessão válida (e-mail + senha + código do autenticador).
      A chave antiga (sir_auth_v1) não abre mais o painel (o valor fica no aparelho porque a principal ainda o usa). Sem sessão → tela de login. */

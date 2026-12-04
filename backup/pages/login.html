@@ -8,6 +8,13 @@
 <title>SIR · Entrar</title>
 <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="../assets/manifest.json">
+<script>/* v144: ícone verde na versão backup (mesmo código nas duas; decide pelo endereço) */
+(function () { if (!/\/backup\//.test(location.pathname)) return;
+  var novo = { icon: 'icon-backup.svg', 'apple-touch-icon': 'apple-touch-icon-backup.png', manifest: 'manifest-backup.json' };
+  document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"],link[rel="manifest"]').forEach(function (l) {
+    var h = l.getAttribute('href'), base = /^https?:/.test(h) ? 'assets/' : h.replace(/[^\/]*$/, '');
+    l.href = base + novo[l.rel]; if (l.rel === 'icon') l.type = 'image/svg+xml';
+  }); })();</script>
 <!-- v104: login com e-mail, senha e código do Google/Microsoft Authenticator.
      Cadastro por convite (link) ou pendente de aprovação do gestor/gerência. -->
 <style>
