@@ -1448,5 +1448,5 @@ html.rec-netflix body.high-contrast :is(.nf-tk-onoff, .nf-tk-vel) { color: var(-
   .nf-tk-onoff, .nf-tk-vel { min-width: 44px; min-height: 44px; justify-content: center; padding: 0 8px; }
 }
 @media (max-width: 640px) {   /* v156: no celular sobra espaço para o letreiro passar */
-  .nf-tk-label .nf-tk-lbl-txt { display: none; }
+  body.sir-previa .nf-tk-label .nf-tk-lbl-txt { display: none; }
 }

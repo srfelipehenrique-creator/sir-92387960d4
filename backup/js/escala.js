@@ -89,7 +89,7 @@
 
   /* ── Quem pode o quê ── */
   function usuario() { return typeof sirUsuario === 'function' ? (sirUsuario() || null) : null; }
-  function podeVer() { const u = usuario(); return !!u && NIVEIS_VER.includes(u.nivel); }
+  function podeVer() { const u = usuario(); return !!u && NIVEIS_VER.includes(u.nivel) && (typeof sirPrevia !== 'function' || sirPrevia()); }
   function podeEditar(cf) {
     const u = usuario(); if (!u) return false;
     if (u.nivel === 'dev' || u.nivel === 'gerencia') return true;

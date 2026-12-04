@@ -57,6 +57,13 @@ function sirSalvarChamado(modo, apelido) {
 }
 
 function sirNivel() { const u = sirUsuario(); return u ? u.nivel : ''; }
+/* v158 — Prévia do desenvolvedor: novidades em teste aparecem só para o nível Desenvolvedor.
+   Para liberar a todos, troque SIR_PREVIA_DEV para false. A classe body.sir-previa liga o CSS das novidades. */
+const SIR_PREVIA_DEV = true;
+function sirPrevia() { return !SIR_PREVIA_DEV || sirNivel() === 'dev'; }
+function sirPreviaAplicar() { if (document.body) document.body.classList.toggle('sir-previa', sirPrevia()); }
+document.addEventListener('DOMContentLoaded', sirPreviaAplicar);
+window.addEventListener('storage', e => { if (!e.key || e.key === LS_SESS) sirPreviaAplicar(); });
 function sirPode(acao) {
   const n = sirNivel();
   const regras = {

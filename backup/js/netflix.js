@@ -242,6 +242,7 @@
 
   function renderHero() {
     const existing = document.getElementById('nf-hero');
+    if (typeof sirPreviaAplicar === 'function') sirPreviaAplicar();
     if (!ligado()) {
       if (existing) existing.hidden = true;
       posicionarHero(existing);
@@ -369,7 +370,9 @@
     { k: 'devagar', nome: 'Devagar',     seg: 14 },
     { k: 'mod',     nome: 'Moderado',    seg: 10 }
   ];
+  const tkPrevia = () => typeof sirPrevia !== 'function' || sirPrevia();
   function tkPref() {
+    if (!tkPrevia()) return { on: true, vel: 'mod', fixo: true };   /* fora da prévia: como na v155 */
     let p = {};
     try { p = JSON.parse(localStorage.getItem(LS_TK) || '{}') || {}; } catch (e) { p = {}; }
     return { on: p.on !== false, vel: TK_VEL.some(v => v.k === p.vel) ? p.vel : 'mod' };
@@ -389,7 +392,7 @@
     _tickLast = entradas;
     const pref = tkPref();
     const vel = TK_VEL.find(v => v.k === pref.vel) || TK_VEL[2];
-    const sig = (pref.on ? '1' : '0') + vel.k + '#' + entradas.map(e => e.tk + e.ticket).join('|');
+    const sig = (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + '#' + entradas.map(e => e.tk + e.ticket).join('|');
     if (sig === _tickSig && !box.hidden) return;   /* nada mudou: deixa correndo */
     _tickSig = sig;
     box.hidden = false;
@@ -410,7 +413,7 @@
     box.classList.toggle('nf-tk-off', !pref.on);
     const iVel = TK_VEL.indexOf(vel);
     const proxVel = TK_VEL[(iVel + 1) % TK_VEL.length];
-    const ctrl = `
+    const ctrl = pref.fixo ? '' : `
       <button type="button" class="nf-tk-onoff" data-nf-act="tk-onoff" aria-pressed="${pref.on}"
         title="${pref.on ? 'Desligar o letreiro' : 'Ligar o letreiro'}" aria-label="Letreiro ${pref.on ? 'ligado' : 'desligado'} — ${pref.on ? 'desligar' : 'ligar'}">
         <span class="nf-tk-sw" aria-hidden="true"></span><span class="nf-tk-ctl-txt">Letreiro</span>

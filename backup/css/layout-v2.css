@@ -251,7 +251,7 @@ body.fit-tela .v2-kpis:not(.v2-kpis-mine) .v2-kpi-btn { padding-left: 6px; paddi
 
 /* ── v156 — Card em vermelho pulsa devagar: brilho fraco ↔ forte, só por fora do card
    (sombra/borda), para chamar a atenção sem ofuscar os números. ── */
-body.layout-v2 .v2-tile:has(.v2-cell.v2-crit):not(.hud-crit-novo) {
+body.layout-v2.sir-previa .v2-tile:has(.v2-cell.v2-crit):not(.hud-crit-novo) {
   animation: sirCritPulso 3.6s ease-in-out infinite;
 }
 @keyframes sirCritPulso {
@@ -267,7 +267,7 @@ body.layout-v2 .v2-tile:has(.v2-cell.v2-crit):not(.hud-crit-novo) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  body.layout-v2 .v2-tile:has(.v2-cell.v2-crit):not(.hud-crit-novo) {
+  body.layout-v2.sir-previa .v2-tile:has(.v2-cell.v2-crit):not(.hud-crit-novo) {
     animation: none;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--v2-crit) 60%, transparent), 0 0 14px 2px color-mix(in srgb, var(--v2-crit) 30%, transparent);
   }
