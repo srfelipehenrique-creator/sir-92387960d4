@@ -404,7 +404,7 @@
   async function publishLiveSnapshotToCloud(ralCsv, recCsv, usuario) {
     if (!ralCsv || !recCsv) return { ok: false, motivo: 'vazio' };
     const url = (typeof SIR_PUSH_URL === 'string' && SIR_PUSH_URL) ? SIR_PUSH_URL.replace(/\/+$/, '') : '';
-    const key = (() => { try { const s = typeof sirSessao === 'function' ? sirSessao() : null; return (s && s.token) || localStorage.getItem('sir_push_key') || ''; } catch (e) { return ''; } })();
+    const key = (() => { try { return localStorage.getItem('sir_push_key') || ''; } catch (e) { return ''; } })();
     if (!url || !key) return { ok: false, motivo: 'sem_chave' };
     const tr = await fetch(url + '/collector/token', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

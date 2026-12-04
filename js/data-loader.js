@@ -173,9 +173,7 @@ function parseRawInline(text, isRal) {
 function _ownSource() {
   try {
     const url = (typeof SIR_PUSH_URL === 'string' && SIR_PUSH_URL) ? SIR_PUSH_URL.replace(/\/+$/, '') : '';
-    /* v143: com conta, a sessão vale como chave (a chave antiga deixou de valer) */
-    const s = typeof sirSessao === 'function' ? sirSessao() : null;
-    const key = (s && s.token) || localStorage.getItem('sir_push_key') || '';
+    const key = localStorage.getItem('sir_push_key') || '';
     return (url && key) ? { url, key } : null;
   } catch (e) { return null; }
 }
@@ -321,8 +319,8 @@ function dedupeParsedResult(res, isRal) {
 async function fetchAndParseInline(userSavedAreas) {
   let ralText = null, recText = null, src = 'publica', srcAt = 0, merged = false;
   const ts = Date.now();
-  /* 1º: seu repositório GitHub (srfelipehenrique-creator/sir-dados) — desligado na v143 (URLS.ral vazio) */
-  if (URLS.ral) try {
+  /* 1º: seu repositório GitHub (srfelipehenrique-creator/sir-dados) */
+  try {
     const [ralResp, recResp, stResp] = await Promise.all([
       _fetchLimite(`${URLS.ral}?_=${ts}`, { cache: 'no-store' }, 15000),
       _fetchLimite(`${URLS.rec}?_=${ts}`, { cache: 'no-store' }, 15000),
