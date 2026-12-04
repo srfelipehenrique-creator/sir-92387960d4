@@ -17,9 +17,17 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-siglas',     label: 'Siglas',     icon: 'book-open',    onclick: 'openSiglas()',       visible: true, group: 'consulta', oculto: true },  /* v65: fora do menu — as siglas seguem na busca de ENDEREÇOS */
   { id: 'cfg-nodes',      label: 'ENDEREÇOS', icon: 'map-pinned', onclick: 'openNodes()',   visible: true, group: 'consulta'  },
   { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta' },
+  { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster' },  /* v152: só Gestor Master para cima */
   { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util'      },
 ];
 const TOOLBAR_DEFS = TOOLBAR_DEFS_TODOS.filter(d => !d.oculto);
+/* v152: botões com nível mínimo (Relatórios) — some para quem está abaixo */
+const _NIVEL_ORD = ['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'];
+function _btnPermitido(d) {
+  if (!d || !d.minNivel) return true;
+  const n = typeof sirNivel === 'function' ? sirNivel() : '';
+  return _NIVEL_ORD.indexOf(n) >= _NIVEL_ORD.indexOf(d.minNivel);
+}
 
 const TOOL_GROUPS = {
   incidente: 'Incidente',
@@ -89,7 +97,7 @@ function saveToolbarConfig(config) {
 function renderToolbarButtons() {
   const container = document.getElementById('header-action-btns');
   if (!container) return;
-  const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible);
+  const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible && _btnPermitido(b));
 
   if (!config.length) { container.innerHTML = ''; return; }
 
@@ -260,7 +268,7 @@ function _selectTheme(btn, themeId) {
 function renderToolbarEditor() {
   const list = document.getElementById('toolbar-editor-list');
   if (!list) return;
-  const config = loadToolbarConfig().sort((a, b) => a.order - b.order);
+  const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(_btnPermitido);
 
   const parts = [];
   let lastGroup = null;

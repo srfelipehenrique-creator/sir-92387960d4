@@ -79,11 +79,29 @@ function salvarHfc(d) {
   _hfcWrite(st);
   return { ok: true, existia: !!ant, ticket };
 }
+/* v152 — histórico de HFC encerrados (para o relatório gerencial): guarda hora do
+   fechamento e se foi dentro do prazo. Guardado 2 anos neste aparelho. */
+const LS_HFC_FECHADOS = 'sir_hfc_fechados_v1';
+function hfcFechados() { try { return JSON.parse(localStorage.getItem(LS_HFC_FECHADOS) || '[]'); } catch (e) { return []; } }
+function _hfcRegistrarFechado(r) {
+  try {
+    const ab = typeof parseAbertura === 'function' ? parseAbertura(r.abertura) : 0;
+    const fim = Date.now();
+    const slaH = hfcSlaHoras(r.extra);
+    const noPrazo = ab ? (fim - ab) <= slaH * 3600000 : null;
+    const lista = hfcFechados();
+    lista.push({ ticket: r.ticket, cf: r.cfOrigem || r.cf || '', extra: r.extra || 'PERFORMANCE', ab, fim, slaH, noPrazo });
+    const corte = Date.now() - 730 * 86400000;   /* 2 anos */
+    localStorage.setItem(LS_HFC_FECHADOS, JSON.stringify(lista.filter(x => (x.fim || 0) > corte).slice(-5000)));
+  } catch (e) {}
+}
 function encerrarHfc(ticket) {
   const st = _hfcRead(), k = _hfcNorm(ticket);
   const n = st.items.length;
+  const alvo = st.items.find(r => _hfcNorm(r.ticket) === k);   /* v152: registra antes de remover */
   st.items = st.items.filter(r => _hfcNorm(r.ticket) !== k);
   if (st.items.length === n) return;
+  if (alvo) _hfcRegistrarFechado(alvo);
   _hfcWrite(st);
   if (typeof showActionToast === 'function') showActionToast(`OUTAGE ${ticket} encerrado e retirado da tela`, 'success');
   _hfcAtualizarTela();

@@ -74,6 +74,9 @@ function getTrashItemsFor(tk, cf) {
   return out;
 }
 function _trashIdTk(tk) { return tk === 'rec' ? 'rec' : 'ral'; }
+/* v152 — entradas da Lixeira com a hora de saída da tela (at), para o relatório gerencial
+   (saída da tela usada como aproximação do fechamento). */
+window.trashEntries = function () { return Array.isArray(_trash) ? _trash.slice() : []; };
 
 /* Tudo o que está em tela agora: identidade → { tk, item } */
 function _trashCurrent() {
