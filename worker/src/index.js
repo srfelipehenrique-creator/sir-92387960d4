@@ -345,6 +345,107 @@ export class NotesStore {
     if (b.verNomes) out.lista = lista.map(v => ({ nome: v.nome || '(sem nome)', ver: v.ver, nivel: v.nivel, at: v.at })).sort((a, c) => a.nome.localeCompare(c.nome));
     return jsonPlain(out, 200);
   }
+  /* v157 — Escala dos técnicos. Uma instância só ('escala'): um pedido por vez, sem perder gravação.
+     esc:tec       → { id: { id, nome, cf, mat, tel, aux, auxTel, ativo, at, by } }
+     esc:m:AAAA-MM → { idTecnico: { dia: { c: código, ax?: auxiliar só naquele dia,
+                        hi/hf: início/fim 'HH:MM', ai/af: almoço, j: justificativa, ob: observação } } }
+     esc:just      → [{ k, nome }] justificativas criadas pelos gestores (além das padrão)
+     A permissão (_u) vem pronta do roteador (conferida pela sessão). */
+  async escala(request) {
+    const b = await request.json(), st = this.state.storage, u = b._u || {};
+    const CODES = ['M', 'T', 'N', 'P', 'F', 'FE', 'A', 'TR'];
+    const pode = cf => !!u.tudo || (Array.isArray(u.areas) && u.areas.includes(cf));
+    const anoAgora = new Date().getFullYear();
+    const anoOk = a => /^\d{4}$/.test(String(a)) && Math.abs(+a - anoAgora) <= 3;
+    const mesOk = m => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m || '')) && anoOk(String(m).slice(0, 4));
+    const txt = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+    const err = (e, c) => jsonPlain({ error: e }, c || 400);
+    const tecs = (await st.get('esc:tec')) || {};
+    const JUST_PADRAO = ['aj', 'anj', 'of', 'tr', 'bh'];
+    const justExtra = (await st.get('esc:just')) || [];
+    const justOk = k => JUST_PADRAO.includes(k) || justExtra.some(x => x.k === k);
+    const hora = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : '';
+    const revAtual = async () => (await st.get('esc:rev')) || 0;
+    const novaRev = async () => { const r = (await revAtual()) + 1; await st.put('esc:rev', r); return r; };
+    const diasNoMes = m => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
+    if (b.op === 'get') {
+      if (!mesOk(b.mes)) return err('mes');
+      return jsonPlain({ tec: tecs, dias: (await st.get('esc:m:' + b.mes)) || {}, just: justExtra, rev: await revAtual() }, 200);
+    }
+    if (b.op === 'ano') {
+      const ano = String(b.ano || '');
+      if (!anoOk(ano)) return err('ano');
+      const meses = {};
+      for (let i = 1; i <= 12; i++) { const k = ano + '-' + String(i).padStart(2, '0'); const v = await st.get('esc:m:' + k); if (v) meses[k] = v; }
+      return jsonPlain({ tec: tecs, meses, just: justExtra, rev: await revAtual() }, 200);
+    }
+    if (b.op === 'tec') {
+      const t = b.tec || {}, cf = txt(t.cf, 8).toUpperCase(), nome = txt(t.nome, 60);
+      if (!nome) return err('nome');
+      if (!/^[A-Z0-9_-]{1,8}$/.test(cf) || !pode(cf)) return err('area', 403);
+      let id = txt(t.id, 24);
+      if (id && !Object.hasOwn(tecs, id)) id = '';          /* só ids que existem (e nunca __proto__ e afins) */
+      if (id && !pode(tecs[id].cf)) return err('area', 403);
+      if (!id) {
+        if (Object.keys(tecs).length >= 1500) return err('limite');
+        id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      }
+      tecs[id] = { id, nome, cf, mat: txt(t.mat, 20), tel: txt(t.tel, 20), aux: txt(t.aux, 60), auxTel: txt(t.auxTel, 20),
+                   ativo: t.ativo !== false, at: Date.now(), by: txt(u.nome, 60) };
+      await st.put('esc:tec', tecs);
+      return jsonPlain({ ok: true, id, tec: tecs[id], rev: await novaRev() }, 200);
+    }
+    if (b.op === 'lote') {
+      /* itens: [{ id, d, c, ax? }] — c vazio apaga o dia; ax só muda se vier no item */
+      if (!mesOk(b.mes)) return err('mes');
+      const itens = Array.isArray(b.itens) ? b.itens.slice(0, 5000) : [];
+      if (!itens.length) return err('itens');
+      const nd = diasNoMes(b.mes), K = 'esc:m:' + b.mes, m = (await st.get(K)) || {};
+      let feitos = 0, negados = 0;
+      for (const it of itens) {
+        const id = txt(it && it.id, 24), t = Object.hasOwn(tecs, id) ? tecs[id] : null, d = Number(it && it.d), c = String((it && it.c) || '');
+        if (!t || !Number.isInteger(d) || d < 1 || d > nd || (c && !CODES.includes(c))) continue;
+        if (!pode(t.cf)) { negados++; continue; }
+        const row = Object.hasOwn(m, id) ? m[id] : {};
+        if (!c) delete row[d];
+        else {
+          const ant = row[d] || {}, cel = { c };
+          /* campo que não veio no item fica como estava; o horário é do turno: muda o turno sem horário → volta ao padrão */
+          const manter = (k, val) => { if (val) cel[k] = val; };
+          manter('ax', it.ax !== undefined ? txt(it.ax, 60) : ant.ax);
+          for (const k of ['hi', 'hf', 'ai', 'af']) manter(k, it[k] !== undefined ? hora(it[k]) : (ant.c === c ? ant[k] : ''));
+          manter('j', it.j !== undefined ? (justOk(String(it.j)) ? String(it.j) : '') : ant.j);
+          manter('ob', it.ob !== undefined ? txt(it.ob, 140) : ant.ob);
+          row[d] = cel;
+        }
+        if (Object.keys(row).length) m[id] = row; else delete m[id];
+        feitos++;
+      }
+      if (feitos) await st.put(K, m);
+      return jsonPlain({ ok: true, feitos, negados, rev: feitos ? await novaRev() : await revAtual() }, 200);
+    }
+    if (b.op === 'just') {
+      /* nova justificativa (qualquer gestor que edita alguma área); apagar só Gerência/Desenvolvedor */
+      if (!u.tudo && !(Array.isArray(u.areas) && u.areas.length)) return err('area', 403);
+      if (b.apagar) {
+        if (!u.tudo) return err('nivel', 403);
+        const k = String(b.apagar);
+        const nova = justExtra.filter(x => x.k !== k);
+        await st.put('esc:just', nova);
+        return jsonPlain({ ok: true, just: nova, rev: await novaRev() }, 200);
+      }
+      const nome = txt(b.nome, 40);
+      if (!nome) return err('nome');
+      const igual = justExtra.find(x => x.nome.toLowerCase() === nome.toLowerCase());
+      if (igual) return jsonPlain({ ok: true, k: igual.k, just: justExtra, rev: await revAtual() }, 200);
+      if (justExtra.length >= 40) return err('limite');
+      const k = 'c' + Date.now().toString(36);
+      justExtra.push({ k, nome, by: txt(u.nome, 60) });
+      await st.put('esc:just', justExtra);
+      return jsonPlain({ ok: true, k, just: justExtra, rev: await novaRev() }, 200);
+    }
+    return err('op');
+  }
   async load() {
     let notes = await this.state.storage.get('notesmap');
     if (!notes) {
@@ -357,6 +458,7 @@ export class NotesStore {
     const path = new URL(request.url).pathname;
     if (path === '/mapa') return this.mapa(request);
     if (path === '/presenca') return this.presenca(request);
+    if (path === '/escala') return this.escala(request);   /* v157 */
     if (path === '/kv') {   /* v124: armazenamento das contas/sessões (ver auth.js) */
       const b = await request.json(), K = 'kv:' + b.k, agora = Date.now(), st = this.state.storage;
       if (b.op === 'put') { await st.put(K, { s: b.s, exp: b.ttl ? agora + b.ttl * 1000 : 0 }); return jsonPlain({ ok: true }, 200); }
@@ -1240,6 +1342,19 @@ export default {
       const ordem = { numero: 0, faixa: 1, CEP: 2, rua: 3, cruzamento: 4, aprox: 5 };
       resultados.sort((a, b) => (ordem[a.precisao] ?? 9) - (ordem[b.precisao] ?? 9));
       return json({ resultados, avisos }, 200, h);
+    }
+
+    /* ── v157: Escala dos técnicos — Gestor para cima vê todas as áreas; edita só as suas
+       (Gerência e Desenvolvedor editam todas). Só com conta (sem chave compartilhada). ── */
+    if (req.method === 'POST' && url.pathname === '/escala') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      const sess = await usuarioDaSessao(env, String(body.key || '').trim());
+      if (!sess) return json({ error: 'sessao' }, 401, h);
+      if (!['gestor', 'gmaster', 'gerencia', 'dev'].includes(sess.nivel)) return json({ error: 'nivel' }, 403, h);
+      const pl = { op: body.op, mes: body.mes, ano: body.ano, tec: body.tec, itens: body.itens, nome: body.nome, apagar: body.apagar,
+        _u: { tudo: sess.nivel === 'dev' || sess.nivel === 'gerencia', areas: (sess.areas || []).map(String), nome: sess.chamado || sess.nome } };
+      const r = await env.NOTES.get(env.NOTES.idFromName('escala')).fetch('https://notes/escala', { method: 'POST', body: JSON.stringify(pl) });
+      return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }
 
     /* ── Mapa de calor (v71): endereços de eventos RAL/REC, 60 dias ── */
