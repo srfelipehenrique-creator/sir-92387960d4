@@ -118,6 +118,11 @@ function _tlSVG(tk, d, win, width, uid, geo) {
   });
   g += `<text class="g-axis tl-ax-t" x="${padL + iw / 2}" y="${H - 6}" text-anchor="middle">hora de abertura</text>`;
 
+  /* v132: hora de pico em destaque (faixa + etiqueta "pico") */
+  let picoH = -1, picoV = 0;
+  TL_HOURS.forEach(h => { const t = vLe(h) + vGt(h); if (t > picoV) { picoV = t; picoH = h; } });
+  if (picoH >= 0) g += `<rect class="tl-pico-bg" x="${(xL(picoH) + 1).toFixed(1)}" y="${padT - 8}" width="${(band - 2).toFixed(1)}" height="${(ih + 8).toFixed(1)}" rx="6" pointer-events="none"/>`;
+
   /* colunas: ≤ 24h embaixo, > 24h em cima, 2px de respiro entre as duas */
   TL_HOURS.forEach(h => {
     const a = vLe(h), bq = vGt(h), tot = a + bq, cx = xL(h) + band / 2, x0 = cx - bw / 2;
@@ -130,13 +135,17 @@ function _tlSVG(tk, d, win, width, uid, geo) {
     if (!tot) bar = `<line class="g-zero" x1="${(cx - bw / 2).toFixed(1)}" x2="${(cx + bw / 2).toFixed(1)}" y1="${y0 - 0.5}" y2="${y0 - 0.5}" stroke-width="2"/>`;
     const lbl = `${tk.toUpperCase()} ${_tlHH(h)}:00–${_tlHH(h)}:59`;
     const det = [showLe ? `${a} nas últimas 24h` : '', showGt ? `${bq} há mais de 24h` : ''].filter(Boolean).join(', ');
-    g += `<g class="g-col tl-col${h === curH ? ' tl-cur' : ''}" data-tl-bucket="${h}" data-le="${a}" data-gt="${bq}" data-win="${win}" role="button" tabindex="0" aria-label="${lbl}: ${tot} (${det})">
+    g += `<g class="g-col tl-col${h === curH ? ' tl-cur' : ''}${h === picoH ? ' tl-pico' : ''}" data-tl-bucket="${h}" data-le="${a}" data-gt="${bq}" data-win="${win}" role="button" tabindex="0" aria-label="${lbl}: ${tot} (${det})${h === picoH ? ' — hora de pico' : ''}">
       <rect class="g-hit" x="${xL(h).toFixed(1)}" y="${padT - 8}" width="${band.toFixed(1)}" height="${ih + 8}"/>
       <g class="tl-stack">${bar}</g>
       ${tot ? `<text class="g-val tl-val" x="${cx.toFixed(1)}" y="${(tT - 6).toFixed(1)}" text-anchor="middle" style="animation-delay:${(+dl + .5).toFixed(3)}s">${tot}</text>` : ''}
     </g>`;
   });
 
+  if (picoH >= 0 && picoH !== curH) {
+    const px = Math.min(Math.max(xL(picoH) + band / 2, padL + 18), W - padR - 18);
+    g += `<g class="tl-pico-tag" pointer-events="none"><rect x="${(px - 18).toFixed(1)}" y="${padT - 38}" width="36" height="16" rx="8"/><text x="${px.toFixed(1)}" y="${padT - 26.5}" text-anchor="middle">pico</text></g>`;
+  }
   /* etiqueta "agora" sobre a coluna da hora atual */
   const hm = `${_tlHH(curH)}:${_tlHH(nd.getMinutes())}`;
   const lx = Math.min(Math.max(xL(curH) + band / 2, padL + 30), W - padR - 30);

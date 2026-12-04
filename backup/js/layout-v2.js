@@ -315,7 +315,7 @@ function renderV2Bar() {
           aria-pressed="${scope === val}" onclick="setV2Scope('${val}')" ${!hasMine ? 'disabled' : ''}>${lbl}</button>`;
       hs.innerHTML = `<div class="hdr-scope-grp${hasMine ? '' : ' dis'}" role="group" aria-label="Áreas exibidas"${hasMine ? '' : ' title="Selecione suas áreas em Minhas Áreas"'}>
           ${opt('all', 'Todas as áreas')}<span class="hdr-scope-sep" aria-hidden="true">|</span>${opt('mine', 'Só minhas')}
-        </div>`;
+        </div>${_v2FavHTML()}`;
     }
   }
 
@@ -331,6 +331,43 @@ function renderV2Bar() {
   }
 }
 
+/* v132 — Área favorita: atalho no topo que leva direto à região ou CF prioritária
+   (sem rolar o painel inteiro). Escolher no seletor salva como favorita neste aparelho. */
+function _v2FavHTML() {
+  const fav = SirStore.get('areaFav') || '';
+  const opts = Object.entries(REGIONS).map(([rn, cfs]) =>
+    `<optgroup label="${escapeHtml(rn)}"><option value="reg:${escapeHtml(rn)}">${escapeHtml(rn)} (região)</option>${Object.keys(cfs).map(cf => `<option value="cf:${escapeHtml(cf)}">${escapeHtml(cf)}</option>`).join('')}</optgroup>`).join('');
+  const nome = escapeHtml(fav.replace(/^(reg|cf):/, ''));
+  return `<div class="hdr-fav">
+      ${fav ? `<button type="button" class="hdr-fav-ir" onclick="irAreaFavorita()" title="Ir para ${nome} (favorita)" aria-label="Ir para a área favorita ${nome}">★ ${nome}</button>` : ''}
+      <label class="hdr-fav-sel-wrap" title="Escolher área favorita"><span class="sr-only">Área favorita</span>
+        <select class="hdr-fav-sel" onchange="escolherAreaFavorita(this)" aria-label="${fav ? 'Trocar a área favorita (atual: ' + nome + ')' : 'Escolher área favorita'}"><option value="">${fav ? 'Trocar' : '★ Favorita'}</option>${opts}</select></label>
+    </div>`;
+}
+function escolherAreaFavorita(sel) {
+  if (!sel.value) return;
+  SirStore.set('areaFav', sel.value);
+  renderV2Bar();
+  irAreaFavorita();
+}
+function irAreaFavorita() {
+  const fav = SirStore.get('areaFav') || ''; if (!fav) return;
+  const [tipo, nome] = fav.split(':');
+  const alvo = () => tipo === 'reg'
+    ? document.querySelector(`#main-grid .v2-region[data-region="${CSS.escape(nome)}"]`)
+    : document.querySelector(`#main-grid .v2-tile[data-cf="${CSS.escape(nome)}"]`);
+  let el = alvo();
+  if (!el && getV2Scope() === 'mine') { setV2Scope('all'); setTimeout(() => _v2Destacar(alvo()), 700); return; }
+  _v2Destacar(el);
+}
+function _v2Destacar(el) {
+  if (!el) { if (typeof showActionToast === 'function') showActionToast('Área favorita não está no painel', 'info'); return; }
+  const reduz = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'center' });
+  el.classList.remove('v2-fav-pulso'); void el.offsetWidth; el.classList.add('v2-fav-pulso');
+  setTimeout(() => el.classList.remove('v2-fav-pulso'), 2200);
+}
+
 function _rerender() {
   if (typeof resetForReload === 'function') resetForReload();
   loadAll(getUserSavedAreas());
@@ -344,7 +381,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v131';
+const SIR_APP_VERSION = 'v132';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 

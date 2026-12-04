@@ -48,6 +48,7 @@ async function sirConferirSessao() {
     if (r.status === 401) return sirSair('expirou');
     if (r.ok) {
       const j = await r.json();
+      if (typeof j.pendentes === 'number') sirAvisoPendentes(j.pendentes);   /* v132 */
       if (j.usuario) {
         const mudou = j.usuario.nivel !== s.usuario.nivel;
         s.usuario = j.usuario;
@@ -64,6 +65,35 @@ async function sirConferirSessao() {
 /* v123: nome alterado em "Meus dados" que ainda está na fila para o servidor */
 function _sirNomePendente() {
   try { const u = sirUsuario(); const f = JSON.parse(localStorage.getItem('sir_conta_fila_v1') || '[]') || []; const p = u && f.find(x => x.rota === 'eu-alterar' && x.email === u.email); return p && p.corpo ? p.corpo.nome : ''; } catch (e) { return ''; }
+}
+
+/* ── v132: aviso de cadastros aguardando aprovação (Gestor para cima) ──
+   O servidor conta só os cadastros que ESTA pessoa pode aprovar. Aparece uma
+   faixa fixa até a pessoa abrir os Pendentes ou fechar; volta se chegar um novo. */
+let _sirPend = 0;
+function sirAvisoPendentes(n) {
+  const antes = _sirPend;
+  _sirPend = Math.max(0, n | 0);
+  if (antes !== _sirPend) _sirMenuConta();
+  let visto = 0; try { visto = +(sessionStorage.getItem('sir_pend_visto') || 0); } catch (e) {}
+  if (_sirPend <= visto) { if (!_sirPend) try { sessionStorage.removeItem('sir_pend_visto'); } catch (e) {} document.getElementById('pend-aviso')?.remove(); return; }
+  let el = document.getElementById('pend-aviso');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'pend-aviso'; el.className = 'pend-aviso'; el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+    el.addEventListener('click', e => {
+      const a = e.target.closest('[data-pend]'); if (!a) return;
+      try { sessionStorage.setItem('sir_pend_visto', String(_sirPend)); } catch (err) {}
+      el.remove();
+      if (a.dataset.pend === 'ver' && typeof abrirUsuarios === 'function') abrirUsuarios('pend');
+    });
+  }
+  el.innerHTML = `<i data-lucide="user-plus" aria-hidden="true"></i>
+    <span><b>${_sirPend}</b> ${_sirPend === 1 ? 'cadastro aguardando' : 'cadastros aguardando'} sua aprovação</span>
+    <button type="button" class="pend-ver" data-pend="ver">Ver</button>
+    <button type="button" class="pend-x" data-pend="x" aria-label="Fechar aviso">&times;</button>`;
+  if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(el.querySelectorAll('[data-lucide]')) });
 }
 
 function sirAplicarNivel() {
@@ -96,7 +126,7 @@ function _sirMenuConta() {
       <span class="menu-conta-nivel nivel-${escapeHtml(u.nivel)}">${escapeHtml(SIR_NIVEIS[u.nivel] || u.nivel)}</span>
       ${Array.isArray(u.ipsAtivos) ? `<span class="menu-conta-ips" title="Você pode ficar conectado em até 2 redes (IPs) ao mesmo tempo">Conectado em ${u.ipsAtivos.length || 1} de 2 redes</span>` : ''}
     </div>
-    ${sirPode('usuarios') ? `<button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirUsuarios();"><i data-lucide="users"></i><span>Usuários e acessos</span></button>` : ''}
+    ${sirPode('usuarios') ? `<button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirUsuarios(_sirPend ? 'pend' : '');"><i data-lucide="users"></i><span>Usuários e acessos</span>${_sirPend ? `<b class="menu-pend" aria-label="${_sirPend} cadastro(s) aguardando aprovação">${_sirPend}</b>` : ''}</button>` : ''}
     <button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirMeusDados();"><i data-lucide="user-cog"></i><span>Minha conta</span></button>
     <button type="button" class="menu-layout-opt" onclick="sirSair()"><i data-lucide="log-out"></i><span>Sair</span></button>`;
   if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(box.querySelectorAll('[data-lucide]')) });
@@ -130,7 +160,8 @@ document.addEventListener('DOMContentLoaded', () => {
     openColetor = function () { if (!sirPode('tecnico')) { if (typeof showActionToast === 'function') showActionToast('Só o Desenvolvedor configura o coletor', 'error'); return; } return _oc.apply(this, arguments); };   /* eslint-disable-line no-global-assign */
   }
   sirConferirSessao();
-  setInterval(sirConferirSessao, 10 * 60000);
+  /* v132: quem aprova cadastros confere a cada 5 min (os demais, a cada 10) */
+  setInterval(sirConferirSessao, (sirPode('usuarios') ? 5 : 10) * 60000);
   /* Sessão vence no fim do turno (12 h): volta para o login */
   const s = sirSessao();
   if (s) setTimeout(() => sirSair('expirou'), Math.max(0, s.expira - Date.now()) + 1000);

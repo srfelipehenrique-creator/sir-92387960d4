@@ -633,11 +633,19 @@ function resetCountdown(userSavedAreas) {
   countdownVal = stepMs / 1000;
   nextLoadAt = Date.now() + stepMs; _lastAreas = userSavedAreas;
   if (countdownTimer) clearInterval(countdownTimer);
+  const baseAt = Date.now();
   countdownTimer = setInterval(() => {
-    countdownVal = Math.max(0, Math.round((nextLoadAt - Date.now()) / 1000));
-    document.getElementById('countdown').textContent =
-      `Atualiza em ${Math.floor(countdownVal / 60)}:${String(countdownVal % 60).padStart(2,'0')}`;
-    if (countdownVal <= 0) {
+    /* v132: app em segundo plano (tela bloqueada, outro app, aba escondida) → busca a cada 5 min
+       no máximo, para poupar bateria e dados. Ao voltar, atualiza na hora (ver visibilitychange). */
+    if (document.hidden) {
+      if (Date.now() < Math.max(nextLoadAt, baseAt + SEGUNDO_PLANO_MS)) return;
+    } else {
+      countdownVal = Math.max(0, Math.round((nextLoadAt - Date.now()) / 1000));
+      document.getElementById('countdown').textContent =
+        `Atualiza em ${Math.floor(countdownVal / 60)}:${String(countdownVal % 60).padStart(2,'0')}`;
+      if (countdownVal > 0) return;
+    }
+    {
       clearInterval(countdownTimer);
       document.getElementById('countdown').textContent = 'Atualizando...';
       loadAll(userSavedAreas);
@@ -670,7 +678,13 @@ function searchTicket(userSavedAreas) {
   input.select();
 }
 
+const SEGUNDO_PLANO_MS = 5 * 60000;
+let _ocultoDesde = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || isLoading || !nextLoadAt) return;
-  if (Date.now() >= nextLoadAt) { if (countdownTimer) clearInterval(countdownTimer); loadAll(_lastAreas || getUserSavedAreas()); }
+  if (document.hidden) { _ocultoDesde = Date.now(); return; }
+  if (isLoading || !nextLoadAt) return;
+  /* v132: volta ao app → atualiza na hora se o prazo passou ou se ficou 1 min ou mais fora */
+  const longe = _ocultoDesde && Date.now() - _ocultoDesde >= 60000;
+  _ocultoDesde = 0;
+  if (Date.now() >= nextLoadAt || longe) { if (countdownTimer) clearInterval(countdownTimer); loadAll(_lastAreas || getUserSavedAreas()); }
 });

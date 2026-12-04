@@ -46,6 +46,7 @@ const _usToast = (t, ok = true) => typeof showActionToast === 'function' && show
 async function abrirUsuarios(aba) {
   if (!sirPode('usuarios')) return;
   _us.busca = ''; _us.fNivel = ''; _us.fArea = '';
+  if (aba === 'pend') { _us.aba = 'pend'; try { sessionStorage.setItem('sir_pend_visto', String(typeof _sirPend === 'number' ? _sirPend : 0)); } catch (e) {} document.getElementById('pend-aviso')?.remove(); }
   if (aba === 'gerenciar' && _usGerencia()) _us.aba = 'gerenciar';
   const ov = _usJanela();
   ov.classList.add('active');
@@ -280,6 +281,7 @@ async function _usAcao(e) {
     else if (act === 'pre') { await _usApi('pre-autorizar', { email: document.getElementById('us-pre-email').value.trim(), nivel: document.getElementById('us-pre-nivel').value, areas: areas() }); _usToast('E-mail pré-autorizado'); }
     else if (act === 'remover-pre') { await _usApi('remover-pre', { email }); _usToast('Pré-autorização removida'); }
     await _usCarregar();
+    if ((act === 'aprovar' || act === 'recusar') && _us.dados && typeof sirAvisoPendentes === 'function') sirAvisoPendentes(_us.dados.usuarios.filter(u => u.podeAprovar).length);
   } catch (err) { if (err.message !== 'sessão') _usToast(err.message, false); }
   finally { b.disabled = false; }
 }

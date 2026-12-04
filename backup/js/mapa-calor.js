@@ -14,6 +14,8 @@
      escondida lá) e, sem resultado da TomTom, o OpenStreetMap.
    - Computador: abaixo de "Novas Entradas", à direita.
      Celular (v76): logo abaixo do TOTAL, antes das áreas. Tablet: no topo.
+   - v132: alternância Pinos · Mancha · Ambos; filtro escuro recalibrado;
+     no celular o mapa só arrasta depois de um toque (a página rola livre).
    ══════════════════════════════════════════════════════════════ */
 
 const MAPA_DIAS = 60;
@@ -299,8 +301,11 @@ function _mpPainelHTML() {
       <div class="mp-seg" data-mp="periodo" role="group" aria-label="Período">
         <button type="button" data-v="1">Hoje</button><button type="button" data-v="7">7 dias</button><button type="button" data-v="30">30 dias</button><button type="button" data-v="60">60 dias</button>
       </div>
+      <div class="mp-seg" data-mp="camada" role="group" aria-label="O que mostrar no mapa">
+        <button type="button" data-v="pinos">Pinos</button><button type="button" data-v="calor">Mancha</button><button type="button" data-v="ambos">Ambos</button>
+      </div>
     </div>
-    <div class="mp-map"><div class="mp-vazio">Carregando mapa…</div></div>
+    <div class="mp-map"><div class="mp-vazio">Carregando mapa…</div><button type="button" class="mp-toque" hidden>Toque para mover o mapa</button></div>
     <div class="mp-rodape">
       <span class="mp-leg"><i class="mp-pin mp-pin-ral"></i>RAL <i class="mp-pin mp-pin-rec"></i>REC <i class="mp-pin mp-pin-mix"></i>RAL+REC</span>
       <span class="mp-escala" title="Cor do calor pela quantidade de eventos no mesmo local">1<i></i>${MAPA_CALOR_MAX}+</span>
@@ -338,8 +343,8 @@ function _mpPainel() {
     if (e.target.closest('.mp-toggle')) { SirStore.set('mapaFechado', SirStore.get('mapaFechado') === '1' ? '0' : '1'); _mpAplicarFechado(sec); return; }
     const b = e.target.closest('.mp-seg button'); if (!b) return;
     const grupo = b.parentNode.dataset.mp;
-    if (grupo === 'periodo') SirStore.set('mapaPeriodo', b.dataset.v);
-    _mpDesenhar(true);
+    if (grupo === 'periodo') { SirStore.set('mapaPeriodo', b.dataset.v); _mpDesenhar(true); return; }
+    if (grupo === 'camada') { SirStore.set('mapaCamada', b.dataset.v); _mpCamadas(); }
   });
   return sec;
 }
@@ -352,6 +357,31 @@ function _mpFiltrados() {
   return Object.entries(_mp.itens)
     .filter(([, it]) => (it.dt || it.at || 0) >= desde)
     .map(([id, it]) => ({ id, ...it }));
+}
+
+/* v132 — Pinos · Mancha de calor · Ambos */
+function _mpCamadas() {
+  const sec = document.getElementById('mapa-calor'); if (!sec) return;
+  const c = SirStore.get('mapaCamada') || 'ambos';
+  sec.querySelectorAll('[data-mp="camada"] button').forEach(b => { const on = b.dataset.v === c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  sec.querySelector('.mp-leg')?.toggleAttribute('hidden', c === 'calor');
+  sec.querySelector('.mp-escala')?.toggleAttribute('hidden', c === 'pinos');
+  if (!_mp.mapa) return;
+  const mostrar = (camada, sim) => { if (!camada) return; if (sim && !_mp.mapa.hasLayer(camada)) camada.addTo(_mp.mapa); if (!sim && _mp.mapa.hasLayer(camada)) _mp.mapa.removeLayer(camada); };
+  mostrar(_mp.calor, c !== 'pinos');
+  mostrar(_mp.pinos, c !== 'calor');
+}
+/* v132 — celular: o mapa não "prende" a rolagem da página; arrasta só depois de um toque nele */
+function _mpToqueParaMover(sec) {
+  if (!(window.matchMedia && matchMedia('(pointer: coarse)').matches)) return;
+  const aviso = sec.querySelector('.mp-toque');
+  const travar = () => { if (sec.classList.contains('mp-full')) return; _mp.mapa.dragging.disable(); _mp.mapa.touchZoom.disable(); if (aviso) aviso.hidden = false; };
+  const soltar = () => { _mp.mapa.dragging.enable(); _mp.mapa.touchZoom.enable(); if (aviso) aviso.hidden = true; };
+  travar();
+  aviso?.addEventListener('click', soltar);
+  _mp.mapa.on('click', soltar);
+  document.addEventListener('touchstart', e => { if (!e.target.closest('#mapa-calor .mp-map')) travar(); }, { passive: true });
+  _mp.travar = travar; _mp.soltar = soltar;
 }
 
 let _mpUltimaChave = '';
@@ -380,8 +410,11 @@ async function _mpDesenhar(ajustarVista) {
     _mp.calor = L.heatLayer([], { radius: 16, blur: 12, maxZoom: 0, max: MAPA_CALOR_MAX, minOpacity: 0.18,
       gradient: { 0.15: '#fef3c7', 0.35: '#fde68a', 0.55: '#fbbf24', 0.75: '#f97316', 0.9: '#ef4444', 1: '#dc2626' } }).addTo(_mp.mapa);
     _mp.pinos = L.layerGroup().addTo(_mp.mapa);
+    _mp.mapa.attributionControl.setPrefix(false);   /* v132: legenda do canto menor */
     new ResizeObserver(() => _mp.mapa && _mp.mapa.invalidateSize()).observe(el);
+    _mpToqueParaMover(sec);
   }
+  _mpCamadas();
   /* Eventos no mesmo local (até ~40 m) viram um ponto só: o calor soma e o pino mostra a quantidade */
   const grupos = _mpAgrupar(lista);
   _mp.calor.setLatLngs(grupos.map(g => [g.lat, g.lon, g.itens.length]));
@@ -431,6 +464,7 @@ function _mpAtualizarTela() { _mpAtualizarBotoes(); _mpDesenhar(false); }
 /* Depois de salvar: mostra o pino no mapa */
 function mapaFocar(id) {
   const it = _mp.itens[id]; if (!it || !_mp.mapa) return;
+  if (SirStore.get('mapaCamada') === 'calor') { SirStore.set('mapaCamada', 'ambos'); _mpCamadas(); }   /* v132: o pino precisa aparecer */
   _mp.mapa.setView([it.lat, it.lon], 15);
   _mp.pinos.eachLayer(m => { if ((m._mpIds || []).includes(id)) m.openPopup(); });
 }
@@ -452,6 +486,7 @@ function mapaTelaCheia() {
   const b = sec.querySelector('.mp-ico'); b.textContent = on ? '✕' : '⤢';
   b.title = on ? 'Fechar tela cheia' : 'Ver em tela cheia'; b.setAttribute('aria-label', b.title);
   if (_mp.mapa) { _mp.mapa.scrollWheelZoom[on ? 'enable' : 'disable'](); setTimeout(() => _mp.mapa.invalidateSize(), 60); }
+  if (on && _mp.soltar) _mp.soltar(); else if (!on && _mp.travar) _mp.travar();   /* v132: em tela cheia o mapa arrasta direto */
 }
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.getElementById('mapa-calor')?.classList.contains('mp-full')) mapaTelaCheia();

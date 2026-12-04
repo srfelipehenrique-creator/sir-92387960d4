@@ -24,6 +24,8 @@ const SirStore = (function () {
     timeline:       { ls: 'sir_timeline_v3',       def: {},     json: true  },   /* { PAINEL: { tk, win, area, closed } } */
     mapaFechado:    { ls: 'sir_mapa_fechado',      def: '0',    json: false },   /* v84: celular — '1' = mapa recolhido */
     mapaPeriodo:    { ls: 'sir_mapa_periodo',      def: '60',   json: false },   /* v71: '1' | '7' | '30' | '60' dias */
+    mapaCamada:     { ls: 'sir_mapa_camada',       def: 'ambos', json: false },  /* v132: 'pinos' | 'calor' | 'ambos' */
+    areaFav:        { ls: 'sir_area_fav',          def: '',     json: false },   /* v132: região ou CF favorita (atalho no topo) */
     mapaTipo:       { ls: 'sir_mapa_tipo',         def: 'ambos',json: false },   /* 'ral' | 'rec' | 'ambos' */
     mapaCache:      { ls: 'sir_mapa_cache',        def: {},     json: true  },   /* última lista do servidor (abre sem internet) */
   };

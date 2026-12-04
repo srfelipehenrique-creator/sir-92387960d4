@@ -12,7 +12,7 @@
    - Chaves VAPID geradas no primeiro uso e guardadas no KV.
    ══════════════════════════════════════════════════════════════ */
 
-import { rotasAuth, usuarioDaSessao } from './auth.js';
+import { rotasAuth, usuarioDaSessao, aprovadoresDe } from './auth.js';
 
 const CSV_URLS = {
   ral: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
@@ -811,6 +811,30 @@ export class OtsStore {
   }
 }
 
+/* v132 — Cadastro novo pendente: notificação para os aparelhos de quem pode aprovar
+   (gestor imediato da área, Gestor Master, Gerência e Desenvolvedor).
+   O aparelho fica ligado à conta quando se inscreve nas notificações com a sessão. */
+async function avisarPendente(env, alvo) {
+  const quem = new Set(await aprovadoresDe(env, alvo));
+  if (!quem.size) return 0;
+  const list = await env.SIR_KV.list({ prefix: 'sub:' });
+  if (!list.keys.length) return 0;
+  const vapid = await getVapid(env);
+  const area = (alvo.areas || []).join(', ');
+  const payload = { title: 'Cadastro aguardando aprovação', body: `${alvo.nome}${area ? ' · área ' + area : ''}\nAbra o SIR em Usuários e acessos › Pendentes`, data: { pendentes: true } };
+  let n = 0;
+  for (const k of list.keys) {
+    const rec = await env.SIR_KV.get(k.name, 'json');
+    if (!rec || !rec.email || !quem.has(rec.email)) continue;
+    try {
+      const st = await sendPush(env, vapid, rec.subscription, payload);
+      if (st === 404 || st === 410) await env.SIR_KV.delete(k.name);
+      else if (st < 300) n++;
+    } catch (e) {}
+  }
+  return n;
+}
+
 /* ─────────────────────────── API ─────────────────────────── */
 async function chaveCompartilhada(env, key) {
   if (!key || !env.KEY_HASH) return false;
@@ -844,7 +868,7 @@ export default {
     /* v104: contas, níveis de acesso e 2 fatores */
     if (url.pathname.startsWith('/auth/')) {
       /* v124: erro interno vira resposta legível (antes o navegador só mostrava "Failed to fetch") */
-      try { return await rotasAuth(req, env, h, url, k => chaveCompartilhada(env, k), req.headers.get('CF-Connecting-IP') || ''); }
+      try { return await rotasAuth(req, env, h, url, k => chaveCompartilhada(env, k), req.headers.get('CF-Connecting-IP') || '', u => { ctx.waitUntil(avisarPendente(env, u).catch(() => {})); }); }
       catch (e) {
         const msg = String(e && e.message || e).slice(0, 200);
         try { await hotPut(env, 'lasterr_auth', { at: Date.now(), rota: url.pathname, msg }); } catch (err) {}
@@ -1093,10 +1117,13 @@ export default {
         const exists = await env.SIR_KV.get(id);
         if (!exists && (await env.SIR_KV.list({ prefix: 'sub:' })).keys.length >= MAX_SUBS) return json({ error: 'limite' }, 429, h);
         const areas = Array.isArray(body.areas) ? body.areas.filter(a => typeof a === 'string' && a.length <= 6).slice(0, 40) : [];
-        const record = { subscription: { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }, areas, enabled: body.enabled !== false, device: String(body.device || '').slice(0, 60), at: Date.now() };
+        /* v132: inscrito com a sessão → guarda o e-mail da conta (avisos de cadastro pendente) */
+        const dono = await usuarioDaSessao(env, String(body.key || '').trim());
         const prev = exists ? JSON.parse(exists) : null;
+        /* inscrito pela chave antiga (principal): mantém a conta já ligada ao aparelho */
+        const record = { subscription: { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }, areas, enabled: body.enabled !== false, device: String(body.device || '').slice(0, 60), email: dono ? dono.email : ((prev && prev.email) || ''), at: Date.now() };
         /* Só grava se algo mudou (o plano grátis tem limite de gravações por dia) */
-        if (!prev || JSON.stringify(prev.areas) !== JSON.stringify(record.areas) || prev.enabled !== record.enabled || prev.subscription.keys.auth !== record.subscription.keys.auth)
+        if (!prev || JSON.stringify(prev.areas) !== JSON.stringify(record.areas) || prev.enabled !== record.enabled || prev.subscription.keys.auth !== record.subscription.keys.auth || (prev.email || '') !== record.email)
           await env.SIR_KV.put(id, JSON.stringify(record));
         return json({ ok: true, areas: areas.length }, 200, h);
       }

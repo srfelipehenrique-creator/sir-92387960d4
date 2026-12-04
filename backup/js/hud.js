@@ -34,13 +34,14 @@
     p.push(v ? { t: `${v} ${v > 1 ? 'vencem' : 'vence'} em menos de 30 min`, c: 'hs-warn' } : { t: 'nenhum vence nos próximos 30 min', c: 'hs-base' });
     if (f) p.push({ t: `${f} fora do prazo`, c: 'hs-crit' });
     if (novas) p.push({ t: `${novas} ${novas > 1 ? 'entradas novas' : 'entrada nova'}`, c: '' });
-    p.push({ t: `${c.ral.tot} RAL · ${c.rec.tot} REC em aberto`, c: 'hs-base' });
+    /* v132: o total em aberto já aparece logo abaixo (KPIs) — não repete aqui */
     return p;
   }
   const html = p => p.map(x => `<span class="${x.c}">${x.t}</span>`).join('<span class="hs-base"> · </span>');
   function escreve(el, p) {
     const txt = p.map(x => x.t).join(' · ');
-    el.querySelector('.sr-only').textContent = txt;      /* o leitor de tela lê só o texto final */
+    const sr = document.getElementById('hud-status-sr') || el.querySelector('.sr-only');
+    if (sr) sr.textContent = txt;      /* o leitor de tela lê só o texto final */
     const vis = el.querySelector('.hs-vis');
     clearInterval(digitando);
     if (jaDigitou || reduz()) { vis.innerHTML = html(p); return; }
@@ -59,14 +60,43 @@
       const bar = document.querySelector('header .app-bar');
       const ref = document.getElementById('hdr-scope');
       if (!bar) return;
-      el = document.createElement('div');
-      el.id = 'hud-status'; el.className = 'hud-status';
-      el.innerHTML = '<span class="hs-vis" aria-hidden="true"></span><span class="sr-only" role="status"></span>';
+      /* v132: a linha vira um botão — abre a lista dos casos críticos (vencidos ou vencendo em 30 min) */
+      el = document.createElement('button');
+      el.type = 'button'; el.id = 'hud-status'; el.className = 'hud-status';
+      el.innerHTML = '<span class="hs-vis" aria-hidden="true"></span>';
+      el.addEventListener('click', abrirCriticos);
       bar.insertBefore(el, ref ? ref.nextSibling : null);
+      /* aviso para leitor de tela fica FORA do botão (dentro dele não é anunciado) */
+      const sr = document.createElement('span');
+      sr.id = 'hud-status-sr'; sr.className = 'sr-only'; sr.setAttribute('role', 'status');
+      el.after(sr);
     }
+    const crit = c.ral.vence + c.rec.vence + c.ral.fora + c.rec.fora;
+    el.classList.toggle('hs-acionavel', crit > 0);
+    el.title = crit ? 'Ver os casos críticos de SLA' : 'Nenhum caso crítico de SLA agora';
+    el.setAttribute('aria-label', el.title);
     const p = partes(c), k = p.map(x => x.t).join('|');
     if (k !== ultimo) { ultimo = k; escreve(el, p); }
   }
+
+  /* v132 — lista dos críticos: fora do prazo + vencendo em menos de 30 min (RAL e REC nas duas abas) */
+  function abrirCriticos() {
+    if (typeof modalData === 'undefined' || typeof openModal !== 'function') return;
+    const n = { ral: 0, rec: 0 };
+    for (const tk of ['ral', 'rec']) {
+      const lst = ((modalData[tk] && modalData[tk].ALL) || []).filter(it => {
+        const s = typeof calcSla === 'function' ? calcSla(it.abertura, tk === 'ral') : null;
+        return s && s.remaining <= 30 * 60000;
+      });
+      modalData[tk] = modalData[tk] || {};
+      modalData[tk].CRIT_SLA = lst; n[tk] = lst.length;
+    }
+    if (!n.ral && !n.rec) { if (typeof showActionToast === 'function') showActionToast('Nenhum caso crítico de SLA agora', 'info'); return; }
+    const ral = n.ral >= n.rec;
+    const outro = ral ? n.rec : n.ral, outroNome = ral ? 'REC' : 'RAL';
+    openModal('CRIT_SLA', ral, `${ral ? 'RAL' : 'REC'} :: SLA crítico (vencido ou vence em até 30 min)${outro ? ` · +${outro} ${outroNome} na outra aba` : ''}`);
+  }
+  window.hudAbrirCriticos = abrirCriticos;
 
   /* ── Área que acabou de ficar crítica: pulsa 3 vezes (uma vez só) ── */
   let criticas = null;

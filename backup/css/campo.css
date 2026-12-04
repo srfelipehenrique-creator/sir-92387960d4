@@ -1,0 +1,43 @@
+/* ══════════════════════════════════════════════════════════════
+   v132 — Uso em campo (celular): sol forte, uma mão, rede instável
+   - Sem rolagem lateral da página
+   - Filtros do topo numa faixa que rola de lado (com encaixe)
+   - Alvos de toque de 44px
+   - Cards das áreas em 1 coluna, números de RAL e REC maiores
+   - Zerados mais apagados, textos secundários com mais contraste
+   Carregado por último para valer sobre os temas.
+   ══════════════════════════════════════════════════════════════ */
+
+html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+
+@media (max-width: 640px) {
+  /* Contraste de textos secundários no tema escuro (leitura ao ar livre) */
+  html:not([data-mode="light"]) body { --text-muted: #cbd5e1; --text-soft: #e2e8f0; }
+
+  /* Filtros do topo (Todas as áreas | Só minhas | Favorita): faixa que rola de lado */
+  .hdr-scope {
+    overflow-x: auto; flex-wrap: nowrap; scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none; max-width: 100%;
+  }
+  .hdr-scope::-webkit-scrollbar { display: none; }
+  .hdr-scope > * { flex: none; scroll-snap-align: start; }
+
+  /* Cards das áreas em 1 coluna (o tema decide o desenho de dentro do card) */
+  html[class] body.layout-v2 .v2-regions .v2-tiles, body.layout-v2 .v2-tiles { grid-template-columns: 1fr !important; gap: 8px; }
+  body.layout-v2 .v2-tile .v2-cell-val { font-size: 22px; }
+  /* Zerados quase apagados: o olho vai direto para onde tem ticket */
+  body.layout-v2 .v2-cell.v2-zero { opacity: .6; }   /* apagado, mas com contraste legível (WCAG 4,5:1) */
+
+  /* Gráficos e Linha do Tempo com respiro */
+  .v2-chart, .v2-timeline { border-radius: 12px; }
+
+  /* Rodapé compacto */
+  .page-footer { flex-wrap: wrap; row-gap: 6px; font-size: 12.5px; }
+}
+
+/* Alvos de toque de 44px em telas de toque */
+@media (pointer: coarse) {
+  .hdr-scope-opt, .v2-charts-toggle, .tl-seg button, .mp-seg button,
+  .pend-aviso button, .md-btn, .us-abas button { min-height: 44px; touch-action: manipulation; }
+  .mp-seg button, .tl-seg button { padding: 0 12px; }
+}

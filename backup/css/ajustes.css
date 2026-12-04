@@ -315,3 +315,17 @@ body.layout-v2 .inbox-header > div:last-child { flex-wrap: wrap; margin-left: au
 
 /* v83: cabeçalhos das Configurações viraram <button> (teclado/leitor de tela) */
 button.cfg-section-hd { width: 100%; background: transparent; border: 0; color: inherit; font: inherit; text-align: left; }
+
+/* v132 — hora de pico na Linha do Tempo e barras deitadas no celular */
+.v2-timeline .tl-pico-bg { fill: var(--v2-crit, #ef4444); fill-opacity: .09; }
+.v2-timeline .tl-pico .tl-val { font-weight: 800; fill: var(--v2-crit, #ef4444); }
+.v2-timeline .tl-pico-tag rect { fill: var(--v2-crit, #ef4444); fill-opacity: .18; stroke: var(--v2-crit, #ef4444); stroke-opacity: .6; }
+.v2-timeline .tl-pico-tag text { font: 700 10px/1 var(--font-sans, system-ui); fill: var(--text-main); }
+.v2-chart-svg .g-grid { stroke-opacity: .7; }
+.v2-chart-h .g-x { font-size: 11.5px; }
+.v2-chart-h .g-val { font: 700 12px/1 var(--font-mono, monospace); }
+.v2-chart-h .g-val-zero { fill: var(--text-muted); }
+.v2-chart-h .g-hit { fill: transparent; }
+@media (hover: hover) { .v2-chart-h .g-col:hover .g-hit { fill: color-mix(in srgb, var(--text-main) 6%, transparent); } }
+.v2-chart-h .g-col:focus-visible { outline: none; }
+.v2-chart-h .g-col:focus-visible .g-hit { stroke: var(--accent); stroke-width: 2; }

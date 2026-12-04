@@ -280,7 +280,17 @@ async function rotaSituacao(env, J, eu, b) {
   }
 
 /* ══════════════════════ Rotas /auth/* ══════════════════════ */
-export async function rotasAuth(req, env, h, url, chaveValida, ip) {
+/* v132 — e-mails de quem pode aprovar um cadastro pendente (gestor imediato da área e acima) */
+export async function aprovadoresDe(env, alvo) {
+  return (await listarUsuarios(env)).filter(u => u.status === 'ativo' && u.totpAtivo && podeAprovar(u, alvo)).map(u => u.email);
+}
+/* Quantos cadastros esperam a aprovação desta pessoa */
+async function contarPendentes(env, eu) {
+  if (RANK[eu.nivel] < RANK.gestor) return 0;
+  return (await listarUsuarios(env)).filter(u => u.totpAtivo && podeAprovar(eu, u)).length;
+}
+
+export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
   const J = resp(h);
   ip = String(ip || '').slice(0, 64);
   if (req.method !== 'POST') return J({ error: 'metodo' }, 405);
@@ -350,7 +360,11 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     await putU(env, u); await tentativa(env, email, true, ip);
     if (u.origem === 'primeiro-dev') await KV(env).put('auth:dev', email);
     await auditar(env, email, 'cadastro', email, `${u.origem} · ${NOME_NIVEL[u.nivel]} · ${u.status}`);
-    if (u.status !== 'ativo') return J({ ok: true, pendente: true });
+    if (u.status !== 'ativo') {
+      /* v132: avisa quem pode aprovar (notificação no celular/PC) — falha aqui não atrapalha o cadastro */
+      if (typeof aoPendente === 'function') { try { await aoPendente(u); } catch (e) {} }
+      return J({ ok: true, pendente: true });
+    }
     u.ultimoAcesso = now();
     const ss = await criarSessao(env, u, ip);
     return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + SESS_TTL * 1000 });
@@ -401,7 +415,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
   const eu = await usuarioDaSessao(env, b.token);
   if (!eu) return J({ error: 'sessao' }, 401);
 
-  if (rota === 'eu') return J({ ok: true, usuario: publico(eu) });
+  if (rota === 'eu') return J({ ok: true, usuario: publico(eu), pendentes: await contarPendentes(env, eu) });
 
   if (rota === 'sair') {
     const hTok = await sha256Hex(b.token);
