@@ -319,13 +319,13 @@ html.rec-netflix[data-mode="light"] .nf-ticker { background: rgba(20, 20, 20, 0.
 .nf-tk-viewport:focus-within .nf-tk-track,
 .nf-ticker.nf-tk-paused .nf-tk-track { animation-play-state: paused; }
 .nf-tk-run { display: flex; align-items: center; margin: 0; padding: 0; list-style: none; }
-.nf-tk-item { display: inline-flex; align-items: baseline; gap: 7px; padding: 0 16px; white-space: nowrap; font-size: 12.5px; }
+.nf-tk-item { display: inline-flex; align-items: baseline; gap: 7px; padding: 0 16px; white-space: nowrap; font-size: 14.5px; }
 .nf-tk-dot { width: 7px; height: 7px; border-radius: 2px; align-self: center; flex: none; }
 .nf-tk-ral { background: var(--v2-warn, #e5a50a); }
 .nf-tk-rec { background: var(--nf-red, #e50914); }
-.nf-tk-tipo { font-size: 10.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--text-soft); }
+.nf-tk-tipo { font-size: 11.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--text-soft); }
 .nf-tk-num { font-weight: 700; color: var(--text-main); font-variant-numeric: tabular-nums; }
-.nf-tk-cf { font-size: 11px; font-weight: 700; color: var(--v2-crit); }
+.nf-tk-cf { font-size: 12.5px; font-weight: 700; color: var(--v2-crit); }
 .nf-tk-sub { color: var(--text-soft); max-width: 46ch; overflow: hidden; text-overflow: ellipsis; }
 .nf-tk-sep { color: var(--line-strong); padding: 0 2px; align-self: center; }
 .nf-tk-all {

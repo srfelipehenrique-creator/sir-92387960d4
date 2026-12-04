@@ -375,7 +375,7 @@
       </li>`;
     const seq = entradas.map(item).join('');
     /* a faixa é duplicada para o laço ficar contínuo; velocidade acompanha a quantidade */
-    const dur = Math.min(120, Math.max(24, entradas.length * 7));
+    const dur = Math.min(180, Math.max(34, entradas.length * 10));
     const n = entradas.length;
 
     const paused = box.classList.contains('nf-tk-paused');
