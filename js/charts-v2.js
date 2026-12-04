@@ -71,7 +71,38 @@ function _niceMax(v) {
   return m * p * 4;
 }
 
+/* v132 — celular (gráfico estreito): barras deitadas, uma linha por área,
+   nome à esquerda sem inclinar e o número no fim da barra. Grade vertical sutil. */
+function _v2ChartSVGH(tk, rows, width, uid) {
+  const W = Math.max(240, Math.round(width));
+  const rowH = 30, padL = 46, padR = 34, padT = 18, padB = 8;
+  const n = rows.length, H = padT + padB + rowH * Math.max(1, n);
+  const max = _niceMax(Math.max(1, ...rows.map(r => r[tk])));
+  const iw = W - padL - padR, x = v => padL + (v / max) * iw, bh = 16;
+  const id = 'gh' + tk + (uid || '');
+  let g = `<defs>${['ok', 'warn', 'crit'].map(sv => `<linearGradient id="${id + sv}" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" style="stop-color:var(--v2-${sv})" stop-opacity=".62"/><stop offset="100%" style="stop-color:var(--v2-${sv})" stop-opacity="1"/></linearGradient>`).join('')}</defs>`;
+  for (let k = 0; k <= 4; k++) {
+    const v = (max / 4) * k, xx = x(v);
+    g += `<line class="g-grid" x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${padT - 4}" y2="${H - padB}" stroke-dasharray="${k ? '3 4' : ''}" opacity="${k ? .4 : .9}"/>`;
+    g += `<text class="g-axis" x="${xx.toFixed(1)}" y="${padT - 7}" text-anchor="middle">${Math.round(v * 10) / 10}</text>`;
+  }
+  rows.forEach((r, i) => {
+    const v = r[tk], cy = padT + rowH * i + rowH / 2, sv = _v2ChartSev(v), col = `var(--v2-${sv})`;
+    const label = `${tk.toUpperCase()} ${r.cf}: ${v}`, w = Math.max(0, x(v) - padL);
+    g += `<g class="g-col" data-chart-cf="${escapeHtml(r.cf)}" data-chart-tk="${tk}" role="button" tabindex="0" aria-label="${label}">
+      <title>${label} — toque para abrir a lista</title>
+      <rect class="g-hit" x="0" y="${(cy - rowH / 2).toFixed(1)}" width="${W}" height="${rowH}"/>
+      <text class="g-x${r.mine ? ' mine' : ''}" x="${padL - 8}" y="${(cy + 4).toFixed(1)}" text-anchor="end">${escapeHtml(r.cf)}</text>
+      ${v ? `<rect class="g-bar" x="${padL}" y="${(cy - bh / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${bh}" rx="4" fill="url(#${id + sv})"/>
+        <text class="g-val" x="${(padL + w + 6).toFixed(1)}" y="${(cy + 4).toFixed(1)}" style="fill:${col}">${v}</text>`
+        : `<line class="g-zero" x1="${padL}" x2="${padL + 8}" y1="${cy}" y2="${cy}" stroke-width="2"/><text class="g-val g-val-zero" x="${padL + 14}" y="${(cy + 4).toFixed(1)}">0</text>`}
+    </g>`;
+  });
+  return `<svg class="v2-chart-svg v2-chart-h" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="${tk.toUpperCase()} por área">${g}</svg>`;
+}
+
 function _v2ChartSVG(tk, rows, width, uid) {
+  if (width < 420 && rows.length > 4) return _v2ChartSVGH(tk, rows, width, uid);   /* v132: celular */
   const W = Math.max(260, Math.round(width));
   /* Pouco espaço por área (celular) → nomes inclinados, todos visíveis */
   const tilt = rows.length && (W - 40) / rows.length < 26;
@@ -120,7 +151,7 @@ function _v2ChartSVG(tk, rows, width, uid) {
       </g>`;
     });
   }
-  return `<svg class="v2-chart-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${tk.toUpperCase()} por área">${g}</svg>`;
+  return `<svg class="v2-chart-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="${tk.toUpperCase()} por área">${g}</svg>`;
 }
 
 function renderV2Charts() {

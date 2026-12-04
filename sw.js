@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '127';
+const CACHE_NAME = CACHE_PREFIX + '142';
 const SHELL_ASSETS = [
   './',
   'index.html',
@@ -33,6 +33,7 @@ const SHELL_ASSETS = [
   'css/rec-fhd.css',
   'css/rec-gravidade.css',
   'css/rec-netflix.css',
+  'css/campo.css',
   'css/reconnect-video.css',
   'css/sir-visao.css',
   'css/painel-geral.css',
@@ -92,6 +93,7 @@ const SHELL_ASSETS = [
   'js/presenca.js',
   'js/qrcode.js',
   'pages/login.html',
+  'pages/termos.html',
   'js/lista-abas.js',
   'js/tickets-ui.js',
   'js/lixeira.js',
@@ -209,7 +211,7 @@ self.addEventListener('push', e => {
     body: d.body || '',
     icon: 'assets/icon-192.png',
     badge: 'assets/icon-192.png',
-    tag: data.ticket ? 'sir-' + data.tk + '-' + data.ticket : 'sir-novos',
+    tag: data.pendentes ? 'sir-pendentes' : data.ticket ? 'sir-' + data.tk + '-' + data.ticket : 'sir-novos',
     renotify: true,
     requireInteraction: true,      /* PC: fica na tela até você fechar */
     silent: false,

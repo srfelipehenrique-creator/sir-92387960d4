@@ -260,6 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
     navigator.serviceWorker.addEventListener('message', e => {
       const d = e.data || {};
       if (d.type !== 'sir-notification-click') return;
+      if (d.pendentes) { if (typeof abrirUsuarios === 'function') abrirUsuarios('pend'); return; }   /* v132 */
       if (d.cf) notifyOpenTicket(d.cf, d.tk, d.ticket);
       else document.getElementById('inbox-section')?.scrollIntoView({ behavior: 'smooth' });
     });

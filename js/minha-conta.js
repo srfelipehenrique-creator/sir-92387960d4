@@ -7,7 +7,24 @@
    - Excluir: apagar os dados deste aparelho e/ou pedir a exclusão da conta.
    Offline first: tudo que precisa do servidor fica numa fila no aparelho
    e é enviado sozinho quando a conexão volta.
+   v130 — "Minha conta": mostra tudo o que o servidor guarda sobre a pessoa
+   (sem senha nem segredo do autenticador), baixa uma cópia, revoga acessos
+   (sessões em outros aparelhos, notificações, chave antiga) e pede o aceite
+   dos Termos de Uso e Privacidade quando a versão muda.
    ══════════════════════════════════════════════════════════════ */
+
+const SIR_TERMOS_VERSAO = '2026-12-03.2';   /* igual a TERMOS_VERSAO no servidor (worker/src/auth.js) */
+const _mc = { srv: null, erro: '', carregando: false };
+
+async function _mcApi(rota, corpo = {}) {
+  const s = typeof sirSessao === 'function' ? sirSessao() : null;
+  if (!s || typeof SIR_PUSH_URL !== 'string') throw new Error('Entre com sua conta');
+  const r = await fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/' + rota, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...corpo, token: s.token }) });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401) { if (typeof sirSair === 'function') sirSair('expirou'); throw new Error('Sessão encerrada'); }
+  if (!r.ok) throw new Error(j.error === 'rota' ? 'Servidor ainda não atualizado' : (j.error || 'Falha ' + r.status));
+  return j;
+}
 
 const LS_CONTA_FILA = 'sir_conta_fila_v1';
 
@@ -37,8 +54,8 @@ function renderHdrUser() {
   const ini = (nome || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0] || '').join('').toUpperCase() || '?';
   b.innerHTML = `<span class="hdr-user-av" aria-hidden="true">${_mcEsc(ini)}</span>
     <span class="hdr-user-txt"><span class="hdr-user-nome">${_mcEsc(nome || 'Definir nome')}</span>${nivel ? `<span class="hdr-user-nivel">${_mcEsc(nivel)}</span>` : ''}</span>`;
-  b.title = 'Meus dados — ver, alterar ou excluir';
-  b.setAttribute('aria-label', `Meus dados de ${nome || 'usuário sem nome'}`);
+  b.title = 'Minha conta — ver, baixar, alterar ou excluir meus dados';
+  b.setAttribute('aria-label', `Minha conta de ${nome || 'usuário sem nome'}`);
 }
 
 /* ── Fila de pedidos ao servidor (offline first) ── */
@@ -97,29 +114,61 @@ function abrirMeusDados() {
     ov.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMeusDados(); });
     document.body.appendChild(ov);
   }
-  const u = _mcUser(), nome = _mcNome(), loc = _mcGuardados(), fila = _mcFila();
+  _mcRender();
+  ov.classList.add('active');
+  setTimeout(() => ov.querySelector('.modal-close-btn')?.focus(), 50);
+  if (_mcUser() && navigator.onLine) _mcCarregarServidor();
+}
+
+async function _mcCarregarServidor() {
+  _mc.carregando = true; _mc.erro = '';
+  try { _mc.srv = (await _mcApi('eu-dados')).dados; }
+  catch (e) { _mc.erro = e.message; }
+  _mc.carregando = false;
+  if (document.getElementById('meus-dados-modal')?.classList.contains('active')) _mcRender();
+}
+
+function _mcRender() {
+  const ov = document.getElementById('meus-dados-modal'); if (!ov) return;
+  const u = _mcUser(), nome = _mcNome(), loc = _mcGuardados(), fila = _mcFila(), srv = _mc.srv;
   const totalB = loc.reduce((a, x) => a + x.b, 0);
+  const quando = ms => ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '—';
   const linha = (rot, val) => `<div class="md-row"><dt>${rot}</dt><dd>${val}</dd></div>`;
+  const nivelTxt = u ? ((typeof SIR_NIVEIS !== 'undefined' && SIR_NIVEIS[u.nivel]) || u.nivel || '—') : '';
+  const sessoes = srv ? srv.sessoes || [] : [];
+  const outras = sessoes.filter(x => !x.esta).length;
+  const temPush = typeof pushActive === 'function' && pushActive();
+  let chaveAntiga = false; try { chaveAntiga = localStorage.getItem('sir_auth_v1') === 'granted'; } catch (e) {}
   ov.innerHTML = `<div class="modal-content md-box" role="dialog" aria-modal="true" aria-labelledby="md-tit" onclick="event.stopPropagation()">
     <div class="modal-header">
-      <div class="modal-title" id="md-tit">Meus dados</div>
+      <div class="modal-title" id="md-tit">Minha conta</div>
       <button class="modal-close-btn" onclick="fecharMeusDados()" aria-label="Fechar">&times;</button>
     </div>
     <div class="md-body">
       <section class="md-sec">
-        <h3 class="md-h">Visualizar</h3>
+        <h3 class="md-h">Meus dados</h3>
         <dl class="md-dl">
           ${linha('Nome', _mcEsc(nome || '—'))}
           ${u ? linha('E-mail', _mcEsc(u.email || '—')) : ''}
-          ${u ? linha('Nível', _mcEsc((typeof SIR_NIVEIS !== 'undefined' && SIR_NIVEIS[u.nivel]) || u.nivel || '—')) : linha('Acesso', 'Chave antiga (sem conta)')}
-          ${u && Array.isArray(u.areas) && u.areas.length ? linha('Áreas', _mcEsc(u.areas.join(', '))) : ''}
-          ${u && Array.isArray(u.ipsAtivos) ? linha('Redes', `${u.ipsAtivos.length || 1} de 2`) : ''}
+          ${u ? linha('Nível', _mcEsc(nivelTxt)) : ''}
+          ${u && Array.isArray(u.areas) && u.areas.length ? linha(u.areas.length > 1 ? 'Áreas' : 'Área', _mcEsc(u.areas.join(', '))) : ''}
+          ${u && u.aprovadoPor ? linha('Aprovado por', _mcEsc(u.aprovadoPor)) : ''}
+          ${u ? linha('Conta criada', quando(u.criado)) : ''}
+          ${srv && srv.termosAceitos ? linha('Termos aceitos', `versão ${_mcEsc(srv.termosAceitos.v)} em ${quando(srv.termosAceitos.at)}`) : ''}
           ${linha('Neste aparelho', `${loc.length} itens · ${_mcKB(totalB)}`)}
         </dl>
+        ${srv ? `<details class="md-det"><summary>O que o servidor guarda sobre mim</summary>
+          <ul class="md-lista">${(srv.guardadoNoServidor || []).map(t => `<li>${_mcEsc(t)}</li>`).join('')}</ul>
+          <p class="md-nota">A senha e o segredo do autenticador nunca saem do servidor — nem o Desenvolvedor consegue vê-los.</p></details>`
+          : `<p class="md-nota" role="status">${_mc.carregando ? 'Buscando os dados no servidor…' : _mc.erro ? 'Servidor: ' + _mcEsc(_mc.erro) : u ? 'Sem conexão — os dados do servidor aparecem quando a internet voltar.' : ''}</p>`}
         <details class="md-det"><summary>Ver o que está guardado neste aparelho</summary>
           <ul class="md-lista">${loc.map(x => `<li><code>${_mcEsc(x.k)}</code><span>${_mcKB(x.b)}</span></li>`).join('') || '<li>Nada guardado</li>'}</ul>
         </details>
-        ${typeof exportBackup === 'function' ? '<button type="button" class="md-btn" onclick="exportBackup()">Baixar cópia dos meus dados</button>' : ''}
+        <div class="md-inline">
+          ${u ? '<button type="button" class="md-btn" onclick="baixarMeusDados()">Baixar meus dados</button>' : ''}
+          ${typeof exportBackup === 'function' ? '<button type="button" class="md-btn" onclick="exportBackup()">Backup das preferências (com senha)</button>' : ''}
+        </div>
+        <p class="md-nota"><a href="pages/termos.html" target="_blank" rel="noopener">Termos de Uso e Privacidade</a></p>
       </section>
 
       <section class="md-sec">
@@ -129,22 +178,115 @@ function abrirMeusDados() {
           <input id="md-nome" class="md-inp" type="text" maxlength="60" autocomplete="name" value="${_mcEsc(nome)}">
           <button type="button" class="md-btn md-pri" onclick="salvarMeuNome()">Salvar</button>
         </div>
-        <p class="md-nota">${u ? 'E-mail, nível e áreas são alterados por um Gestor ou acima.' : 'Entre com sua conta para guardar o nome também no servidor.'}</p>
+        <p class="md-nota">E-mail, nível e área são alterados pelo seu gestor imediato ou acima.</p>
+        ${u && ['gmaster', 'gerencia', 'dev'].includes(u.nivel) && typeof abrirUsuarios === 'function' ? '<button type="button" class="md-btn" onclick="fecharMeusDados(); abrirUsuarios(\'gerenciar\')">Gerenciar usuários (níveis e áreas)</button>' : ''}
+      </section>
+
+      <section class="md-sec">
+        <h3 class="md-h">Acessos</h3>
+        ${u ? `<p class="md-nota">${srv ? `Sessões abertas: ${sessoes.length || 1} (${outras} em outros aparelhos)` : ''}</p>
+        ${sessoes.length ? `<ul class="md-lista">${sessoes.map(x => `<li><span>${x.esta ? '<b>Este aparelho</b>' : 'Outro aparelho'} · rede ${_mcEsc(x.rede)}</span><span>${quando(x.inicio)}</span></li>`).join('')}</ul>` : ''}
+        <div class="md-inline">
+          <button type="button" class="md-btn" onclick="revogarSessoes(false)"${srv && !outras ? ' disabled' : ''}>Encerrar outros aparelhos</button>
+          <button type="button" class="md-btn md-del" onclick="revogarSessoes(true)">Sair de todos os aparelhos</button>
+        </div>` : ''}
+        <div class="md-inline">
+          <button type="button" class="md-btn" onclick="revogarNotificacoes()"${temPush || (typeof notifyEnabled === 'function' && notifyEnabled()) ? '' : ' disabled'}>Desligar notificações neste aparelho</button>
+          ${chaveAntiga ? '<button type="button" class="md-btn" onclick="revogarChaveAntiga()">Remover a chave antiga deste aparelho</button>' : ''}
+        </div>
+        <p class="md-nota">Permissões do navegador (notificações, área de transferência) podem ser retiradas também no cadeado ao lado do endereço do site.</p>
       </section>
 
       <section class="md-sec md-perigo">
         <h3 class="md-h">Excluir</h3>
         <button type="button" class="md-btn md-del" onclick="apagarDadosAparelho()">Apagar dados deste aparelho</button>
         ${u ? '<button type="button" class="md-btn md-del" onclick="excluirMinhaConta()">Excluir minha conta</button>' : ''}
-        <p class="md-nota">Apagar os dados do aparelho remove notas locais, preferências e cópias offline e encerra o acesso neste aparelho.</p>
+        <p class="md-nota">Apagar os dados do aparelho remove notas locais, preferências e cópias offline e encerra o acesso neste aparelho. Excluir a conta apaga do servidor seu nome, e-mail, área, senha cifrada e autenticador.</p>
       </section>
       ${fila.length ? `<p class="md-nota md-fila" role="status">${fila.length} pedido(s) aguardando envio ao servidor.</p>` : ''}
     </div>
   </div>`;
-  ov.classList.add('active');
-  setTimeout(() => ov.querySelector('#md-nome')?.focus(), 50);
   ov.querySelector('#md-nome')?.addEventListener('keydown', e => { if (e.key === 'Enter') salvarMeuNome(); });
 }
+
+/* ── v130: baixar meus dados (portabilidade) — sem token de sessão ── */
+async function baixarMeusDados() {
+  try {
+    const srv = navigator.onLine ? (await _mcApi('eu-dados')).dados : _mc.srv;
+    const loc = {};
+    _mcGuardados().forEach(x => { if (!/sess|auth|key|token|chave/i.test(x.k)) { try { loc[x.k] = localStorage.getItem(x.k); } catch (e) {} } });
+    const out = { geradoEm: new Date().toISOString(), servidor: srv || 'sem conexão no momento', aparelho: loc };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+    a.download = `sir-meus-dados-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 400);
+    _mcToast('Cópia dos seus dados baixada');
+  } catch (e) { _mcToast(e.message, 'error'); }
+}
+
+/* ── v130: revogar acessos ── */
+async function revogarSessoes(todas) {
+  if (todas && !confirm('Sair de todos os aparelhos, inclusive deste? Você vai precisar entrar de novo com senha e autenticador.')) return;
+  try {
+    const j = await _mcApi('eu-revogar', { todas: !!todas });
+    if (todas) { _mcToast('Todas as sessões foram encerradas'); setTimeout(() => typeof sirSair === 'function' && sirSair(), 900); return; }
+    const s = sirSessao(); if (s && j.usuario) { s.usuario = j.usuario; try { localStorage.setItem('sir_sess_v1', JSON.stringify(s)); } catch (e) {} }
+    _mcToast('Sessões dos outros aparelhos encerradas');
+    _mcCarregarServidor();
+  } catch (e) { _mcToast(e.message, 'error'); }
+}
+async function revogarNotificacoes() {
+  try { localStorage.setItem('sir_notify', 'off'); } catch (e) {}
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = reg.pushManager && await reg.pushManager.getSubscription();
+      if (sub) {
+        try { if (typeof _pushPost === 'function') await _pushPost('/unsubscribe', { key: typeof _pushKey === 'function' ? _pushKey() : '', subscription: sub.toJSON() }); } catch (e) {}
+        await sub.unsubscribe();
+      }
+    }
+  } catch (e) {}
+  try { if (typeof LS_PUSH_OK !== 'undefined') localStorage.setItem(LS_PUSH_OK, '0'); } catch (e) {}
+  if (typeof _ntUpdateButton === 'function') _ntUpdateButton();
+  _mcToast('Notificações desligadas neste aparelho');
+  _mcRender();
+}
+function revogarChaveAntiga() {
+  if (!confirm('Remover a chave antiga deste aparelho? A versão principal do SIR vai pedir login com conta.')) return;
+  try { localStorage.removeItem('sir_auth_v1'); } catch (e) {}
+  _mcToast('Chave antiga removida deste aparelho');
+  _mcRender();
+}
+
+/* ── v130: aceite dos termos (quem entrou antes deles, ou quando o texto muda) ── */
+function _mcConferirTermos() {
+  const u = _mcUser();
+  if (!u || !u.termosAtualizar || document.getElementById('termos-modal')) return;
+  const ov = document.createElement('div');
+  ov.className = 'modal-overlay active'; ov.id = 'termos-modal';
+  ov.innerHTML = `<div class="modal-content md-box" role="dialog" aria-modal="true" aria-labelledby="tm-tit">
+    <div class="modal-header"><div class="modal-title" id="tm-tit">Termos de Uso e Privacidade</div></div>
+    <div class="md-body"><section class="md-sec">
+      <p>O SIR guarda só o necessário para você entrar e ver os dados da sua área: nome, e-mail, nível, área, senha cifrada e o autenticador. Ninguém vê sua senha ou o segredo do autenticador. Você pode ver, baixar e apagar seus dados em <b>Minha conta</b>.</p>
+      <p class="md-nota"><a href="pages/termos.html" target="_blank" rel="noopener">Ler os termos completos</a></p>
+      <div class="md-inline"><button type="button" class="md-btn" id="tm-sair">Não aceito (sair)</button>
+        <button type="button" class="md-btn md-pri" id="tm-ok">Li e aceito</button></div>
+    </section></div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('#tm-sair').onclick = () => typeof sirSair === 'function' && sirSair();
+  ov.querySelector('#tm-ok').onclick = async e => {
+    e.target.disabled = true;
+    try {
+      const j = await _mcApi('eu-termos', { termos: SIR_TERMOS_VERSAO });
+      const s = sirSessao(); if (s && j.usuario) { s.usuario = j.usuario; try { localStorage.setItem('sir_sess_v1', JSON.stringify(s)); } catch (err) {} }
+      ov.remove(); _mcToast('Termos aceitos');
+    } catch (err) { e.target.disabled = false; _mcToast(err.message, 'error'); }
+  };
+  setTimeout(() => ov.querySelector('#tm-ok')?.focus(), 50);
+}
+
 function fecharMeusDados() { document.getElementById('meus-dados-modal')?.classList.remove('active'); }
 
 function salvarMeuNome() {
@@ -186,6 +328,9 @@ window.addEventListener('online', _mcEnviarFila);
 document.addEventListener('DOMContentLoaded', () => {
   renderHdrUser();
   setTimeout(_mcEnviarFila, 4000);
+  setTimeout(_mcConferirTermos, 1200);
 });
+/* a sessão é conferida no servidor a cada 10 min: se os termos mudarem, pede o aceite */
+window.addEventListener('storage', e => { if (e.key === 'sir_sess_v1') setTimeout(_mcConferirTermos, 300); });
 /* Nome mudou em outra aba/versão (principal ↔ backup) */
 window.addEventListener('storage', e => { if (e.key === 'sir_user_name' || e.key === 'sir_sess_v1') renderHdrUser(); });

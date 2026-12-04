@@ -1,14 +1,20 @@
 /* ══════════════════════════════════════════════════════════════
-   v104 — Usuários e acessos (Gestor para cima)
+   v104 · v130 — Usuários e acessos (Gestor para cima)
    Abas: Pendentes · Equipe · Convidar · Pré-autorizados (Gerência/Dev) · Registro
    Tudo passa pelo servidor (/auth/*), que confere o que cada nível pode fazer:
-   - Gestor: aprova Apoio das áreas dele, convida Apoio para as áreas dele, vê a equipe.
-   - Gerência: aprova/convida/promove até Gestor, bloqueia, pré-autoriza e-mails.
+   - Gestor: aprova Apoio da área dele, convida Apoio, suspende/bane o Apoio da área.
+   - Gestor Master (v130): aprova/convida/promove até Gestor nas áreas dele,
+     suspende/bane e reativa Gestores e Apoio.
+   - Gerência: até Gestor Master, em todas as áreas; pré-autoriza e-mails.
    - Desenvolvedor: tudo, em qualquer nível.
+   Reativar quem foi suspenso ou banido: só Gestor Master, Gerência ou Desenvolvedor.
+   v131 — aba "Gerenciar": hierarquia completa (agrupada por nível), com busca e
+   filtros, para trocar o nível e as áreas de cada pessoa (Gestor Master para cima;
+   o servidor confere tudo de novo).
    ══════════════════════════════════════════════════════════════ */
 
-const _us = { aba: 'pend', dados: null, carregando: false };
-const _US_NIVEIS = ['apoio', 'gestor', 'gerencia', 'dev'];
+const _us = { aba: 'pend', dados: null, carregando: false, busca: '', fNivel: '', fArea: '' };
+const _US_NIVEIS = ['apoio', 'gestor', 'gmaster', 'gerencia', 'dev'];
 
 function _usTodasAreas() {
   const out = [];
@@ -18,7 +24,7 @@ function _usTodasAreas() {
 function _usAreasDisponiveis() {
   const eu = sirUsuario();
   const todas = _usTodasAreas();
-  return eu && eu.nivel === 'gestor' ? todas.filter(a => (eu.areas || []).includes(a.cf)) : todas;
+  return eu && (eu.nivel === 'gestor' || (eu.nivel === 'gmaster' && (eu.areas || []).length)) ? todas.filter(a => (eu.areas || []).includes(a.cf)) : todas;
 }
 function _usNiveisPermitidos() {
   const max = _us.dados ? _us.dados.nivelMax : null;
@@ -37,8 +43,11 @@ async function _usApi(rota, corpo) {
 }
 const _usToast = (t, ok = true) => typeof showActionToast === 'function' && showActionToast(t, ok ? 'success' : 'error');
 
-async function abrirUsuarios() {
+async function abrirUsuarios(aba) {
   if (!sirPode('usuarios')) return;
+  _us.busca = ''; _us.fNivel = ''; _us.fArea = '';
+  if (aba === 'pend') { _us.aba = 'pend'; try { sessionStorage.setItem('sir_pend_visto', String(typeof _sirPend === 'number' ? _sirPend : 0)); } catch (e) {} document.getElementById('pend-aviso')?.remove(); }
+  if (aba === 'gerenciar' && _usGerencia()) _us.aba = 'gerenciar';
   const ov = _usJanela();
   ov.classList.add('active');
   await _usCarregar();
@@ -69,6 +78,21 @@ function _usJanela() {
   ov.addEventListener('keydown', e => { if (e.key === 'Escape') fecharUsuarios(); });
   ov.querySelector('.us-abas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (b) { _us.aba = b.dataset.aba; _usRender(); } });
   ov.querySelector('.us-corpo').addEventListener('click', _usAcao);
+  /* v131: filtros da aba Gerenciar (sem redesenhar, para não perder o foco) e marca de "alterado" */
+  ov.querySelector('.us-corpo').addEventListener('input', e => {
+    if (e.target.closest('.us-filtros')) {
+      if (e.target.id === 'us-g-busca') _us.busca = e.target.value;
+      if (e.target.id === 'us-g-nivel') _us.fNivel = e.target.value;
+      if (e.target.id === 'us-g-area') _us.fArea = e.target.value;
+      _usFiltrar(); return;
+    }
+    const item = e.target.closest('.us-g-item');
+    if (item) {
+      item.classList.add('us-alterado');
+      const sel = item.querySelector('[data-campo="nivel"]');
+      if (sel) item.querySelector('.us-g-areas').hidden = _usSemAreas(sel.value);
+    }
+  });
   document.body.appendChild(ov);
   return ov;
 }
@@ -78,8 +102,16 @@ function _usSelNivel(atual, attrs = '') {
 }
 function _usChipsAreas(marcadas, nome) {
   const disp = _usAreasDisponiveis();
-  return `<div class="us-areas" data-areas="${nome}">${disp.map(a => `<label class="us-area"><input type="checkbox" value="${a.cf}"${(marcadas || []).includes(a.cf) ? ' checked' : ''}>${a.cf}</label>`).join('')}</div>`;
+  /* v131: agrupadas por região */
+  const grupos = {};
+  disp.forEach(a => { (grupos[a.rn] = grupos[a.rn] || []).push(a); });
+  return `<div class="us-areas" data-areas="${nome}">${Object.entries(grupos).map(([rn, lst]) =>
+    `<div class="us-areas-grupo" role="group" aria-label="${escapeHtml(rn)}"><span class="us-areas-rn">${escapeHtml(rn)}</span>${lst.map(a =>
+      `<label class="us-area"><input type="checkbox" value="${a.cf}"${(marcadas || []).includes(a.cf) ? ' checked' : ''}>${a.cf}</label>`).join('')}</div>`).join('')}</div>`;
 }
+/* Quem enxerga a aba Gerenciar: Gestor Master para cima */
+const _usGerencia = () => ['gmaster', 'gerencia', 'dev'].includes((sirUsuario() || {}).nivel);
+const _usSemAreas = n => n === 'gerencia' || n === 'dev';
 const _usAreasMarcadas = el => [...el.querySelectorAll('input:checked')].map(i => i.value);
 
 function _usRender() {
@@ -88,9 +120,10 @@ function _usRender() {
   const eu = sirUsuario() || {};
   const d = _us.dados;
   const vêTudo = eu.nivel === 'dev' || eu.nivel === 'gerencia';
-  ov.querySelector('#us-sub').textContent = `Você: ${eu.nome || ''} · ${SIR_NIVEIS[eu.nivel] || ''}${eu.nivel === 'gestor' ? ' · áreas ' + (eu.areas || []).join(', ') : ''}`;
+  ov.querySelector('#us-sub').textContent = `Você: ${eu.nome || ''} · ${SIR_NIVEIS[eu.nivel] || ''}${(eu.nivel === 'gestor' || eu.nivel === 'gmaster') && (eu.areas || []).length ? ' · áreas ' + eu.areas.join(', ') : ''}`;
   const pend = d ? d.usuarios.filter(u => u.status === 'pendente') : [];
-  const abas = [['pend', `Pendentes${pend.length ? ' (' + pend.length + ')' : ''}`], ['equipe', vêTudo ? 'Todos' : 'Minha equipe'], ['convidar', 'Convidar'],
+  const abas = [['pend', `Pendentes${pend.length ? ' (' + pend.length + ')' : ''}`], ['equipe', vêTudo ? 'Todos' : 'Minha equipe'],
+    ...(_usGerencia() ? [['gerenciar', 'Gerenciar']] : []), ['convidar', 'Convidar'],
     ...(vêTudo ? [['pre', 'Pré-autorizados']] : []), ['registro', 'Registro']];
   ov.querySelector('.us-abas').innerHTML = abas.map(([k, t]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${_us.aba === k}">${t}</button>`).join('');
   const c = ov.querySelector('.us-corpo');
@@ -99,7 +132,7 @@ function _usRender() {
 
   if (_us.aba === 'pend') {
     c.innerHTML = pend.length ? pend.map(u => `<div class="us-item" data-email="${escapeHtml(u.email)}">
-        <div class="us-linha"><b>${escapeHtml(u.nome)}</b><span class="us-mail">${escapeHtml(u.email)}</span><span class="us-quando">pediu em ${_usQuando(u.criado)}</span></div>
+        <div class="us-linha"><b>${escapeHtml(u.nome)}</b><span class="us-mail">${escapeHtml(u.email)}</span><span class="us-quando">pediu em ${_usQuando(u.criado)} · área de origem ${escapeHtml((u.areas || []).join(', ') || '—')}</span></div>
         ${u.podeAprovar ? `<div class="us-linha us-form">
           <label>Nível ${_usSelNivel(u.nivel, 'data-campo="nivel"')}</label>
         </div>
@@ -107,24 +140,57 @@ function _usRender() {
         <div class="mpe-acoes"><span class="mpe-esp"></span>
           <button type="button" class="mpe-btn mpe-del" data-act="recusar">Recusar</button>
           <button type="button" class="mpe-btn mpe-btn-pri" data-act="aprovar">Aprovar</button></div>`
-        : `<div class="mpe-dica">Áreas pedidas: ${escapeHtml((u.areas || []).join(', ') || '—')} · aprovação da gerência</div>`}
+        : `<div class="mpe-dica">Área de origem: ${escapeHtml((u.areas || []).join(', ') || '—')} · aprovação do gestor imediato da área ou acima</div>`}
       </div>`).join('') : '<div class="mpe-dica">Nenhum cadastro aguardando aprovação.</div>';
     return;
   }
   if (_us.aba === 'equipe') {
     const lista = d.usuarios.filter(u => u.status !== 'pendente').sort((a, b) => _US_NIVEIS.indexOf(b.nivel) - _US_NIVEIS.indexOf(a.nivel) || a.nome.localeCompare(b.nome));
-    c.innerHTML = lista.map(u => `<div class="us-item${u.status === 'bloqueado' ? ' us-bloq' : ''}" data-email="${escapeHtml(u.email)}">
-        <div class="us-linha"><b>${escapeHtml(u.nome)}</b><span class="menu-conta-nivel nivel-${u.nivel}">${SIR_NIVEIS[u.nivel]}</span>${u.status === 'bloqueado' ? '<span class="us-tag-bloq">Bloqueado</span>' : ''}
+    const tag = u => u.status === 'banido' ? '<span class="us-tag-ban">Banido</span>' : (u.status === 'suspenso' || u.status === 'bloqueado') ? '<span class="us-tag-bloq">Suspenso</span>' : '';
+    const restrito = u => u.status === 'banido' || u.status === 'suspenso' || u.status === 'bloqueado';
+    c.innerHTML = lista.map(u => `<div class="us-item${restrito(u) ? ' us-bloq' : ''}" data-email="${escapeHtml(u.email)}">
+        <div class="us-linha"><b>${escapeHtml(u.nome)}</b><span class="menu-conta-nivel nivel-${escapeHtml(u.nivel)}">${SIR_NIVEIS[u.nivel] || escapeHtml(u.nivel)}</span>${tag(u)}
           <span class="us-mail">${escapeHtml(u.email)}</span></div>
         <div class="us-linha us-meta">Áreas: ${escapeHtml((u.areas || []).join(', ') || (u.nivel === 'dev' || u.nivel === 'gerencia' ? 'todas' : '—'))} · último acesso ${_usQuando(u.ultimoAcesso)}${(u.ipsAtivos || []).length ? ' · conectado em ' + escapeHtml(u.ipsAtivos.join(', ')) : ''}${u.aprovadoPor ? ' · aprovado por ' + escapeHtml(u.aprovadoPor) : ''}</div>
-        ${u.podeGerir ? `<details class="us-gerir"><summary>Alterar</summary>
-          <div class="us-linha us-form"><label>Nível ${_usSelNivel(u.nivel, 'data-campo="nivel"')}</label></div>
-          <div class="us-rot">Áreas</div>${_usChipsAreas(u.areas, 'eq')}
-          <div class="mpe-acoes">
-            <button type="button" class="mpe-btn mpe-del" data-act="${u.status === 'bloqueado' ? 'desbloquear' : 'bloquear'}">${u.status === 'bloqueado' ? 'Desbloquear' : 'Bloquear acesso'}</button>
-            <span class="mpe-esp"></span><button type="button" class="mpe-btn mpe-btn-pri" data-act="salvar">Salvar</button></div>
+        ${u.restricao ? `<div class="us-linha us-meta">${u.restricao.tipo === 'banido' ? 'Banido' : 'Suspenso'} por ${escapeHtml(u.restricao.por)} em ${_usQuando(u.restricao.at)}${u.restricao.motivo ? ' · motivo: ' + escapeHtml(u.restricao.motivo) : ''}</div>` : ''}
+        ${u.podeGerir || u.podeRestringir || u.podeReativar ? `<details class="us-gerir"><summary>Alterar</summary>
+          ${u.podeGerir ? `<div class="mpe-acoes"><button type="button" class="mpe-btn" data-act="ir-gerenciar">Alterar nível e áreas</button><span class="mpe-esp"></span></div>` : ''}
+          ${u.podeRestringir && !restrito(u) ? `<label class="us-rot">Motivo (fica no registro)<input class="mpe-input us-motivo" data-campo="motivo" maxlength="200" autocomplete="off"></label>
+          <div class="mpe-acoes"><button type="button" class="mpe-btn mpe-del" data-act="suspender">Suspender</button>
+            <button type="button" class="mpe-btn mpe-del" data-act="banir">Banir</button><span class="mpe-esp"></span></div>` : ''}
+          ${u.podeRestringir && u.status === 'suspenso' ? `<div class="mpe-acoes"><button type="button" class="mpe-btn mpe-del" data-act="banir">Banir</button><span class="mpe-esp"></span></div>` : ''}
+          ${u.podeReativar ? `<div class="mpe-acoes"><span class="mpe-esp"></span><button type="button" class="mpe-btn mpe-btn-pri" data-act="reativar">Reativar acesso</button></div>`
+            : restrito(u) ? '<div class="mpe-dica">Reativar depende do Gestor Master, da Gerência ou do Desenvolvedor.</div>' : ''}
         </details>` : ''}
       </div>`).join('') || '<div class="mpe-dica">Ninguém por aqui ainda.</div>';
+    return;
+  }
+  if (_us.aba === 'gerenciar') {
+    const ordem = _US_NIVEIS.slice().reverse();
+    const lista = d.usuarios.filter(u => u.status !== 'pendente');
+    const areasEmUso = [...new Set(lista.flatMap(u => u.areas || []))].sort();
+    const grupos = ordem.map(n => [n, lista.filter(u => u.nivel === n).sort((a, b) => a.nome.localeCompare(b.nome))]).filter(([, l]) => l.length);
+    const item = u => {
+      const busca = `${u.nome} ${u.email} ${(u.areas || []).join(' ')}`.toLowerCase();
+      return `<div class="us-item us-g-item${u.status !== 'ativo' ? ' us-bloq' : ''}" data-email="${escapeHtml(u.email)}" data-busca="${escapeHtml(busca)}" data-nivel="${escapeHtml(u.nivel)}" data-areas-lista="${escapeHtml((u.areas || []).join(','))}">
+        <div class="us-linha"><b>${escapeHtml(u.nome)}</b>${u.status !== 'ativo' ? `<span class="us-tag-bloq">${u.status === 'banido' ? 'Banido' : 'Suspenso'}</span>` : ''}<span class="us-mail">${escapeHtml(u.email)}</span></div>
+        ${u.podeGerir ? `<div class="us-g-form">
+            <label class="us-g-nivel">Nível ${_usSelNivel(u.nivel, 'data-campo="nivel"')}</label>
+            <details class="us-g-areas"${_usSemAreas(u.nivel) ? ' hidden' : ''}><summary>Áreas: ${escapeHtml((u.areas || []).join(', ') || 'nenhuma')}</summary>${_usChipsAreas(u.areas, 'g')}</details>
+            <button type="button" class="mpe-btn mpe-btn-pri us-g-salvar" data-act="salvar">Salvar</button>
+          </div>`
+        : `<div class="us-linha us-meta">${escapeHtml(SIR_NIVEIS[u.nivel] || u.nivel)} · áreas ${escapeHtml((u.areas || []).join(', ') || (_usSemAreas(u.nivel) ? 'todas' : '—'))}${u.email === eu.email ? ' · você' : ' · acima do seu nível'}</div>`}
+      </div>`;
+    };
+    c.innerHTML = `<div class="us-filtros">
+        <label class="us-filtro-busca"><span class="sr-only">Buscar</span><input id="us-g-busca" class="mpe-input" type="search" placeholder="Buscar nome, e-mail ou área" autocomplete="off" value="${escapeHtml(_us.busca)}"></label>
+        <label><span class="sr-only">Nível</span><select id="us-g-nivel" class="mpe-input us-sel"><option value="">Todos os níveis</option>${ordem.map(n => `<option value="${n}"${_us.fNivel === n ? ' selected' : ''}>${SIR_NIVEIS[n]}</option>`).join('')}</select></label>
+        <label><span class="sr-only">Área</span><select id="us-g-area" class="mpe-input us-sel"><option value="">Todas as áreas</option>${areasEmUso.map(a => `<option value="${escapeHtml(a)}"${_us.fArea === a ? ' selected' : ''}>${escapeHtml(a)}</option>`).join('')}</select></label>
+      </div>
+      <div class="mpe-dica">Hierarquia: Desenvolvedor › Gerência › Gestor Master › Gestor › Apoio técnico. Você só altera quem está abaixo do seu nível${eu.nivel === 'gmaster' && (eu.areas || []).length ? ', nas suas áreas' : ''}. Gerência e Desenvolvedor veem todas as áreas.</div>
+      ${grupos.map(([n, l]) => `<section class="us-g-grupo" data-grupo="${n}"><h4 class="us-g-tit"><span class="menu-conta-nivel nivel-${n}">${SIR_NIVEIS[n]}</span><span class="us-g-n">${l.length}</span></h4>${l.map(item).join('')}</section>`).join('')}
+      <div class="mpe-dica" id="us-g-vazio" hidden>Ninguém encontrado com esses filtros.</div>`;
+    _usFiltrar();
     return;
   }
   if (_us.aba === 'convidar') {
@@ -153,6 +219,23 @@ function _usRender() {
   }
 }
 
+function _usFiltrar() {
+  const c = document.querySelector('#usuarios-modal .us-corpo'); if (!c) return;
+  const q = (_us.busca || '').trim().toLowerCase();
+  const nv = (c.querySelector('#us-g-nivel') || {}).value || '', ar = (c.querySelector('#us-g-area') || {}).value || '';
+  let vis = 0;
+  c.querySelectorAll('.us-g-grupo').forEach(g => {
+    let n = 0;
+    g.querySelectorAll('.us-g-item').forEach(it => {
+      const ok = (!q || it.dataset.busca.includes(q)) && (!nv || it.dataset.nivel === nv) && (!ar || _usSemAreas(it.dataset.nivel) || it.dataset.areasLista.split(',').includes(ar));
+      it.hidden = !ok; if (ok) n++;
+    });
+    g.hidden = !n; vis += n;
+    const cont = g.querySelector('.us-g-n'); if (cont) cont.textContent = n;
+  });
+  const v = c.querySelector('#us-g-vazio'); if (v) v.hidden = !!vis;
+}
+
 async function _usAcao(e) {
   const b = e.target.closest('[data-act]');
   if (!b) return;
@@ -165,10 +248,23 @@ async function _usAcao(e) {
     if (act === 'recarregar') return await _usCarregar();
     if (act === 'aprovar') { await _usApi('aprovar', { email, nivel: nivel(), areas: areas() }); _usToast('Acesso aprovado'); }
     else if (act === 'recusar') { if (!confirm(`Recusar o cadastro de ${email}?`)) return; await _usApi('recusar', { email }); _usToast('Cadastro recusado'); }
-    else if (act === 'salvar') { await _usApi('alterar', { email, nivel: nivel(), areas: areas() }); _usToast('Alterações salvas'); }
-    else if (act === 'bloquear' || act === 'desbloquear') {
-      if (act === 'bloquear' && !confirm(`Bloquear o acesso de ${email}? A pessoa sai na próxima conferência (até 10 min).`)) return;
-      await _usApi('alterar', { email, status: act === 'bloquear' ? 'bloqueado' : 'ativo' }); _usToast(act === 'bloquear' ? 'Acesso bloqueado' : 'Acesso liberado');
+    else if (act === 'ir-gerenciar') { _us.aba = 'gerenciar'; _us.busca = email; _usRender(); document.getElementById('us-g-busca')?.focus(); return; }
+    else if (act === 'salvar') {
+      const u = (_us.dados.usuarios || []).find(x => x.email === email) || {};
+      const nv = nivel(), ars = _usSemAreas(nv) ? [] : areas();
+      if (!_usSemAreas(nv) && !ars.length && !confirm(`${u.nome || email} vai ficar sem nenhuma área e não verá chamados. Continuar?`)) return;
+      if (nv !== u.nivel && !confirm(`Mudar ${u.nome || email} de ${SIR_NIVEIS[u.nivel] || u.nivel} para ${SIR_NIVEIS[nv] || nv}?`)) return;
+      await _usApi('alterar', { email, nivel: nv, areas: ars });
+      _usToast(`${u.nome || 'Usuário'}: ${SIR_NIVEIS[nv] || nv}${ars.length ? ' · ' + ars.join(', ') : ''}`);
+    }
+    else if (act === 'suspender' || act === 'banir' || act === 'reativar') {
+      const txt = { suspender: `Suspender o acesso de ${email}? A pessoa sai na hora e só volta se um Gestor Master, a Gerência ou o Desenvolvedor reativar.`,
+        banir: `BANIR ${email}? O acesso é encerrado e o e-mail não pode se cadastrar de novo. Só um Gestor Master, a Gerência ou o Desenvolvedor pode reativar.`,
+        reativar: `Reativar o acesso de ${email}?` }[act];
+      if (!confirm(txt)) return;
+      const motivo = ((box.querySelector('[data-campo="motivo"]') || {}).value || '').trim();
+      await _usApi('situacao', { email, acao: act, motivo });
+      _usToast({ suspender: 'Acesso suspenso', banir: 'Acesso banido', reativar: 'Acesso reativado' }[act]);
     }
     else if (act === 'convidar') {
       const j = await _usApi('convidar', { nivel: document.getElementById('us-conv-nivel').value, email: document.getElementById('us-conv-email').value.trim() || undefined, areas: areas() });
@@ -185,6 +281,7 @@ async function _usAcao(e) {
     else if (act === 'pre') { await _usApi('pre-autorizar', { email: document.getElementById('us-pre-email').value.trim(), nivel: document.getElementById('us-pre-nivel').value, areas: areas() }); _usToast('E-mail pré-autorizado'); }
     else if (act === 'remover-pre') { await _usApi('remover-pre', { email }); _usToast('Pré-autorização removida'); }
     await _usCarregar();
+    if ((act === 'aprovar' || act === 'recusar') && _us.dados && typeof sirAvisoPendentes === 'function') sirAvisoPendentes(_us.dados.usuarios.filter(u => u.podeAprovar).length);
   } catch (err) { if (err.message !== 'sessão') _usToast(err.message, false); }
   finally { b.disabled = false; }
 }

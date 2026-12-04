@@ -1,4 +1,30 @@
-/* ── Backup / Restore completo de dados do usuário ── */
+/* ── Backup / Restore completo de dados do usuário ──
+   v130: o arquivo sai cifrado com senha (AES-256-GCM, chave derivada por
+   PBKDF2-SHA256 com 310 mil voltas e sal aleatório). A senha não é guardada
+   em lugar nenhum. Arquivos antigos (sem senha) continuam sendo restaurados. */
+
+const BACKUP_FORMATO = 'sir-backup-cifrado';
+const BACKUP_ITER = 310000;
+const _bkB64 = u8 => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
+const _bkU8 = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+async function _bkChave(senha, sal, iter) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: iter }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function backupCifrar(obj, senha) {
+  const sal = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const chave = await _bkChave(senha, sal, BACKUP_ITER);
+  const dados = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, chave, new TextEncoder().encode(JSON.stringify(obj))));
+  return { formato: BACKUP_FORMATO, v: 3, ts: Date.now(), cifra: 'AES-256-GCM', kdf: 'PBKDF2-SHA256', iter: BACKUP_ITER, sal: _bkB64(sal), iv: _bkB64(iv), dados: _bkB64(dados) };
+}
+async function backupDecifrar(pac, senha) {
+  const iter = Math.min(2000000, Math.max(100000, Number(pac.iter) || BACKUP_ITER));
+  const chave = await _bkChave(senha, _bkU8(pac.sal), iter);
+  try {
+    const txt = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: _bkU8(pac.iv) }, chave, _bkU8(pac.dados)));
+    return JSON.parse(txt);
+  } catch (e) { throw new Error('Senha incorreta ou arquivo alterado'); }
+}
 
 const BACKUP_LS_KEYS = [
   'sir_minhas_areas',
@@ -34,35 +60,47 @@ function closeBackupModal() {
 }
 
 async function exportBackup() {
+  const modal = document.getElementById('backup-modal');
+  const s1 = document.getElementById('backup-senha'), s2 = document.getElementById('backup-senha2');
+  /* Chamado de fora da janela (Configurações, Minha conta): abre a janela para criar a senha */
+  if (!modal || !modal.classList.contains('active') || !s1) {
+    if (modal) { openBackupModal(); setTimeout(() => document.getElementById('backup-senha')?.focus(), 60); }
+    showActionToast('Crie uma senha para proteger o arquivo de backup', 'info');
+    return;
+  }
+  const senha = s1.value;
+  if (senha.length < 8) { showActionToast('A senha do backup precisa ter pelo menos 8 caracteres', 'error'); s1.focus(); return; }
+  if (senha !== (s2 ? s2.value : '')) { showActionToast('As senhas não são iguais', 'error'); s2 && s2.focus(); return; }
+
   const btn = document.getElementById('btn-export-backup');
-  const origText = btn.textContent;
-  btn.disabled = true; btn.textContent = 'Exportando...';
+  const origText = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Cifrando...'; }
 
   try {
     const backup = { version: 2, ts: Date.now(), localStorage: {}, historico: [] };
-
     BACKUP_LS_KEYS.forEach(k => {
       const v = localStorage.getItem(k);
       if (v !== null) backup.localStorage[k] = v;
     });
-
     backup.historico = await dbGetAllHistorico();
 
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const pacote = await backupCifrar(backup, senha);
+    const blob = new Blob([JSON.stringify(pacote)], { type: 'application/json' });
     const a    = document.createElement('a');
     a.href     = URL.createObjectURL(blob);
-    a.download = `sir-backup-${new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')}.json`;
+    a.download = `sir-backup-${new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')}.sirbak`;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(a.href); }, 400);
 
-    showActionToast('Backup exportado com sucesso!', 'success');
+    s1.value = ''; if (s2) s2.value = '';
+    showActionToast('Backup protegido por senha exportado', 'success');
     renderBackupInfo();
   } catch(e) {
     showActionToast('Erro ao exportar backup', 'error');
     console.error(e);
   } finally {
-    btn.disabled = false; btn.textContent = origText;
+    if (btn) { btn.disabled = false; btn.textContent = origText; }
   }
 }
 
@@ -72,17 +110,27 @@ async function importBackup() {
   if (!file) return;
 
   const btn = document.getElementById('btn-import-backup');
+  const origText = btn.textContent;
   btn.disabled = true; btn.textContent = 'Restaurando...';
 
   try {
-    const text   = await file.text();
-    const backup = JSON.parse(text);
+    if (file.size > 50 * 1024 * 1024) throw new Error('Arquivo grande demais');
+    const text = await file.text();
+    let backup = JSON.parse(text);
 
-    if (!backup.version || !backup.ts) throw new Error('Arquivo inválido');
+    if (backup && backup.formato === BACKUP_FORMATO) {
+      const inp = document.getElementById('backup-senha-imp');
+      const senha = inp ? inp.value : '';
+      if (!senha) { inp && inp.focus(); throw new Error('Digite a senha do backup'); }
+      backup = await backupDecifrar(backup, senha);
+      if (inp) inp.value = '';
+    }
 
-    /* Restore localStorage */
+    if (!backup || !backup.version || !backup.ts) throw new Error('Arquivo inválido');
+
+    /* Restaura só as chaves conhecidas do backup (um arquivo alterado não grava outras coisas no aparelho) */
     if (backup.localStorage && typeof backup.localStorage === 'object') {
-      Object.entries(backup.localStorage).forEach(([k, v]) => localStorage.setItem(k, v));
+      Object.entries(backup.localStorage).forEach(([k, v]) => { if (BACKUP_LS_KEYS.includes(k) && typeof v === 'string') localStorage.setItem(k, v); });
     }
 
     /* Restore historico → IndexedDB */
@@ -99,7 +147,7 @@ async function importBackup() {
     setTimeout(() => location.reload(), 1800);
   } catch(e) {
     showActionToast('Erro ao restaurar: ' + e.message, 'error');
-    btn.disabled = false; btn.textContent = 'Restaurar';
+    btn.disabled = false; btn.textContent = origText;
   }
 }
 

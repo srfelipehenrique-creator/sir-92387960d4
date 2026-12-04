@@ -14,9 +14,13 @@
      escondida lá) e, sem resultado da TomTom, o OpenStreetMap.
    - Computador: abaixo de "Novas Entradas", à direita.
      Celular (v76): logo abaixo do TOTAL, antes das áreas. Tablet: no topo.
+   - v132: alternância Pinos · Mancha · Ambos; filtro escuro recalibrado;
+     no celular o mapa só arrasta depois de um toque (a página rola livre).
    ══════════════════════════════════════════════════════════════ */
 
 const MAPA_DIAS = 60;
+/* v135 — classificação do evento (ordem alfabética; o servidor aceita só estes valores) */
+const MAPA_CLASSES = ['ÁREA DE RISCO', 'CABO QUEIMADO', 'CAIXA BOMBA', 'CARGA ALTA', 'CURTO NA REDE', 'DAF', 'DANO PARCIAL', 'DESVIO DE FIBRA', 'FIBRA DESVIADA', 'FIBRA MAL ACOMODADA', 'FIBRA QUEBRADA NA CAIXA', 'FURTO DE RTO', 'LINHA DE PIPA', 'SABOTAGEM', 'TERCEIRA BANDOLADA', 'TROCA DE POSTE', 'VANDALISMO'];
 const MAPA_POLL_MS = 120000;
 const MAPA_CALOR_MAX = 5;   /* v75: com 5 ou mais eventos no mesmo local o calor fica vermelho completo */
 const MAPA_LIBS = {
@@ -88,13 +92,23 @@ function mapaBotaoHTML(tk, item) {
   const id = _mpId(tk, item.ticket), tem = !!_mp.itens[id];
   return `<button type="button" class="btn-ev-end${tem ? ' tem' : ''}" data-mapa-id="${escapeHtml(id)}" onclick="abrirEnderecoEvento(this)"
       title="${tem ? 'Ver ou trocar o endereço do evento no mapa de calor' : 'Inserir o endereço do evento no mapa de calor'}">
-      <span aria-hidden="true">📍</span><span class="btn-ev-lbl">${tem ? 'Evento ✓' : 'Inserir evento'}</span></button>`;
+      <span aria-hidden="true">📍</span><span class="btn-ev-lbl">${tem ? 'Evento ✓' : 'Inserir evento'}</span></button>${_mpClasseChip(id)}`;
+}
+/* v135: etiqueta da classificação, ao lado do botão "Evento ✓" */
+function _mpClasseChip(id) {
+  const c = _mp.itens[id] && _mp.itens[id].classe;
+  return c ? `<span class="ev-classe" data-classe-de="${escapeHtml(id)}" title="Classificação do evento">${escapeHtml(c)}</span>` : '';
 }
 function _mpAtualizarBotoes() {
   document.querySelectorAll('[data-mapa-id]').forEach(b => {
     const tem = !!_mp.itens[b.dataset.mapaId];
     b.classList.toggle('tem', tem);
     const l = b.querySelector('.btn-ev-lbl'); if (l) l.textContent = tem ? 'Evento ✓' : 'Inserir evento';
+    const prox = b.nextElementSibling, chip = prox && prox.classList.contains('ev-classe') ? prox : null;
+    const html = _mpClasseChip(b.dataset.mapaId);
+    if (chip && !html) chip.remove();
+    else if (chip) chip.outerHTML = html;
+    else if (html) b.insertAdjacentHTML('afterend', html);
   });
 }
 
@@ -114,6 +128,7 @@ function abrirEnderecoEvento(btn) {
   ov.querySelector('.mpe-tit').textContent = `${tk.toUpperCase()} ${item.ticket}`;
   ov.querySelector('.mpe-sub').textContent = [item.cfOrigem && 'CF ' + item.cfOrigem, item.designacao, item.abertura].filter(Boolean).join(' · ');
   ov.querySelector('#mpe-q').value = salvo ? salvo.end : '';
+  ov.querySelector('#mpe-classe').value = (salvo && salvo.classe) || '';
   ov.querySelector('.mpe-res').innerHTML = salvo ? '' : '<div class="mpe-dica">Digite rua, número, bairro e cidade — ou só o CEP. Ex.: <i>Rua Uruguai 200, Tijuca, Rio de Janeiro</i> ou <i>20510-060</i></div>';
   ov.querySelector('.mpe-del').hidden = !salvo;
   ov.querySelector('.mpe-quem').textContent = salvo ? `Salvo em ${_mpDataTxt(salvo.at)}${salvo.by ? ' por ' + salvo.by : ''}` : '';
@@ -138,6 +153,11 @@ function _mpJanela() {
         <input type="search" id="mpe-q" class="mpe-input" placeholder="Endereço do evento ou CEP" autocomplete="off" aria-label="Endereço do evento">
         <button type="submit" class="mpe-btn mpe-btn-pri">Buscar</button>
       </form>
+      <label class="mpe-classe-lbl" for="mpe-classe">Classificação do evento</label>
+      <select id="mpe-classe" class="mpe-input mpe-classe">
+        <option value="">— Sem classificação —</option>
+        ${MAPA_CLASSES.map(c => `<option value="${c}">${c}</option>`).join('')}
+      </select>
       <div class="mpe-res" aria-live="polite"></div>
       <div class="mpe-prev" hidden><div class="mpe-prev-map"></div><div class="mpe-prev-txt"></div></div>
       <div class="mpe-quem"></div>
@@ -240,7 +260,7 @@ async function _mpSalvarAtual() {
     await _mpSalvar(a.id, {
       ticket: a.item.ticket, desig: a.item.designacao || '', cf: a.item.cfOrigem || '',
       end: ov.querySelector('#mpe-q').value.trim(), achado: a.escolhido.achado || '',
-      lat: a.escolhido.lat, lon: a.escolhido.lon,
+      lat: a.escolhido.lat, lon: a.escolhido.lon, classe: ov.querySelector('#mpe-classe').value || '',
       dt: (typeof parseAbertura === 'function' && parseAbertura(a.item.abertura || '')) || Date.now(),
     });
     fecharEnderecoEvento();
@@ -280,6 +300,12 @@ function _mpAplicarTema() {
   const esc = _mpEscuro();
   document.querySelectorAll('.mp-map, .mpe-prev-map').forEach(el => el.classList.toggle('mp-escuro', esc));
 }
+/* v136: evento classificado como ÁREA DE RISCO aparece com o símbolo de alerta no lugar do pino */
+const MAPA_RISCO = 'ÁREA DE RISCO';
+function _mpIconeRisco(n) {
+  return L.divIcon({ className: 'mp-pin-wrap mp-risco-wrap', iconSize: [28, 26], iconAnchor: [14, 24], popupAnchor: [0, -22],
+    html: `<svg class="mp-risco" viewBox="0 0 28 26" aria-hidden="true"><path d="M14 2.2 26.6 23.4H1.4Z" fill="#facc15" stroke="#111827" stroke-width="1.8" stroke-linejoin="round"/><rect x="12.6" y="9" width="2.8" height="8" rx="1.2" fill="#111827"/><circle cx="14" cy="20" r="1.6" fill="#111827"/></svg>${n > 1 ? `<b class="mp-pin-n">${n}</b>` : ''}` });
+}
 function _mpIcone(tk, n) {
   return L.divIcon({ className: 'mp-pin-wrap', iconSize: [22, 30], iconAnchor: [11, 29], popupAnchor: [0, -26],
     html: `<span class="mp-pin mp-pin-${tk}"></span>${n > 1 ? `<b class="mp-pin-n">${n}</b>` : ''}` });
@@ -295,14 +321,21 @@ function _mpPainelHTML() {
       </div>
     </div>
     <div class="mp-corpo" id="mp-corpo">
-    <div class="mp-filtros">
-      <div class="mp-seg" data-mp="periodo" role="group" aria-label="Período">
-        <button type="button" data-v="1">Hoje</button><button type="button" data-v="7">7 dias</button><button type="button" data-v="30">30 dias</button><button type="button" data-v="60">60 dias</button>
-      </div>
+    <div class="mp-filtros" role="group" aria-label="Filtros do mapa">
+      <label class="mp-sel-wrap" title="Período"><span class="sr-only">Período</span>
+        <select class="mp-sel" data-mp-sel="mapaPeriodo"><option value="1">Hoje</option><option value="7">7 d</option><option value="30">30 d</option><option value="60">60 d</option></select></label>
+      <label class="mp-sel-wrap" title="O que mostrar no mapa"><span class="sr-only">O que mostrar no mapa</span>
+        <select class="mp-sel" data-mp-sel="mapaCamada"><option value="ambos">Ambos</option><option value="pinos">Pinos</option><option value="calor">Mancha</option></select></label>
+      <label class="mp-sel-wrap" title="Filtrar por CF"><span class="sr-only">Filtrar por CF</span>
+        <select class="mp-sel mp-sel-filtro" data-mp-sel="mapaCF"><option value="">CFs</option>${Object.entries(REGIONS).map(([rn, cfs]) =>
+          `<optgroup label="${escapeHtml(rn)}">${Object.keys(cfs).map(cf => `<option value="${escapeHtml(cf)}">${escapeHtml(cf)}${typeof CF_NAMES !== 'undefined' && CF_NAMES[cf] ? ' · ' + escapeHtml(CF_NAMES[cf]) : ''}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <label class="mp-sel-wrap" title="Filtrar por classificação"><span class="sr-only">Filtrar por classificação</span>
+        <select class="mp-sel mp-sel-filtro" data-mp-sel="mapaClasse"><option value="">Tipos</option>${MAPA_CLASSES.map(c => `<option value="${c}">${c}</option>`).join('')}<option value="-">Sem classificação</option></select></label>
+      <button type="button" class="mp-limpar" hidden title="Limpar filtros de CF e classificação" aria-label="Limpar filtros de CF e classificação">✕</button>
     </div>
-    <div class="mp-map"><div class="mp-vazio">Carregando mapa…</div></div>
+    <div class="mp-map"><div class="mp-vazio">Carregando mapa…</div><button type="button" class="mp-toque" hidden>Toque para mover o mapa</button></div>
     <div class="mp-rodape">
-      <span class="mp-leg"><i class="mp-pin mp-pin-ral"></i>RAL <i class="mp-pin mp-pin-rec"></i>REC <i class="mp-pin mp-pin-mix"></i>RAL+REC</span>
+      <span class="mp-leg"><i class="mp-pin mp-pin-ral"></i>RAL <i class="mp-pin mp-pin-rec"></i>REC <i class="mp-pin mp-pin-mix"></i>RAL+REC <i class="mp-leg-risco" aria-hidden="true">⚠</i>Área de risco</span>
       <span class="mp-escala" title="Cor do calor pela quantidade de eventos no mesmo local">1<i></i>${MAPA_CALOR_MAX}+</span>
       <span class="mp-info"></span>
     </div>
@@ -334,12 +367,25 @@ function _mpPainel() {
   sec.innerHTML = _mpPainelHTML();
   lado.appendChild(sec);
   _mpAplicarFechado(sec);
+  /* v136: filtros por CF e por classificação */
+  sec.querySelectorAll('[data-mp-sel]').forEach(sel => {
+    sel.value = SirStore.get(sel.dataset.mpSel) || '';
+    sel.addEventListener('change', () => {
+      SirStore.set(sel.dataset.mpSel, sel.value);
+      if (sel.dataset.mpSel === 'mapaCamada') _mpCamadas(); else _mpDesenhar(true);   /* v139: tudo numa linha */
+    });
+  });
+  sec.querySelector('.mp-limpar').addEventListener('click', () => {
+    SirStore.set('mapaCF', ''); SirStore.set('mapaClasse', '');
+    sec.querySelectorAll('[data-mp-sel]').forEach(sel => { sel.value = ''; });
+    _mpDesenhar(true);
+  });
   sec.addEventListener('click', e => {
     if (e.target.closest('.mp-toggle')) { SirStore.set('mapaFechado', SirStore.get('mapaFechado') === '1' ? '0' : '1'); _mpAplicarFechado(sec); return; }
     const b = e.target.closest('.mp-seg button'); if (!b) return;
     const grupo = b.parentNode.dataset.mp;
-    if (grupo === 'periodo') SirStore.set('mapaPeriodo', b.dataset.v);
-    _mpDesenhar(true);
+    if (grupo === 'periodo') { SirStore.set('mapaPeriodo', b.dataset.v); _mpDesenhar(true); return; }
+    if (grupo === 'camada') { SirStore.set('mapaCamada', b.dataset.v); _mpCamadas(); }
   });
   return sec;
 }
@@ -349,9 +395,38 @@ function _mpFiltrados() {
   let desde;
   if (dias === 1) { const d = new Date(); d.setHours(0, 0, 0, 0); desde = d.getTime(); }   /* "Hoje" = desde 00h */
   else desde = Date.now() - dias * 86400000;
+  const cf = SirStore.get('mapaCF') || '', classe = SirStore.get('mapaClasse') || '';
   return Object.entries(_mp.itens)
     .filter(([, it]) => (it.dt || it.at || 0) >= desde)
+    .filter(([, it]) => !cf || it.cf === cf)
+    .filter(([, it]) => !classe || (classe === '-' ? !it.classe : it.classe === classe))
     .map(([id, it]) => ({ id, ...it }));
+}
+
+/* v132 — Pinos · Mancha de calor · Ambos */
+function _mpCamadas() {
+  const sec = document.getElementById('mapa-calor'); if (!sec) return;
+  const c = SirStore.get('mapaCamada') || 'ambos';
+  const selC = sec.querySelector('[data-mp-sel="mapaCamada"]'); if (selC && selC.value !== c) selC.value = c;
+  sec.querySelectorAll('[data-mp="camada"] button').forEach(b => { const on = b.dataset.v === c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  sec.querySelector('.mp-leg')?.toggleAttribute('hidden', c === 'calor');
+  sec.querySelector('.mp-escala')?.toggleAttribute('hidden', c === 'pinos');
+  if (!_mp.mapa) return;
+  const mostrar = (camada, sim) => { if (!camada) return; if (sim && !_mp.mapa.hasLayer(camada)) camada.addTo(_mp.mapa); if (!sim && _mp.mapa.hasLayer(camada)) _mp.mapa.removeLayer(camada); };
+  mostrar(_mp.calor, c !== 'pinos');
+  mostrar(_mp.pinos, c !== 'calor');
+}
+/* v132 — celular: o mapa não "prende" a rolagem da página; arrasta só depois de um toque nele */
+function _mpToqueParaMover(sec) {
+  if (!(window.matchMedia && matchMedia('(pointer: coarse)').matches)) return;
+  const aviso = sec.querySelector('.mp-toque');
+  const travar = () => { if (sec.classList.contains('mp-full')) return; _mp.mapa.dragging.disable(); _mp.mapa.touchZoom.disable(); if (aviso) aviso.hidden = false; };
+  const soltar = () => { _mp.mapa.dragging.enable(); _mp.mapa.touchZoom.enable(); if (aviso) aviso.hidden = true; };
+  travar();
+  aviso?.addEventListener('click', soltar);
+  _mp.mapa.on('click', soltar);
+  document.addEventListener('touchstart', e => { if (!e.target.closest('#mapa-calor .mp-map')) travar(); }, { passive: true });
+  _mp.travar = travar; _mp.soltar = soltar;
 }
 
 let _mpUltimaChave = '';
@@ -362,9 +437,12 @@ async function _mpDesenhar(ajustarVista) {
   const lista = _mpFiltrados();
   const nRal = lista.filter(x => x.tk === 'ral').length, nRec = lista.length - nRal;
   sec.querySelector('.mp-qtd').textContent = `${lista.length} evento${lista.length === 1 ? '' : 's'}`;
+  const fCF = SirStore.get('mapaCF') || '', fCl = SirStore.get('mapaClasse') || '';
+  sec.querySelectorAll('.mp-sel-filtro').forEach(sel => sel.classList.toggle('on', !!sel.value));
+  sec.querySelector('.mp-limpar').hidden = !(fCF || fCl);
   sec.querySelector('.mp-info').textContent = _mp.local
     ? 'Só neste aparelho (sem servidor/chave)'
-    : `${nRal} RAL · ${nRec} REC · guarda ${MAPA_DIAS} dias`;
+    : `${nRal} RAL · ${nRec} REC${fCF ? ' · CF ' + fCF : ''}${fCl ? ' · ' + (fCl === '-' ? 'sem classificação' : fCl) : ''} · guarda ${MAPA_DIAS} dias`;
 
   if (!(await _mpLibs())) return;
   const el = sec.querySelector('.mp-map');
@@ -380,16 +458,21 @@ async function _mpDesenhar(ajustarVista) {
     _mp.calor = L.heatLayer([], { radius: 16, blur: 12, maxZoom: 0, max: MAPA_CALOR_MAX, minOpacity: 0.18,
       gradient: { 0.15: '#fef3c7', 0.35: '#fde68a', 0.55: '#fbbf24', 0.75: '#f97316', 0.9: '#ef4444', 1: '#dc2626' } }).addTo(_mp.mapa);
     _mp.pinos = L.layerGroup().addTo(_mp.mapa);
+    _mp.mapa.attributionControl.setPrefix(false);   /* v132: legenda do canto menor */
     new ResizeObserver(() => _mp.mapa && _mp.mapa.invalidateSize()).observe(el);
+    _mpToqueParaMover(sec);
   }
+  _mpCamadas();
   /* Eventos no mesmo local (até ~40 m) viram um ponto só: o calor soma e o pino mostra a quantidade */
   const grupos = _mpAgrupar(lista);
   _mp.calor.setLatLngs(grupos.map(g => [g.lat, g.lon, g.itens.length]));
   _mp.pinos.clearLayers();
   grupos.forEach(g => {
     const tipos = new Set(g.itens.map(x => x.tk)), tk = tipos.size > 1 ? 'mix' : [...tipos][0];
-    const m = L.marker([g.lat, g.lon], { icon: _mpIcone(tk, g.itens.length), keyboard: true,
-      title: g.itens.length > 1 ? `${g.itens.length} eventos neste local` : `${g.itens[0].tk.toUpperCase()} ${g.itens[0].ticket}` });
+    const risco = g.itens.some(x => x.classe === MAPA_RISCO);
+    const m = L.marker([g.lat, g.lon], { icon: risco ? _mpIconeRisco(g.itens.length) : _mpIcone(tk, g.itens.length), keyboard: true,
+      zIndexOffset: risco ? 1000 : 0,
+      title: (risco ? 'Área de risco · ' : '') + (g.itens.length > 1 ? `${g.itens.length} eventos neste local` : `${g.itens[0].tk.toUpperCase()} ${g.itens[0].ticket}`) });
     m.bindPopup(_mpPopupHTML(g), { maxWidth: 300 });
     m._mpIds = g.itens.map(x => x.id);
     _mp.pinos.addLayer(m);
@@ -422,6 +505,7 @@ function _mpPopupHTML(g) {
     <div class="mp-pop-lista">${g.itens.map(x => `<div class="mp-pop-it">
       <div><b class="mp-pop-tk mp-pop-${x.tk}">${x.tk.toUpperCase()}</b> <b>${escapeHtml(x.ticket)}</b>${x.cf ? ` <span class="mp-pop-cf">CF ${escapeHtml(x.cf)}</span>` : ''}</div>
       ${x.desig ? `<div class="mp-pop-l">${escapeHtml(x.desig)}</div>` : ''}
+      ${x.classe ? `<div class="mp-pop-l"><b class="mp-pop-classe">${escapeHtml(x.classe)}</b></div>` : ''}
       <div class="mp-pop-s">Abertura: ${_mpDataTxt(x.dt)}${x.by ? ` · marcado por ${escapeHtml(x.by)}` : ''}</div>
     </div>`).join('')}</div>
   </div>`;
@@ -431,6 +515,7 @@ function _mpAtualizarTela() { _mpAtualizarBotoes(); _mpDesenhar(false); }
 /* Depois de salvar: mostra o pino no mapa */
 function mapaFocar(id) {
   const it = _mp.itens[id]; if (!it || !_mp.mapa) return;
+  if (SirStore.get('mapaCamada') === 'calor') { SirStore.set('mapaCamada', 'ambos'); _mpCamadas(); }   /* v132: o pino precisa aparecer */
   _mp.mapa.setView([it.lat, it.lon], 15);
   _mp.pinos.eachLayer(m => { if ((m._mpIds || []).includes(id)) m.openPopup(); });
 }
@@ -452,6 +537,7 @@ function mapaTelaCheia() {
   const b = sec.querySelector('.mp-ico'); b.textContent = on ? '✕' : '⤢';
   b.title = on ? 'Fechar tela cheia' : 'Ver em tela cheia'; b.setAttribute('aria-label', b.title);
   if (_mp.mapa) { _mp.mapa.scrollWheelZoom[on ? 'enable' : 'disable'](); setTimeout(() => _mp.mapa.invalidateSize(), 60); }
+  if (on && _mp.soltar) _mp.soltar(); else if (!on && _mp.travar) _mp.travar();   /* v132: em tela cheia o mapa arrasta direto */
 }
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.getElementById('mapa-calor')?.classList.contains('mp-full')) mapaTelaCheia();

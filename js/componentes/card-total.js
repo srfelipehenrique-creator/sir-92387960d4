@@ -25,7 +25,7 @@ SirUI.cardTotal = function ({ rotulo, chave, destaque = false, expansivel = fals
       ${botao('RAL', true, ral)}
       ${botao('REC', false, rec)}
       <button class="v2-kpi-btn v2-kpi-qual" onclick="${SirUI.abrirLista(qual.chave, true, qual.titulo)}" title="RALs de Qualidade" aria-label="RAL de Qualidade ${r}: ${qual.valor}">
-        <span class="v2-kpi-type">QUALID.</span><span class="animate-num" data-val="${qual.valor}">${qual.valor}</span>
+        <span class="v2-kpi-type">QUAL</span><span class="animate-num" data-val="${qual.valor}">${qual.valor}</span>
       </button>
     </div>
     ${expansivel ? `<div class="v2-sum"${aberto ? '' : ' hidden'}>${aberto ? resumoHTML : ''}</div>` : ''}
