@@ -27,6 +27,11 @@ class_name = "NotesStore"
 name = "OTS"
 class_name = "OtsStore"
 
+# v141: lixeira de cada pessoa (2 anos)
+[[durable_objects.bindings]]
+name = "LIXEIRA"
+class_name = "LixeiraStore"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["NotesStore"]
@@ -35,3 +40,8 @@ new_sqlite_classes = ["NotesStore"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["OtsStore"]
+
+# Lixeira no servidor (v141)
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["LixeiraStore"]

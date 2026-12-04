@@ -522,6 +522,71 @@ const otsClean = (k, v) => {
 const otsName = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
 const randHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 const OTS_ENC_URL = 'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-92387960d4/main/data/ots.enc.json';
+/* ══ v141 — Lixeira no servidor (2 anos, por conta) ══════════════
+   Um Durable Object (SQLite) por pessoa: os tickets que saíram da tela,
+   com as notas, classificação e status de quando saíram. Cada aparelho
+   envia o que entrou/saiu e baixa só o que mudou desde a última vez
+   (coluna seq), para gastar pouco do plano grátis. */
+const LIXO_TTL = 730 * 86400000;
+const LIXO_ADD_DIA = 20000;   /* teto de itens recebidos por pessoa por dia (plano grátis: 100 mil escritas/dia no total) */
+export class LixeiraStore {
+  constructor(state, env) {
+    this.state = state; this.sql = state.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS lixo (id TEXT PRIMARY KEY, tk TEXT, at INTEGER, seq INTEGER, dado TEXT)`);
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS lixo_seq ON lixo(seq)`);
+    this.sql.exec(`DROP INDEX IF EXISTS lixo_at`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER)`);
+  }
+  meta(k) { const r = this.sql.exec(`SELECT v FROM meta WHERE k = ?`, k).toArray()[0]; return r ? r.v : 0; }
+  setMeta(k, v) { this.sql.exec(`INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, k, v); }
+  async fetch(request) {
+    let b; try { b = await request.json(); } catch (e) { return jsonPlain({ error: 'json' }, 400); }
+    const agora = Date.now(), dia = Math.floor(agora / 86400000);
+    /* limpeza dos 2 anos: uma vez por dia */
+    if (this.meta('limpo') !== dia) { this.sql.exec(`DELETE FROM lixo WHERE at < ?`, agora - LIXO_TTL); this.setMeta('limpo', dia); }
+    if (b.op === 'add') {
+      if (this.meta('dia') !== dia) { this.setMeta('dia', dia); this.setMeta('addDia', 0); }
+      let feitos = this.meta('addDia');
+      if (feitos >= LIXO_ADD_DIA) return jsonPlain({ error: 'limite', limite: true }, 429);
+      const lst = Array.isArray(b.itens) ? b.itens.slice(0, 500) : [];
+      /* seq só cresce (contador próprio): quem já baixou até N nunca perde item novo */
+      let seq = this.meta('seq'), n = 0;
+      for (const e of lst) {
+        const id = String(e && e.id || '').slice(0, 160), tk = ['ral', 'rec', 'qual'].includes(e && e.tk) ? e.tk : '';
+        const at = Math.min(agora, Number(e && e.at) || agora);
+        if (!id || !tk || !e.item || at < agora - LIXO_TTL) continue;
+        const dado = JSON.stringify({ item: e.item, st: e.st || null });
+        if (dado.length > 8000) continue;
+        /* já existe: fica a data mais antiga; notas/status só entram se ainda não havia */
+        this.sql.exec(`INSERT INTO lixo (id, tk, at, seq, dado) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            at = MIN(lixo.at, excluded.at),
+            dado = CASE WHEN json_extract(lixo.dado, '$.st') IS NULL AND json_extract(excluded.dado, '$.st') IS NOT NULL THEN excluded.dado ELSE lixo.dado END,
+            seq = excluded.seq
+          WHERE excluded.at < lixo.at OR (json_extract(lixo.dado, '$.st') IS NULL AND json_extract(excluded.dado, '$.st') IS NOT NULL)`,
+          id, tk, at, seq + 1, dado);
+        seq++; n++;
+      }
+      this.setMeta('seq', seq); this.setMeta('addDia', feitos + n);
+      return jsonPlain({ ok: true, gravados: n, seq });
+    }
+    if (b.op === 'del') {
+      const ids = Array.isArray(b.ids) ? b.ids.slice(0, 1000) : [];
+      for (const id of ids) this.sql.exec(`DELETE FROM lixo WHERE id = ?`, String(id).slice(0, 160));
+      return jsonPlain({ ok: true });
+    }
+    if (b.op === 'list') {
+      const desde = Math.max(0, Number(b.desde) || 0), lim = 500;
+      const rows = this.sql.exec(`SELECT id, tk, at, seq, dado FROM lixo WHERE seq > ? ORDER BY seq LIMIT ?`, desde, lim).toArray();
+      const itens = rows.map(r => { const d = JSON.parse(r.dado || '{}'); return { id: r.id, tk: r.tk, at: r.at, item: d.item, st: d.st || null }; });
+      const ultimo = rows.length ? rows[rows.length - 1].seq : Math.max(desde, 0);
+      return jsonPlain({ ok: true, itens, seq: ultimo, mais: rows.length === lim });
+    }
+    if (b.op === 'apagar-tudo') { this.sql.exec(`DELETE FROM lixo`); return jsonPlain({ ok: true }); }
+    return jsonPlain({ error: 'op' }, 400);
+  }
+}
+
 export class OtsStore {
   constructor(state, env) { this.state = state; this.env = env; this.seedTry = 0; }
   /* Carga inicial automática: se o servidor está sem designações, abre data/ots.enc.json
@@ -991,6 +1056,17 @@ export default {
     }
 
     /* ── Acompanhamento OTS → Durable Object próprio ── */
+    /* v141 — lixeira no servidor: só com conta (cada pessoa tem a sua) */
+    if (req.method === 'POST' && url.pathname === '/lixeira') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      const dono = await usuarioDaSessao(env, String(body.key || '').trim());
+      if (!dono) return json({ error: 'sessao' }, 401, h);
+      if (!env.LIXEIRA) return json({ error: 'indisponivel' }, 503, h);
+      const stub = env.LIXEIRA.get(env.LIXEIRA.idFromName('u:' + dono.email));
+      const r = await stub.fetch('https://lixeira/', { method: 'POST', body: JSON.stringify({ op: body.op, itens: body.itens, ids: body.ids, desde: body.desde }) });
+      return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+    }
+
     if (req.method === 'POST' && url.pathname === '/ots') {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       /* Sem chave da equipe: o acesso é por conta pessoal aprovada pelo administrador */

@@ -11,11 +11,16 @@
    - Fica guardada neste aparelho, no banco do navegador (IndexedDB, 'trash_v1'),
      e o SIR pede ao navegador armazenamento persistente para não ser apagado sozinho;
      a cópia antiga do localStorage é migrada.
+   - v141: com conta, a lixeira também fica no servidor (rota /lixeira, uma por
+     pessoa, 2 anos). Cada aparelho envia o que entrou e o que voltou para a tela
+     e baixa só o que mudou desde a última vez. Trocar de aparelho ou limpar o
+     navegador não perde mais a lixeira.
    ══════════════════════════════════════════════════════════════ */
 
 const LS_TRASH       = 'sir_trash_v1';
 const LS_TRASH_LAST  = 'sir_trash_last_v1';
 const LS_TRASH_SCOPE = 'sir_trash_scope';     // 'mine' | 'all'
+const LS_TRASH_SYNC  = 'sir_trash_sync_v1';   // v141: { email, seq, del: [ids] } — sincronia com o servidor
 const TRASH_TTL      = 730 * 24 * 3600 * 1000; /* v140: 2 anos */
 const TRASH_MAX      = 150000;                  /* teto de segurança do armazenamento do aparelho (≈ 2 anos de tickets) */
 
@@ -95,13 +100,88 @@ function trashTrack() {
       _trash.push({ id, tk: prev[id].tk, item: prev[id].item, st: st ? JSON.parse(JSON.stringify(st)) : null, at: now });
     });
   }
-  _trash = _trash.filter(e => !cur.has(e.id));   /* voltou para a tela */
+  /* voltou para a tela: sai da lixeira (e do servidor, se já estava lá) */
+  const voltou = _trash.filter(e => cur.has(e.id) && e.srv).map(e => e.id);
+  if (voltou.length) {
+    const sy = _trashRead(LS_TRASH_SYNC, {});
+    if (sy && sy.email) { sy.del = [...new Set([...(sy.del || []), ...voltou])].slice(-5000); _trashWrite(LS_TRASH_SYNC, sy); }
+  }
+  _trash = _trash.filter(e => !cur.has(e.id));
   _trashPurge();
   _trashSave();
   const last = {};
   cur.forEach((v, id) => { last[id] = v; });
   _trashWrite(LS_TRASH_LAST, last);
+  clearTimeout(_trashSyncT); _trashSyncT = setTimeout(trashSync, 3000);
 }
+
+/* ── v141: sincronia com o servidor ── */
+let _trashSyncing = false, _trashSyncAgain = false, _trashSyncT = 0;
+function _trashSessao() {
+  const s = typeof sirSessao === 'function' ? sirSessao() : null;
+  return s && s.usuario && s.token && typeof SIR_PUSH_URL === 'string' && navigator.onLine ? s : null;
+}
+async function _trashApi(s, op, extra) {
+  const r = await fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/lixeira', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: s.token, op, ...extra }) });
+  if (!r.ok) throw new Error('lixeira ' + r.status);
+  return r.json();
+}
+/* lê de novo antes de gravar: o trashTrack pode ter posto ids em 'del' no meio da sincronia */
+function _trashSyncSalvar(email, mudar) {
+  const atual = _trashRead(LS_TRASH_SYNC, {});
+  const sy = atual && atual.email === email ? atual : { email, seq: 0, del: [] };
+  mudar(sy); _trashWrite(LS_TRASH_SYNC, sy); return sy;
+}
+async function trashSync() {
+  const s = _trashSessao();
+  if (!_trashLoaded || !s) return;
+  if (_trashSyncing) { _trashSyncAgain = true; return; }
+  _trashSyncing = true;
+  try {
+    const email = s.usuario.email;
+    let sy = _trashSyncSalvar(email, () => {});   /* outra conta neste aparelho: começa do zero para ela */
+    /* 1. o que voltou para a tela sai do servidor */
+    while ((sy.del || []).length) {
+      const lote = sy.del.slice(0, 1000);
+      await _trashApi(s, 'del', { ids: lote });
+      sy = _trashSyncSalvar(email, x => { x.del = (x.del || []).filter(id => !lote.includes(id)); });
+    }
+    /* 2. envia o que ainda não está no servidor (até 3.000 por vez; o resto vai na próxima) */
+    const pend = _trash.filter(e => e.srv !== email).slice(0, 3000);
+    for (let i = 0; i < pend.length; i += 300) {
+      const parte = pend.slice(i, i + 300);
+      await _trashApi(s, 'add', { itens: parte.map(e => ({ id: e.id, tk: e.tk, item: e.item, st: e.st || null, at: e.at })) });
+      parte.forEach(e => { e.srv = email; });
+      /* voltou para a tela enquanto enviava: tira do servidor também */
+      const atuais = new Set(_trash.map(e => e.id)), sumiram = parte.filter(e => !atuais.has(e.id)).map(e => e.id);
+      if (sumiram.length) _trashSyncSalvar(email, x => { x.del = [...new Set([...(x.del || []), ...sumiram])]; });
+    }
+    /* 3. baixa só o que mudou desde a última vez */
+    let emTela = null; try { emTela = _trashCurrent(); } catch (e) {}
+    let mais = true, novos = 0, seq = sy.seq || 0;
+    while (mais) {
+      const j = await _trashApi(s, 'list', { desde: seq });
+      const idx = new Map(_trash.map(e => [e.id, e]));   /* refeito a cada página: o _trash pode ter mudado */
+      for (const e of j.itens || []) {
+        if (!e || !e.id || !e.item) continue;
+        const l = idx.get(e.id);
+        if (l) { l.srv = email; if (!l.st && e.st) l.st = e.st; if (e.at < l.at) l.at = e.at; }
+        else if (!(emTela && emTela.has(e.id))) { const n = { id: e.id, tk: e.tk, item: e.item, st: e.st || null, at: e.at, srv: email }; _trash.push(n); idx.set(e.id, n); novos++; }
+      }
+      seq = Math.max(seq, j.seq || 0); mais = !!j.mais;
+      _trashSyncSalvar(email, x => { x.seq = Math.max(x.seq || 0, seq); });
+    }
+    _trashPurge(); _trashSave();
+    if (novos) updateTrashBadge();
+    if (_trash.some(e => e.srv !== email) && pend.length === 3000) _trashSyncAgain = true;   /* ainda falta enviar parte */
+  } catch (e) { /* sem servidor ou limite do dia: tenta de novo na próxima atualização */ }
+  finally {
+    _trashSyncing = false;
+    if (_trashSyncAgain) { _trashSyncAgain = false; clearTimeout(_trashSyncT); _trashSyncT = setTimeout(trashSync, 5000); }
+  }
+}
+window.addEventListener('sir:trash-ready', () => setTimeout(trashSync, 2000));
+window.addEventListener('online', () => setTimeout(trashSync, 2000));
 
 function trashScope() {
   const hasMine = getUserSavedAreas().length > 0;
@@ -236,7 +316,7 @@ document.addEventListener('DOMContentLoaded', () => {
          <button type="button" data-tscope="mine" class="${sc === 'mine' ? 'on' : ''}">Minhas áreas</button>
          <button type="button" data-tscope="all" class="${sc === 'all' ? 'on' : ''}">Todas</button>
        </div>` : '') +
-      `<span class="trash-note">Somente consulta e cópia · cada ticket é apagado 2 anos depois de sair</span>`;
+      `<span class="trash-note">Somente consulta e cópia · cada ticket fica 2 anos (salvo na sua conta)</span>`;
   });
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('#list-bar [data-tscope]');

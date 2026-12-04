@@ -20,7 +20,8 @@ const RANK = { apoio: 1, gestor: 2, gmaster: 3, gerencia: 4, dev: 5 };
 const NOME_NIVEL = { apoio: 'Apoio técnico', gestor: 'Gestor', gmaster: 'Gestor Master', gerencia: 'Gerência', dev: 'Desenvolvedor' };
 const NIVEL_ABAIXO = { dev: 'gerencia', gerencia: 'gmaster', gmaster: 'gestor', gestor: 'apoio' };
 /* v130: versão dos Termos de Uso e Privacidade (pages/termos.html). Mudou o texto → aumentar aqui. */
-const TERMOS_VERSAO = '2026-12-03';
+const TERMOS_VERSAO = '2026-12-03.2';   /* v141: lixeira no servidor entrou nos termos */
+const TERMOS_ANTERIOR = '2026-12-03';   /* telas ainda em cache: cadastra, e o novo aceite é pedido no 1º acesso */
 /* 'bloqueado' (até a v129) passa a valer como 'suspenso' */
 const statusDe = u => (u && u.status === 'bloqueado') ? 'suspenso' : (u ? u.status : '');
 const SESS_TTL = 12 * 3600;            /* segundos */
@@ -314,7 +315,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
     /* Tela antiga (principal até o próximo "publique"): manda 'areas' e nada de termos →
        fica só a 1ª área e o aceite é pedido no 1º login da versão nova */
     const telaAntiga = b.termos === undefined && b.area === undefined && Array.isArray(b.areas);
-    if (!telaAntiga && b.termos !== TERMOS_VERSAO) return J({ error: 'Leia e aceite os Termos de Uso e Privacidade para continuar' }, 400);
+    if (!telaAntiga && b.termos !== TERMOS_VERSAO && b.termos !== TERMOS_ANTERIOR) return J({ error: 'Leia e aceite os Termos de Uso e Privacidade para continuar' }, 400);
     const areasPedidas = areasOk(b.area ? [b.area] : b.areas).slice(0, telaAntiga ? 1 : 40);
     if (areasPedidas.length > 1) return J({ error: 'Escolha só uma área de origem' }, 400);
     let nivel = 'apoio', status = 'pendente', areas = areasPedidas, origem = 'cadastro', por = '';
@@ -342,7 +343,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
     if (origem === 'cadastro' && status === 'pendente' && areas.length !== 1) return J({ error: 'Escolha a sua área de origem' }, 400);
     const sal = hex(rand(16)), regToken = b64u(rand(18));
     /* Só o necessário para o painel funcionar: nome, e-mail, nível, área, senha cifrada, 2º fator e o aceite dos termos */
-    const u = { email, nome, nivel, areas, status, origem, aprovadoPor: status === 'ativo' ? por : '', termos: telaAntiga ? null : { v: TERMOS_VERSAO, at: now() },
+    const u = { email, nome, nivel, areas, status, origem, aprovadoPor: status === 'ativo' ? por : '', termos: telaAntiga ? null : { v: b.termos, at: now() },
       sal, senha: await pbkdf2(senha, sal), totp: b32enc(rand(20)), totpAtivo: false, criado: now(), regToken: await sha256Hex(regToken) };
     await putU(env, u);
     return J({ ok: true, regToken, segredo: u.totp, otpauth: `otpauth://totp/SIR:${encodeURIComponent(email)}?secret=${u.totp}&issuer=SIR&digits=6&period=30` });
@@ -438,6 +439,8 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
       if (devs.length <= 1) return J({ error: 'Precisa ficar pelo menos um Desenvolvedor' }, 400);
     }
     for (const x of eu.sessoes || []) await KV(env).delete('sess:' + x.h);
+    /* v141: a lixeira da pessoa sai junto */
+    try { if (env.LIXEIRA) await env.LIXEIRA.get(env.LIXEIRA.idFromName('u:' + eu.email)).fetch('https://lixeira/', { method: 'POST', body: JSON.stringify({ op: 'apagar-tudo' }) }); } catch (e) {}
     await KV(env).delete('user:' + eu.email);
     await auditar(env, eu.email, 'excluiu a própria conta', eu.email);
     return J({ ok: true });
@@ -454,7 +457,8 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
       registro: reg,
       guardadoNoServidor: ['nome', 'e-mail', 'nível de acesso', 'área de origem', 'situação da conta', 'quem aprovou',
         'senha (só cifrada, irreversível)', 'segredo do autenticador (só no servidor)', 'sessões abertas (rede/IP parcial e horário, por até 12 h)',
-        'último acesso', 'aceite dos termos (versão e data)', 'registro de ações de acesso (últimas 500 da equipe)']
+        'último acesso', 'aceite dos termos (versão e data)', 'registro de ações de acesso (últimas 500 da equipe)',
+        'sua lixeira: tickets que saíram da tela, com as notas e o status de quando saíram (2 anos)']
     } });
   }
   if (rota === 'eu-termos') {   /* aceita a versão atual dos termos (quem entrou antes deles existirem) */

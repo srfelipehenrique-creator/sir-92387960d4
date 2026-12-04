@@ -13,7 +13,7 @@
    dos Termos de Uso e Privacidade quando a versão muda.
    ══════════════════════════════════════════════════════════════ */
 
-const SIR_TERMOS_VERSAO = '2026-12-03';   /* igual a TERMOS_VERSAO no servidor (worker/src/auth.js) */
+const SIR_TERMOS_VERSAO = '2026-12-03.2';   /* igual a TERMOS_VERSAO no servidor (worker/src/auth.js) */
 const _mc = { srv: null, erro: '', carregando: false };
 
 async function _mcApi(rota, corpo = {}) {
