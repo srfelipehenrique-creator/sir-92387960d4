@@ -321,19 +321,17 @@ function _mpPainelHTML() {
       </div>
     </div>
     <div class="mp-corpo" id="mp-corpo">
-    <div class="mp-filtros">
-      <div class="mp-seg" data-mp="periodo" role="group" aria-label="Período">
-        <button type="button" data-v="1">Hoje</button><button type="button" data-v="7">7 dias</button><button type="button" data-v="30">30 dias</button><button type="button" data-v="60">60 dias</button>
-      </div>
-      <div class="mp-seg" data-mp="camada" role="group" aria-label="O que mostrar no mapa">
-        <button type="button" data-v="pinos">Pinos</button><button type="button" data-v="calor">Mancha</button><button type="button" data-v="ambos">Ambos</button>
-      </div>
-      <label class="mp-sel-wrap"><span class="sr-only">Filtrar por CF</span>
-        <select class="mp-sel" data-mp-sel="mapaCF"><option value="">Todas as CFs</option>${Object.entries(REGIONS).map(([rn, cfs]) =>
+    <div class="mp-filtros" role="group" aria-label="Filtros do mapa">
+      <label class="mp-sel-wrap" title="Período"><span class="sr-only">Período</span>
+        <select class="mp-sel" data-mp-sel="mapaPeriodo"><option value="1">Hoje</option><option value="7">7 d</option><option value="30">30 d</option><option value="60">60 d</option></select></label>
+      <label class="mp-sel-wrap" title="O que mostrar no mapa"><span class="sr-only">O que mostrar no mapa</span>
+        <select class="mp-sel" data-mp-sel="mapaCamada"><option value="ambos">Ambos</option><option value="pinos">Pinos</option><option value="calor">Mancha</option></select></label>
+      <label class="mp-sel-wrap" title="Filtrar por CF"><span class="sr-only">Filtrar por CF</span>
+        <select class="mp-sel mp-sel-filtro" data-mp-sel="mapaCF"><option value="">CFs</option>${Object.entries(REGIONS).map(([rn, cfs]) =>
           `<optgroup label="${escapeHtml(rn)}">${Object.keys(cfs).map(cf => `<option value="${escapeHtml(cf)}">${escapeHtml(cf)}${typeof CF_NAMES !== 'undefined' && CF_NAMES[cf] ? ' · ' + escapeHtml(CF_NAMES[cf]) : ''}</option>`).join('')}</optgroup>`).join('')}</select></label>
-      <label class="mp-sel-wrap"><span class="sr-only">Filtrar por classificação</span>
-        <select class="mp-sel" data-mp-sel="mapaClasse"><option value="">Todas as classificações</option>${MAPA_CLASSES.map(c => `<option value="${c}">${c}</option>`).join('')}<option value="-">Sem classificação</option></select></label>
-      <button type="button" class="mp-limpar" hidden>Limpar filtros</button>
+      <label class="mp-sel-wrap" title="Filtrar por classificação"><span class="sr-only">Filtrar por classificação</span>
+        <select class="mp-sel mp-sel-filtro" data-mp-sel="mapaClasse"><option value="">Tipos</option>${MAPA_CLASSES.map(c => `<option value="${c}">${c}</option>`).join('')}<option value="-">Sem classificação</option></select></label>
+      <button type="button" class="mp-limpar" hidden title="Limpar filtros de CF e classificação" aria-label="Limpar filtros de CF e classificação">✕</button>
     </div>
     <div class="mp-map"><div class="mp-vazio">Carregando mapa…</div><button type="button" class="mp-toque" hidden>Toque para mover o mapa</button></div>
     <div class="mp-rodape">
@@ -372,7 +370,10 @@ function _mpPainel() {
   /* v136: filtros por CF e por classificação */
   sec.querySelectorAll('[data-mp-sel]').forEach(sel => {
     sel.value = SirStore.get(sel.dataset.mpSel) || '';
-    sel.addEventListener('change', () => { SirStore.set(sel.dataset.mpSel, sel.value); _mpDesenhar(true); });
+    sel.addEventListener('change', () => {
+      SirStore.set(sel.dataset.mpSel, sel.value);
+      if (sel.dataset.mpSel === 'mapaCamada') _mpCamadas(); else _mpDesenhar(true);   /* v139: tudo numa linha */
+    });
   });
   sec.querySelector('.mp-limpar').addEventListener('click', () => {
     SirStore.set('mapaCF', ''); SirStore.set('mapaClasse', '');
@@ -406,6 +407,7 @@ function _mpFiltrados() {
 function _mpCamadas() {
   const sec = document.getElementById('mapa-calor'); if (!sec) return;
   const c = SirStore.get('mapaCamada') || 'ambos';
+  const selC = sec.querySelector('[data-mp-sel="mapaCamada"]'); if (selC && selC.value !== c) selC.value = c;
   sec.querySelectorAll('[data-mp="camada"] button').forEach(b => { const on = b.dataset.v === c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   sec.querySelector('.mp-leg')?.toggleAttribute('hidden', c === 'calor');
   sec.querySelector('.mp-escala')?.toggleAttribute('hidden', c === 'pinos');
@@ -436,7 +438,7 @@ async function _mpDesenhar(ajustarVista) {
   const nRal = lista.filter(x => x.tk === 'ral').length, nRec = lista.length - nRal;
   sec.querySelector('.mp-qtd').textContent = `${lista.length} evento${lista.length === 1 ? '' : 's'}`;
   const fCF = SirStore.get('mapaCF') || '', fCl = SirStore.get('mapaClasse') || '';
-  sec.querySelectorAll('[data-mp-sel]').forEach(sel => sel.classList.toggle('on', !!sel.value));
+  sec.querySelectorAll('.mp-sel-filtro').forEach(sel => sel.classList.toggle('on', !!sel.value));
   sec.querySelector('.mp-limpar').hidden = !(fCF || fCl);
   sec.querySelector('.mp-info').textContent = _mp.local
     ? 'Só neste aparelho (sem servidor/chave)'
