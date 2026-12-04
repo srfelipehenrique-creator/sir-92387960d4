@@ -389,6 +389,24 @@ html:not([data-papel="dev"]) .cfg-action-btn[onclick*="openColetor"] { display: 
 .us-tag-ban { font-size: 10.5px; font-weight: 700; color: #fff; background: #b91c1c; border-radius: 999px; padding: 0 8px; line-height: 18px; }
 .us-motivo { width: 100%; }
 .us-tag-bloq { font-size: 10.5px; font-weight: 700; color: #f87171; border: 1px solid rgba(248,113,113,.45); border-radius: 999px; padding: 0 8px; line-height: 18px; }
+/* v131: aba Gerenciar */
+.us-areas-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; width: 100%; }
+.us-areas-rn { width: 100%; font-size: 10.5px; letter-spacing: .5px; text-transform: uppercase; color: var(--text-muted); margin-top: 4px; }
+.us-filtros { display: flex; flex-wrap: wrap; gap: 8px; position: sticky; top: 0; z-index: 1; background: var(--bg-panel, var(--bg-card, #1b1b1b)); padding: 2px 0 8px; }
+.us-filtros label { display: flex; flex: 1 1 150px; }
+.us-filtros .us-filtro-busca { flex: 2 1 220px; }
+.us-filtros .mpe-input { width: 100%; min-height: 40px; }
+.us-g-grupo { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.us-g-tit { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.us-g-n { font: 600 11px/1 var(--font-mono, monospace); }
+.us-g-form { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; }
+.us-g-nivel { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.us-g-areas { flex: 1 1 240px; border: 1px dashed var(--line-strong); border-radius: 8px; padding: 6px 10px; }
+.us-g-areas summary { cursor: pointer; font-size: 12.5px; color: var(--text-soft); min-height: 28px; display: list-item; }
+.us-g-areas[open] summary { margin-bottom: 6px; }
+.us-g-salvar { margin-left: auto; min-height: 40px; }
+.us-item.us-alterado { border-color: var(--accent); }
+.us-item[hidden], .us-g-grupo[hidden] { display: none !important; }
 .us-gerir summary { cursor: pointer; font-size: 12.5px; color: var(--text-soft); }
 .us-gerir[open] { display: flex; flex-direction: column; gap: 8px; }
 .us-link { display: flex; gap: 8px; } .us-link input { flex: 1; font-size: 12px; }

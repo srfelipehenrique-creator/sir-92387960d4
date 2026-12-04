@@ -179,6 +179,7 @@ function _mcRender() {
           <button type="button" class="md-btn md-pri" onclick="salvarMeuNome()">Salvar</button>
         </div>
         <p class="md-nota">E-mail, nível e área são alterados pelo seu gestor imediato ou acima.</p>
+        ${u && ['gmaster', 'gerencia', 'dev'].includes(u.nivel) && typeof abrirUsuarios === 'function' ? '<button type="button" class="md-btn" onclick="fecharMeusDados(); abrirUsuarios(\'gerenciar\')">Gerenciar usuários (níveis e áreas)</button>' : ''}
       </section>
 
       <section class="md-sec">
