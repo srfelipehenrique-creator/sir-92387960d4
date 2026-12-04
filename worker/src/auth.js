@@ -196,6 +196,7 @@ const acima = (quem, alvo) => quem.nivel === 'dev' || RANK[quem.nivel] > RANK[al
 const naArea = (quem, alvo) => vêTodos(quem) || (quem.nivel === 'gmaster' && !(quem.areas || []).length) || sobrepoe(alvo.areas, quem.areas);
 function podeVer(quem, alvo) {
   if (alvo.email === quem.email || vêTodos(quem)) return true;
+  if (statusDe(alvo) === 'pendente' && RANK[quem.nivel] >= RANK.gestor) return true;   /* v145: pendentes para todo gestor */
   if (quem.nivel === 'gmaster' || quem.nivel === 'gestor') return RANK[alvo.nivel] < RANK[quem.nivel] && naArea(quem, alvo);
   return false;
 }
@@ -216,10 +217,10 @@ function podeReativar(quem, alvo) {
   if (!['suspenso', 'banido'].includes(statusDe(alvo))) return false;
   return RANK[quem.nivel] >= RANK.gmaster && podeRestringir(quem, alvo);
 }
-/* Aprovar cadastro: a partir do gestor imediato da área de origem, subindo na hierarquia */
+/* Aprovar cadastro (v145): qualquer Gestor para cima, de qualquer área, até o nível logo abaixo do seu */
 function podeAprovar(quem, alvo) {
   if (statusDe(alvo) !== 'pendente' || alvo.email === quem.email) return false;
-  return RANK[quem.nivel] >= RANK.gestor && RANK[alvo.nivel] <= RANK[nivelMax(quem)] && naArea(quem, alvo);
+  return RANK[quem.nivel] >= RANK.gestor && RANK[alvo.nivel] <= RANK[nivelMax(quem)];
 }
 /* Áreas que alguém pode dar: Gestor e Gestor Master (com áreas), só as deles */
 const areasPermitidas = (quem, areas) => (vêTodos(quem) || (quem.nivel === 'gmaster' && !(quem.areas || []).length)) ? areas : areas.filter(a => (quem.areas || []).includes(a));
@@ -294,7 +295,21 @@ async function contarPendentes(env, eu) {
   return (await listarUsuarios(env)).filter(u => u.totpAtivo && podeAprovar(eu, u)).length;
 }
 
-export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
+/* v145 — "Acompanhar meu cadastro": código entregue a quem está pendente (depois de senha + autenticador).
+   Serve para consultar a resposta e para receber a notificação quando aprovarem. */
+export async function acompanhamentoValido(env, chave) {
+  const m = /^acomp:([^:]+):(.+)$/.exec(String(chave || ''));
+  if (!m) return null;
+  const u = await getU(env, normEmail(m[1]));
+  if (!u || !u.acompanhar || !igual(await sha256Hex(m[2]), u.acompanhar)) return null;
+  return u;
+}
+async function novoAcompanhamento(env, u) {
+  const t = b64u(rand(18)); u.acompanhar = await sha256Hex(t); await putU(env, u);
+  return 'acomp:' + u.email + ':' + t;
+}
+
+export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, aoDecidir) {
   const J = resp(h);
   ip = String(ip || '').slice(0, 64);
   if (req.method !== 'POST') return J({ error: 'metodo' }, 405);
@@ -363,7 +378,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
     if (u.status !== 'ativo') {
       /* v132: avisa quem pode aprovar (notificação no celular/PC) — falha aqui não atrapalha o cadastro */
       if (typeof aoPendente === 'function') { try { await aoPendente(u); } catch (e) {} }
-      return J({ ok: true, pendente: true });
+      return J({ ok: true, pendente: true, ...(u.status === 'pendente' ? { acompanhar: await novoAcompanhamento(env, u) } : {}) });
     }
     u.ultimoAcesso = now();
     const ss = await criarSessao(env, u, ip);
@@ -403,12 +418,32 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
     if (!(await totpOk(u, b.codigo))) { await tentativa(env, email, false, ip); return J({ error: 'Código do autenticador incorreto' }, 403); }
     await tentativa(env, email, true, ip);
     await putU(env, u);   /* guarda o último código usado */
-    if (u.status === 'pendente') return J({ ok: true, pendente: true });
+    if (u.status === 'pendente') return J({ ok: true, pendente: true, acompanhar: await novoAcompanhamento(env, u) });
     if (u.status !== 'ativo') return J({ error: u.status === 'banido' ? 'Acesso banido. Fale com seu gestor.' : 'Acesso suspenso. Fale com seu gestor.' }, 403);
     u.ultimoAcesso = now();
     await auditar(env, email, 'entrou', email);
     const ss = await criarSessao(env, u, ip);
     return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + SESS_TTL * 1000 });
+  }
+
+  /* v145 — situação do cadastro (pendente / aprovado / recusado) pelo código de acompanhamento */
+  if (rota === 'meu-cadastro') {
+    /* o código é conferido em todos os casos; sem código válido a resposta é sempre a mesma
+       (não revela se o e-mail existe), e erros contam no limite de tentativas */
+    const chave = String(b.acompanhar || '');
+    const m = /^acomp:([^:]+):(.+)$/.exec(chave);
+    const generico = () => J({ ok: true, situacao: 'desconhecido' });
+    if (!m) return generico();
+    const email = normEmail(m[1]);
+    if (await bloqueado(env, email, ip)) return J({ error: 'Muitas tentativas. Aguarde 15 minutos.' }, 429);
+    const h = await sha256Hex(m[2]);
+    const u = await getU(env, email);
+    if (u && u.status === 'pendente' && u.acompanhar && igual(h, u.acompanhar)) return J({ ok: true, situacao: 'pendente' });
+    if (u && u.status === 'ativo' && u.acompanharDecidido && igual(h, u.acompanharDecidido)) return J({ ok: true, situacao: 'aprovado' });
+    const rec = await KV(env).get('recusado:' + email, 'json');
+    if (rec && rec.h && igual(h, rec.h) && now() - rec.at < 30 * 86400000) return J({ ok: true, situacao: 'recusado' });
+    await tentativa(env, email, false, ip);
+    return generico();
   }
 
   /* Daqui para baixo: precisa de sessão */
@@ -491,13 +526,23 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente) {
   if (rota === 'aprovar' || rota === 'recusar') {
     const alvo = await getU(env, normEmail(b.email));
     if (!alvo || !podeAprovar(eu, alvo)) return J({ error: 'permissao' }, 403);
-    if (rota === 'recusar') { await KV(env).delete('user:' + alvo.email); await auditar(env, eu.email, 'recusou', alvo.email); return J({ ok: true }); }
+    if (rota === 'recusar') {
+      await KV(env).delete('user:' + alvo.email); await auditar(env, eu.email, 'recusou', alvo.email);
+      /* v145: guarda só a resposta (sem dados pessoais além do e-mail) para a pessoa saber, por 30 dias */
+      await KV(env).put('recusado:' + alvo.email, JSON.stringify({ at: now(), h: alvo.acompanhar || '' }), { expirationTtl: 30 * 86400 });
+      if (typeof aoDecidir === 'function') { try { await aoDecidir(alvo, 'recusado', eu); } catch (e) {} }
+      return J({ ok: true });
+    }
     const nivel = b.nivel && podeDarNivel(eu, b.nivel) ? b.nivel : alvo.nivel;
     if (!podeDarNivel(eu, nivel)) return J({ error: 'permissao' }, 403);
     alvo.nivel = nivel; alvo.status = 'ativo'; alvo.aprovadoPor = eu.email;
-    alvo.areas = areasPermitidas(eu, Array.isArray(b.areas) ? areasOk(b.areas) : (alvo.areas || []));
+    /* v145: gestor de outra área aprova mantendo a área de origem pedida */
+    const escolhidas = Array.isArray(b.areas) ? areasPermitidas(eu, areasOk(b.areas)) : [];
+    alvo.areas = escolhidas.length ? escolhidas : (alvo.areas || []);
+    if (alvo.acompanhar) { alvo.acompanharDecidido = alvo.acompanhar; alvo.acompanhar = null; }
     await putU(env, alvo);
     await auditar(env, eu.email, 'aprovou', alvo.email, NOME_NIVEL[nivel]);
+    if (typeof aoDecidir === 'function') { try { await aoDecidir(alvo, 'aprovado', eu); } catch (e) {} }
     return J({ ok: true });
   }
 

@@ -12,7 +12,7 @@
    - Chaves VAPID geradas no primeiro uso e guardadas no KV.
    ══════════════════════════════════════════════════════════════ */
 
-import { rotasAuth, usuarioDaSessao, aprovadoresDe } from './auth.js';
+import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido } from './auth.js';
 
 const CSV_URLS = {
   ral: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
@@ -906,6 +906,27 @@ async function avisarPendente(env, alvo) {
   return n;
 }
 
+/* v145 — avisa a pessoa (no aparelho em que fez o cadastro) que o acesso foi aprovado ou recusado */
+async function avisarDecisao(env, alvo, decisao) {
+  const list = await env.SIR_KV.list({ prefix: 'sub:' });
+  if (!list.keys.length) return 0;
+  const vapid = await getVapid(env);
+  const payload = decisao === 'aprovado'
+    ? { title: 'Seu acesso ao SIR foi aprovado', body: 'Entre com e-mail, senha e o código do autenticador.', data: { acesso: 'aprovado' } }
+    : { title: 'Seu cadastro no SIR não foi aprovado', body: 'Fale com o seu gestor para saber o motivo.', data: { acesso: 'recusado' } };
+  let n = 0;
+  for (const k of list.keys) {
+    const rec = await env.SIR_KV.get(k.name, 'json');
+    if (!rec || rec.email !== alvo.email) continue;
+    try {
+      const st = await sendPush(env, vapid, rec.subscription, payload);
+      if (st === 404 || st === 410) await env.SIR_KV.delete(k.name); else if (st < 300) n++;
+      if (rec.soAcompanhar) await env.SIR_KV.delete(k.name);   /* inscrição só para esse aviso: sai depois dele */
+    } catch (e) {}
+  }
+  return n;
+}
+
 /* ─────────────────────────── API ─────────────────────────── */
 /* v142: a chave compartilhada (acesso sem conta) deixa de valer em 03/12/2026 às 23:59 (Brasília).
    Depois disso só entra quem tem conta aprovada (e-mail + senha + autenticador). */
@@ -942,7 +963,8 @@ export default {
     /* v104: contas, níveis de acesso e 2 fatores */
     if (url.pathname.startsWith('/auth/')) {
       /* v124: erro interno vira resposta legível (antes o navegador só mostrava "Failed to fetch") */
-      try { return await rotasAuth(req, env, h, url, k => chaveCompartilhada(env, k), req.headers.get('CF-Connecting-IP') || '', u => { ctx.waitUntil(avisarPendente(env, u).catch(() => {})); }); }
+      try { return await rotasAuth(req, env, h, url, k => chaveCompartilhada(env, k), req.headers.get('CF-Connecting-IP') || '', u => { ctx.waitUntil(avisarPendente(env, u).catch(() => {})); },
+        (u, decisao) => { ctx.waitUntil(avisarDecisao(env, u, decisao).catch(() => {})); }); }
       catch (e) {
         const msg = String(e && e.message || e).slice(0, 200);
         try { await hotPut(env, 'lasterr_auth', { at: Date.now(), rota: url.pathname, msg }); } catch (err) {}
@@ -1190,7 +1212,10 @@ export default {
 
     if (req.method === 'POST' && ['/subscribe', '/unsubscribe', '/test'].includes(url.pathname)) {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
-      if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
+      /* v145: quem está pendente pode se inscrever só para receber o aviso da aprovação */
+      const pendente = (url.pathname === '/subscribe' || url.pathname === '/unsubscribe') && String(body.key || '').startsWith('acomp:')
+        ? await acompanhamentoValido(env, body.key) : null;
+      if (!pendente && !(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
       const sub = body.subscription;
       if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint)) return json({ error: 'inscricao' }, 400, h);
       const id = 'sub:' + (await sha256Hex(sub.endpoint)).slice(0, 32);
@@ -1201,12 +1226,12 @@ export default {
         if (!sub.keys || !sub.keys.p256dh || !sub.keys.auth) return json({ error: 'inscricao' }, 400, h);
         const exists = await env.SIR_KV.get(id);
         if (!exists && (await env.SIR_KV.list({ prefix: 'sub:' })).keys.length >= MAX_SUBS) return json({ error: 'limite' }, 429, h);
-        const areas = Array.isArray(body.areas) ? body.areas.filter(a => typeof a === 'string' && a.length <= 6).slice(0, 40) : [];
+        const areas = pendente ? [] : Array.isArray(body.areas) ? body.areas.filter(a => typeof a === 'string' && a.length <= 6).slice(0, 40) : [];
         /* v132: inscrito com a sessão → guarda o e-mail da conta (avisos de cadastro pendente) */
-        const dono = await usuarioDaSessao(env, String(body.key || '').trim());
+        const dono = pendente || await usuarioDaSessao(env, String(body.key || '').trim());
         const prev = exists ? JSON.parse(exists) : null;
         /* inscrito pela chave antiga (principal): mantém a conta já ligada ao aparelho */
-        const record = { subscription: { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }, areas, enabled: body.enabled !== false, device: String(body.device || '').slice(0, 60), email: dono ? dono.email : ((prev && prev.email) || ''), at: Date.now() };
+        const record = { subscription: { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }, areas, enabled: body.enabled !== false, device: String(body.device || '').slice(0, 60), email: dono ? dono.email : ((prev && prev.email) || ''), at: Date.now(), ...(pendente ? { soAcompanhar: true } : {}) };
         /* Só grava se algo mudou (o plano grátis tem limite de gravações por dia) */
         if (!prev || JSON.stringify(prev.areas) !== JSON.stringify(record.areas) || prev.enabled !== record.enabled || prev.subscription.keys.auth !== record.subscription.keys.auth || (prev.email || '') !== record.email)
           await env.SIR_KV.put(id, JSON.stringify(record));

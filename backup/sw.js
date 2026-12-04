@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '144';
+const CACHE_NAME = CACHE_PREFIX + '145';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
@@ -200,6 +200,8 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   const data = e.notification.data || {};
   e.waitUntil((async () => {
+    /* v145: aviso de cadastro aprovado/recusado → abre a tela de login */
+    if (data.acesso) { await self.clients.openWindow('pages/login.html?acesso=' + encodeURIComponent(data.acesso)); return; }
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     let client = all.find(c => c.url.includes('index.html') || c.url.endsWith('/')) || all[0];
     if (client) { try { await client.focus(); } catch (err) { } }
@@ -217,7 +219,7 @@ self.addEventListener('push', e => {
     body: d.body || '',
     icon: SW_ICONE,
     badge: SW_ICONE,
-    tag: data.pendentes ? 'sir-pendentes' : data.ticket ? 'sir-' + data.tk + '-' + data.ticket : 'sir-novos',
+    tag: data.acesso ? 'sir-acesso' : data.pendentes ? 'sir-pendentes' : data.ticket ? 'sir-' + data.tk + '-' + data.ticket : 'sir-novos',
     renotify: true,
     requireInteraction: true,      /* PC: fica na tela até você fechar */
     silent: false,

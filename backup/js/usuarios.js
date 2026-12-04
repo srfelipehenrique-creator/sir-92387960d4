@@ -140,7 +140,7 @@ function _usRender() {
         <div class="mpe-acoes"><span class="mpe-esp"></span>
           <button type="button" class="mpe-btn mpe-del" data-act="recusar">Recusar</button>
           <button type="button" class="mpe-btn mpe-btn-pri" data-act="aprovar">Aprovar</button></div>`
-        : `<div class="mpe-dica">Área de origem: ${escapeHtml((u.areas || []).join(', ') || '—')} · aprovação do gestor imediato da área ou acima</div>`}
+        : `<div class="mpe-dica">Área de origem: ${escapeHtml((u.areas || []).join(', ') || '—')} · qualquer gestor (ou acima) pode aprovar</div>`}
       </div>`).join('') : '<div class="mpe-dica">Nenhum cadastro aguardando aprovação.</div>';
     return;
   }
