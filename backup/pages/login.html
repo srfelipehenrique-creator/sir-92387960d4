@@ -51,6 +51,8 @@
   .areas label { flex-direction: row; align-items: center; gap: 6px; font: 600 12.5px/1 'JetBrains Mono', ui-monospace, monospace; color: var(--text);
                  background: var(--elev); border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-height: 38px; cursor: pointer; }
   .areas input { width: auto; min-height: 0; accent-color: var(--accent); }
+  .areas.perfis { grid-template-columns: 1fr 1fr; max-height: none; }
+  .areas.perfis label { font-family: inherit; font-size: 13.5px; min-height: 44px; }
   .grupo-t { grid-column: 1 / -1; font-size: 11px; color: var(--muted); margin-top: 4px; letter-spacing: .5px; }
   details { border: 1px dashed var(--line2); border-radius: 10px; padding: 8px 12px; }
   summary { cursor: pointer; font-size: 12.5px; color: var(--soft); }
@@ -104,12 +106,20 @@
 
     <form id="form-cad" hidden autocomplete="on">
       <h1>Criar acesso</h1>
-      <p class="sub" id="cad-sub">Seu acesso fica pendente até um gestor (ou um nível acima) aprovar. Os gestores recebem um aviso na hora. Todo cadastro entra como Apoio técnico.</p>
+      <p class="sub" id="cad-sub">Seu acesso fica pendente até um gestor (ou um nível acima) aprovar. Os gestores recebem um aviso na hora.</p>
       <div class="msg info" id="cad-convite" hidden></div>
       <label>Nome<input id="cad-nome" autocomplete="name" required maxlength="60"></label>
       <label>E-mail (@claro.com.br ou @gmail.com)<input type="email" id="cad-email" autocomplete="username" required inputmode="email" placeholder="nome@claro.com.br"></label>
       <label>Senha (mínimo 10 caracteres)<input type="password" id="cad-senha" autocomplete="new-password" required minlength="10"></label>
       <label>Repita a senha<input type="password" id="cad-senha2" autocomplete="new-password" required minlength="10"></label>
+      <div id="cad-perfil-box">
+        <label style="margin-bottom:6px" id="cad-perfil-rot">Seu perfil</label>
+        <div class="areas perfis" role="radiogroup" aria-labelledby="cad-perfil-rot">
+          <label><input type="radio" name="cad-perfil" value="apoio" checked>Apoio técnico</label>
+          <label><input type="radio" name="cad-perfil" value="coprede">Cop Rede</label>
+        </div>
+        <p class="sub" style="margin:6px 0 0;font-size:12px">Cop Rede: escreve notas em todos os cards de todas as áreas, e a equipe da área recebe o aviso. Precisa da aprovação de um Gestor (ou acima).</p>
+      </div>
       <div id="cad-areas-box">
         <label style="margin-bottom:6px" id="cad-areas-rot">Sua área de origem (escolha uma)</label>
         <div class="areas" id="cad-areas" role="radiogroup" aria-labelledby="cad-areas-rot"></div>
@@ -217,7 +227,7 @@
     aba('cad');
     $('cad-convite').hidden = false;
     $('cad-convite').textContent = 'Você recebeu um convite: o nível e as áreas já vêm definidos por quem convidou e o acesso fica liberado assim que você ativar o autenticador.';
-    $('cad-sub').hidden = true; $('cad-areas-box').hidden = true;
+    $('cad-sub').hidden = true; $('cad-areas-box').hidden = true; $('cad-perfil-box').hidden = true;
   }
 
   /* ── Recuperar senha (v124) ── */
@@ -264,7 +274,7 @@
     if (!$('cad-termos').checked) { msg($('cad-msg'), 'Leia e aceite os Termos de Uso e Privacidade para continuar'); $('cad-termos').focus(); return; }
     ocupado(f, true); msg($('cad-msg'), '');
     try {
-      const j = await api('cadastro', { nome: $('cad-nome').value, email: $('cad-email').value, senha: $('cad-senha').value, area: area || undefined, termos: SIR_TERMOS_VERSAO, convite: convite || undefined, regToken: regToken || undefined });
+      const j = await api('cadastro', { nome: $('cad-nome').value, email: $('cad-email').value, senha: $('cad-senha').value, area: area || undefined, perfil: convite ? undefined : ((document.querySelector('input[name=cad-perfil]:checked') || {}).value || 'apoio'), termos: SIR_TERMOS_VERSAO, convite: convite || undefined, regToken: regToken || undefined });
       regToken = j.regToken || '';
       pend = { email: $('cad-email').value, senha: $('cad-senha').value };
       try { const q = qrcode(0, 'M'); q.addData(j.otpauth); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }

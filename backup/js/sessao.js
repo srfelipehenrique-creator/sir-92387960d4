@@ -10,7 +10,7 @@
    ══════════════════════════════════════════════════════════════ */
 
 const LS_SESS = 'sir_sess_v1';
-const SIR_NIVEIS = { dev: 'Desenvolvedor', gerencia: 'Gerência', gmaster: 'Gestor Master', gestor: 'Gestor', apoio: 'Apoio técnico' };
+const SIR_NIVEIS = { dev: 'Desenvolvedor', gerencia: 'Gerência', gmaster: 'Gestor Master', gestor: 'Gestor', coprede: 'Cop Rede', apoio: 'Apoio técnico' };
 
 function sirSessao() {
   try { const s = JSON.parse(localStorage.getItem(LS_SESS) || 'null'); return s && s.token && s.expira > Date.now() ? s : null; } catch (e) { return null; }
