@@ -6,17 +6,18 @@
    - Abre pelo botão da lixeira ao lado de "Minhas Áreas", na mesma tela
      de tickets (cards ou lista), só para consulta: não dá para adicionar,
      editar ou excluir notas, nem mudar classificação/status. Só copiar.
-   - Cada ticket é apagado 60 dias depois de entrar na lixeira (v51; antes 24h).
+   - Cada ticket é apagado 2 anos depois de entrar na lixeira (v140; antes 60 dias, e 24h até a v51).
      Se o ticket voltar para a tela, sai da lixeira.
    - Fica guardada neste aparelho, no banco do navegador (IndexedDB, 'trash_v1'),
-     que aguenta os 60 dias; a cópia antiga do localStorage é migrada.
+     e o SIR pede ao navegador armazenamento persistente para não ser apagado sozinho;
+     a cópia antiga do localStorage é migrada.
    ══════════════════════════════════════════════════════════════ */
 
 const LS_TRASH       = 'sir_trash_v1';
 const LS_TRASH_LAST  = 'sir_trash_last_v1';
 const LS_TRASH_SCOPE = 'sir_trash_scope';     // 'mine' | 'all'
-const TRASH_TTL      = 60 * 24 * 3600 * 1000;  /* 60 dias */
-const TRASH_MAX      = 25000;                   /* teto de segurança do armazenamento do aparelho */
+const TRASH_TTL      = 730 * 24 * 3600 * 1000; /* v140: 2 anos */
+const TRASH_MAX      = 150000;                  /* teto de segurança do armazenamento do aparelho (≈ 2 anos de tickets) */
 
 let _trash = [];          /* [{ id, tk: 'ral'|'rec'|'qual', item, st, at }] */
 let _trashBlocked = 0;
@@ -46,6 +47,8 @@ function _trashLoad() {
     if (typeof updateTrashBadge === 'function') updateTrashBadge();
     try { window.dispatchEvent(new CustomEvent('sir:trash-ready')); } catch (e) {}
   };
+  /* v140: 2 anos guardados — pede ao navegador para não apagar este armazenamento quando faltar espaço */
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); } catch (e) {}
   if (typeof tx !== 'function') { _trashLoaded = true; _trashPurge(); return; }
   tx('snapshots', 'readonly', st => st.get('trash_v1')).then(rec => {
     const saved = rec && Array.isArray(rec.list) ? rec.list : [];
@@ -141,11 +144,12 @@ function openTrash(kind) {
 }
 
 function _trashWhen(ts) {
-  return new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+  return new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
 }
 function _trashLeft(at) {
   const ms = Math.max(0, at + TRASH_TTL - Date.now());
   const d = Math.floor(ms / 86400000), h = Math.floor((ms % 86400000) / 3600000), m = Math.floor((ms % 3600000) / 60000);
+  if (d >= 60) { const meses = Math.floor(d / 30); return `${meses} meses`; }   /* v140 */
   if (d > 0) return `${d}d ${h}h`;
   return h > 0 ? `${h}h${String(m).padStart(2, '0')}` : `${m} min`;
 }
@@ -164,7 +168,7 @@ function trashDecorate() {
     m.title = 'Quando saiu da tela e em quanto tempo será apagado da lixeira';
   });
   const empty = tb.querySelector('.empty-state');
-  if (empty) empty.textContent = 'Nenhum ticket deste tipo saiu da tela nos últimos 60 dias.';
+  if (empty) empty.textContent = 'Nenhum ticket deste tipo saiu da tela nos últimos 2 anos.';
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -186,7 +190,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const _lt = listTitle;
   listTitle = function (kind, base) {
     if (base !== TRASH_KEY) return _lt.apply(this, arguments);
-    return `Lixeira · ${kind === 'qual' ? 'RAL Qualidade' : kind.toUpperCase()} — saíram da tela nos últimos 60 dias`;
+    return `Lixeira · ${kind === 'qual' ? 'RAL Qualidade' : kind.toUpperCase()} — saíram da tela nos últimos 2 anos`;
   };
 
   /* No lugar do SLA: "Saiu da tela" */
@@ -232,7 +236,7 @@ document.addEventListener('DOMContentLoaded', () => {
          <button type="button" data-tscope="mine" class="${sc === 'mine' ? 'on' : ''}">Minhas áreas</button>
          <button type="button" data-tscope="all" class="${sc === 'all' ? 'on' : ''}">Todas</button>
        </div>` : '') +
-      `<span class="trash-note">Somente consulta e cópia · cada ticket é apagado 60 dias depois de sair</span>`;
+      `<span class="trash-note">Somente consulta e cópia · cada ticket é apagado 2 anos depois de sair</span>`;
   });
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('#list-bar [data-tscope]');
