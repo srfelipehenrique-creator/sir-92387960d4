@@ -201,6 +201,13 @@
           const isRal = btn.dataset.nfRal !== '0';
           const title = btn.dataset.nfTitle || 'Chamados';
           if (typeof openModal === 'function') openModal(key, isRal, title);
+        } else if (act === 'tk-onoff') {
+          const p = tkPref(); p.on = !p.on; tkSalvar(p);
+          if (!p.on) { const bx = document.getElementById('nf-ticker'); if (bx) bx.classList.remove('nf-tk-paused'); }
+          tkRedesenhar('tk-onoff');
+        } else if (act === 'tk-vel') {
+          const p = tkPref(); const i = TK_VEL.findIndex(v => v.k === p.vel);
+          p.vel = TK_VEL[(i + 1) % TK_VEL.length].k; tkSalvar(p); tkRedesenhar('tk-vel');
         } else if (act === 'tk-toggle') {
           const box = document.getElementById('nf-ticker');
           if (box) {
@@ -354,14 +361,35 @@
      Atualizado só quando a lista muda, para o movimento não reiniciar a cada
      atualização do painel. Informa o nº da RAL/REC, a designação e o CF.
      Botão "Ver todas" abre a seção Novas Entradas. */
-  let _tickSig = null;
+  let _tickSig = null, _tickLast = [];
+  /* v156: letreiro ligado/desligado e velocidade (salvos no aparelho) */
+  const LS_TK = 'sir_letreiro_v1';
+  const TK_VEL = [
+    { k: 'lento',   nome: 'Bem devagar', seg: 18 },
+    { k: 'devagar', nome: 'Devagar',     seg: 14 },
+    { k: 'mod',     nome: 'Moderado',    seg: 10 }
+  ];
+  function tkPref() {
+    let p = {};
+    try { p = JSON.parse(localStorage.getItem(LS_TK) || '{}') || {}; } catch (e) { p = {}; }
+    return { on: p.on !== false, vel: TK_VEL.some(v => v.k === p.vel) ? p.vel : 'mod' };
+  }
+  function tkSalvar(p) { try { localStorage.setItem(LS_TK, JSON.stringify(p)); } catch (e) {} }
+  function tkRedesenhar(focoAct) {
+    _tickSig = null;
+    renderTicker(_tickLast);
+    if (focoAct) { const b = document.querySelector(`#nf-ticker [data-nf-act="${focoAct}"]`); if (b) b.focus({ preventScroll: true }); }
+  }
   function renderTicker(entradas) {
     const box = document.getElementById('nf-ticker');
     if (!box) return;
     entradas = Array.isArray(entradas) ? entradas : [];
-    if (!entradas.length) { box.hidden = true; box.innerHTML = ''; _tickSig = null; return; }
+    if (!entradas.length) { box.hidden = true; box.innerHTML = ''; _tickSig = null; _tickLast = []; return; }
 
-    const sig = entradas.map(e => e.tk + e.ticket).join('|');
+    _tickLast = entradas;
+    const pref = tkPref();
+    const vel = TK_VEL.find(v => v.k === pref.vel) || TK_VEL[2];
+    const sig = (pref.on ? '1' : '0') + vel.k + '#' + entradas.map(e => e.tk + e.ticket).join('|');
     if (sig === _tickSig && !box.hidden) return;   /* nada mudou: deixa correndo */
     _tickSig = sig;
     box.hidden = false;
@@ -375,13 +403,36 @@
       </li>`;
     const seq = entradas.map(item).join('');
     /* a faixa é duplicada para o laço ficar contínuo; velocidade acompanha a quantidade */
-    const dur = Math.min(180, Math.max(34, entradas.length * 10));
+    const dur = Math.min(vel.seg * 18, Math.max(Math.round(vel.seg * 3.4), entradas.length * vel.seg));
     const n = entradas.length;
 
     const paused = box.classList.contains('nf-tk-paused');
+    box.classList.toggle('nf-tk-off', !pref.on);
+    const iVel = TK_VEL.indexOf(vel);
+    const proxVel = TK_VEL[(iVel + 1) % TK_VEL.length];
+    const ctrl = `
+      <button type="button" class="nf-tk-onoff" data-nf-act="tk-onoff" aria-pressed="${pref.on}"
+        title="${pref.on ? 'Desligar o letreiro' : 'Ligar o letreiro'}" aria-label="Letreiro ${pref.on ? 'ligado' : 'desligado'} — ${pref.on ? 'desligar' : 'ligar'}">
+        <span class="nf-tk-sw" aria-hidden="true"></span><span class="nf-tk-ctl-txt">Letreiro</span>
+      </button>
+      ${pref.on ? `<button type="button" class="nf-tk-vel" data-nf-act="tk-vel" data-vel="${iVel}"
+        title="Velocidade: ${vel.nome} (clique para ${proxVel.nome.toLowerCase()})" aria-label="Velocidade do letreiro: ${vel.nome}. Mudar para ${proxVel.nome}">
+        <span class="nf-tk-vel-ico" aria-hidden="true"><i></i><i></i><i></i></span><span class="nf-tk-ctl-txt">${vel.nome}</span>
+      </button>` : ''}`;
+    if (!pref.on) {
+      box.innerHTML = `
+      <button type="button" class="nf-tk-label" data-nf-act="inbox" title="Ver todas as novas entradas" aria-label="Novas entradas: ${n}. Ver todas">
+        <span class="nf-tk-live" aria-hidden="true"></span><span class="nf-tk-lbl-txt">Novas entradas</span>
+        <span class="nf-tk-count">${n}</span>
+      </button>
+      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">Letreiro desligado · ${n} ${n === 1 ? 'nova entrada' : 'novas entradas'}</span></div>
+      ${ctrl}
+      <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista completa de novas entradas">Ver todas</button>`;
+      return;
+    }
     box.innerHTML = `
-      <button type="button" class="nf-tk-label" data-nf-act="inbox" title="Ver todas as novas entradas">
-        <span class="nf-tk-live" aria-hidden="true"></span>Novas entradas
+      <button type="button" class="nf-tk-label" data-nf-act="inbox" title="Ver todas as novas entradas" aria-label="Novas entradas: ${n}. Ver todas">
+        <span class="nf-tk-live" aria-hidden="true"></span><span class="nf-tk-lbl-txt">Novas entradas</span>
         <span class="nf-tk-count">${n}</span>
       </button>
       <button type="button" class="nf-tk-pause" data-nf-act="tk-toggle" aria-pressed="${paused}" title="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}" aria-label="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}">${paused ? '▶' : '⏸'}</button>
@@ -391,6 +442,7 @@
           <ul class="nf-tk-run" role="list" aria-hidden="true">${seq}</ul>
         </div>
       </div>
+      ${ctrl}
       <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista completa de novas entradas">Ver todas</button>`;
   }
 

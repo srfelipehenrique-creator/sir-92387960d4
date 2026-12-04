@@ -248,3 +248,27 @@ body.fit-tela .v2-tiles { grid-template-columns: repeat(auto-fill, minmax(110px,
   }
 }
 body.fit-tela .v2-kpis:not(.v2-kpis-mine) .v2-kpi-btn { padding-left: 6px; padding-right: 6px; gap: 4px; }
+
+/* ── v156 — Card em vermelho pulsa devagar: brilho fraco ↔ forte, só por fora do card
+   (sombra/borda), para chamar a atenção sem ofuscar os números. ── */
+body.layout-v2 .v2-tile:has(.v2-cell.v2-crit):not(.hud-crit-novo) {
+  animation: sirCritPulso 3.6s ease-in-out infinite;
+}
+@keyframes sirCritPulso {
+  0%, 100% {
+    border-color: color-mix(in srgb, var(--v2-crit) 40%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--v2-crit) 18%, transparent),
+                0 0 6px 0 color-mix(in srgb, var(--v2-crit) 14%, transparent);
+  }
+  50% {
+    border-color: color-mix(in srgb, var(--v2-crit) 95%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--v2-crit) 70%, transparent),
+                0 0 22px 3px color-mix(in srgb, var(--v2-crit) 42%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.layout-v2 .v2-tile:has(.v2-cell.v2-crit):not(.hud-crit-novo) {
+    animation: none;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--v2-crit) 60%, transparent), 0 0 14px 2px color-mix(in srgb, var(--v2-crit) 30%, transparent);
+  }
+}

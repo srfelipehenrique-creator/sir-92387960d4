@@ -1416,3 +1416,37 @@ body.nf-entradas-aberto .nf-inbox-fechar {
 }
 body.nf-entradas-aberto .nf-inbox-fechar:hover { background: color-mix(in srgb, var(--text-main) 10%, transparent); }
 body.nf-entradas-aberto .nf-inbox-fechar:focus-visible { outline: 2px solid var(--accent, #E50914); outline-offset: 2px; }
+
+/* ── v156 — Letreiro: ligar/desligar e velocidade ── */
+.nf-tk-onoff, .nf-tk-vel {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; cursor: pointer;
+  border: 0; border-left: 1px solid var(--line-strong); background: transparent;
+  color: var(--text-soft); font: 700 11.5px/1 var(--font-sans); white-space: nowrap;
+}
+.nf-tk-onoff:hover, .nf-tk-vel:hover { background: var(--nf-red-soft); color: var(--text-main); }
+.nf-tk-onoff:focus-visible, .nf-tk-vel:focus-visible, .nf-tk-all:focus-visible,
+.nf-tk-pause:focus-visible, .nf-tk-label:focus-visible { outline: 2px solid var(--nf-red); outline-offset: -2px; }
+/* chavinha liga/desliga */
+.nf-tk-sw { position: relative; width: 26px; height: 15px; border-radius: 8px; background: var(--line-strong); flex: none; transition: background .2s; }
+.nf-tk-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--text-soft); transition: transform .2s, background .2s; }
+.nf-tk-onoff[aria-pressed="true"] .nf-tk-sw { background: color-mix(in srgb, #22c55e 55%, transparent); }
+.nf-tk-onoff[aria-pressed="true"] .nf-tk-sw::after { transform: translateX(11px); background: #fff; }
+/* velocidade: 3 barrinhas, acende 1, 2 ou 3 */
+.nf-tk-vel-ico { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.nf-tk-vel-ico i { width: 3px; border-radius: 1px; background: var(--line-strong); }
+.nf-tk-vel-ico i:nth-child(1) { height: 5px; } .nf-tk-vel-ico i:nth-child(2) { height: 8px; } .nf-tk-vel-ico i:nth-child(3) { height: 12px; }
+.nf-tk-vel[data-vel="0"] .nf-tk-vel-ico i:nth-child(-n+1),
+.nf-tk-vel[data-vel="1"] .nf-tk-vel-ico i:nth-child(-n+2),
+.nf-tk-vel[data-vel="2"] .nf-tk-vel-ico i { background: currentColor; }
+.nf-tk-vel .nf-tk-ctl-txt { min-width: 8.2ch; text-align: left; }
+/* desligado: faixa parada, só o resumo */
+.nf-tk-parado { padding: 0 14px; }
+.nf-tk-msg { font-size: 13px; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.rec-netflix body.high-contrast :is(.nf-tk-onoff, .nf-tk-vel) { color: var(--text-main) !important; border-color: var(--text-main) !important; }
+@media (max-width: 640px) {
+  .nf-tk-onoff .nf-tk-ctl-txt, .nf-tk-vel .nf-tk-ctl-txt { display: none; }
+  .nf-tk-onoff, .nf-tk-vel { min-width: 44px; min-height: 44px; justify-content: center; padding: 0 8px; }
+}
+@media (max-width: 640px) {   /* v156: no celular sobra espaço para o letreiro passar */
+  .nf-tk-label .nf-tk-lbl-txt { display: none; }
+}
