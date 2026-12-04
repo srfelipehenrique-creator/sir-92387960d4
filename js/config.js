@@ -1,7 +1,9 @@
 const URLS = {
-  ral:         'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-dados/refs/heads/main/dados_ral.csv',
-  rec:         'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-dados/refs/heads/main/dados_rec.csv',
-  status:      'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-dados/refs/heads/main/status.json',
+  /* v143: o repositório público sir-dados saiu (está vazio). Os dados vêm do servidor do SIR,
+     que só entrega para quem entrou com conta. */
+  ral:         '',
+  rec:         '',
+  status:      '',
   fallbackRal: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
   fallbackRec: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_rec.csv'
 };

@@ -8,6 +8,13 @@
 <meta name="referrer" content="no-referrer">
 <title>SIR · Termos de Uso e Privacidade</title>
 <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<script>/* v144: ícone verde na versão backup (mesmo código nas duas; decide pelo endereço) */
+(function () { if (!/\/backup\//.test(location.pathname)) return;
+  var novo = { icon: 'icon-backup.svg', 'apple-touch-icon': 'apple-touch-icon-backup.png', manifest: 'manifest-backup.json' };
+  document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"],link[rel="manifest"]').forEach(function (l) {
+    var h = l.getAttribute('href'), base = /^https?:/.test(h) ? 'assets/' : h.replace(/[^\/]*$/, '');
+    l.href = base + novo[l.rel]; if (l.rel === 'icon') l.type = 'image/svg+xml';
+  }); })();</script>
 <!-- v130: versão dos termos = TERMOS_VERSAO em worker/src/auth.js e SIR_TERMOS_VERSAO em js/minha-conta.js -->
 <style>
   :root { --accent:#E50914; --bg:#141414; --panel:#1b1b1b; --line:rgba(255,255,255,.10); --text:#e8e8e8; --soft:rgba(232,232,232,.78); --muted:rgba(232,232,232,.62); }
