@@ -41,3 +41,10 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
   .pend-aviso button, .md-btn, .us-abas button { min-height: 44px; touch-action: manipulation; }
   .mp-seg button, .tl-seg button { padding: 0 12px; }
 }
+
+/* v133 — Totais (TOTAL RRE, CAPITAL…): com RAL · REC · QUAL · HFC as 4 caixas cabem no card,
+   sem o rótulo de uma passar por cima da outra */
+html body.layout-v2 .v2-kpi-vals > .v2-kpi-btn { min-width: 0; overflow: hidden; }
+html body.layout-v2 .v2-kpi-vals:has(.v2-kpi-hfc) > .v2-kpi-btn { padding-left: 4px !important; padding-right: 4px !important; }
+html body.layout-v2 .v2-kpi-btn .v2-kpi-type { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: .5px; }
+html body.layout-v2 .v2-kpi-btn > .animate-num { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
