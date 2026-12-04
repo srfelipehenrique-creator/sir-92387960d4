@@ -63,8 +63,10 @@ function _mcFila() { try { return JSON.parse(localStorage.getItem(LS_CONTA_FILA)
 function _mcFilaSalvar(f) { try { f.length ? localStorage.setItem(LS_CONTA_FILA, JSON.stringify(f)) : localStorage.removeItem(LS_CONTA_FILA); } catch (e) {} }
 function _mcEnfileirar(rota, corpo) {
   const u = _mcUser(); if (!u) return;
-  const f = _mcFila().filter(x => !(x.rota === rota && x.email === u.email));   /* vale só o pedido mais recente de cada tipo */
-  f.push({ rota, corpo, email: u.email, at: Date.now() });
+  const fila = _mcFila(), mesmo = x => x.rota === rota && x.email === u.email;
+  const ant = rota === 'eu-alterar' ? fila.find(mesmo) : null;   /* v146: nome e "como ser chamado" no mesmo pedido */
+  const f = fila.filter(x => !mesmo(x));   /* vale só o pedido mais recente de cada tipo */
+  f.push({ rota, corpo: ant ? { ...ant.corpo, ...corpo } : corpo, email: u.email, at: Date.now() });
   _mcFilaSalvar(f);
   _mcEnviarFila();
 }
@@ -173,9 +175,10 @@ function _mcRender() {
 
       <section class="md-sec">
         <h3 class="md-h">Alterar</h3>
-        <label class="md-lbl" for="md-nome">Nome exibido (notas, eventos e cabeçalho)</label>
+        ${u ? _mcChamadoHTML(u) : ''}
+        <label class="md-lbl" for="md-nome">${u ? 'Nome completo (cadastro)' : 'Nome exibido (notas, eventos e cabeçalho)'}</label>
         <div class="md-inline">
-          <input id="md-nome" class="md-inp" type="text" maxlength="60" autocomplete="name" value="${_mcEsc(nome)}">
+          <input id="md-nome" class="md-inp" type="text" maxlength="60" autocomplete="name" value="${_mcEsc(u ? u.nome : nome)}">
           <button type="button" class="md-btn md-pri" onclick="salvarMeuNome()">Salvar</button>
         </div>
         <p class="md-nota">E-mail, nível e área são alterados pelo seu gestor imediato ou acima.</p>
@@ -207,6 +210,47 @@ function _mcRender() {
     </div>
   </div>`;
   ov.querySelector('#md-nome')?.addEventListener('keydown', e => { if (e.key === 'Enter') salvarMeuNome(); });
+  const fs = ov.querySelector('#md-chamado');
+  if (fs) {
+    const apl = fs.querySelector('#md-apelido');
+    fs.addEventListener('change', e => { if (e.target.value === 'apelido') apl.focus(); });
+    apl.addEventListener('focus', () => { fs.querySelector('input[value="apelido"]').checked = true; });   /* digitar o apelido já marca a opção */
+    apl.addEventListener('keydown', e => { if (e.key === 'Enter') salvarComoChamado(); });
+  }
+}
+
+/* v146 — "Como quer ser chamado" */
+function _mcChamadoHTML(u) {
+  if (typeof sirNomeOpcoes !== 'function') return '';
+  const op = sirNomeOpcoes(u.nome), p = (typeof sirChamadoPref === 'function' && sirChamadoPref()) || {};
+  const atualNome = u.chamado || u.nome;   /* o servidor manda; a opção marcada sai do nome atual */
+  const modo = Object.keys(op).find(k => op[k] === atualNome) ? (p.modo && op[p.modo] === atualNome ? p.modo : Object.keys(op).find(k => op[k] === atualNome)) : 'apelido';
+  if (modo === 'apelido' && !p.apelido) p.apelido = atualNome;
+  const opc = [['primeiro', 'Primeiro nome', op.primeiro], ['primeiro-ultimo', 'Primeiro e último nome', op['primeiro-ultimo']], ['completo', 'Nome completo', op.completo]]
+    .filter((x, i, a) => x[2] && a.findIndex(y => y[2] === x[2]) === i);   /* nome de 1 ou 2 palavras: sem opções repetidas */
+  const atual = modo === 'apelido' ? '' : (opc.find(x => x[2] === (op[modo] || op.completo)) || opc[opc.length - 1] || [])[0];
+  const marcado = k => k === atual ? ' checked' : '';
+  return `<fieldset class="md-chamado" id="md-chamado">
+    <legend class="md-lbl">Como quer ser chamado (aparece nas notas, eventos e cabeçalho)</legend>
+    ${opc.map(([k, rot, val]) => `<label class="md-opt"><input type="radio" name="md-chamado" value="${k}"${marcado(k)}><span><b>${_mcEsc(val)}</b><small>${rot}</small></span></label>`).join('')}
+    <label class="md-opt md-opt-apelido"><input type="radio" name="md-chamado" value="apelido"${modo === 'apelido' ? ' checked' : ''}><span><input id="md-apelido" class="md-inp" type="text" maxlength="30" placeholder="Apelido" aria-label="Apelido" value="${_mcEsc(p.apelido || '')}"><small>Apelido</small></span></label>
+    <div class="md-inline"><button type="button" class="md-btn md-pri" onclick="salvarComoChamado()">Salvar como quero ser chamado</button></div>
+    <p class="md-nota">Vale para as próximas notas. Você continua podendo editar e excluir as notas que já escreveu com outro nome.</p>
+  </fieldset>`;
+}
+function salvarComoChamado() {
+  const m = document.querySelector('#md-chamado input[name="md-chamado"]:checked');
+  if (!m || typeof sirSalvarChamado !== 'function') return;
+  const apelido = (document.getElementById('md-apelido')?.value || '').trim();
+  if (m.value === 'apelido' && apelido.length < 2) { _mcToast('Informe um apelido com pelo menos 2 letras', 'error'); return; }
+  const nome = sirSalvarChamado(m.value, apelido);
+  const u = _mcUser();
+  if (u) _mcEnfileirar('eu-alterar', { chamado: u.chamado || '' });   /* vai para o servidor: vale em todos os aparelhos e para a equipe */
+  renderHdrUser();
+  if (typeof sirAplicarNivel === 'function') sirAplicarNivel();
+  if (typeof _snRefreshOpenModal === 'function') _snRefreshOpenModal();
+  _mcToast(`Pronto: você aparece como ${nome}`);
+  _mcRender();
 }
 
 /* ── v130: baixar meus dados (portabilidade) — sem token de sessão ── */
@@ -297,6 +341,7 @@ function salvarMeuNome() {
   if (s && s.usuario) {
     s.usuario.nome = v;
     try { localStorage.setItem('sir_sess_v1', JSON.stringify(s)); } catch (e) {}
+    try { if (typeof sirNomeExibicao === 'function') localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) {}
     _mcEnfileirar('eu-alterar', { nome: v });
   }
   renderHdrUser();

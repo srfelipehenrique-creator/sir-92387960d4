@@ -1002,3 +1002,15 @@ body.layout-v2 .v2-kpi-btn.v2-kpi-qual .v2-kpi-type { color: #b9a5ff; }
   body.layout-v2 #main-grid > .v2-timeline  { order: 4; margin-top: 4px; }
   body.layout-v2 .pinned-modules-area       { order: 5; }
 }
+
+/* v146: nome de quem escreveu a nota em destaque */
+.note-by { font-weight: 700; color: var(--text-soft, var(--text-main)); }
+/* v146: nota com conta — "Nota como Fulano · alterar" */
+.note-who-conta { padding: 3px 9px; text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 600; }
+.note-who-conta b { font-weight: 800; }
+.note-who-alt {
+  background: none; border: 0; padding: 0 0 0 2px; font: inherit; font-size: 10.5px; color: inherit;
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer; opacity: .85;
+}
+.note-who-alt:hover { opacity: 1; }
+.note-who-alt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
