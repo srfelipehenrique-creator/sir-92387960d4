@@ -141,7 +141,7 @@ async function auditar(env, quem, acao, alvo, extra) {
     await KV(env).put('audit', JSON.stringify(log.slice(0, 500)));
   } catch (e) {}
 }
-const publico = u => ({ email: u.email, nome: u.nome, nivel: u.nivel, nomeNivel: NOME_NIVEL[u.nivel], areas: u.areas || [],
+const publico = u => ({ email: u.email, nome: u.nome, chamado: u.chamado || '', nomesAnt: u.nomesAnt || [], nivel: u.nivel, nomeNivel: NOME_NIVEL[u.nivel], areas: u.areas || [],
   status: statusDe(u), criado: u.criado, aprovadoPor: u.aprovadoPor || '', ultimoAcesso: u.ultimoAcesso || 0, totpAtivo: !!u.totpAtivo,
   ipsAtivos: ipsAtivos(u).map(mascaraIp), restricao: u.restricao || null, termos: u.termos || null,
   termosAtualizar: !u.termos || u.termos.v !== TERMOS_VERSAO });
@@ -461,10 +461,22 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
 
   /* v123 — "Meus dados" (LGPD): a própria pessoa altera o nome ou exclui a conta */
   if (rota === 'eu-alterar') {
-    const nome = String(b.nome || '').trim().replace(/\s+/g, ' ').slice(0, 60);
-    if (nome.length < 2) return J({ error: 'Informe seu nome' }, 400);
-    eu.nome = nome; await putU(env, eu);
-    await auditar(env, eu.email, 'alterou o próprio nome', eu.email);
+    /* v146: "como quer ser chamado" (vazio = nome completo). Nomes anteriores ficam guardados
+       para a pessoa continuar dona das notas que escreveu antes da troca. */
+    const ant = [eu.nome, eu.chamado].filter(Boolean);
+    if ('chamado' in b) {
+      const ch = String(b.chamado || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+      if (ch && ch.length < 2) return J({ error: 'Informe pelo menos 2 letras' }, 400);
+      eu.chamado = ch;
+    }
+    if ('nome' in b) {
+      const nome = String(b.nome || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+      if (nome.length < 2) return J({ error: 'Informe seu nome' }, 400);
+      eu.nome = nome;
+    }
+    eu.nomesAnt = [...new Set([...(eu.nomesAnt || []), ...ant])].filter(x => x !== eu.nome && x !== eu.chamado).slice(-10);
+    await putU(env, eu);
+    await auditar(env, eu.email, 'chamado' in b && !('nome' in b) ? 'alterou como quer ser chamado' : 'alterou o próprio nome', eu.email);
     return J({ ok: true, usuario: publico(eu) });
   }
   if (rota === 'eu-excluir') {

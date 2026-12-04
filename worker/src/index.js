@@ -441,14 +441,16 @@ export class NotesStore {
       if (op === 'add') {
         if (!txt) return jsonPlain({ error: 'texto' }, 400);
         const i = nid && !cur.list.some(x => x.i === nid) ? nid : 'n' + now.toString(36) + Math.random().toString(36).slice(2, 6);
-        cur.list.push({ i, t: txt, by, at: now });
+        cur.list.push(body._em ? { i, t: txt, by, em: String(body._em), at: now } : { i, t: txt, by, at: now });
         if (cur.list.length > 30) cur.list = cur.list.slice(-30);
       } else if (op === 'edit' || op === 'del') {
         /* v58 — só o autor edita/exclui a própria nota (notas sem autor continuam livres) */
         const nn = v => String(v || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
         const n = cur.list.find(x => x.i === nid);
         /* v104: Desenvolvedor, Gerência e o Gestor da área (marcados pelo servidor) podem mexer na nota de outra pessoa */
-        if (n && n.by && nn(n.by) !== nn(by) && body._admin !== true) return jsonPlain({ error: 'autor', note: notes[id] || null }, 409);
+        const minha = n && (n.em && body._em ? n.em === body._em
+          : !n.by || [by, ...(Array.isArray(body._nomes) ? body._nomes : [])].some(x => nn(x) === nn(n.by)));   /* v146: e-mail; notas antigas pelo nome (atual ou anterior) */
+        if (n && !minha && body._admin !== true) return jsonPlain({ error: 'autor', note: notes[id] || null }, 409);
         if (op === 'edit') { if (n && txt) { n.t = txt; n.et = now; if (by) n.eb = by; } }
         else cur.list = cur.list.filter(x => x.i !== nid);
       } else if (op === 'meta' || !op) {
@@ -1121,11 +1123,13 @@ export default {
     if (req.method === 'POST' && (url.pathname === '/notes' || url.pathname === '/note')) {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
-      delete body._admin;
+      delete body._admin; delete body._em; delete body._nomes;
       /* v104: com login, o autor é sempre o nome da conta (ninguém escreve em nome de outro) */
       const sess = await usuarioDaSessao(env, String(body.key || '').trim());
       if (sess) {
-        body.by = sess.nome;   /* v105: notas, classificações (meta) e eventos (evset) sempre com o nome da conta */
+        body.by = sess.chamado || sess.nome;   /* v105: notas, classificações (meta) e eventos (evset) sempre com o nome da conta; v146: como a pessoa quer ser chamada */
+        body._em = (await sha256Hex('autor:' + sess.email)).slice(0, 16);         /* v146: autor conferido por um código do e-mail (o e-mail não vai para as notas) */
+        body._nomes = [sess.nome, sess.chamado, ...(sess.nomesAnt || [])].filter(Boolean);   /* notas antigas, assinadas com nome anterior */
         const cf = String(body.id || '').split('::')[2] || '';
         if (sess.nivel === 'dev' || sess.nivel === 'gerencia' || ((sess.nivel === 'gestor' || sess.nivel === 'gmaster') && (sess.areas || []).includes(cf))) body._admin = true;
       }
