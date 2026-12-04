@@ -281,7 +281,9 @@ body.layout-v2 .inbox-section.inbox-collapsed { max-height: none; }
 .md-lista { list-style: none; margin: 8px 0 0; padding: 0; max-height: 160px; overflow: auto; font-size: 11.5px; }
 .md-lista li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--text-muted); }
 .md-lbl { font-size: 12.5px; color: var(--text-muted); }
-.md-inline { display: flex; gap: 8px; }
+.md-inline { display: flex; flex-wrap: wrap; gap: 8px; }
+.md-btn:disabled { opacity: .5; cursor: not-allowed; }
+.md-nota a { color: inherit; }
 .md-inp {
   flex: 1; min-width: 0; min-height: 38px; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 14px;
   background: var(--bg-input, rgba(255,255,255,.05)); color: var(--text-main); border: 1px solid var(--line-strong, rgba(255,255,255,.16));

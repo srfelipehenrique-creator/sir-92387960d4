@@ -1,6 +1,9 @@
 /* ══════════════════════════════════════════════════════════════
-   SIR — Contas, níveis de acesso e 2 fatores (v104)
-   Níveis: dev (Desenvolvedor) > gerencia > gestor > apoio (padrão).
+   SIR — Contas, níveis de acesso e 2 fatores (v104 · v130)
+   Níveis: dev (Desenvolvedor) > gerencia > gmaster (Gestor Master, v130) > gestor > apoio (padrão).
+   v130: cadastro com UMA área de origem e aceite dos termos; aprovação a partir
+   do gestor imediato da área; suspensão/banimento pelo superior imediato
+   (ou acima); reativação só por Gestor Master, Gerência ou Desenvolvedor.
    - Senha: PBKDF2-SHA256 (100 mil voltas, sal por usuário).
    - 2º fator: código de 6 dígitos do Google/Microsoft Authenticator (TOTP, 30 s).
    - Entrada por convite (link de uso único, 48 h) ou cadastro pendente
@@ -13,8 +16,13 @@
    ══════════════════════════════════════════════════════════════ */
 
 const enc = new TextEncoder();
-const RANK = { apoio: 1, gestor: 2, gerencia: 3, dev: 4 };
-const NOME_NIVEL = { apoio: 'Apoio técnico', gestor: 'Gestor', gerencia: 'Gerência', dev: 'Desenvolvedor' };
+const RANK = { apoio: 1, gestor: 2, gmaster: 3, gerencia: 4, dev: 5 };
+const NOME_NIVEL = { apoio: 'Apoio técnico', gestor: 'Gestor', gmaster: 'Gestor Master', gerencia: 'Gerência', dev: 'Desenvolvedor' };
+const NIVEL_ABAIXO = { dev: 'gerencia', gerencia: 'gmaster', gmaster: 'gestor', gestor: 'apoio' };
+/* v130: versão dos Termos de Uso e Privacidade (pages/termos.html). Mudou o texto → aumentar aqui. */
+const TERMOS_VERSAO = '2026-12-03';
+/* 'bloqueado' (até a v129) passa a valer como 'suspenso' */
+const statusDe = u => (u && u.status === 'bloqueado') ? 'suspenso' : (u ? u.status : '');
 const SESS_TTL = 12 * 3600;            /* segundos */
 const INV_TTL = 48 * 3600;
 const MAX_TENT = 5, BLOQ_S = 15 * 60;  /* 5 erros → 15 min parado */
@@ -111,13 +119,13 @@ function KV(env) {
 }
 
 /* ── Armazenamento ── */
-const getU = (env, e) => KV(env).get('user:' + e, 'json');
+const getU = async (env, e) => { const u = await KV(env).get('user:' + e, 'json'); if (u && u.status === 'bloqueado') u.status = 'suspenso'; return u; };
 const putU = (env, u) => KV(env).put('user:' + u.email, JSON.stringify(u));
 async function listarUsuarios(env) {
   const out = []; let cursor;
   do {
     const r = await KV(env).list({ prefix: 'user:', cursor });
-    for (const k of r.keys) { const u = await KV(env).get(k.name, 'json'); if (u) out.push(u); }
+    for (const k of r.keys) { const u = await KV(env).get(k.name, 'json'); if (u) { if (u.status === 'bloqueado') u.status = 'suspenso'; out.push(u); } }
     cursor = r.list_complete ? null : r.cursor;
   } while (cursor);
   return out;
@@ -130,8 +138,9 @@ async function auditar(env, quem, acao, alvo, extra) {
   } catch (e) {}
 }
 const publico = u => ({ email: u.email, nome: u.nome, nivel: u.nivel, nomeNivel: NOME_NIVEL[u.nivel], areas: u.areas || [],
-  status: u.status, criado: u.criado, aprovadoPor: u.aprovadoPor || '', ultimoAcesso: u.ultimoAcesso || 0, totpAtivo: !!u.totpAtivo,
-  ipsAtivos: ipsAtivos(u).map(mascaraIp) });
+  status: statusDe(u), criado: u.criado, aprovadoPor: u.aprovadoPor || '', ultimoAcesso: u.ultimoAcesso || 0, totpAtivo: !!u.totpAtivo,
+  ipsAtivos: ipsAtivos(u).map(mascaraIp), restricao: u.restricao || null, termos: u.termos || null,
+  termosAtualizar: !u.termos || u.termos.v !== TERMOS_VERSAO });
 
 /* ── Sessão ── */
 /* Cria a sessão e mantém a pessoa em até MAX_IPS IPs: entrando de um 3º IP,
@@ -170,30 +179,57 @@ export async function usuarioDaSessao(env, token) {
   return u && u.status === 'ativo' ? u : null;
 }
 
-/* ── Regras da tabela de permissões ── */
+/* ── Regras da tabela de permissões (v130) ──
+   - Desenvolvedor e Gerência veem todos.
+   - Gestor Master vê Gestores e Apoio das áreas dele (sem áreas = todas).
+   - Gestor vê o Apoio das áreas dele.
+   - Cada nível só dá (convite, aprovação, promoção) até o nível logo abaixo do seu
+     (o Desenvolvedor dá qualquer nível). */
 const sobrepoe = (a, b) => (a || []).some(x => (b || []).includes(x));
 const vêTodos = u => u.nivel === 'dev' || u.nivel === 'gerencia';
+const acima = (quem, alvo) => quem.nivel === 'dev' || RANK[quem.nivel] > RANK[alvo.nivel];
+/* Mesma área (Gestor/Gestor Master); Gestor Master sem áreas cuida de todas */
+const naArea = (quem, alvo) => vêTodos(quem) || (quem.nivel === 'gmaster' && !(quem.areas || []).length) || sobrepoe(alvo.areas, quem.areas);
 function podeVer(quem, alvo) {
-  if (vêTodos(quem)) return true;
-  if (quem.nivel === 'gestor') return alvo.email === quem.email || (alvo.nivel === 'apoio' && sobrepoe(alvo.areas, quem.areas));
-  return alvo.email === quem.email;
-}
-/* Até que nível "quem" pode dar a alguém (convite, aprovação, promoção) */
-function nivelMax(quem) { return quem.nivel === 'dev' ? 'dev' : quem.nivel === 'gerencia' ? 'gestor' : quem.nivel === 'gestor' ? 'apoio' : null; }
-function podeDarNivel(quem, nivel) { const m = nivelMax(quem); return !!m && RANK[nivel] && RANK[nivel] <= RANK[m]; }
-function podeGerir(quem, alvo) {   /* promover / rebaixar / bloquear */
-  if (alvo.email === quem.email) return false;
-  if (quem.nivel === 'dev') return true;
-  if (quem.nivel === 'gerencia') return RANK[alvo.nivel] <= RANK.gestor;
+  if (alvo.email === quem.email || vêTodos(quem)) return true;
+  if (quem.nivel === 'gmaster' || quem.nivel === 'gestor') return RANK[alvo.nivel] < RANK[quem.nivel] && naArea(quem, alvo);
   return false;
 }
-function podeAprovar(quem, alvo) {
-  if (alvo.status !== 'pendente') return false;
-  if (vêTodos(quem)) return RANK[alvo.nivel] <= RANK[nivelMax(quem)];
-  return quem.nivel === 'gestor' && alvo.nivel === 'apoio' && sobrepoe(alvo.areas, quem.areas);
+function nivelMax(quem) { return quem.nivel === 'dev' ? 'dev' : (NIVEL_ABAIXO[quem.nivel] || null); }
+function podeDarNivel(quem, nivel) { const m = nivelMax(quem); return !!m && !!RANK[nivel] && RANK[nivel] <= RANK[m]; }
+/* Promover / rebaixar / trocar áreas: Gestor Master para cima, sobre quem está abaixo */
+function podeGerir(quem, alvo) {
+  if (alvo.email === quem.email || RANK[quem.nivel] < RANK.gmaster) return false;
+  return acima(quem, alvo) && podeVer(quem, alvo);
 }
-/* Áreas que um gestor pode dar: só as dele */
-const areasPermitidas = (quem, areas) => vêTodos(quem) ? areas : areas.filter(a => (quem.areas || []).includes(a));
+/* Suspender / banir: o superior imediato (ou qualquer nível acima, na mesma área) */
+function podeRestringir(quem, alvo) {
+  if (alvo.email === quem.email || statusDe(alvo) === 'pendente') return false;
+  return acima(quem, alvo) && podeVer(quem, alvo);
+}
+/* Reativar quem foi suspenso ou banido: só Gestor Master, Gerência ou Desenvolvedor acima da pessoa */
+function podeReativar(quem, alvo) {
+  if (!['suspenso', 'banido'].includes(statusDe(alvo))) return false;
+  return RANK[quem.nivel] >= RANK.gmaster && podeRestringir(quem, alvo);
+}
+/* Aprovar cadastro: a partir do gestor imediato da área de origem, subindo na hierarquia */
+function podeAprovar(quem, alvo) {
+  if (statusDe(alvo) !== 'pendente' || alvo.email === quem.email) return false;
+  return RANK[quem.nivel] >= RANK.gestor && RANK[alvo.nivel] <= RANK[nivelMax(quem)] && naArea(quem, alvo);
+}
+/* Áreas que alguém pode dar: Gestor e Gestor Master (com áreas), só as deles */
+const areasPermitidas = (quem, areas) => (vêTodos(quem) || (quem.nivel === 'gmaster' && !(quem.areas || []).length)) ? areas : areas.filter(a => (quem.areas || []).includes(a));
+/* Troca só as áreas que quem altera enxerga; as outras áreas da pessoa ficam como estão */
+function mesclarAreas(quem, atuais, novas) {
+  const permitidas = areasPermitidas(quem, novas);
+  if (areasPermitidas(quem, ['*']).length) return permitidas;   /* vê todas as áreas */
+  const fora = (atuais || []).filter(a => !(quem.areas || []).includes(a));
+  return [...new Set([...fora, ...permitidas])];
+}
+async function encerrarSessoes(env, u, manterHash) {
+  for (const x of u.sessoes || []) { if (x.h !== manterHash) { try { await KV(env).delete('sess:' + x.h); } catch (e) {} } }
+  u.sessoes = (u.sessoes || []).filter(x => x.h === manterHash);
+}
 
 /* ── Respostas ── */
 function resp(h) { return (obj, st = 200) => new Response(JSON.stringify(obj), { status: st, headers: { ...h, 'Content-Type': 'application/json' } }); }
@@ -218,6 +254,31 @@ async function bloqueado(env, email, ip) {
   return !!(ti && ti.n >= MAX_TENT_IP);
 }
 
+/* v130 — Suspender / banir (superior imediato ou acima) · Reativar (Gestor Master, Gerência ou Desenvolvedor) */
+async function rotaSituacao(env, J, eu, b) {
+    const alvo = await getU(env, normEmail(b.email));
+    let acao = String(b.acao || '');
+    if (acao === 'bloquear') acao = 'suspender';            /* telas antigas */
+    if (acao === 'desbloquear') acao = 'reativar';
+    if (!alvo || !['suspender', 'banir', 'reativar'].includes(acao)) return J({ error: 'permissao' }, 403);
+    if (acao === 'reativar' ? !podeReativar(eu, alvo) : !podeRestringir(eu, alvo)) return J({ error: 'permissao' }, 403);
+    if (acao === 'suspender' && statusDe(alvo) === 'banido') return J({ error: 'Esta pessoa já está banida' }, 400);
+    if (alvo.nivel === 'dev' && acao !== 'reativar') {
+      const devs = (await listarUsuarios(env)).filter(u => u.nivel === 'dev' && u.status === 'ativo' && u.email !== alvo.email);
+      if (!devs.length) return J({ error: 'Precisa ficar pelo menos um Desenvolvedor' }, 400);
+    }
+    const motivo = String(b.motivo || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+    if (acao === 'reativar') { alvo.status = 'ativo'; alvo.restricao = null; }
+    else {
+      alvo.status = acao === 'banir' ? 'banido' : 'suspenso';
+      alvo.restricao = { tipo: alvo.status, por: eu.email, at: now(), motivo };
+      await encerrarSessoes(env, alvo, null);
+    }
+    await putU(env, alvo);
+    await auditar(env, eu.email, acao === 'reativar' ? 'reativou' : acao === 'banir' ? 'baniu' : 'suspendeu', alvo.email, motivo);
+    return J({ ok: true });
+  }
+
 /* ══════════════════════ Rotas /auth/* ══════════════════════ */
 export async function rotasAuth(req, env, h, url, chaveValida, ip) {
   const J = resp(h);
@@ -239,7 +300,14 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     if (ja && !ja.totpAtivo && now() - (ja.criado || 0) < 30 * 60000 && !(b.regToken && ja.regToken && igual(await sha256Hex(String(b.regToken)), ja.regToken)))
       return J({ error: 'Já há um cadastro em andamento com este e-mail. Tente de novo em 30 minutos.' }, 409);
 
-    let nivel = 'apoio', status = 'pendente', areas = areasOk(b.areas), origem = 'cadastro', por = '';
+    /* v130: termos aceitos (obrigatório) e UMA área de origem */
+    /* Tela antiga (principal até o próximo "publique"): manda 'areas' e nada de termos →
+       fica só a 1ª área e o aceite é pedido no 1º login da versão nova */
+    const telaAntiga = b.termos === undefined && b.area === undefined && Array.isArray(b.areas);
+    if (!telaAntiga && b.termos !== TERMOS_VERSAO) return J({ error: 'Leia e aceite os Termos de Uso e Privacidade para continuar' }, 400);
+    const areasPedidas = areasOk(b.area ? [b.area] : b.areas).slice(0, telaAntiga ? 1 : 40);
+    if (areasPedidas.length > 1) return J({ error: 'Escolha só uma área de origem' }, 400);
+    let nivel = 'apoio', status = 'pendente', areas = areasPedidas, origem = 'cadastro', por = '';
     /* Convite */
     if (b.convite) {
       const k = 'inv:' + await sha256Hex(String(b.convite));
@@ -261,8 +329,10 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
       if (!(await chaveValida(b.chave))) return J({ error: 'Chave de acesso incorreta' }, 403);
       nivel = 'dev'; status = 'ativo'; origem = 'primeiro-dev'; areas = [];
     }
+    if (origem === 'cadastro' && status === 'pendente' && areas.length !== 1) return J({ error: 'Escolha a sua área de origem' }, 400);
     const sal = hex(rand(16)), regToken = b64u(rand(18));
-    const u = { email, nome, nivel, areas, status, origem, aprovadoPor: status === 'ativo' ? por : '',
+    /* Só o necessário para o painel funcionar: nome, e-mail, nível, área, senha cifrada, 2º fator e o aceite dos termos */
+    const u = { email, nome, nivel, areas, status, origem, aprovadoPor: status === 'ativo' ? por : '', termos: telaAntiga ? null : { v: TERMOS_VERSAO, at: now() },
       sal, senha: await pbkdf2(senha, sal), totp: b32enc(rand(20)), totpAtivo: false, criado: now(), regToken: await sha256Hex(regToken) };
     await putU(env, u);
     return J({ ok: true, regToken, segredo: u.totp, otpauth: `otpauth://totp/SIR:${encodeURIComponent(email)}?secret=${u.totp}&issuer=SIR&digits=6&period=30` });
@@ -296,7 +366,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     if (nova.length > 200) return J({ error: 'Senha longa demais' }, 400);
     const u = await getU(env, email);
     if (!u || !u.totpAtivo || !(await totpOk(u, b.codigo))) { await tentativa(env, email, false, ip); return J({ error: 'E-mail ou código do autenticador não conferem' }, 403); }
-    if (u.status === 'bloqueado') return J({ error: 'Acesso bloqueado. Fale com seu gestor.' }, 403);
+    if (u.status === 'suspenso' || u.status === 'banido') return J({ error: u.status === 'banido' ? 'Acesso banido. Fale com seu gestor.' : 'Acesso suspenso. Fale com seu gestor.' }, 403);
     u.sal = hex(rand(16));
     u.senha = await pbkdf2(nova, u.sal);
     for (const x of u.sessoes || []) { try { await KV(env).delete('sess:' + x.h); } catch (e) {} }
@@ -320,7 +390,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     await tentativa(env, email, true, ip);
     await putU(env, u);   /* guarda o último código usado */
     if (u.status === 'pendente') return J({ ok: true, pendente: true });
-    if (u.status !== 'ativo') return J({ error: 'Acesso bloqueado. Fale com seu gestor.' }, 403);
+    if (u.status !== 'ativo') return J({ error: u.status === 'banido' ? 'Acesso banido. Fale com seu gestor.' : 'Acesso suspenso. Fale com seu gestor.' }, 403);
     u.ultimoAcesso = now();
     await auditar(env, email, 'entrou', email);
     const ss = await criarSessao(env, u, ip);
@@ -359,10 +429,41 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     return J({ ok: true });
   }
 
+  /* v130 — Minha conta (LGPD): tudo o que o servidor guarda sobre a pessoa, sem segredos
+     (a senha cifrada e o segredo do autenticador nunca saem do servidor, nem para o Desenvolvedor) */
+  if (rota === 'eu-dados') {
+    const hTok = await sha256Hex(b.token);
+    const reg = ((await KV(env).get('audit', 'json')) || []).filter(a => a.quem === eu.email || a.alvo === eu.email).slice(0, 100);
+    return J({ ok: true, dados: {
+      conta: publico(eu), origemCadastro: eu.origem || '', termosAceitos: eu.termos || null, termosVersaoAtual: TERMOS_VERSAO,
+      sessoes: (eu.sessoes || []).filter(s => s.at > now() - SESS_TTL * 1000).map(s => ({ id: s.h.slice(0, 12), rede: mascaraIp(s.ip), inicio: s.at, esta: s.h === hTok })),
+      registro: reg,
+      guardadoNoServidor: ['nome', 'e-mail', 'nível de acesso', 'área de origem', 'situação da conta', 'quem aprovou',
+        'senha (só cifrada, irreversível)', 'segredo do autenticador (só no servidor)', 'sessões abertas (rede/IP parcial e horário, por até 12 h)',
+        'último acesso', 'aceite dos termos (versão e data)', 'registro de ações de acesso (últimas 500 da equipe)']
+    } });
+  }
+  if (rota === 'eu-termos') {   /* aceita a versão atual dos termos (quem entrou antes deles existirem) */
+    if (b.termos !== TERMOS_VERSAO) return J({ error: 'versao' }, 400);
+    eu.termos = { v: TERMOS_VERSAO, at: now() }; await putU(env, eu);
+    await auditar(env, eu.email, 'aceitou os termos', eu.email, TERMOS_VERSAO);
+    return J({ ok: true, usuario: publico(eu) });
+  }
+  /* Revogar acessos: encerra as sessões de outros aparelhos (ou todas) */
+  if (rota === 'eu-revogar') {
+    const hTok = await sha256Hex(b.token);
+    const todas = b.todas === true;
+    await encerrarSessoes(env, eu, todas ? null : hTok);
+    await putU(env, eu);
+    await auditar(env, eu.email, todas ? 'encerrou todas as sessões' : 'encerrou as sessões de outros aparelhos', eu.email);
+    return J({ ok: true, usuario: publico(eu) });
+  }
+
   if (rota === 'usuarios') {
-    if (eu.nivel === 'apoio') return J({ error: 'permissao' }, 403);
+    if (RANK[eu.nivel] < RANK.gestor) return J({ error: 'permissao' }, 403);
     const todos = (await listarUsuarios(env)).filter(u => u.totpAtivo && podeVer(eu, u));
-    const lista = todos.map(u => ({ ...publico(u), podeGerir: podeGerir(eu, u), podeAprovar: podeAprovar(eu, u) }));
+    const lista = todos.map(u => ({ ...publico(u), podeGerir: podeGerir(eu, u), podeAprovar: podeAprovar(eu, u),
+      podeRestringir: podeRestringir(eu, u), podeReativar: podeReativar(eu, u) }));
     const pre = [];
     if (vêTodos(eu)) { const r = await KV(env).list({ prefix: 'pre:' }); for (const k of r.keys) { const p = await KV(env).get(k.name, 'json'); if (p) pre.push({ email: k.name.slice(4), ...p }); } }
     let audit = ((await KV(env).get('audit', 'json')) || []);
@@ -383,7 +484,12 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     return J({ ok: true });
   }
 
-  if (rota === 'alterar') {   /* nível, áreas, bloquear/desbloquear */
+  /* Tela antiga ("Bloquear/Desbloquear" via 'alterar' com status) → mesma regra da rota 'situacao' */
+  if (rota === 'alterar' && (b.status === 'bloqueado' || b.status === 'ativo') && b.nivel === undefined && !Array.isArray(b.areas)) {
+    b.acao = b.status === 'bloqueado' ? 'suspender' : 'reativar';
+    return rotaSituacao(env, J, eu, b);
+  }
+  if (rota === 'alterar') {   /* nível e áreas (Gestor Master para cima) */
     const alvo = await getU(env, normEmail(b.email));
     if (!alvo || !podeGerir(eu, alvo)) return J({ error: 'permissao' }, 403);
     if (b.nivel !== undefined) {
@@ -394,13 +500,14 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
       }
       alvo.nivel = b.nivel;
     }
-    if (Array.isArray(b.areas)) alvo.areas = areasPermitidas(eu, areasOk(b.areas));
-    if (b.status === 'bloqueado' || b.status === 'ativo') alvo.status = b.status;
-    if (alvo.status === 'bloqueado') { for (const x of alvo.sessoes || []) await KV(env).delete('sess:' + x.h); alvo.sessoes = []; }
+    if (Array.isArray(b.areas)) alvo.areas = mesclarAreas(eu, alvo.areas, areasOk(b.areas));
     await putU(env, alvo);
-    await auditar(env, eu.email, 'alterou', alvo.email, [b.nivel && NOME_NIVEL[b.nivel], b.status, Array.isArray(b.areas) && 'áreas'].filter(Boolean).join(' · '));
+    await auditar(env, eu.email, 'alterou', alvo.email, [b.nivel && NOME_NIVEL[b.nivel], Array.isArray(b.areas) && 'áreas'].filter(Boolean).join(' · '));
     return J({ ok: true });
   }
+
+  /* v130 — Suspender / banir (superior imediato ou acima) · Reativar (Gestor Master, Gerência ou Desenvolvedor) */
+  if (rota === 'situacao') return rotaSituacao(env, J, eu, b);
 
   if (rota === 'convidar') {
     const nivel = b.nivel || 'apoio';
@@ -408,7 +515,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip) {
     const email = b.email ? normEmail(b.email) : '';
     if (email && !emailOk(email)) return J({ error: 'E-mail inválido' }, 400);
     const areas = areasPermitidas(eu, areasOk(b.areas));
-    if (eu.nivel === 'gestor' && !areas.length) return J({ error: 'Escolha pelo menos uma das suas áreas' }, 400);
+    if ((eu.nivel === 'gestor' || (eu.nivel === 'gmaster' && (eu.areas || []).length)) && !areas.length) return J({ error: 'Escolha pelo menos uma das suas áreas' }, 400);
     const codigo = b64u(rand(18));
     await KV(env).put('inv:' + await sha256Hex(codigo), JSON.stringify({ nivel, areas, email, por: eu.email, at: now() }), { expirationTtl: INV_TTL });
     await auditar(env, eu.email, 'convidou', email || '(link)', NOME_NIVEL[nivel]);

@@ -1080,6 +1080,9 @@ button:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); }
 .btn-backup-import:hover:not(:disabled) { border-color: rgba(34,197,94,0.5); color: #22c55e; background: rgba(34,197,94,0.06); }
 .btn-backup-import:disabled { opacity: 0.35; cursor: not-allowed; }
 .backup-warn { font-size: 11px; color: var(--text-dim); font-style: italic; }
+.backup-pass-lbl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-muted); margin: 4px 0; }
+.backup-pass { font: inherit; font-size: 14px; color: var(--text-main); background: var(--bg-elev, rgba(255,255,255,.04)); border: 1px solid var(--line-strong, rgba(255,255,255,.18)); border-radius: 8px; padding: 9px 10px; min-height: 40px; }
+.backup-pass:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ── OFFLINE BANNER ── */
 #offline-banner {

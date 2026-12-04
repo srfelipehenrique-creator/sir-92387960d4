@@ -15,13 +15,12 @@
 <meta name="apple-mobile-web-app-title" content="SIR">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <script>
-  /* Porta de entrada (v104/v109): entra com sessão válida (e-mail + senha + código do autenticador)
-     ou, durante a transição, com a chave antiga (sir_auth_v1). Sem nenhum dos dois → tela de login. */
+  /* Porta de entrada (v130): só entra com sessão válida (e-mail + senha + código do autenticador).
+     A chave antiga (sir_auth_v1) não abre mais o painel (o valor fica no aparelho porque a principal ainda o usa). Sem sessão → tela de login. */
   (function () {
-    var s = null, chave = false;
-    try { s = JSON.parse(localStorage.getItem('sir_sess_v1') || 'null'); chave = localStorage.getItem('sir_auth_v1') === 'granted'; } catch (e) {}
-    var sessao = !!(s && s.token && s.expira > Date.now());
-    if (!sessao && !chave) location.replace('pages/login.html');
+    var s = null;
+    try { s = JSON.parse(localStorage.getItem('sir_sess_v1') || 'null'); } catch (e) {}
+    if (!(s && s.token && s.expira > Date.now())) location.replace('pages/login.html');
   })();
 </script>
 <link rel="stylesheet" href="css/styles.css">
@@ -597,8 +596,12 @@
       <div class="backup-actions">
         <div class="backup-section-title">Exportar backup</div>
         <p style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">
-          Salva todas as configurações, scripts, históricos, torpedos, máscaras, checklists e preferências em um arquivo JSON.
+          Salva todas as configurações, scripts, históricos, torpedos, máscaras, checklists e preferências em um arquivo protegido por senha (AES-256). Sem a senha, ninguém abre o arquivo — nem o Desenvolvedor. Guarde a senha: ela não pode ser recuperada.
         </p>
+        <label class="backup-pass-lbl">Senha do backup (mínimo 8 caracteres)
+          <input type="password" id="backup-senha" class="backup-pass" autocomplete="new-password" minlength="8" maxlength="200"></label>
+        <label class="backup-pass-lbl">Repita a senha
+          <input type="password" id="backup-senha2" class="backup-pass" autocomplete="new-password" minlength="8" maxlength="200"></label>
         <button class="btn-backup-export" id="btn-export-backup" onclick="exportBackup()">
           ⬇ Exportar Backup Completo
         </button>
@@ -612,9 +615,11 @@
         <div class="backup-import-area">
           <div class="backup-file-row">
             <label class="backup-file-choose" for="backup-file-input">Escolher arquivo</label>
-            <input type="file" id="backup-file-input" accept=".json" style="display:none;" onchange="handleBackupFileSelect()">
+            <input type="file" id="backup-file-input" accept=".json,.sirbak" style="display:none;" onchange="handleBackupFileSelect()">
             <span id="backup-file-label">Nenhum arquivo selecionado</span>
           </div>
+          <label class="backup-pass-lbl">Senha do backup (arquivos protegidos)
+            <input type="password" id="backup-senha-imp" class="backup-pass" autocomplete="off" maxlength="200"></label>
           <button class="btn-backup-import" id="btn-import-backup" onclick="importBackup()" disabled>
             ↺ Restaurar Backup
           </button>

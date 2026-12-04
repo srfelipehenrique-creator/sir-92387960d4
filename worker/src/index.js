@@ -996,7 +996,7 @@ export default {
       if (sess) {
         body.by = sess.nome;   /* v105: notas, classificações (meta) e eventos (evset) sempre com o nome da conta */
         const cf = String(body.id || '').split('::')[2] || '';
-        if (sess.nivel === 'dev' || sess.nivel === 'gerencia' || (sess.nivel === 'gestor' && (sess.areas || []).includes(cf))) body._admin = true;
+        if (sess.nivel === 'dev' || sess.nivel === 'gerencia' || ((sess.nivel === 'gestor' || sess.nivel === 'gmaster') && (sess.areas || []).includes(cf))) body._admin = true;
       }
       const stub = env.NOTES.get(env.NOTES.idFromName('notes'));
       const r = await stub.fetch('https://notes' + url.pathname, { method: 'POST', body: JSON.stringify(body) });

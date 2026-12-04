@@ -10,7 +10,7 @@
    ══════════════════════════════════════════════════════════════ */
 
 const LS_SESS = 'sir_sess_v1';
-const SIR_NIVEIS = { dev: 'Desenvolvedor', gerencia: 'Gerência', gestor: 'Gestor', apoio: 'Apoio técnico' };
+const SIR_NIVEIS = { dev: 'Desenvolvedor', gerencia: 'Gerência', gmaster: 'Gestor Master', gestor: 'Gestor', apoio: 'Apoio técnico' };
 
 function sirSessao() {
   try { const s = JSON.parse(localStorage.getItem(LS_SESS) || 'null'); return s && s.token && s.expira > Date.now() ? s : null; } catch (e) { return null; }
@@ -20,11 +20,11 @@ function sirNivel() { const u = sirUsuario(); return u ? u.nivel : ''; }
 function sirPode(acao) {
   const n = sirNivel();
   const regras = {
-    inserirManual: ['dev', 'gerencia', 'gestor'],
-    usuarios:      ['dev', 'gerencia', 'gestor'],
+    inserirManual: ['dev', 'gerencia', 'gmaster', 'gestor'],
+    usuarios:      ['dev', 'gerencia', 'gmaster', 'gestor'],
     tecnico:       ['dev'],                 /* coletor, servidor, chaves, versões */
     editarNotaOutro: ['dev', 'gerencia'],
-    telefones:     ['dev', 'gerencia', 'gestor'],
+    telefones:     ['dev', 'gerencia', 'gmaster', 'gestor'],
   };
   return !!(regras[acao] && regras[acao].includes(n));
 }
@@ -41,12 +41,7 @@ function sirSair(motivo) {
 /* Confere no servidor se a sessão continua valendo (bloqueio, troca de nível, saída) */
 async function sirConferirSessao() {
   const s = sirSessao();
-  if (!s) {
-    /* Transição: quem entrou pela chave antiga continua; quem tinha sessão e ela venceu volta ao login */
-    let chave = false; try { chave = localStorage.getItem('sir_auth_v1') === 'granted'; } catch (e) {}
-    if (!chave) return sirSair('expirou');
-    return;
-  }
+  if (!s) return sirSair('expirou');   /* v130: entrada só com conta */
   if (!navigator.onLine || typeof SIR_PUSH_URL !== 'string') return;
   try {
     const r = await fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/eu', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }) });
@@ -59,6 +54,7 @@ async function sirConferirSessao() {
         const nPend = _sirNomePendente(); if (nPend) s.usuario.nome = nPend;   /* v123: nome alterado ainda não chegou ao servidor */
         try { localStorage.setItem(LS_SESS, JSON.stringify(s)); } catch (e) {}
         sirAplicarNivel();
+        if (typeof _mcConferirTermos === 'function') _mcConferirTermos();   /* v130 */
         if (mudou && typeof showActionToast === 'function') showActionToast(`Seu nível de acesso agora é ${SIR_NIVEIS[j.usuario.nivel]}`, 'info');
       }
     }
@@ -101,7 +97,7 @@ function _sirMenuConta() {
       ${Array.isArray(u.ipsAtivos) ? `<span class="menu-conta-ips" title="Você pode ficar conectado em até 2 redes (IPs) ao mesmo tempo">Conectado em ${u.ipsAtivos.length || 1} de 2 redes</span>` : ''}
     </div>
     ${sirPode('usuarios') ? `<button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirUsuarios();"><i data-lucide="users"></i><span>Usuários e acessos</span></button>` : ''}
-    <button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirMeusDados();"><i data-lucide="user-cog"></i><span>Meus dados</span></button>
+    <button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirMeusDados();"><i data-lucide="user-cog"></i><span>Minha conta</span></button>
     <button type="button" class="menu-layout-opt" onclick="sirSair()"><i data-lucide="log-out"></i><span>Sair</span></button>`;
   if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(box.querySelectorAll('[data-lucide]')) });
 }

@@ -53,6 +53,9 @@
   .segredo { font: 700 13px/1.4 'JetBrains Mono', ui-monospace, monospace; word-break: break-all; text-align: center; color: var(--soft); user-select: all; }
   ol { padding-left: 20px; font-size: 13.5px; color: var(--soft); display: flex; flex-direction: column; gap: 4px; }
   .rodape { margin-top: 18px; font-size: 11.5px; color: var(--muted); text-align: center; }
+  .termos { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 500; line-height: 1.45; }
+  .termos input { width: 20px; height: 20px; min-height: 0; flex: none; margin-top: 2px; accent-color: var(--accent); }
+  .termos a, .rodape a { color: var(--text); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -94,21 +97,23 @@
 
     <form id="form-cad" hidden autocomplete="on">
       <h1>Criar acesso</h1>
-      <p class="sub" id="cad-sub">Seu acesso fica pendente até o gestor da sua área (ou a gerência) aprovar. Todo cadastro entra como Apoio técnico.</p>
+      <p class="sub" id="cad-sub">Seu acesso fica pendente até o gestor imediato da sua área (ou um nível acima) aprovar. Todo cadastro entra como Apoio técnico.</p>
       <div class="msg info" id="cad-convite" hidden></div>
       <label>Nome<input id="cad-nome" autocomplete="name" required maxlength="60"></label>
       <label>E-mail<input type="email" id="cad-email" autocomplete="username" required inputmode="email"></label>
       <label>Senha (mínimo 10 caracteres)<input type="password" id="cad-senha" autocomplete="new-password" required minlength="10"></label>
       <label>Repita a senha<input type="password" id="cad-senha2" autocomplete="new-password" required minlength="10"></label>
       <div id="cad-areas-box">
-        <label style="margin-bottom:6px">Suas áreas (CFs em que você trabalha)</label>
-        <div class="areas" id="cad-areas" role="group" aria-label="Áreas"></div>
+        <label style="margin-bottom:6px" id="cad-areas-rot">Sua área de origem (escolha uma)</label>
+        <div class="areas" id="cad-areas" role="radiogroup" aria-labelledby="cad-areas-rot"></div>
       </div>
       <details id="cad-dev">
         <summary>Primeiro acesso do Desenvolvedor</summary>
         <label>Chave de acesso atual do SIR<input type="password" id="cad-chave" autocomplete="off"></label>
         <p class="sub" style="margin:6px 0 0">Só vale uma vez, enquanto ainda não existir nenhum Desenvolvedor.</p>
       </details>
+      <label class="termos"><input type="checkbox" id="cad-termos" required>
+        <span>Li e aceito os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso e Privacidade</a>. Só são guardados nome, e-mail, área, nível e os dados de segurança do acesso.</span></label>
       <div class="msg" id="cad-msg" role="alert" aria-live="polite"></div>
       <button class="btn" type="submit">Continuar</button>
     </form>
@@ -135,12 +140,11 @@
   <!-- ── Aguardando aprovação ── -->
   <section id="tela-pendente" hidden>
     <h1>Cadastro enviado</h1>
-    <p class="sub">Seu acesso está <b>aguardando aprovação</b> do gestor da sua área ou da gerência. Quando aprovarem, entre com e-mail, senha e o código do autenticador.</p>
+    <p class="sub">Seu acesso está <b>aguardando aprovação</b> do gestor imediato da sua área (ou de um nível acima). Quando aprovarem, entre com e-mail, senha e o código do autenticador.</p>
     <button class="btn sec" type="button" id="volta-entrar">Voltar para Entrar</button>
   </section>
 
-  <p class="rodape" id="transicao"><a href="lock.html" style="color:var(--soft)">Ainda não tem conta? Entrar com a chave antiga (por um tempo)</a></p>
-  <p class="rodape">Seus dados de acesso ficam no servidor do SIR. A senha é guardada cifrada (PBKDF2) e o segundo fator é obrigatório.</p>
+  <p class="rodape">Entrada só com conta aprovada. A senha é guardada cifrada (PBKDF2), o segundo fator é obrigatório e ninguém tem acesso às suas chaves. <a href="termos.html">Termos de Uso e Privacidade</a></p>
 </main>
 
 <script src="../js/config.js"></script>
@@ -152,6 +156,7 @@
   const URL_SRV = (typeof SIR_PUSH_URL === 'string' ? SIR_PUSH_URL : '').replace(/\/+$/, '');
   const DESTINO = '../index.html';
   const params = new URLSearchParams(location.search);
+  const SIR_TERMOS_VERSAO = '2026-12-03';   /* igual a TERMOS_VERSAO no servidor */
   const convite = params.get('convite') || '';
   let pend = null;   /* { email, senha } entre o cadastro e a ativação do 2º fator */
   let regToken = '';  /* permite refazer o próprio cadastro antes de ativar o autenticador */
@@ -199,7 +204,7 @@
     const box = $('cad-areas'), nomes = typeof CF_NAMES !== 'undefined' ? CF_NAMES : {};
     for (const [rn, cfs] of Object.entries(REGIONS)) {
       box.insertAdjacentHTML('beforeend', `<div class="grupo-t">${rn}</div>`);
-      for (const cf of Object.keys(cfs)) box.insertAdjacentHTML('beforeend', `<label title="${(nomes[cf] || cf).replace(/"/g, '')}"><input type="checkbox" value="${cf}">${cf}</label>`);
+      for (const cf of Object.keys(cfs)) box.insertAdjacentHTML('beforeend', `<label title="${(nomes[cf] || cf).replace(/"/g, '')}"><input type="radio" name="cad-area" value="${cf}">${cf}</label>`);
     }
   }
 
@@ -248,12 +253,13 @@
     e.preventDefault();
     const f = e.currentTarget;
     if ($('cad-senha').value !== $('cad-senha2').value) { msg($('cad-msg'), 'As senhas não são iguais'); $('cad-senha2').focus(); return; }
-    const areas = [...document.querySelectorAll('#cad-areas input:checked')].map(i => i.value);
+    const area = (document.querySelector('#cad-areas input:checked') || {}).value || '';
     const chave = $('cad-chave').value.trim();
-    if (!convite && !chave && !areas.length) { msg($('cad-msg'), 'Escolha pelo menos uma área'); return; }
+    if (!convite && !chave && !area) { msg($('cad-msg'), 'Escolha a sua área de origem'); return; }
+    if (!$('cad-termos').checked) { msg($('cad-msg'), 'Leia e aceite os Termos de Uso e Privacidade para continuar'); $('cad-termos').focus(); return; }
     ocupado(f, true); msg($('cad-msg'), '');
     try {
-      const j = await api('cadastro', { nome: $('cad-nome').value, email: $('cad-email').value, senha: $('cad-senha').value, areas, convite: convite || undefined, chave: chave || undefined, regToken: regToken || undefined });
+      const j = await api('cadastro', { nome: $('cad-nome').value, email: $('cad-email').value, senha: $('cad-senha').value, area: area || undefined, termos: SIR_TERMOS_VERSAO, convite: convite || undefined, chave: chave || undefined, regToken: regToken || undefined });
       regToken = j.regToken || '';
       pend = { email: $('cad-email').value, senha: $('cad-senha').value };
       try { const q = qrcode(0, 'M'); q.addData(j.otpauth); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
