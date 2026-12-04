@@ -1,14 +1,17 @@
 /* ══════════════════════════════════════════════════════════════
    SIR — Contas, níveis de acesso e 2 fatores (v104 · v130)
-   Níveis: dev (Desenvolvedor) > gerencia > gmaster (Gestor Master, v130) > gestor > apoio (padrão).
+   Níveis: dev (Desenvolvedor) > gerencia > gmaster (Gestor Master, v130) > gestor > coprede (Cop Rede, v149) > apoio (padrão).
+   v149: Cop Rede responde ao Gestor em diante; escreve notas em todos os cards de todas as áreas
+   (destacadas) e cada nota avisa a área do CF, do Apoio técnico ao Gestor Master.
    v130: cadastro com UMA área de origem e aceite dos termos; aprovação a partir
    do gestor imediato da área; suspensão/banimento pelo superior imediato
    (ou acima); reativação só por Gestor Master, Gerência ou Desenvolvedor.
    - Senha: PBKDF2-SHA256 (100 mil voltas, sal por usuário).
    - 2º fator: código de 6 dígitos do Google/Microsoft Authenticator (TOTP, 30 s).
    - Entrada por convite (link de uso único, 48 h) ou cadastro pendente
-     de aprovação. Todo cadastro entra como "apoio", exceto e-mails
-     pré-autorizados pelo Desenvolvedor ou pela Gerência.
+     de aprovação. Todo cadastro entra como "apoio" (ou "coprede", se pedir),
+     exceto e-mails pré-autorizados — esses entram direto (v149), e do Gestor
+     para cima qualquer um pode pré-autorizar, até o nível logo abaixo do seu.
    - O 1º Desenvolvedor se cadastra com a chave de acesso atual do SIR
      (só enquanto não existir nenhum Desenvolvedor).
    - Sessão: 12 h. O token da sessão também vale como chave nas rotas atuais.
@@ -16,9 +19,9 @@
    ══════════════════════════════════════════════════════════════ */
 
 const enc = new TextEncoder();
-const RANK = { apoio: 1, gestor: 2, gmaster: 3, gerencia: 4, dev: 5 };
-const NOME_NIVEL = { apoio: 'Apoio técnico', gestor: 'Gestor', gmaster: 'Gestor Master', gerencia: 'Gerência', dev: 'Desenvolvedor' };
-const NIVEL_ABAIXO = { dev: 'gerencia', gerencia: 'gmaster', gmaster: 'gestor', gestor: 'apoio' };
+const RANK = { apoio: 1, coprede: 2, gestor: 3, gmaster: 4, gerencia: 5, dev: 6 };
+const NOME_NIVEL = { apoio: 'Apoio técnico', coprede: 'Cop Rede', gestor: 'Gestor', gmaster: 'Gestor Master', gerencia: 'Gerência', dev: 'Desenvolvedor' };
+const NIVEL_ABAIXO = { dev: 'gerencia', gerencia: 'gmaster', gmaster: 'gestor', gestor: 'coprede' };
 /* v130: versão dos Termos de Uso e Privacidade (pages/termos.html). Mudou o texto → aumentar aqui. */
 const TERMOS_VERSAO = '2026-12-03.2';   /* v141: lixeira no servidor entrou nos termos */
 const TERMOS_ANTERIOR = '2026-12-03';   /* telas ainda em cache: cadastra, e o novo aceite é pedido no 1º acesso */
@@ -286,6 +289,29 @@ async function rotaSituacao(env, J, eu, b) {
 
 /* ══════════════════════ Rotas /auth/* ══════════════════════ */
 /* v132 — e-mails de quem pode aprovar um cadastro pendente (gestor imediato da área e acima) */
+/* v149 — e-mails de quem recebe o aviso da nota do Cop Rede: contas ativas da área do CF,
+   do Apoio técnico ao Gestor Master (Gestor Master sem áreas cuida de todas) */
+export async function equipeDaArea(env, cf) {
+  const alvoNiv = ['apoio', 'gestor', 'gmaster'];
+  return (await listarUsuarios(env)).filter(u => statusDe(u) === 'ativo' && u.totpAtivo && alvoNiv.includes(u.nivel)
+    && ((u.areas || []).includes(cf) || (u.nivel === 'gmaster' && !(u.areas || []).length))).map(u => u.email);
+}
+export const nomeNivel = n => NOME_NIVEL[n] || '';
+/* v149 — entrada direta só até Gestor: não há confirmação de posse do e-mail, então
+   Gestor Master, Gerência e Desenvolvedor reservados continuam passando por Pendentes */
+const preDireto = pre => !!pre && RANK[pre.nivel] <= RANK.gestor;
+/* Pré-autorização que esta pessoa enxerga/remove: a dela, ou de nível que ela pode dar nas áreas dela */
+const vêPre = (eu, p) => vêTodos(eu) || p.por === eu.email || (podeDarNivel(eu, p.nivel)
+  && ((eu.nivel === 'gmaster' && !(eu.areas || []).length) || sobrepoe(p.areas, eu.areas)));
+/* v149 — cadastro pendente cujo e-mail está pré-autorizado: libera com o nível e as áreas reservados */
+async function liberarPre(env, u) {
+  const pre = await KV(env).get('pre:' + u.email, 'json');
+  if (!pre || !RANK[pre.nivel] || !preDireto(pre)) return false;
+  u.nivel = pre.nivel; if (pre.areas && pre.areas.length) u.areas = pre.areas;
+  u.status = 'ativo'; u.origem = 'pre-autorizado'; u.aprovadoPor = pre.por || '';
+  await auditar(env, pre.por || '', 'liberou (pré-autorizado)', u.email, NOME_NIVEL[u.nivel]);
+  return true;
+}
 export async function aprovadoresDe(env, alvo) {
   return (await listarUsuarios(env)).filter(u => u.status === 'ativo' && u.totpAtivo && podeAprovar(u, alvo)).map(u => u.email);
 }
@@ -336,7 +362,8 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     if (!telaAntiga && b.termos !== TERMOS_VERSAO && b.termos !== TERMOS_ANTERIOR) return J({ error: 'Leia e aceite os Termos de Uso e Privacidade para continuar' }, 400);
     const areasPedidas = areasOk(b.area ? [b.area] : b.areas).slice(0, telaAntiga ? 1 : 40);
     if (areasPedidas.length > 1) return J({ error: 'Escolha só uma área de origem' }, 400);
-    let nivel = 'apoio', status = 'pendente', areas = areasPedidas, origem = 'cadastro', por = '';
+    /* v149: quem é do COP REDE pede esse perfil no cadastro; entra pendente e um Gestor (ou acima) aprova */
+    let nivel = b.perfil === 'coprede' ? 'coprede' : 'apoio', status = 'pendente', areas = areasPedidas, origem = 'cadastro', por = '';
     /* Convite */
     if (b.convite) {
       const k = 'inv:' + await sha256Hex(String(b.convite));
@@ -349,7 +376,8 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
       const pre = await KV(env).get('pre:' + email, 'json');
       /* Pré-autorizado: o nível reservado já vem marcado, mas a entrada ainda passa por aprovação
          (ninguém consegue tomar o lugar de outra pessoa só sabendo o e-mail dela) */
-      if (pre) { nivel = pre.nivel; if (pre.areas && pre.areas.length) areas = pre.areas; origem = 'pre-autorizado'; por = pre.por; }
+      /* v149: pré-autorizado entra direto (sem passar por Pendentes), a pedido do Desenvolvedor */
+      if (pre) { nivel = pre.nivel; if (pre.areas && pre.areas.length) areas = pre.areas; origem = 'pre-autorizado'; por = pre.por; if (preDireto(pre)) status = 'ativo'; }
     }
     /* Refazendo um cadastro que não terminou: mantém o que convite/pré-autorização já deram */
     if (ja && !ja.totpAtivo && ja.status === 'ativo' && origem === 'cadastro') { nivel = ja.nivel; status = ja.status; areas = ja.areas; origem = ja.origem; por = ja.aprovadoPor || ''; }
@@ -372,7 +400,9 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     if (!u || u.totpAtivo || !igual(hs, u.senha)) { await tentativa(env, email, false, ip); return J({ error: 'Dados não conferem' }, 403); }
     if (!(await totpOk(u, b.codigo))) { await tentativa(env, email, false, ip); return J({ error: 'Código incorreto. Confira o horário do celular e tente o código novo.' }, 403); }
     u.totpAtivo = true;
+    if (u.status === 'pendente') await liberarPre(env, u);   /* v149: pré-autorizado depois de começar o cadastro */
     await putU(env, u); await tentativa(env, email, true, ip);
+    if (u.origem === 'pre-autorizado') await KV(env).delete('pre:' + email);   /* usada: sai da lista */
     if (u.origem === 'primeiro-dev') await KV(env).put('auth:dev', email);
     await auditar(env, email, 'cadastro', email, `${u.origem} · ${NOME_NIVEL[u.nivel]} · ${u.status}`);
     if (u.status !== 'ativo') {
@@ -418,6 +448,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     if (!(await totpOk(u, b.codigo))) { await tentativa(env, email, false, ip); return J({ error: 'Código do autenticador incorreto' }, 403); }
     await tentativa(env, email, true, ip);
     await putU(env, u);   /* guarda o último código usado */
+    if (u.status === 'pendente' && await liberarPre(env, u)) { await putU(env, u); await KV(env).delete('pre:' + email); }   /* v149 */
     if (u.status === 'pendente') return J({ ok: true, pendente: true, acompanhar: await novoAcompanhamento(env, u) });
     if (u.status !== 'ativo') return J({ error: u.status === 'banido' ? 'Acesso banido. Fale com seu gestor.' : 'Acesso suspenso. Fale com seu gestor.' }, 403);
     u.ultimoAcesso = now();
@@ -525,11 +556,13 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
 
   if (rota === 'usuarios') {
     if (RANK[eu.nivel] < RANK.gestor) return J({ error: 'permissao' }, 403);
+    /* v149: quem já estava em Pendentes e tem o e-mail pré-autorizado é liberado na hora */
+    for (const u of await listarUsuarios(env)) if (u.totpAtivo && statusDe(u) === 'pendente' && await liberarPre(env, u)) { await putU(env, u); await KV(env).delete('pre:' + u.email); if (typeof aoDecidir === 'function') { try { await aoDecidir(u, 'aprovado', eu); } catch (e) {} } }
     const todos = (await listarUsuarios(env)).filter(u => u.totpAtivo && podeVer(eu, u));
     const lista = todos.map(u => ({ ...publico(u), podeGerir: podeGerir(eu, u), podeAprovar: podeAprovar(eu, u),
       podeRestringir: podeRestringir(eu, u), podeReativar: podeReativar(eu, u) }));
     const pre = [];
-    if (vêTodos(eu)) { const r = await KV(env).list({ prefix: 'pre:' }); for (const k of r.keys) { const p = await KV(env).get(k.name, 'json'); if (p) pre.push({ email: k.name.slice(4), ...p }); } }
+    { const r = await KV(env).list({ prefix: 'pre:' }); for (const k of r.keys) { const p = await KV(env).get(k.name, 'json'); if (p && vêPre(eu, p)) pre.push({ email: k.name.slice(4), ...p }); } }   /* v149: Gestor para cima */
     let audit = ((await KV(env).get('audit', 'json')) || []);
     if (!vêTodos(eu)) { const vis = new Set(todos.map(u => u.email)); audit = audit.filter(a => vis.has(a.quem) || vis.has(a.alvo)); }
     return J({ ok: true, usuarios: lista, preAutorizados: pre, registro: audit.slice(0, 200), nivelMax: nivelMax(eu) });
@@ -597,12 +630,17 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
   }
 
   if (rota === 'pre-autorizar' || rota === 'remover-pre') {
-    if (!vêTodos(eu)) return J({ error: 'permissao' }, 403);
+    if (RANK[eu.nivel] < RANK.gestor) return J({ error: 'permissao' }, 403);   /* v149: do Gestor para cima insere usuários */
     const email = normEmail(b.email);
     if (rota !== 'remover-pre' && !emailOk(email)) return J({ error: ERRO_DOMINIO }, 400);
-    if (rota === 'remover-pre') { await KV(env).delete('pre:' + email); await auditar(env, eu.email, 'removeu pré-autorização', email); return J({ ok: true }); }
+    if (rota === 'remover-pre') {
+      const p = await KV(env).get('pre:' + email, 'json');
+      if (p && !vêPre(eu, p)) return J({ error: 'permissao' }, 403);
+      await KV(env).delete('pre:' + email); await auditar(env, eu.email, 'removeu pré-autorização', email); return J({ ok: true }); }
     if (!podeDarNivel(eu, b.nivel)) return J({ error: 'permissao' }, 403);
-    await KV(env).put('pre:' + email, JSON.stringify({ nivel: b.nivel, areas: areasOk(b.areas), por: eu.email, at: now() }));
+    const areasPre = areasPermitidas(eu, areasOk(b.areas));
+    if ((eu.nivel === 'gestor' || (eu.nivel === 'gmaster' && (eu.areas || []).length)) && !areasPre.length) return J({ error: 'Escolha pelo menos uma das suas áreas' }, 400);
+    await KV(env).put('pre:' + email, JSON.stringify({ nivel: b.nivel, areas: areasPre, por: eu.email, at: now() }));
     await auditar(env, eu.email, 'pré-autorizou', email, NOME_NIVEL[b.nivel]);
     return J({ ok: true });
   }

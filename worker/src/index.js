@@ -12,7 +12,7 @@
    - Chaves VAPID geradas no primeiro uso e guardadas no KV.
    ══════════════════════════════════════════════════════════════ */
 
-import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido } from './auth.js';
+import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, nomeNivel } from './auth.js';
 
 const CSV_URLS = {
   ral: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
@@ -441,7 +441,9 @@ export class NotesStore {
       if (op === 'add') {
         if (!txt) return jsonPlain({ error: 'texto' }, 400);
         const i = nid && !cur.list.some(x => x.i === nid) ? nid : 'n' + now.toString(36) + Math.random().toString(36).slice(2, 6);
-        cur.list.push(body._em ? { i, t: txt, by, em: String(body._em), at: now } : { i, t: txt, by, at: now });
+        const item = body._em ? { i, t: txt, by, em: String(body._em), at: now } : { i, t: txt, by, at: now };
+        if (body._cr === true) item.cr = 1;   /* v149: escrita pelo Cop Rede */
+        cur.list.push(item);
         if (cur.list.length > 30) cur.list = cur.list.slice(-30);
       } else if (op === 'edit' || op === 'del') {
         /* v58 — só o autor edita/exclui a própria nota (notas sem autor continuam livres) */
@@ -894,7 +896,8 @@ async function avisarPendente(env, alvo) {
   if (!list.keys.length) return 0;
   const vapid = await getVapid(env);
   const area = (alvo.areas || []).join(', ');
-  const payload = { title: 'Cadastro aguardando aprovação', body: `${alvo.nome}${area ? ' · área ' + area : ''}\nAbra o SIR em Usuários e acessos › Pendentes`, data: { pendentes: true } };
+  const perfil = alvo.nivel && alvo.nivel !== 'apoio' ? ' · pede ' + nomeNivel(alvo.nivel) : '';   /* v149: ex.: "pede Cop Rede" */
+  const payload = { title: 'Cadastro aguardando aprovação', body: `${alvo.nome}${area ? ' · área ' + area : ''}${perfil}\nAbra o SIR em Usuários e acessos › Pendentes`, data: { pendentes: true } };
   let n = 0;
   for (const k of list.keys) {
     const rec = await env.SIR_KV.get(k.name, 'json');
@@ -903,6 +906,34 @@ async function avisarPendente(env, alvo) {
       const st = await sendPush(env, vapid, rec.subscription, payload);
       if (st === 404 || st === 410) await env.SIR_KV.delete(k.name);
       else if (st < 300) n++;
+    } catch (e) {}
+  }
+  return n;
+}
+
+/* v149 — nota do Cop Rede: avisa os aparelhos das contas da área do CF, do Apoio técnico ao
+   Gestor Master (inclusive com as notificações de ticket desligadas: é um recado da operação). */
+async function avisarNotaCopRede(env, autor, id, texto) {
+  const p = id.split('::'), tk = p[0] === 'rec' ? 'REC' : 'RAL', ticket = p[1] || '', cf = p[2] || '';
+  if (!cf) return 0;
+  /* no máximo 1 aviso por pessoa e ticket a cada 60 s (várias notas seguidas viram um aviso só) */
+  const lim = 'crav:' + (await sha256Hex(autor.email + '|' + id)).slice(0, 24);
+  if (await env.SIR_KV.get(lim)) return 0;
+  await env.SIR_KV.put(lim, '1', { expirationTtl: 60 });
+  const quem = new Set((await equipeDaArea(env, cf)).filter(e => e !== autor.email));
+  if (!quem.size) return 0;
+  const list = await env.SIR_KV.list({ prefix: 'sub:' });
+  if (!list.keys.length) return 0;
+  const vapid = await getVapid(env);
+  const nome = autor.chamado || autor.nome || 'Cop Rede';
+  const payload = { title: `Nota do Cop Rede · ${cf}`, body: `${tk} ${ticket} — ${nome}:\n${texto.slice(0, 180)}`, data: { cf, tk: tk.toLowerCase(), ticket, notaCr: true } };
+  let n = 0;
+  for (const k of list.keys) {
+    const rec = await env.SIR_KV.get(k.name, 'json');
+    if (!rec || !rec.email || !quem.has(rec.email) || rec.soAcompanhar) continue;
+    try {
+      const st = await sendPush(env, vapid, rec.subscription, payload);
+      if (st === 404 || st === 410) await env.SIR_KV.delete(k.name); else if (st < 300) n++;
     } catch (e) {}
   }
   return n;
@@ -1123,7 +1154,7 @@ export default {
     if (req.method === 'POST' && (url.pathname === '/notes' || url.pathname === '/note')) {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
-      delete body._admin; delete body._em; delete body._nomes;
+      delete body._admin; delete body._em; delete body._nomes; delete body._cr;
       /* v104: com login, o autor é sempre o nome da conta (ninguém escreve em nome de outro) */
       const sess = await usuarioDaSessao(env, String(body.key || '').trim());
       if (sess) {
@@ -1132,9 +1163,13 @@ export default {
         body._nomes = [sess.nome, sess.chamado, ...(sess.nomesAnt || [])].filter(Boolean);   /* notas antigas, assinadas com nome anterior */
         const cf = String(body.id || '').split('::')[2] || '';
         if (sess.nivel === 'dev' || sess.nivel === 'gerencia' || ((sess.nivel === 'gestor' || sess.nivel === 'gmaster') && (sess.areas || []).includes(cf))) body._admin = true;
+        if (sess.nivel === 'coprede') body._cr = true;   /* v149: nota do Cop Rede fica marcada (destaque no painel) */
       }
       const stub = env.NOTES.get(env.NOTES.idFromName('notes'));
       const r = await stub.fetch('https://notes' + url.pathname, { method: 'POST', body: JSON.stringify(body) });
+      /* v149: nota nova do Cop Rede → aviso no celular/PC da equipe da área do CF (Apoio técnico ao Gestor Master) */
+      if (sess && body._cr && body.op === 'add' && r.status === 200 && String(body.text || '').trim())
+        ctx.waitUntil(avisarNotaCopRede(env, sess, String(body.id || ''), String(body.text).trim()).catch(() => {}));
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }
 
