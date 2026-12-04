@@ -26,14 +26,17 @@
     const qualList = (typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral['Q:' + baseKey]) || [];
 
     let totalSla = 0, noPrazo = 0, vence30 = 0, fora = 0;
+    /* v150: "no prazo agora" separado por tipo (RAL 6h / REC 4h) para o descritivo do Hero */
+    const slaRal = { tot: 0, ok: 0 }, slaRec = { tot: 0, ok: 0 };
     const contar = (list, isRal) => {
       if (typeof calcSla !== 'function') return;
+      const acc = isRal ? slaRal : slaRec;
       for (const it of list) {
         const s = calcSla(it.abertura, isRal);
         if (!s) continue;
-        totalSla++;
+        totalSla++; acc.tot++;
         if (s.remaining > 0) {
-          noPrazo++;
+          noPrazo++; acc.ok++;
           if (s.remaining <= 30 * 60000) vence30++;
         } else {
           fora++;
@@ -69,17 +72,40 @@
     const novas = parseInt((document.getElementById('inbox-count') || {}).textContent, 10) || 0;
     const pct = totalSla > 0 ? Math.round((noPrazo / totalSla) * 100) : 100;
 
+    /* v150: novas entradas (as mesmas de "Novas Entradas") para o letreiro do Hero */
+    const entradas = (typeof appState !== 'undefined' && Array.isArray(appState.inboxItems) ? appState.inboxItems : [])
+      .map(it => ({
+        tk: it.typeKey,
+        ticket: it.ticket || 'N/D',
+        sub: it.typeKey === 'ral'
+          ? (it.designacao && it.designacao !== 'N/D' ? it.designacao : (it.extra || ''))
+          : (it.extra && it.extra !== 'N/D' ? it.extra : (it.designacao || '')),
+        cf: it.cfOrigem || ''
+      }));
+
     return {
       scope, baseKey,
       ral: ralList.length, rec: recList.length, qual: qualList.length,
       totalSla, pct, vence30, fora, novas,
+      slaRal, slaRec, entradas,
       top: porCf.slice(0, 3)
     };
   }
 
   function garantirHero() {
     let el = document.getElementById('nf-hero');
-    if (el) return el;
+    if (el) {   /* já existe: garante os dois filhos fixos (DOM antigo em cache) */
+      if (!document.getElementById('nf-hero-grid')) {
+        const g = document.createElement('div'); g.id = 'nf-hero-grid'; g.className = 'nf-hero-grid';
+        while (el.firstChild) g.appendChild(el.firstChild);
+        el.appendChild(g);
+      }
+      if (!document.getElementById('nf-ticker')) {
+        const t = document.createElement('div'); t.id = 'nf-ticker'; t.className = 'nf-ticker'; t.hidden = true;
+        el.appendChild(t);
+      }
+      return el;
+    }
     const col = document.querySelector('.v2-dash-col');
     const grid = document.getElementById('main-grid');
     if (!col || !grid) return null;
@@ -88,6 +114,18 @@
     el.className = 'nf-hero';
     el.setAttribute('aria-label', 'Destaque operacional ao vivo');
     col.insertBefore(el, grid);
+
+    /* v150: dois filhos fixos — a grade (refeita a cada atualização) e o letreiro
+       de novas entradas (atualizado à parte, para o movimento não reiniciar). */
+    const gridWrap = document.createElement('div');
+    gridWrap.id = 'nf-hero-grid';
+    gridWrap.className = 'nf-hero-grid';
+    const ticker = document.createElement('div');
+    ticker.id = 'nf-ticker';
+    ticker.className = 'nf-ticker';
+    ticker.hidden = true;
+    el.appendChild(gridWrap);
+    el.appendChild(ticker);
 
     /* Delegação única de cliques no Hero (sem duplicar ouvintes a cada atualização) */
     el.addEventListener('click', e => {
@@ -100,7 +138,17 @@
           const isRal = btn.dataset.nfRal !== '0';
           const title = btn.dataset.nfTitle || 'Chamados';
           if (typeof openModal === 'function') openModal(key, isRal, title);
-        } else if (act === 'enderecos' && typeof openNodes === 'function') openNodes();
+        } else if (act === 'tk-toggle') {
+          const box = document.getElementById('nf-ticker');
+          if (box) {
+            const p = box.classList.toggle('nf-tk-paused');
+            btn.setAttribute('aria-pressed', p);
+            btn.textContent = p ? '▶' : '⏸';
+            const lbl = p ? 'Retomar o letreiro' : 'Pausar o letreiro';
+            btn.title = lbl; btn.setAttribute('aria-label', lbl);
+          }
+        }
+        else if (act === 'enderecos' && typeof openNodes === 'function') openNodes();
         else if (act === 'torpedos' && typeof openTorpedos === 'function') openTorpedos();
         else if (act === 'mascaras' && typeof openMascaras === 'function') openMascaras();
         else if (act === 'scripts' && typeof openScripts === 'function') openScripts();
@@ -154,6 +202,22 @@
     const matchCls = d.pct < 75 ? 'crit' : d.pct < 90 ? 'warn' : '';
     const matchTxt = d.totalSla > 0 ? `${d.pct}% no prazo` : 'Sem prazo ativo';
 
+    /* v150: "no prazo agora" por tipo (igual aos medidores), dentro do descritivo */
+    const slaItem = (nome, prazo, c) => {
+      if (!c.tot) return '';
+      const pc = Math.round(c.ok / c.tot * 100);
+      const cls = pc >= 90 ? 'ok' : pc >= 60 ? 'warn' : 'crit';
+      return `<span class="nf-sla-item">
+        <span class="nf-sla-pct nf-sla-${cls}">${pc}%</span>
+        <span class="nf-sla-txt"><b>${nome} no prazo</b><small>${c.ok} de ${c.tot} · prazo ${prazo}</small></span>
+      </span>`;
+    };
+    const slaHTML = (d.slaRal.tot || d.slaRec.tot)
+      ? `<div class="nf-hero-sla" aria-label="Tickets no prazo agora">
+           ${slaItem('RAL', '6h', d.slaRal)}${slaItem('REC', '4h', d.slaRec)}
+         </div>`
+      : '';
+
     /* Botão principal: abre a área crítica ou a lista principal do escopo */
     const playKey = critico ? d.top[0].cf : d.baseKey;
     const playIsRal = critico ? (d.top[0].ral >= d.top[0].rec) : (d.ral > 0 || d.rec === 0);
@@ -181,7 +245,8 @@
 
     const climaHTML = typeof SirClima !== 'undefined' ? SirClima.renderPillHTML() : '';
 
-    el.innerHTML = `
+    const gridWrap = document.getElementById('nf-hero-grid') || el;
+    gridWrap.innerHTML = `
       <div class="nf-hero-main">
         <div class="nf-eyebrow">
           <span class="nf-n-mark" aria-hidden="true">S</span>
@@ -191,6 +256,7 @@
         </div>
         <h2 class="nf-hero-title">${esc(titulo)}</h2>
         <p class="nf-hero-sub">${esc(sub)}</p>
+        ${slaHTML}
         <div class="nf-hero-meta">
           <span class="nf-match ${matchCls}">${esc(matchTxt)}</span>
           <span class="nf-tag">RAL 6H</span>
@@ -219,6 +285,52 @@
         <div class="nf-top-hd"><span>Em alta agora</span><b>TOP ${Math.max(1, d.top.length)}</b></div>
         <div class="nf-top-list">${topHTML}</div>
       </div>`;
+
+    renderTicker(d.entradas);
+  }
+
+  /* ── v150: Letreiro das novas entradas (corre da direita para a esquerda) ──
+     Atualizado só quando a lista muda, para o movimento não reiniciar a cada
+     atualização do painel. Informa o nº da RAL/REC, a designação e o CF.
+     Botão "Ver todas" abre a seção Novas Entradas. */
+  let _tickSig = null;
+  function renderTicker(entradas) {
+    const box = document.getElementById('nf-ticker');
+    if (!box) return;
+    entradas = Array.isArray(entradas) ? entradas : [];
+    if (!entradas.length) { box.hidden = true; box.innerHTML = ''; _tickSig = null; return; }
+
+    const sig = entradas.map(e => e.tk + e.ticket).join('|');
+    if (sig === _tickSig && !box.hidden) return;   /* nada mudou: deixa correndo */
+    _tickSig = sig;
+    box.hidden = false;
+
+    const item = e => `<li class="nf-tk-item">
+        <span class="nf-tk-dot nf-tk-${e.tk}" aria-hidden="true"></span>
+        <b class="nf-tk-tipo">${e.tk === 'ral' ? 'RAL aberta' : 'REC nova'}</b>
+        <span class="nf-tk-num">${esc(e.ticket)}</span>
+        ${e.cf ? `<span class="nf-tk-cf">${esc(e.cf)}</span>` : ''}
+        ${e.sub ? `<span class="nf-tk-sub">${esc(e.sub)}</span>` : ''}
+      </li>`;
+    const seq = entradas.map(item).join('');
+    /* a faixa é duplicada para o laço ficar contínuo; velocidade acompanha a quantidade */
+    const dur = Math.min(120, Math.max(24, entradas.length * 7));
+    const n = entradas.length;
+
+    const paused = box.classList.contains('nf-tk-paused');
+    box.innerHTML = `
+      <button type="button" class="nf-tk-label" data-nf-act="inbox" title="Ver todas as novas entradas">
+        <span class="nf-tk-live" aria-hidden="true"></span>Novas entradas
+        <span class="nf-tk-count">${n}</span>
+      </button>
+      <button type="button" class="nf-tk-pause" data-nf-act="tk-toggle" aria-pressed="${paused}" title="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}" aria-label="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}">${paused ? '▶' : '⏸'}</button>
+      <div class="nf-tk-viewport" tabindex="0" role="region" aria-label="Novas entradas passando — ${n} no total; use Ver todas para a lista completa">
+        <div class="nf-tk-track" style="--nf-tk-dur:${dur}s">
+          <ul class="nf-tk-run" role="list" aria-label="Novas entradas">${seq}</ul>
+          <ul class="nf-tk-run" role="list" aria-hidden="true">${seq}</ul>
+        </div>
+      </div>
+      <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista completa de novas entradas">Ver todas</button>`;
   }
 
   /* ── Carrossel horizontal estilo Netflix no computador (v95) ── */
@@ -328,4 +440,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     try { renderHero(); setupRails(); } catch (e) {}
   });
+
+  /* API pública mínima (usada pelos ganchos acima e por verificações) */
+  window.SirNetflix = { renderHero, renderTicker, calcularResumo };
 })();
