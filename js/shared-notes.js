@@ -95,7 +95,7 @@ function noteMetaText(n) {
 }
 /* v146: nome de quem escreveu em destaque, antes do horário */
 function noteMetaHTML(n) {
-  return `${n.by ? `<span class="note-by">${escapeHtml(n.by)}</span> · ` : ''}${escapeHtml(_snWhen(n.at))}${n.et ? ' (editada)' : ''}`;
+  return `${n.cr ? '<span class="note-cr-selo" title="Nota do Cop Rede">COP REDE</span> ' : ''}${n.by ? `<span class="note-by">${escapeHtml(n.by)}</span> · ` : ''}${escapeHtml(_snWhen(n.at))}${n.et ? ' (editada)' : ''}`;
 }
 
 /* ── Desenho da célula de notas ── */
@@ -105,9 +105,11 @@ function renderNotesCell(row) {
   if (!cell || cell.querySelector('.obs-input')) return;   /* não mexe enquanto alguém digita */
   const list = getTicketNotes(row.dataset.identity);
   cell.classList.toggle('has-obs', list.length > 0);
+  const temCr = list.some(n => n.cr);   /* v149: nota do Cop Rede destaca a linha do ticket */
+  cell.classList.toggle('has-cr', temCr); row.classList.toggle('row-nota-cr', temCr);
   cell.innerHTML =
     (list.length ? `<div class="notes-list">${list.map(n => `
-      <div class="note-item" data-nid="${escapeHtml(n.i)}">
+      <div class="note-item${n.cr ? ' note-cr' : ''}" data-nid="${escapeHtml(n.i)}">
         <div class="note-text">${escapeHtml(n.t)}</div>
         <div class="note-foot">
           <span class="note-meta" title="${escapeHtml(noteMetaText(n))}">${noteMetaHTML(n)}</span>
@@ -171,7 +173,7 @@ async function notesOp(identity, op, args = {}) {
   const alvoNota = (op === 'edit' || op === 'del') ? getTicketNotes(identity).find(x => x.i === args.nid) : null;
   const user = (op === 'add' && args.by) ? args.by : alvoNota ? _snAutorDaNota(alvoNota) : _snUser();
   let nid = args.nid;
-  if (op === 'add') { nid = _snNewId(); list.push({ i: nid, t: args.text, by: user, at: Date.now() }); }
+  if (op === 'add') { nid = _snNewId(); list.push({ i: nid, t: args.text, by: user, at: Date.now(), ...(typeof sirNivel === 'function' && sirNivel() === 'coprede' ? { cr: 1 } : {}) }); }
   if (op === 'edit') { const n = list.find(x => x.i === nid); if (n) { n.t = args.text; n.et = Date.now(); } }
   if (op === 'del') { const k = list.findIndex(x => x.i === nid); if (k > -1) list.splice(k, 1); }
   _snSetLocal(identity, { notes: list });

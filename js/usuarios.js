@@ -14,7 +14,7 @@
    ══════════════════════════════════════════════════════════════ */
 
 const _us = { aba: 'pend', dados: null, carregando: false, busca: '', fNivel: '', fArea: '' };
-const _US_NIVEIS = ['apoio', 'gestor', 'gmaster', 'gerencia', 'dev'];
+const _US_NIVEIS = ['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'];
 
 function _usTodasAreas() {
   const out = [];
@@ -124,7 +124,7 @@ function _usRender() {
   const pend = d ? d.usuarios.filter(u => u.status === 'pendente') : [];
   const abas = [['pend', `Pendentes${pend.length ? ' (' + pend.length + ')' : ''}`], ['equipe', vêTudo ? 'Todos' : 'Minha equipe'],
     ...(_usGerencia() ? [['gerenciar', 'Gerenciar']] : []), ['convidar', 'Convidar'],
-    ...(vêTudo ? [['pre', 'Pré-autorizados']] : []), ['registro', 'Registro']];
+    ['pre', 'Pré-autorizados'], ['registro', 'Registro']];   /* v149: do Gestor para cima */
   ov.querySelector('.us-abas').innerHTML = abas.map(([k, t]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${_us.aba === k}">${t}</button>`).join('');
   const c = ov.querySelector('.us-corpo');
   if (_us.carregando) { c.innerHTML = '<div class="mpe-dica">Carregando…</div>'; return; }
@@ -187,7 +187,7 @@ function _usRender() {
         <label><span class="sr-only">Nível</span><select id="us-g-nivel" class="mpe-input us-sel"><option value="">Todos os níveis</option>${ordem.map(n => `<option value="${n}"${_us.fNivel === n ? ' selected' : ''}>${SIR_NIVEIS[n]}</option>`).join('')}</select></label>
         <label><span class="sr-only">Área</span><select id="us-g-area" class="mpe-input us-sel"><option value="">Todas as áreas</option>${areasEmUso.map(a => `<option value="${escapeHtml(a)}"${_us.fArea === a ? ' selected' : ''}>${escapeHtml(a)}</option>`).join('')}</select></label>
       </div>
-      <div class="mpe-dica">Hierarquia: Desenvolvedor › Gerência › Gestor Master › Gestor › Apoio técnico. Você só altera quem está abaixo do seu nível${eu.nivel === 'gmaster' && (eu.areas || []).length ? ', nas suas áreas' : ''}. Gerência e Desenvolvedor veem todas as áreas.</div>
+      <div class="mpe-dica">Hierarquia: Desenvolvedor › Gerência › Gestor Master › Gestor › Cop Rede › Apoio técnico. Você só altera quem está abaixo do seu nível${eu.nivel === 'gmaster' && (eu.areas || []).length ? ', nas suas áreas' : ''}. Gerência e Desenvolvedor veem todas as áreas.</div>
       ${grupos.map(([n, l]) => `<section class="us-g-grupo" data-grupo="${n}"><h4 class="us-g-tit"><span class="menu-conta-nivel nivel-${n}">${SIR_NIVEIS[n]}</span><span class="us-g-n">${l.length}</span></h4>${l.map(item).join('')}</section>`).join('')}
       <div class="mpe-dica" id="us-g-vazio" hidden>Ninguém encontrado com esses filtros.</div>`;
     _usFiltrar();
@@ -205,10 +205,10 @@ function _usRender() {
   }
   if (_us.aba === 'pre') {
     c.innerHTML = `<div class="us-item">
-      <div class="mpe-dica">E-mails pré-autorizados já se cadastram com o nível reservado (não entram como Apoio). Por segurança, a entrada ainda aparece em Pendentes para uma confirmação rápida — assim ninguém usa o e-mail de outra pessoa.</div>
+      <div class="mpe-dica">E-mails pré-autorizados como Apoio técnico, Cop Rede ou Gestor entram direto, já com o nível e as áreas reservados aqui, assim que a pessoa se cadastra e ativa o autenticador (não passam por Pendentes). Quem já estava em Pendentes com um e-mail desta lista é liberado na hora. Gestor Master, Gerência e Desenvolvedor reservados ainda passam por Pendentes, por segurança.</div>
       <div class="mt-grid"><label class="mt-campo"><span>E-mail</span><input id="us-pre-email" class="mpe-input" type="email" autocomplete="off"></label>
-        <label class="mt-campo"><span>Nível</span>${_usSelNivel('gestor', 'id="us-pre-nivel"')}</label></div>
-      <div class="us-rot">Áreas</div>${_usChipsAreas([], 'pre')}
+        <label class="mt-campo"><span>Nível</span>${_usSelNivel(eu.nivel === 'gestor' ? 'apoio' : 'gestor', 'id="us-pre-nivel"')}</label></div>
+      <div class="us-rot">Áreas</div>${_usChipsAreas(eu.nivel === 'gestor' ? eu.areas : [], 'pre')}
       <div class="mpe-acoes"><span class="mpe-esp"></span><button type="button" class="mpe-btn mpe-btn-pri" data-act="pre">Pré-autorizar</button></div></div>
       ${(d.preAutorizados || []).map(p => `<div class="us-item" data-email="${escapeHtml(p.email)}"><div class="us-linha"><b>${escapeHtml(p.email)}</b><span class="menu-conta-nivel nivel-${p.nivel}">${SIR_NIVEIS[p.nivel]}</span>
         <span class="us-meta">${escapeHtml((p.areas || []).join(', '))} · por ${escapeHtml(p.por)}</span><span class="mpe-esp"></span><button type="button" class="mpe-btn mpe-del" data-act="remover-pre">Remover</button></div></div>`).join('')}`;
