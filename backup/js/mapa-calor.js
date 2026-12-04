@@ -19,6 +19,8 @@
    ══════════════════════════════════════════════════════════════ */
 
 const MAPA_DIAS = 60;
+/* v135 — classificação do evento (ordem alfabética; o servidor aceita só estes valores) */
+const MAPA_CLASSES = ['ÁREA DE RISCO', 'CABO QUEIMADO', 'CAIXA BOMBA', 'CARGA ALTA', 'CURTO NA REDE', 'DAF', 'DANO PARCIAL', 'DESVIO DE FIBRA', 'FIBRA MAL ACOMODADA', 'FIBRA QUEBRADA NA CAIXA', 'FURTO DE RTO', 'LINHA DE PIPA', 'SABOTAGEM', 'TERCEIRA BANDOLADA', 'TROCA DE POSTE', 'VANDALISMO'];
 const MAPA_POLL_MS = 120000;
 const MAPA_CALOR_MAX = 5;   /* v75: com 5 ou mais eventos no mesmo local o calor fica vermelho completo */
 const MAPA_LIBS = {
@@ -90,13 +92,23 @@ function mapaBotaoHTML(tk, item) {
   const id = _mpId(tk, item.ticket), tem = !!_mp.itens[id];
   return `<button type="button" class="btn-ev-end${tem ? ' tem' : ''}" data-mapa-id="${escapeHtml(id)}" onclick="abrirEnderecoEvento(this)"
       title="${tem ? 'Ver ou trocar o endereço do evento no mapa de calor' : 'Inserir o endereço do evento no mapa de calor'}">
-      <span aria-hidden="true">📍</span><span class="btn-ev-lbl">${tem ? 'Evento ✓' : 'Inserir evento'}</span></button>`;
+      <span aria-hidden="true">📍</span><span class="btn-ev-lbl">${tem ? 'Evento ✓' : 'Inserir evento'}</span></button>${_mpClasseChip(id)}`;
+}
+/* v135: etiqueta da classificação, ao lado do botão "Evento ✓" */
+function _mpClasseChip(id) {
+  const c = _mp.itens[id] && _mp.itens[id].classe;
+  return c ? `<span class="ev-classe" data-classe-de="${escapeHtml(id)}" title="Classificação do evento">${escapeHtml(c)}</span>` : '';
 }
 function _mpAtualizarBotoes() {
   document.querySelectorAll('[data-mapa-id]').forEach(b => {
     const tem = !!_mp.itens[b.dataset.mapaId];
     b.classList.toggle('tem', tem);
     const l = b.querySelector('.btn-ev-lbl'); if (l) l.textContent = tem ? 'Evento ✓' : 'Inserir evento';
+    const prox = b.nextElementSibling, chip = prox && prox.classList.contains('ev-classe') ? prox : null;
+    const html = _mpClasseChip(b.dataset.mapaId);
+    if (chip && !html) chip.remove();
+    else if (chip) chip.outerHTML = html;
+    else if (html) b.insertAdjacentHTML('afterend', html);
   });
 }
 
@@ -116,6 +128,7 @@ function abrirEnderecoEvento(btn) {
   ov.querySelector('.mpe-tit').textContent = `${tk.toUpperCase()} ${item.ticket}`;
   ov.querySelector('.mpe-sub').textContent = [item.cfOrigem && 'CF ' + item.cfOrigem, item.designacao, item.abertura].filter(Boolean).join(' · ');
   ov.querySelector('#mpe-q').value = salvo ? salvo.end : '';
+  ov.querySelector('#mpe-classe').value = (salvo && salvo.classe) || '';
   ov.querySelector('.mpe-res').innerHTML = salvo ? '' : '<div class="mpe-dica">Digite rua, número, bairro e cidade — ou só o CEP. Ex.: <i>Rua Uruguai 200, Tijuca, Rio de Janeiro</i> ou <i>20510-060</i></div>';
   ov.querySelector('.mpe-del').hidden = !salvo;
   ov.querySelector('.mpe-quem').textContent = salvo ? `Salvo em ${_mpDataTxt(salvo.at)}${salvo.by ? ' por ' + salvo.by : ''}` : '';
@@ -140,6 +153,11 @@ function _mpJanela() {
         <input type="search" id="mpe-q" class="mpe-input" placeholder="Endereço do evento ou CEP" autocomplete="off" aria-label="Endereço do evento">
         <button type="submit" class="mpe-btn mpe-btn-pri">Buscar</button>
       </form>
+      <label class="mpe-classe-lbl" for="mpe-classe">Classificação do evento</label>
+      <select id="mpe-classe" class="mpe-input mpe-classe">
+        <option value="">— Sem classificação —</option>
+        ${MAPA_CLASSES.map(c => `<option value="${c}">${c}</option>`).join('')}
+      </select>
       <div class="mpe-res" aria-live="polite"></div>
       <div class="mpe-prev" hidden><div class="mpe-prev-map"></div><div class="mpe-prev-txt"></div></div>
       <div class="mpe-quem"></div>
@@ -242,7 +260,7 @@ async function _mpSalvarAtual() {
     await _mpSalvar(a.id, {
       ticket: a.item.ticket, desig: a.item.designacao || '', cf: a.item.cfOrigem || '',
       end: ov.querySelector('#mpe-q').value.trim(), achado: a.escolhido.achado || '',
-      lat: a.escolhido.lat, lon: a.escolhido.lon,
+      lat: a.escolhido.lat, lon: a.escolhido.lon, classe: ov.querySelector('#mpe-classe').value || '',
       dt: (typeof parseAbertura === 'function' && parseAbertura(a.item.abertura || '')) || Date.now(),
     });
     fecharEnderecoEvento();
@@ -455,6 +473,7 @@ function _mpPopupHTML(g) {
     <div class="mp-pop-lista">${g.itens.map(x => `<div class="mp-pop-it">
       <div><b class="mp-pop-tk mp-pop-${x.tk}">${x.tk.toUpperCase()}</b> <b>${escapeHtml(x.ticket)}</b>${x.cf ? ` <span class="mp-pop-cf">CF ${escapeHtml(x.cf)}</span>` : ''}</div>
       ${x.desig ? `<div class="mp-pop-l">${escapeHtml(x.desig)}</div>` : ''}
+      ${x.classe ? `<div class="mp-pop-l"><b class="mp-pop-classe">${escapeHtml(x.classe)}</b></div>` : ''}
       <div class="mp-pop-s">Abertura: ${_mpDataTxt(x.dt)}${x.by ? ` · marcado por ${escapeHtml(x.by)}` : ''}</div>
     </div>`).join('')}</div>
   </div>`;

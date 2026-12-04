@@ -495,11 +495,17 @@ export class NotesStore {
       end: txt(e.end, 200), achado: txt(e.achado, 240), lat: +lat.toFixed(6), lon: +lon.toFixed(6),
       dt: Math.min(dt, now + 86400000), by: txt(b.by, 40), at: now
     };
+    /* v135: classificação do evento (só valores da lista) */
+    const classe = txt(e.classe, 40).toUpperCase();
+    if (MAPA_CLASSES.includes(classe)) item.classe = classe;
     await st.put('m:' + id, item);
     return jsonPlain({ ok: true, id, item }, 200);
   }
 }
 
+
+/* v135 — classificações de evento aceitas no mapa (igual a MAPA_CLASSES em backup/js/mapa-calor.js) */
+const MAPA_CLASSES = ['ÁREA DE RISCO', 'CABO QUEIMADO', 'CAIXA BOMBA', 'CARGA ALTA', 'CURTO NA REDE', 'DAF', 'DANO PARCIAL', 'DESVIO DE FIBRA', 'FIBRA MAL ACOMODADA', 'FIBRA QUEBRADA NA CAIXA', 'FURTO DE RTO', 'LINHA DE PIPA', 'SABOTAGEM', 'TERCEIRA BANDOLADA', 'TROCA DE POSTE', 'VANDALISMO'];
 
 /* ─────────────── Durable Object do Acompanhamento OTS (ots/) ───────────────
    Designações editáveis por todos da equipe; notas com autor e área.
