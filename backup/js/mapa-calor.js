@@ -300,6 +300,12 @@ function _mpAplicarTema() {
   const esc = _mpEscuro();
   document.querySelectorAll('.mp-map, .mpe-prev-map').forEach(el => el.classList.toggle('mp-escuro', esc));
 }
+/* v136: evento classificado como ÁREA DE RISCO aparece com o símbolo de alerta no lugar do pino */
+const MAPA_RISCO = 'ÁREA DE RISCO';
+function _mpIconeRisco(n) {
+  return L.divIcon({ className: 'mp-pin-wrap mp-risco-wrap', iconSize: [28, 26], iconAnchor: [14, 24], popupAnchor: [0, -22],
+    html: `<svg class="mp-risco" viewBox="0 0 28 26" aria-hidden="true"><path d="M14 2.2 26.6 23.4H1.4Z" fill="#facc15" stroke="#111827" stroke-width="1.8" stroke-linejoin="round"/><rect x="12.6" y="9" width="2.8" height="8" rx="1.2" fill="#111827"/><circle cx="14" cy="20" r="1.6" fill="#111827"/></svg>${n > 1 ? `<b class="mp-pin-n">${n}</b>` : ''}` });
+}
 function _mpIcone(tk, n) {
   return L.divIcon({ className: 'mp-pin-wrap', iconSize: [22, 30], iconAnchor: [11, 29], popupAnchor: [0, -26],
     html: `<span class="mp-pin mp-pin-${tk}"></span>${n > 1 ? `<b class="mp-pin-n">${n}</b>` : ''}` });
@@ -322,10 +328,16 @@ function _mpPainelHTML() {
       <div class="mp-seg" data-mp="camada" role="group" aria-label="O que mostrar no mapa">
         <button type="button" data-v="pinos">Pinos</button><button type="button" data-v="calor">Mancha</button><button type="button" data-v="ambos">Ambos</button>
       </div>
+      <label class="mp-sel-wrap"><span class="sr-only">Filtrar por CF</span>
+        <select class="mp-sel" data-mp-sel="mapaCF"><option value="">Todas as CFs</option>${Object.entries(REGIONS).map(([rn, cfs]) =>
+          `<optgroup label="${escapeHtml(rn)}">${Object.keys(cfs).map(cf => `<option value="${escapeHtml(cf)}">${escapeHtml(cf)}${typeof CF_NAMES !== 'undefined' && CF_NAMES[cf] ? ' · ' + escapeHtml(CF_NAMES[cf]) : ''}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <label class="mp-sel-wrap"><span class="sr-only">Filtrar por classificação</span>
+        <select class="mp-sel" data-mp-sel="mapaClasse"><option value="">Todas as classificações</option>${MAPA_CLASSES.map(c => `<option value="${c}">${c}</option>`).join('')}<option value="-">Sem classificação</option></select></label>
+      <button type="button" class="mp-limpar" hidden>Limpar filtros</button>
     </div>
     <div class="mp-map"><div class="mp-vazio">Carregando mapa…</div><button type="button" class="mp-toque" hidden>Toque para mover o mapa</button></div>
     <div class="mp-rodape">
-      <span class="mp-leg"><i class="mp-pin mp-pin-ral"></i>RAL <i class="mp-pin mp-pin-rec"></i>REC <i class="mp-pin mp-pin-mix"></i>RAL+REC</span>
+      <span class="mp-leg"><i class="mp-pin mp-pin-ral"></i>RAL <i class="mp-pin mp-pin-rec"></i>REC <i class="mp-pin mp-pin-mix"></i>RAL+REC <i class="mp-leg-risco" aria-hidden="true">⚠</i>Área de risco</span>
       <span class="mp-escala" title="Cor do calor pela quantidade de eventos no mesmo local">1<i></i>${MAPA_CALOR_MAX}+</span>
       <span class="mp-info"></span>
     </div>
@@ -357,6 +369,16 @@ function _mpPainel() {
   sec.innerHTML = _mpPainelHTML();
   lado.appendChild(sec);
   _mpAplicarFechado(sec);
+  /* v136: filtros por CF e por classificação */
+  sec.querySelectorAll('[data-mp-sel]').forEach(sel => {
+    sel.value = SirStore.get(sel.dataset.mpSel) || '';
+    sel.addEventListener('change', () => { SirStore.set(sel.dataset.mpSel, sel.value); _mpDesenhar(true); });
+  });
+  sec.querySelector('.mp-limpar').addEventListener('click', () => {
+    SirStore.set('mapaCF', ''); SirStore.set('mapaClasse', '');
+    sec.querySelectorAll('[data-mp-sel]').forEach(sel => { sel.value = ''; });
+    _mpDesenhar(true);
+  });
   sec.addEventListener('click', e => {
     if (e.target.closest('.mp-toggle')) { SirStore.set('mapaFechado', SirStore.get('mapaFechado') === '1' ? '0' : '1'); _mpAplicarFechado(sec); return; }
     const b = e.target.closest('.mp-seg button'); if (!b) return;
@@ -372,8 +394,11 @@ function _mpFiltrados() {
   let desde;
   if (dias === 1) { const d = new Date(); d.setHours(0, 0, 0, 0); desde = d.getTime(); }   /* "Hoje" = desde 00h */
   else desde = Date.now() - dias * 86400000;
+  const cf = SirStore.get('mapaCF') || '', classe = SirStore.get('mapaClasse') || '';
   return Object.entries(_mp.itens)
     .filter(([, it]) => (it.dt || it.at || 0) >= desde)
+    .filter(([, it]) => !cf || it.cf === cf)
+    .filter(([, it]) => !classe || (classe === '-' ? !it.classe : it.classe === classe))
     .map(([id, it]) => ({ id, ...it }));
 }
 
@@ -410,9 +435,12 @@ async function _mpDesenhar(ajustarVista) {
   const lista = _mpFiltrados();
   const nRal = lista.filter(x => x.tk === 'ral').length, nRec = lista.length - nRal;
   sec.querySelector('.mp-qtd').textContent = `${lista.length} evento${lista.length === 1 ? '' : 's'}`;
+  const fCF = SirStore.get('mapaCF') || '', fCl = SirStore.get('mapaClasse') || '';
+  sec.querySelectorAll('[data-mp-sel]').forEach(sel => sel.classList.toggle('on', !!sel.value));
+  sec.querySelector('.mp-limpar').hidden = !(fCF || fCl);
   sec.querySelector('.mp-info').textContent = _mp.local
     ? 'Só neste aparelho (sem servidor/chave)'
-    : `${nRal} RAL · ${nRec} REC · guarda ${MAPA_DIAS} dias`;
+    : `${nRal} RAL · ${nRec} REC${fCF ? ' · CF ' + fCF : ''}${fCl ? ' · ' + (fCl === '-' ? 'sem classificação' : fCl) : ''} · guarda ${MAPA_DIAS} dias`;
 
   if (!(await _mpLibs())) return;
   const el = sec.querySelector('.mp-map');
@@ -439,8 +467,10 @@ async function _mpDesenhar(ajustarVista) {
   _mp.pinos.clearLayers();
   grupos.forEach(g => {
     const tipos = new Set(g.itens.map(x => x.tk)), tk = tipos.size > 1 ? 'mix' : [...tipos][0];
-    const m = L.marker([g.lat, g.lon], { icon: _mpIcone(tk, g.itens.length), keyboard: true,
-      title: g.itens.length > 1 ? `${g.itens.length} eventos neste local` : `${g.itens[0].tk.toUpperCase()} ${g.itens[0].ticket}` });
+    const risco = g.itens.some(x => x.classe === MAPA_RISCO);
+    const m = L.marker([g.lat, g.lon], { icon: risco ? _mpIconeRisco(g.itens.length) : _mpIcone(tk, g.itens.length), keyboard: true,
+      zIndexOffset: risco ? 1000 : 0,
+      title: (risco ? 'Área de risco · ' : '') + (g.itens.length > 1 ? `${g.itens.length} eventos neste local` : `${g.itens[0].tk.toUpperCase()} ${g.itens[0].ticket}`) });
     m.bindPopup(_mpPopupHTML(g), { maxWidth: 300 });
     m._mpIds = g.itens.map(x => x.id);
     _mp.pinos.addLayer(m);

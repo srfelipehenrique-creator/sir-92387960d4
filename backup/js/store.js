@@ -25,7 +25,9 @@ const SirStore = (function () {
     mapaFechado:    { ls: 'sir_mapa_fechado',      def: '0',    json: false },   /* v84: celular — '1' = mapa recolhido */
     mapaPeriodo:    { ls: 'sir_mapa_periodo',      def: '60',   json: false },   /* v71: '1' | '7' | '30' | '60' dias */
     mapaCamada:     { ls: 'sir_mapa_camada',       def: 'ambos', json: false },  /* v132: 'pinos' | 'calor' | 'ambos' */
-    areaFav:        { ls: 'sir_area_fav',          def: '',     json: false },   /* v132: região ou CF favorita (atalho no topo) */
+    areaFav:        { ls: 'sir_area_fav',          def: '',     json: false },
+    mapaCF:         { ls: 'sir_mapa_cf',           def: '',     json: false },   /* v136: filtro do mapa — CF ('' = todas) */
+    mapaClasse:     { ls: 'sir_mapa_classe',       def: '',     json: false },   /* v136: filtro do mapa — classificação ('' = todas, '-' = sem) */   /* v132: região ou CF favorita (atalho no topo) */
     mapaTipo:       { ls: 'sir_mapa_tipo',         def: 'ambos',json: false },   /* 'ral' | 'rec' | 'ambos' */
     mapaCache:      { ls: 'sir_mapa_cache',        def: {},     json: true  },   /* última lista do servidor (abre sem internet) */
   };
