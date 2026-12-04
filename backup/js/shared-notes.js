@@ -98,6 +98,15 @@ function noteMetaHTML(n) {
   return `${n.cr ? '<span class="note-cr-selo" title="Nota do Cop Rede">COP REDE</span> ' : ''}${n.by ? `<span class="note-by">${escapeHtml(n.by)}</span> · ` : ''}${escapeHtml(_snWhen(n.at))}${n.et ? ' (editada)' : ''}`;
 }
 
+/* v150: tipo do evento para o mapa — HFC/Qualidade vêm da tela (modal) aberta,
+   porque a identidade das linhas de HFC/Qualidade começa com "ral". */
+function _snTkEvento(row) {
+  const k = (typeof appState !== 'undefined' && appState.currentModalKey) || '';
+  if (typeof isHfcKey === 'function' && isHfcKey(k)) return 'hfc';
+  if (typeof QKEY === 'string' && k.startsWith(QKEY)) return 'qual';
+  return String(row.dataset.identity || '').startsWith('rec') ? 'rec' : 'ral';
+}
+
 /* ── Desenho da célula de notas ── */
 function renderNotesCell(row) {
   if (!row) return;
@@ -118,9 +127,9 @@ function renderNotesCell(row) {
         </div>
       </div>`).join('')}</div>` : '') +
     `<button type="button" class="btn-add-obs${list.length ? ' btn-add-more' : ''}" onclick="startAddObs(this)" title="Adicionar nota">${list.length ? '+ Nota' : '+'}</button>` +
-    /* v101: "Inserir evento" ao lado de adicionar nota */
+    /* v101: "Inserir evento" ao lado de adicionar nota · v150: HFC/Qualidade pelo tipo do modal aberto */
     (typeof mapaBotaoHTML === 'function' && row.dataset.ticket
-      ? mapaBotaoHTML(String(row.dataset.identity || '').startsWith('rec') ? 'rec' : 'ral', { ticket: row.dataset.ticket }) : '');
+      ? mapaBotaoHTML(_snTkEvento(row), { ticket: row.dataset.ticket, hfc: _snTkEvento(row) === 'hfc', extra: _snTkEvento(row) === 'qual' ? 'QUALIDADE' : '' }) : '');
 }
 
 function _snLogado() { return typeof sirUsuario === 'function' && !!sirUsuario() && !!_snUser(); }

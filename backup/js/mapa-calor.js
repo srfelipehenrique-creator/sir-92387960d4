@@ -20,7 +20,7 @@
 
 const MAPA_DIAS = 60;
 /* v135 — classificação do evento (ordem alfabética; o servidor aceita só estes valores) */
-const MAPA_CLASSES = ['ÁREA DE RISCO', 'CABO QUEIMADO', 'CAIXA BOMBA', 'CARGA ALTA', 'CURTO NA REDE', 'DAF', 'DANO PARCIAL', 'DESVIO DE FIBRA', 'FIBRA DESVIADA', 'FIBRA MAL ACOMODADA', 'FIBRA QUEBRADA NA CAIXA', 'FURTO DE RTO', 'LINHA DE PIPA', 'SABOTAGEM', 'TERCEIRA BANDOLADA', 'TROCA DE POSTE', 'VANDALISMO'];
+const MAPA_CLASSES = ['ÁREA DE RISCO', 'CABO QUEIMADO', 'CAIXA BOMBA', 'CARGA ALTA', 'CURTO NA REDE', 'DAF', 'DANO PARCIAL', 'DESVIO DE FIBRA', 'FIBRA DESVIADA', 'FIBRA MAL ACOMODADA', 'FIBRA QUEBRADA NA CAIXA', 'FURTO DE RTO', 'LINHA DE PIPA', 'SABOTAGEM', 'SEM ENERGIA', 'TERCEIRA BANDOLADA', 'TROCA DE POSTE', 'VANDALISMO'];
 const MAPA_POLL_MS = 120000;
 const MAPA_CALOR_MAX = 5;   /* v75: com 5 ou mais eventos no mesmo local o calor fica vermelho completo */
 const MAPA_LIBS = {
@@ -35,7 +35,19 @@ const MAPA_CENTRO = [-22.9, -43.25];
 const _mp = { itens: {}, carregado: false, local: false, mapa: null, calor: null, pinos: null, sync: 0, carregando: null };
 
 /* ── Utilitários ── */
-const _mpId = (tk, ticket) => `${tk === 'rec' ? 'rec' : 'ral'}:${String(ticket || '').trim()}`;
+/* v150: o mapa também aceita HFC e Qualidade, além de RAL e REC */
+const _MP_TKS = { rec: 'rec', hfc: 'hfc', qual: 'qual' };
+const _mpId = (tk, ticket) => `${_MP_TKS[tk] || 'ral'}:${String(ticket || '').trim()}`;
+const _mpTkDoId = id => { const p = String(id || '').split(':')[0]; return _MP_TKS[p] || 'ral'; };
+/* v150: "3 RAL · 1 REC · 2 HFC · 1 Qualidade" — só os tipos presentes */
+const _MP_TK_NOME = { ral: 'RAL', rec: 'REC', hfc: 'HFC', qual: 'Qualidade' };
+function _mpResumoTipos(lista) {
+  return ['ral', 'rec', 'hfc', 'qual']
+    .map(tk => [tk, lista.filter(x => x.tk === tk).length])
+    .filter(([, n]) => n > 0)
+    .map(([tk, n]) => `${n} ${_MP_TK_NOME[tk]}`)
+    .join(' · ') || '0 eventos';
+}
 function _mpServidor() { return typeof _pushUrl === 'function' && _pushUrl() && typeof _pushKey === 'function' && _pushKey() && location.protocol === 'https:'; }
 function _mpAutor() { try { return localStorage.getItem('sir_user_name') || ''; } catch (e) { return ''; } }
 function _mpDataTxt(ms) {
@@ -75,7 +87,7 @@ async function _mpSalvar(id, item) {
     const j = await _mpPost({ op: 'set', id, item });
     _mp.itens[id] = j.item;
   } else {
-    _mp.itens[id] = { ...item, tk: id.slice(0, 3), by: _mpAutor(), at: Date.now() };
+    _mp.itens[id] = { ...item, tk: _mpTkDoId(id), by: _mpAutor(), at: Date.now() };
   }
   SirStore.set('mapaCache', _mp.itens);
   _mpAtualizarTela();
@@ -89,7 +101,9 @@ async function _mpRemover(id) {
 
 /* ── Botão nos tickets (chamado por modal.js ao montar cada linha/cartão) ── */
 function mapaBotaoHTML(tk, item) {
-  const id = _mpId(tk, item.ticket), tem = !!_mp.itens[id];
+  /* v150: HFC e Qualidade entram no mapa com o próprio tipo (o tipo vem do ticket) */
+  const realTk = (item && item.hfc) ? 'hfc' : (item && (item.qual || item.extra === 'QUALIDADE')) ? 'qual' : tk;
+  const id = _mpId(realTk, item.ticket), tem = !!_mp.itens[id];
   return `<button type="button" class="btn-ev-end${tem ? ' tem' : ''}" data-mapa-id="${escapeHtml(id)}" onclick="abrirEnderecoEvento(this)"
       title="${tem ? 'Ver ou trocar o endereço do evento no mapa de calor' : 'Inserir o endereço do evento no mapa de calor'}">
       <span aria-hidden="true">📍</span><span class="btn-ev-lbl">${tem ? 'Evento ✓' : 'Inserir evento'}</span></button>${_mpClasseChip(id)}`;
@@ -115,12 +129,12 @@ function _mpAtualizarBotoes() {
 /* ── Janela: inserir / trocar endereço ── */
 let _mpAtual = null;   /* { id, tk, item, escolhido:{lat,lon,achado} } */
 function abrirEnderecoEvento(btn) {
-  const id = btn.dataset.mapaId, tk = id.slice(0, 3);
+  const id = btn.dataset.mapaId, tk = _mpTkDoId(id);   /* v150: hfc/qual além de ral/rec */
   const row = btn.closest('tr.ticket-row');
   const lista = (typeof _waCurrentList === 'function' ? _waCurrentList().list : []) || [];
   const item = (row && lista.find(i => makeIdentity(tk, i) === row.dataset.identity))
             || lista.find(i => _mpId(tk, i.ticket) === id)
-            || { ticket: id.slice(4), designacao: '', cfOrigem: '', abertura: '' };
+            || { ticket: id.slice(id.indexOf(':') + 1), designacao: '', cfOrigem: '', abertura: '' };
   const salvo = _mp.itens[id];
   _mpAtual = { id, tk, item, escolhido: salvo ? { lat: salvo.lat, lon: salvo.lon, achado: salvo.achado } : null };
 
@@ -302,9 +316,19 @@ function _mpAplicarTema() {
 }
 /* v136: evento classificado como ÁREA DE RISCO aparece com o símbolo de alerta no lugar do pino */
 const MAPA_RISCO = 'ÁREA DE RISCO';
+const MAPA_SEM_ENERGIA = 'SEM ENERGIA';   /* v150 */
 function _mpIconeRisco(n) {
   return L.divIcon({ className: 'mp-pin-wrap mp-risco-wrap', iconSize: [28, 26], iconAnchor: [14, 24], popupAnchor: [0, -22],
     html: `<svg class="mp-risco" viewBox="0 0 28 26" aria-hidden="true"><path d="M14 2.2 26.6 23.4H1.4Z" fill="#facc15" stroke="#111827" stroke-width="1.8" stroke-linejoin="round"/><rect x="12.6" y="9" width="2.8" height="8" rx="1.2" fill="#111827"/><circle cx="14" cy="20" r="1.6" fill="#111827"/></svg>${n > 1 ? `<b class="mp-pin-n">${n}</b>` : ''}` });
+}
+/* v150: SEM ENERGIA — raio cortado por uma barra, para destacar a falta de energia */
+function _mpIconeSemEnergia(n) {
+  return L.divIcon({ className: 'mp-pin-wrap mp-energia-wrap', iconSize: [28, 28], iconAnchor: [14, 25], popupAnchor: [0, -23],
+    html: `<svg class="mp-energia" viewBox="0 0 28 28" aria-hidden="true">
+      <circle cx="14" cy="14" r="12" fill="#1f2937" stroke="#fbbf24" stroke-width="2"/>
+      <path d="M15.4 5 8.6 15.3h4.3L12.2 23l7-10.6h-4.4z" fill="#fbbf24"/>
+      <line x1="6" y1="6.4" x2="22" y2="21.6" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"/>
+    </svg>${n > 1 ? `<b class="mp-pin-n">${n}</b>` : ''}` });
 }
 function _mpIcone(tk, n) {
   return L.divIcon({ className: 'mp-pin-wrap', iconSize: [22, 30], iconAnchor: [11, 29], popupAnchor: [0, -26],
@@ -335,7 +359,7 @@ function _mpPainelHTML() {
     </div>
     <div class="mp-map"><div class="mp-vazio">Carregando mapa…</div><button type="button" class="mp-toque" hidden>Toque para mover o mapa</button></div>
     <div class="mp-rodape">
-      <span class="mp-leg"><i class="mp-pin mp-pin-ral"></i>RAL <i class="mp-pin mp-pin-rec"></i>REC <i class="mp-pin mp-pin-mix"></i>RAL+REC <i class="mp-leg-risco" aria-hidden="true">⚠</i>Área de risco</span>
+      <span class="mp-leg"><i class="mp-pin mp-pin-ral"></i>RAL <i class="mp-pin mp-pin-rec"></i>REC <i class="mp-pin mp-pin-hfc"></i>HFC <i class="mp-pin mp-pin-qual"></i>Qualidade <i class="mp-pin mp-pin-mix"></i>Vários <i class="mp-leg-risco" aria-hidden="true">⚠</i>Área de risco <i class="mp-leg-energia" aria-hidden="true">⚡</i>Sem energia</span>
       <span class="mp-escala" title="Cor do calor pela quantidade de eventos no mesmo local">1<i></i>${MAPA_CALOR_MAX}+</span>
       <span class="mp-info"></span>
     </div>
@@ -435,14 +459,14 @@ async function _mpDesenhar(ajustarVista) {
   const per = SirStore.get('mapaPeriodo');
   sec.querySelectorAll('[data-mp="periodo"] button').forEach(b => b.classList.toggle('on', b.dataset.v === per));
   const lista = _mpFiltrados();
-  const nRal = lista.filter(x => x.tk === 'ral').length, nRec = lista.length - nRal;
+  const resumoTipos = _mpResumoTipos(lista);   /* v150: conta RAL/REC/HFC/Qualidade separados */
   sec.querySelector('.mp-qtd').textContent = `${lista.length} evento${lista.length === 1 ? '' : 's'}`;
   const fCF = SirStore.get('mapaCF') || '', fCl = SirStore.get('mapaClasse') || '';
   sec.querySelectorAll('.mp-sel-filtro').forEach(sel => sel.classList.toggle('on', !!sel.value));
   sec.querySelector('.mp-limpar').hidden = !(fCF || fCl);
   sec.querySelector('.mp-info').textContent = _mp.local
     ? 'Só neste aparelho (sem servidor/chave)'
-    : `${nRal} RAL · ${nRec} REC${fCF ? ' · CF ' + fCF : ''}${fCl ? ' · ' + (fCl === '-' ? 'sem classificação' : fCl) : ''} · guarda ${MAPA_DIAS} dias`;
+    : `${resumoTipos}${fCF ? ' · CF ' + fCF : ''}${fCl ? ' · ' + (fCl === '-' ? 'sem classificação' : fCl) : ''} · guarda ${MAPA_DIAS} dias`;
 
   if (!(await _mpLibs())) return;
   const el = sec.querySelector('.mp-map');
@@ -470,9 +494,11 @@ async function _mpDesenhar(ajustarVista) {
   grupos.forEach(g => {
     const tipos = new Set(g.itens.map(x => x.tk)), tk = tipos.size > 1 ? 'mix' : [...tipos][0];
     const risco = g.itens.some(x => x.classe === MAPA_RISCO);
-    const m = L.marker([g.lat, g.lon], { icon: risco ? _mpIconeRisco(g.itens.length) : _mpIcone(tk, g.itens.length), keyboard: true,
-      zIndexOffset: risco ? 1000 : 0,
-      title: (risco ? 'Área de risco · ' : '') + (g.itens.length > 1 ? `${g.itens.length} eventos neste local` : `${g.itens[0].tk.toUpperCase()} ${g.itens[0].ticket}`) });
+    const semEnergia = !risco && g.itens.some(x => x.classe === MAPA_SEM_ENERGIA);   /* v150 */
+    const icone = risco ? _mpIconeRisco(g.itens.length) : semEnergia ? _mpIconeSemEnergia(g.itens.length) : _mpIcone(tk, g.itens.length);
+    const m = L.marker([g.lat, g.lon], { icon: icone, keyboard: true,
+      zIndexOffset: risco ? 1000 : semEnergia ? 900 : 0,
+      title: (risco ? 'Área de risco · ' : semEnergia ? 'Sem energia · ' : '') + (g.itens.length > 1 ? `${g.itens.length} eventos neste local` : `${g.itens[0].tk.toUpperCase()} ${g.itens[0].ticket}`) });
     m.bindPopup(_mpPopupHTML(g), { maxWidth: 300 });
     m._mpIds = g.itens.map(x => x.id);
     _mp.pinos.addLayer(m);
@@ -497,10 +523,10 @@ function _mpAgrupar(lista) {
   return grupos;
 }
 function _mpPopupHTML(g) {
-  const n = g.itens.length, nRal = g.itens.filter(x => x.tk === 'ral').length;
+  const n = g.itens.length;
   const end = g.itens[0].end || g.itens[0].achado || '';
   return `<div class="mp-pop">
-    ${n > 1 ? `<div class="mp-pop-h"><b>${n} eventos neste local</b> <span class="mp-pop-cf">${nRal} RAL · ${n - nRal} REC</span></div>` : ''}
+    ${n > 1 ? `<div class="mp-pop-h"><b>${n} eventos neste local</b> <span class="mp-pop-cf">${_mpResumoTipos(g.itens)}</span></div>` : ''}
     <div class="mp-pop-l">📍 ${escapeHtml(end)}</div>
     <div class="mp-pop-lista">${g.itens.map(x => `<div class="mp-pop-it">
       <div><b class="mp-pop-tk mp-pop-${x.tk}">${x.tk.toUpperCase()}</b> <b>${escapeHtml(x.ticket)}</b>${x.cf ? ` <span class="mp-pop-cf">CF ${escapeHtml(x.cf)}</span>` : ''}</div>

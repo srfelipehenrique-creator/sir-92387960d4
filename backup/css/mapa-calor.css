@@ -84,12 +84,15 @@ body.mp-full-on::after { content: ''; position: fixed; inset: 0; background: rgb
 .mp-pin-wrap .mp-pin { position: absolute; left: 2px; top: 2px; }
 .mp-pin-ral { background: #ef4444; }
 .mp-pin-rec { background: #3b82f6; }
+.mp-pin-hfc { background: #14b8a6; }   /* v150 */
+.mp-pin-qual { background: #8b5cf6; }  /* v150 */
 
 /* Popup do pino */
 .mp-pop { font-family: var(--font-sans, system-ui); font-size: 12px; line-height: 1.4; color: #1f2937; }
 .mp-pop-h { font-size: 13px; margin-bottom: 4px; }
 .mp-pop-tk { color: #fff; padding: 0 6px; border-radius: 6px; font-size: 11px; }
 .mp-pop-ral { background: #ef4444; } .mp-pop-rec { background: #3b82f6; }
+.mp-pop-hfc { background: #0f766e; } .mp-pop-qual { background: #7c3aed; }   /* v150 */
 .mp-pop-cf { color: #6b7280; font-size: 11px; }
 .mp-pop-l { margin: 2px 0; }
 .mp-pop-s { color: #6b7280; font-size: 11px; margin-top: 4px; }
@@ -221,6 +224,11 @@ body.mp-full-on::after { content: ''; position: fixed; inset: 0; background: rgb
 .mp-risco-wrap .mp-risco { position: absolute; left: 0; top: 0; width: 28px; height: 26px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
 .mp-risco-wrap .mp-pin-n { left: 18px; top: -8px; }
 .mp-leg-risco { font-style: normal; color: #facc15; margin-left: 4px; font-size: 12px; }
+/* v150 */
+.mp-energia-wrap .mp-energia { position: absolute; left: 0; top: 0; width: 28px; height: 28px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+.mp-energia-wrap .mp-pin-n { left: 19px; top: -8px; }
+.mp-leg-energia { font-style: normal; color: #fbbf24; margin-left: 4px; font-size: 12px; }
+.mp-pop-classe { color: #b45309; }
 
 /* ══ v139 — card do mapa reorganizado: cabeçalho enxuto, filtros numa linha só, mapa em destaque ══ */
 .mapa-calor .mp-head { padding: 6px 8px 4px 12px; }

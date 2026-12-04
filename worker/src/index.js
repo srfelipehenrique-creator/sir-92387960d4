@@ -487,15 +487,16 @@ export class NotesStore {
     const op = String(b.op || 'list');
     if (op === 'list') return jsonPlain({ itens, at: now }, 200);
     const id = String(b.id || '').slice(0, 120);
-    if (!/^(ral|rec):.+/.test(id)) return jsonPlain({ error: 'id' }, 400);
+    if (!/^(ral|rec|hfc|qual):.+/.test(id)) return jsonPlain({ error: 'id' }, 400);   /* v150: HFC e Qualidade também */
     if (op === 'del') { await st.delete('m:' + id); return jsonPlain({ ok: true }, 200); }
     if (op !== 'set') return jsonPlain({ error: 'op' }, 400);
     const e = b.item || {};
     const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
     const lat = Number(e.lat), lon = Number(e.lon), dt = Number(e.dt) || now;
     if (!(lat >= -34 && lat <= 6 && lon >= -75 && lon <= -28)) return jsonPlain({ error: 'coordenadas' }, 400);   /* dentro do Brasil */
+    const _tkId = id.split(':')[0];
     const item = {
-      tk: id.startsWith('rec:') ? 'rec' : 'ral', ticket: txt(e.ticket, 40), desig: txt(e.desig, 120), cf: txt(e.cf, 12),
+      tk: ['ral', 'rec', 'hfc', 'qual'].includes(_tkId) ? _tkId : 'ral', ticket: txt(e.ticket, 40), desig: txt(e.desig, 120), cf: txt(e.cf, 12),
       end: txt(e.end, 200), achado: txt(e.achado, 240), lat: +lat.toFixed(6), lon: +lon.toFixed(6),
       dt: Math.min(dt, now + 86400000), by: txt(b.by, 40), at: now
     };
@@ -509,7 +510,7 @@ export class NotesStore {
 
 
 /* v135 — classificações de evento aceitas no mapa (igual a MAPA_CLASSES em backup/js/mapa-calor.js) */
-const MAPA_CLASSES = ['ÁREA DE RISCO', 'CABO QUEIMADO', 'CAIXA BOMBA', 'CARGA ALTA', 'CURTO NA REDE', 'DAF', 'DANO PARCIAL', 'DESVIO DE FIBRA', 'FIBRA DESVIADA', 'FIBRA MAL ACOMODADA', 'FIBRA QUEBRADA NA CAIXA', 'FURTO DE RTO', 'LINHA DE PIPA', 'SABOTAGEM', 'TERCEIRA BANDOLADA', 'TROCA DE POSTE', 'VANDALISMO'];
+const MAPA_CLASSES = ['ÁREA DE RISCO', 'CABO QUEIMADO', 'CAIXA BOMBA', 'CARGA ALTA', 'CURTO NA REDE', 'DAF', 'DANO PARCIAL', 'DESVIO DE FIBRA', 'FIBRA DESVIADA', 'FIBRA MAL ACOMODADA', 'FIBRA QUEBRADA NA CAIXA', 'FURTO DE RTO', 'LINHA DE PIPA', 'SABOTAGEM', 'SEM ENERGIA', 'TERCEIRA BANDOLADA', 'TROCA DE POSTE', 'VANDALISMO'];
 
 /* ─────────────── Durable Object do Acompanhamento OTS (ots/) ───────────────
    Designações editáveis por todos da equipe; notas com autor e área.
