@@ -266,6 +266,7 @@
         <button type="button" class="esc-chip esc-c-X${E.pincel === 'X' ? ' on' : ''}" data-esc="pincel" data-c="X" aria-pressed="${E.pincel === 'X'}" title="Apagar"><b aria-hidden="true">⌫</b><span class="esc-chip-n">Apagar</span></button>
         ${E.pincel ? `<button type="button" class="esc-chip esc-sair" data-esc="pincel" data-c="">✓ Concluir</button>` : ''}
         <span class="esc-pal-esp"></span>
+        <button type="button" class="esc-link" data-esc="preencher" title="Preenche os dias ainda vazios do mês com um turno e horário que você escolhe"><i data-lucide="paint-bucket"></i><span class="esc-chip-n">Preencher mês</span><span class="esc-curto" aria-hidden="true">Preencher</span></button>
         <button type="button" class="esc-link" data-esc="copiar" title="Preenche os dias vazios repetindo as últimas 4 semanas do mês anterior (só nas suas áreas)"><i data-lucide="copy"></i><span class="esc-chip-n">Repetir mês</span><span class="esc-curto" aria-hidden="true">Repetir</span></button>
       </div>`;
   }
@@ -680,6 +681,96 @@
   }
 
   /* ── Repetir o mês anterior (dias vazios, mesmos dias da semana: 4 semanas antes) ── */
+  function preencherMes() {
+    const nd = diasNoMes(E.ano, E.mes);
+    const alvo = tecnicosVisiveis().filter(t => podeEditar(t.cf));
+    if (!alvo.length) { toast('Nenhum técnico editável neste filtro', 'info'); return; }
+    const nomeMes = `${MESES[E.mes]} ${E.ano}`;
+
+    let turnoSel = null;
+    const ov = document.createElement('div');
+    ov.className = 'modal-overlay active esc-preencher-ov';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-labelledby', 'esc-pm-tit');
+    ov.innerHTML = `
+      <div class="modal-content esc-preencher-dlg" onclick="event.stopPropagation()">
+        <h3 id="esc-pm-tit" class="esc-dlg-h">Preencher mês — ${escapeHtml(nomeMes)}</h3>
+        <p class="esc-dlg-sub">Preenche os dias <strong>ainda vazios</strong> dos técnicos das suas áreas com o turno escolhido.</p>
+        <div class="esc-campo">
+          <span class="esc-label" id="esc-pm-grupo-lbl">Turno</span>
+          <div class="esc-pm-chips" role="group" aria-labelledby="esc-pm-grupo-lbl">
+            ${TIPOS.map(t => `<button type="button" class="esc-chip esc-c-${t.c}" data-pm="tipo" data-c="${t.c}" aria-pressed="false"><b aria-hidden="true">${t.curto}</b> ${escapeHtml(t.nome)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="esc-horarios-pm" hidden aria-hidden="true">
+          <div class="esc-turno-h">
+            <label>Início<input id="pm-hi" type="time" class="esc-h"></label>
+            <label>Almoço de<input id="pm-ai" type="time" class="esc-h"></label>
+            <label>até<input id="pm-af" type="time" class="esc-h"></label>
+            <label>Fim<input id="pm-hf" type="time" class="esc-h"></label>
+          </div>
+        </div>
+        <p id="esc-pm-err" class="esc-pm-err" role="alert" aria-live="polite" hidden></p>
+        <div class="esc-acoes">
+          <button type="button" class="btn-sec" data-pm="cancel">Cancelar</button>
+          <button type="button" class="btn-pri" data-pm="ok" disabled>Preencher</button>
+        </div>
+      </div>`;
+
+    const hDiv = ov.querySelector('.esc-horarios-pm');
+    const btnOk = ov.querySelector('[data-pm="ok"]');
+
+    function selecionarTurno(c) {
+      turnoSel = c;
+      ov.querySelectorAll('[data-pm="tipo"]').forEach(x => { x.classList.toggle('on', x.dataset.c === c); x.setAttribute('aria-pressed', x.dataset.c === c); });
+      const trab = TIPO[c] && TIPO[c].trab;
+      hDiv.hidden = !trab;
+      hDiv.setAttribute('aria-hidden', trab ? 'false' : 'true');
+      if (trab) {
+        const p = TURNO_PADRAO[c] || {};
+        ['hi', 'ai', 'af', 'hf'].forEach(f => { const el = ov.querySelector(`#pm-${f}`); if (el) el.value = p[f] || ''; });
+      }
+      btnOk.disabled = false;
+    }
+
+    ov.addEventListener('click', e => {
+      const b = e.target.closest('[data-pm]');
+      if (b && b.dataset.pm === 'tipo') { selecionarTurno(b.dataset.c); return; }
+      if (b && b.dataset.pm === 'cancel') { ov.remove(); return; }
+      if (b && b.dataset.pm === 'ok') {
+        if (!turnoSel) return;
+        const campos = { c: turnoSel };
+        if (TIPO[turnoSel] && TIPO[turnoSel].trab) {
+          const v = {};
+          ['hi', 'ai', 'af', 'hf'].forEach(f => { const el = ov.querySelector(`#pm-${f}`); v[f] = el ? el.value : ''; });
+          const temHorario = v.hi || v.hf || v.ai || v.af;
+          if (temHorario) {
+            if (!v.hi || !v.hf) { toast('Informe o início e o fim do turno', 'aviso'); return; }
+            if ((v.ai && !v.af) || (!v.ai && v.af)) { toast('Informe início e fim do almoço', 'aviso'); return; }
+          }
+          if (v.hi) campos.hi = v.hi;
+          if (v.hf) campos.hf = v.hf;
+          if (v.ai) campos.ai = v.ai;
+          if (v.af) campos.af = v.af;
+        }
+        let marcados = 0;
+        alvo.forEach(t => {
+          const dias = E.dias[t.id] || {};
+          for (let d = 1; d <= nd; d++) { if (!dias[d]) { marcarEm(E.ano, E.mes, t.id, d, campos); marcados++; } }
+        });
+        ov.remove();
+        desenhar();
+        clearTimeout(E.tPend); enviarPendentes();
+        toast(`${marcados} dia(s) preenchidos como ${TIPO[turnoSel].nome}`, 'ok');
+      }
+      if (!e.target.closest('.esc-preencher-dlg')) ov.remove();
+    });
+    ov.addEventListener('keydown', e => { if (e.key === 'Escape') ov.remove(); });
+    document.body.appendChild(ov);
+    ov.querySelector('[data-pm="tipo"]').focus();
+  }
+
   async function repetirMesAnterior() {
     const ant = E.mes === 0 ? [E.ano - 1, 11] : [E.ano, E.mes - 1];
     let prev;
@@ -743,6 +834,7 @@
         else if (a === 'novo') editorTecnico(null);
         else if (a === 'tec') editorTecnico(b.dataset.id);
         else if (a === 'irmes') { E.mes = +b.dataset.m; E.vista = 'mes'; carregar(); }
+        else if (a === 'preencher') preencherMes();
         else if (a === 'copiar') repetirMesAnterior();
         else if (a === 'dia-ed') editorDia(b.dataset.id, +b.dataset.a, +b.dataset.m, +b.dataset.d);
         else if (a === 'irdia') { E.ano = +b.dataset.a; E.mes = +b.dataset.m; E.dia = +b.dataset.d; E.vista = 'dia'; carregar(); }

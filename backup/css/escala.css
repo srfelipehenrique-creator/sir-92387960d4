@@ -337,3 +337,9 @@ button.esc-ag-item { cursor: pointer; } button.esc-ag-item:hover { filter: brigh
   .esc-tl-trilha { height: 46px; }
   .esc-tl-barra { top: 1px; bottom: 1px; }
 }
+
+/* ── Preencher mês ── */
+.esc-pm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.esc-pm-chips .esc-chip { font-size: 13px; padding: 5px 10px; }
+.esc-horarios-pm { margin-top: 10px; }
+.esc-pm-err { font-size: 13px; color: var(--accent, #e50914); margin: 4px 0 0; }
