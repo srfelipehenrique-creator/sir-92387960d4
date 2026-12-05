@@ -321,12 +321,12 @@
           <span class="nf-n-mark" aria-hidden="true">S</span>
           <span>COP REDE FIBRA · ${esc(escopoLbl)}</span>
           <span class="nf-live-pill">AO VIVO</span>
-          <span id="nf-clima-slot" class="nf-clima-slot">${climaHTML}</span>
         </div>
         <h2 class="nf-hero-title">${esc(titulo)}</h2>
         <p class="nf-hero-sub">${esc(sub)}</p>
         ${slaHTML}
         <div class="nf-hero-meta">
+          <span id="nf-clima-slot" class="nf-clima-slot">${climaHTML}</span>
           <span class="nf-match ${matchCls}">${esc(matchTxt)}</span>
           <span class="nf-tag">RAL 6H</span>
           <span class="nf-tag">REC 4H</span>
