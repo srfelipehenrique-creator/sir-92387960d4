@@ -77,10 +77,12 @@ function layoutEventGroups() {
     const groups = evInList();
     if (!groups.size) return;
     const frag = document.createDocumentFragment();
+    const fim = document.createDocumentFragment();   /* v161: grupo todo normalizado vai para o fim */
     for (const [id, g] of groups) {
       const e = g.ev, col = evColor(id);
       const members = rows.filter(r => g.ids.includes(r.dataset.identity));
-      members.sort((a, b) => (b.dataset.identity === e.pi) - (a.dataset.identity === e.pi));   /* principal primeiro */
+      const eN = r => r.dataset.eventColor === 'pend-encerramento' ? 1 : 0;
+      members.sort((a, b) => eN(a) - eN(b) || (b.dataset.identity === e.pi) - (a.dataset.identity === e.pi));   /* normalizados por último; principal primeiro */
       const head = document.createElement('tr');
       head.className = 'ev-row ev-head'; head.dataset.ev = id; head.style.setProperty('--evc', col);
       head.innerHTML = `<td colspan="10"><div class="ev-head-in">
@@ -92,7 +94,8 @@ function layoutEventGroups() {
           ${e.auto ? `<span class="ev-auto" title="Vínculo automático: RECs associadas a esta RAL no SIR">automático</span>` : `<button type="button" class="ev-btn" data-evact="edit" title="Incluir ou tirar tickets">Editar</button>
           <button type="button" class="ev-btn ev-btn-del" data-evact="del" title="Desfazer a associação (os tickets voltam para a lista)">Desfazer</button>`}
         </div></td>`;
-      frag.appendChild(head);
+      const dest = members.length && members.every(eN) ? fim : frag;
+      dest.appendChild(head);
       members.forEach((r, i) => {
         r.classList.add('ev-member'); r.dataset.ev = id; r.style.setProperty('--evc', col);
         if (i === members.length - 1) r.classList.add('ev-last');
@@ -101,12 +104,12 @@ function layoutEventGroups() {
         /* Selo só no principal (o cabeçalho do subgrupo já diz o evento) — fora da célula do número para não cortá-lo */
         const host = r.querySelector('td:nth-child(4)');
         if (isP && host) host.insertAdjacentHTML('afterbegin', `<span class="ev-badge p">★ PRINCIPAL</span>`);
-        frag.appendChild(r);
+        dest.appendChild(r);
       });
       const foot = document.createElement('tr');
       foot.className = 'ev-row ev-foot'; foot.dataset.ev = id; foot.style.setProperty('--evc', col);
       foot.innerHTML = '<td colspan="10"></td>';
-      frag.appendChild(foot);
+      dest.appendChild(foot);
     }
     const rest = rows.filter(r => !r.classList.contains('ev-member'));
     if (rest.length) {
@@ -116,6 +119,10 @@ function layoutEventGroups() {
       frag.appendChild(div);
     }
     tb.insertBefore(frag, tb.firstChild);
+    tb.appendChild(fim);
+    /* separador "Normalizados" sem ticket solto abaixo dele não aparece */
+    const sn = tb.querySelector('tr.norm-separator-row');
+    if (sn && !(sn.nextElementSibling && sn.nextElementSibling.matches('tr.ticket-row'))) sn.remove();
     _evSyncVisibility();
   } finally { _evLayoutBusy = false; }
 }

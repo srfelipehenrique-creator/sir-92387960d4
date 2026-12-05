@@ -542,6 +542,8 @@
 
     const agora = Date.now();
     base.sort((a, b) => {
+      const aN = a.cor === 'pend-encerramento' ? 1 : 0, bN = b.cor === 'pend-encerramento' ? 1 : 0;
+      if (aN !== bN) return aN - bN;
       if (st.area === '*' && !q) {
         const aDp = a.cod === 'DP' ? 0 : 1, bDp = b.cod === 'DP' ? 0 : 1;
         if (aDp !== bDp) return aDp - bDp;

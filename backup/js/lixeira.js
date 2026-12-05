@@ -273,7 +273,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const _lt = listTitle;
   listTitle = function (kind, base) {
     if (base !== TRASH_KEY) return _lt.apply(this, arguments);
-    return `Lixeira · ${kind === 'qual' ? 'RAL Qualidade' : kind.toUpperCase()} — saíram da tela nos últimos 2 anos`;
+    return `Lixeira · ${kind === 'qual' ? 'RAL Qualidade' : kind.toUpperCase()}`;
   };
 
   /* No lugar do SLA: "Saiu da tela" */
@@ -284,8 +284,6 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const _rat = renderAllTicketTags;
   renderAllTicketTags = function () { const r = _rat.apply(this, arguments); trashDecorate(); return r; };
-  const _vt = vtRender;
-  vtRender = function () { const r = _vt.apply(this, arguments); trashDecorate(); return r; };
 
   /* Somente leitura: nada de notas, classificação, status ou associação */
   const _no = notesOp;

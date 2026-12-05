@@ -512,7 +512,7 @@
     const bg = document.getElementById('pg-modal-bg');
     const spec = st.activeModal;
     if (!bg || !spec) return;
-    const itens = resolveModalItems(dados, spec);
+    const itens = normalizadosNoFim(resolveModalItems(dados, spec), i => i.cor === 'pend-encerramento');
     const agora = Date.now();
     bg.hidden = false;
     const rows = itens.length

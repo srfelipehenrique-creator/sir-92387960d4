@@ -116,3 +116,35 @@ img, video { height: auto; }
   :focus-visible { outline: 3px solid var(--accent, #4da3ff) !important; outline-offset: 3px; }
   button, [role="button"], a { min-height: 44px; }
 }
+
+/* ── v161: sobreposições e cortes ── */
+/* caixa vazia no destaque: o letreiro desligado aparecia mesmo com [hidden] */
+.nf-ticker[hidden] { display: none !important; }
+/* o aviso "Atenção" não cobre janela nem menu aberto (aparece só sobre o painel) */
+body:has(.modal-overlay.active) #warning-toast,
+body.app-menu-open #warning-toast { display: none; }
+@media (max-width: 640px) {
+  /* título à esquerda e botões na mesma linha, com o × no canto */
+  #nodes-modal .modal-header, #historico-modal .modal-header { flex-wrap: nowrap; align-items: center; }
+  #nodes-modal .modal-title, #historico-modal .modal-title { flex: 1 1 auto; min-width: 0; }
+  #nodes-modal .modal-tools, #historico-modal .modal-tools { flex: 0 0 auto; flex-wrap: nowrap; margin-left: auto; }
+}
+@media (max-width: 420px) {
+  #historico-modal .btn-historico-export { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+  .pg-modal-hd { position: relative; padding-right: 60px; }
+  .pg-modal-hd #pg-m-close { position: absolute; top: 10px; right: 10px; }
+}
+@media (max-width: 360px) {
+  /* telas estreitas: título da lista inteiro, abas rolando e login do SIR sem estourar */
+  #modal-overlay .modal-header .modal-title-group::before { display: none; }
+  #modal-overlay .modal-header .modal-title-group { min-width: 0; }
+  #modal-overlay .modal-title, #modal-overlay .modal-title .mt-sub { white-space: normal; overflow-wrap: anywhere; font-size: 13px; }
+  #modal-overlay .list-tabs { overflow-x: auto; max-width: 100%; }
+  #modal-overlay .list-tabs button { flex: 0 0 auto; padding-left: 8px; padding-right: 8px; font-size: 12px; }
+  .sv-login-wrap { grid-template-columns: minmax(0, 1fr); padding-left: 10px; padding-right: 10px; }
+  .sv-login-card { min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; padding-left: 14px; padding-right: 14px; }
+}
+@media (max-width: 360px) {
+  /* só o 📍: o texto empurrava o botão para fora do alinhamento do cartão */
+  #modal-overlay .btn-ev-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

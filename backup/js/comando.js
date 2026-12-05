@@ -126,8 +126,9 @@ const SirComando = (function () {
     }
     /* mais perto de vencer primeiro: os que ainda estão no prazo (menor tempo restante), depois os atrasados mais recentes */
     tks.sort((a, b) => (a.rest < 0) - (b.rest < 0) || (a.rest >= 0 ? a.rest - b.rest : b.rest - a.rest));
+    const ordenados = normalizadosNoFim(tks, x => isNormalizado(x.isRal ? 'ral' : 'rec', x.it));
     const hm = ms => { const m = Math.round(Math.abs(ms) / 60000); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
-    const linhas = tks.slice(0, 6).map(x => {
+    const linhas = ordenados.slice(0, 6).map(x => {
       const pct = Math.min(100, Math.max(4, (1 - x.rest / x.lim) * 100));
       const cor = x.rest < 3600000 ? 'var(--v2-crit)' : x.rest <= 2 * 3600000 ? 'var(--v2-warn)' : 'var(--text-muted)';   /* vencido ou < 1h · até 2h · resto */
       return `<button type="button" class="cmd-tk" data-cf="${esc(cf)}" data-tk="${esc(x.it.ticket)}" data-ral="${x.isRal}" style="--c:${cor}">

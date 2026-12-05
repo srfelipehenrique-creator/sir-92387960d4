@@ -108,8 +108,6 @@ function _tkEnsureFoot() {
 function _tkCount() {
   const tbody = document.getElementById('modal-tbody');
   if (!tbody) return 0;
-  /* Lista longa com rolagem virtual: só parte das linhas está na tela */
-  if (typeof vtAllRows !== 'undefined' && vtAllRows.length) return vtAllRows.filter(h => h.includes('ticket-row')).length;
   let n = 0;
   tbody.querySelectorAll('tr.ticket-row').forEach(r => { if (r.style.display !== 'none' && !r.hidden) n++; });
   return n;

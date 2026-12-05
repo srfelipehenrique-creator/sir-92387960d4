@@ -37,6 +37,7 @@ function renderInboxType(tk, items) {
   const empty     = document.getElementById(`inbox-empty-${tk}`);
   const countEl   = document.getElementById(`inbox-count-${tk}`);
   const isRal     = tk === 'ral';
+  items = normalizadosNoFim(items, i => isNormalizado(tk, i));
   if (countEl) countEl.textContent = items.length;
   if (!items.length) {
     container.innerHTML = '';

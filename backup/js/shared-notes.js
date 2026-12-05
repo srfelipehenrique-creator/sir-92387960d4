@@ -320,6 +320,11 @@ function _snRefreshOpenModal() {
     }
   });
   if (typeof renderAllTicketTags === 'function') renderAllTicketTags();
+  /* v161: alguém da equipe pode ter normalizado (ou reaberto) um ticket: reordena */
+  const ordem = [...document.querySelectorAll('#modal-tbody tr.ticket-row')];
+  const fora = ordem.some((r, i) => r.dataset.eventColor === 'pend-encerramento' && ordem[i + 1] && ordem[i + 1].dataset.eventColor !== 'pend-encerramento' && ordem[i + 1].dataset.ev === r.dataset.ev);
+  const voltou = [...document.querySelectorAll('#modal-tbody tr.norm-separator-row ~ tr.ticket-row')].some(r => r.dataset.eventColor !== 'pend-encerramento');
+  if ((fora || voltou) && !document.querySelector('#modal-tbody .obs-input, #tag-picker-popup, #obs-picker-popup')) applyPinnedSort();
 }
 
 /* ── Ligações com o código existente ── */
