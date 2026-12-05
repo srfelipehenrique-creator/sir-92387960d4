@@ -353,7 +353,7 @@ export class NotesStore {
      A permissão (_u) vem pronta do roteador (conferida pela sessão). */
   async escala(request) {
     const b = await request.json(), st = this.state.storage, u = b._u || {};
-    const CODES = ['M', 'T', 'N', 'P', 'F', 'FE', 'A', 'TR'];
+    const CODES = ['M', 'T', 'N', 'P', 'F', 'FE', 'A', 'TR', 'AJ', 'ANJ', 'BP'];
     const pode = cf => !!u.tudo || (Array.isArray(u.areas) && u.areas.includes(cf));
     const anoAgora = new Date().getFullYear();
     const anoOk = a => /^\d{4}$/.test(String(a)) && Math.abs(+a - anoAgora) <= 3;

@@ -15,15 +15,25 @@
    ══════════════════════════════════════════════════════════════ */
 (function () {
   const TIPOS = [
-    { c: 'M',  nome: 'Manhã',       curto: 'M',  trab: true  },
-    { c: 'T',  nome: 'Tarde',       curto: 'T',  trab: true  },
-    { c: 'N',  nome: 'Noite',       curto: 'N',  trab: true  },
-    { c: 'P',  nome: 'Plantão',     curto: 'P',  trab: true  },
-    { c: 'TR', nome: 'Treinamento', curto: 'TR', trab: true  },
-    { c: 'F',  nome: 'Folga',       curto: 'F',  trab: false },
-    { c: 'FE', nome: 'Férias',      curto: 'FÉ', trab: false },
-    { c: 'A',  nome: 'Atestado',    curto: 'A',  trab: false }
+    { c: 'M',   nome: 'Manhã',              curto: 'M',   trab: true  },
+    { c: 'T',   nome: 'Tarde',              curto: 'T',   trab: true  },
+    { c: 'N',   nome: 'Noite',              curto: 'N',   trab: true  },
+    { c: 'P',   nome: 'Plantão',            curto: 'P',   trab: true  },
+    { c: 'TR',  nome: 'Treinamento',        curto: 'TR',  trab: true  },
+    { c: 'BP',  nome: 'Base parceira',      curto: 'BP',  trab: true  },
+    { c: 'F',   nome: 'Folga',              curto: 'F',   trab: false },
+    { c: 'FE',  nome: 'Férias',             curto: 'FÉ',  trab: false },
+    { c: 'A',   nome: 'Atestado',           curto: 'A',   trab: false },
+    { c: 'AJ',  nome: 'Aus. justificada',   curto: 'AJ',  trab: false },
+    { c: 'ANJ', nome: 'Aus. injustificada', curto: 'ANJ', trab: false }
   ];
+  /* turnos de trabalho regular (usado para badge e agrupamento) */
+  const TURNOS_BADGE = ['M', 'T', 'N'];
+  /* helpers de turno por técnico (localStorage) */
+  const lsTurnoKey = 'sir_turno_tec';
+  const lsTurno = () => { try { return JSON.parse(localStorage.getItem(lsTurnoKey) || '{}'); } catch { return {}; } };
+  const getTurnoTec = id => lsTurno()[id] || '';
+  const setTurnoTec = (id, c) => { const s = lsTurno(); if (c) s[id] = c; else delete s[id]; try { localStorage.setItem(lsTurnoKey, JSON.stringify(s)); } catch {} };
   const TIPO = Object.fromEntries(TIPOS.map(t => [t.c, t]));
   /* horário padrão de cada turno (usado quando o dia não tem horário próprio) */
   const TURNO_PADRAO = {
@@ -287,9 +297,19 @@
     }
     th += `<th scope="col" class="esc-th-tot" title="Dias de trabalho e horas trabalhadas no mês">Dias<small>horas</small></th>`;
     if (!lista.length) return vazio();
+    /* agrupa por turno (M/T/N) usando localStorage; fallback: sem turno */
+    const TURNO_LABEL = { M: 'Manhã', T: 'Tarde', N: 'Noite', '': 'Sem turno' };
+    const gruposTurno = new Map([['M', []], ['T', []], ['N', []], ['', []]]);
+    lista.forEach(t => gruposTurno.get(getTurnoTec(t.id) || '').push(t));
+    const renderBadgeTurno = (id) => {
+      const c = getTurnoTec(id);
+      return `<button type="button" class="esc-badge-turno${c ? ' esc-c-' + c : ''}" data-esc="set-turno" data-id="${esc(id)}" title="Clique para definir turno (M/T/N)">${c || '+'}</button>`;
+    };
     let corpo = '';
-    porCf(lista).forEach((ts, cf) => {
-      corpo += `<tr class="esc-grupo"><th colspan="${nd + 2}" scope="rowgroup"><span class="esc-grupo-rot"><b>${esc(cf)}</b> ${esc(nomeCf(cf))} <span>${ts.length} técnico${ts.length > 1 ? 's' : ''}</span>${podeEditar(cf) ? '' : '<em>somente leitura</em>'}</span></th></tr>`;
+    gruposTurno.forEach((ts, turno) => {
+      if (!ts.length) return;
+      const rot = TURNO_LABEL[turno] || 'Sem turno';
+      corpo += `<tr class="esc-grupo esc-grupo-turno"><th colspan="${nd + 2}" scope="rowgroup"><span class="esc-grupo-rot${turno ? ' esc-grupo-' + turno : ''}">${turno ? `<b class="esc-badge-turno-hd esc-c-${turno}">${turno}</b>` : ''}<b>${rot}</b> <span>${ts.length} técnico${ts.length > 1 ? 's' : ''}</span></span></th></tr>`;
       ts.forEach(t => {
         const ed = podeEditar(t.cf), row = E.dias[t.id] || {};
         let tds = '', trab = 0, minTot = 0;
@@ -298,15 +318,18 @@
           if (tp && tp.trab) trab++;
           const hr = horario(cel), jn = cel && cel.j ? justNome(cel.j) : '';
           if (hr) minTot += hr.min;
-          const rot = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? ` · auxiliar ${cel.ax}` : ''}${cel.ob ? ` · ${cel.ob}` : ''}` : `${d}: sem marcação`;
-          tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}</td>`;
+          const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? ` · auxiliar ${cel.ax}` : ''}${cel.ob ? ` · ${cel.ob}` : ''}` : `${d}: sem marcação`;
+          tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}</td>`;
         }
         corpo += `<tr>
           <th scope="row" class="esc-nome">
-            <button type="button" class="esc-tec" data-esc="tec" data-id="${esc(t.id)}" title="${ed ? 'Editar técnico' : 'Ver técnico'}">
-              <span class="esc-tec-n">${esc(t.nome)}</span>
-              <span class="esc-tec-a">${t.aux ? '↳ ' + esc(t.aux) : '<i>sem auxiliar</i>'}</span>
-            </button>
+            <div class="esc-nome-row">
+              ${renderBadgeTurno(t.id)}
+              <button type="button" class="esc-tec" data-esc="tec" data-id="${esc(t.id)}" title="${ed ? 'Editar técnico' : 'Ver técnico'}">
+                <span class="esc-tec-n">${esc(t.nome)}</span>
+                <span class="esc-tec-a">${t.aux ? '↳ ' + esc(t.aux) : '<i>sem auxiliar</i>'}</span>
+              </button>
+            </div>
           </th>${tds}<td class="esc-tot">${trab}<small class="esc-tot-h">${fmtH(minTot)}</small></td></tr>`;
       });
     });
@@ -838,6 +861,13 @@
         else if (a === 'copiar') repetirMesAnterior();
         else if (a === 'dia-ed') editorDia(b.dataset.id, +b.dataset.a, +b.dataset.m, +b.dataset.d);
         else if (a === 'irdia') { E.ano = +b.dataset.a; E.mes = +b.dataset.m; E.dia = +b.dataset.d; E.vista = 'dia'; carregar(); }
+        else if (a === 'set-turno') {
+          const id = b.dataset.id;
+          const atual = getTurnoTec(id);
+          const prox = { '': 'M', 'M': 'T', 'T': 'N', 'N': '' }[atual];
+          setTurnoTec(id, prox);
+          desenhar(); /* reagrupa por turno */
+        }
         return;
       }
       const td = e.target.closest('td.esc-cel.esc-ed');
