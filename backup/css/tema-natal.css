@@ -1,0 +1,188 @@
+/* ══════════════════════════════════════════════════════════════
+   v164 — Tema "Natal" (terceiro tema)
+   Base escura + noite de inverno: verde-pinheiro profundo, vermelho
+   natalino, dourado de pisca-pisca e branco de neve.
+   Ativo quando <html data-skin="natal"> (js/theme-mode.js).
+   Extras: neve leve (js/natal.js), fio de luzes no destaque e o
+   Papai Noel com o trenó cruzando o letreiro de novas entradas.
+   Contraste do texto ≥ 4,5:1 sobre os painéis.
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-skin="natal"],
+html.rec-netflix[data-skin="natal"]:not([data-mode="light"]) {
+  --natal-gold:    #E9C46A;
+  --natal-gold-2:  #F4D98B;
+  --natal-pine:    #1F6F4A;
+  --natal-snow:    #FBF7EF;
+
+  --nf-red:        #D7263D;
+  --nf-red-hover:  #EC3B52;
+  --nf-red-soft:   rgba(215, 38, 61, 0.18);
+  --nf-red-glow:   rgba(215, 38, 61, 0.36);
+  --nf-green:      #5BD08F;
+
+  --bg-dark:       #08140F;
+  --bg-panel:      #0F211A;
+  --bg-panel-2:    #142B22;
+  --bg-panel-3:    #06100C;
+  --bg-elevated:   #18352A;
+  --bg-float:      #122820;
+  --bg-hover:      rgba(233, 196, 106, 0.10);
+
+  --text-main:     #FBF7EF;
+  --text-soft:     #E8E2D4;
+  --text-muted:    #B9C6BD;
+  --text-dim:      rgba(251, 247, 239, 0.48);
+
+  --line:          rgba(233, 196, 106, 0.13);
+  --line-strong:   rgba(233, 196, 106, 0.26);
+
+  --accent:        #D7263D;
+  --accent-soft:   rgba(215, 38, 61, 0.18);
+  --accent-glow:   rgba(215, 38, 61, 0.38);
+
+  --v2-ok:         #5BD08F;
+  --v2-ok-bg:      rgba(91, 208, 143, 0.14);
+  --v2-warn:       #F2B84B;
+  --v2-warn-bg:    rgba(242, 184, 75, 0.16);
+  --v2-crit:       #FF5A6B;
+  --v2-crit-bg:    rgba(215, 38, 61, 0.24);
+
+  --hud:           #D7263D;
+  --hud-line:      rgba(233, 196, 106, 0.14);
+
+  --sk-card:       #0F211A;
+  --sk-card-line:  rgba(233, 196, 106, 0.14);
+  --sk-inner:      #142B22;
+  --sk-inner-line: rgba(233, 196, 106, 0.10);
+  --sk-header:     rgba(6, 16, 12, 0.94);
+  --sk-zero-bg:    #11261E;
+}
+
+/* Céu de inverno: brilho quente do vermelho no alto, aurora verde ao fundo e estrelas finas */
+html[data-skin="natal"] body,
+html.rec-netflix[data-skin="natal"]:not([data-mode="light"]) body {
+  background-color: #08140F !important;
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, .55) 50%, transparent 51%),
+    radial-gradient(1px 1px at 37% 9%,  rgba(255, 255, 255, .40) 50%, transparent 51%),
+    radial-gradient(1.4px 1.4px at 63% 14%, rgba(244, 217, 139, .60) 50%, transparent 51%),
+    radial-gradient(1px 1px at 81% 6%,  rgba(255, 255, 255, .45) 50%, transparent 51%),
+    radial-gradient(1px 1px at 92% 22%, rgba(255, 255, 255, .35) 50%, transparent 51%),
+    radial-gradient(ellipse 80% 40% at 18% -8%, rgba(215, 38, 61, 0.16) 0%, transparent 62%),
+    radial-gradient(ellipse 70% 45% at 92% 2%, rgba(31, 111, 74, 0.30) 0%, transparent 60%),
+    linear-gradient(180deg, #0A1913 0%, #08140F 45%, #060F0B 100%) !important;
+  background-attachment: fixed !important;
+}
+
+/* Cabeçalho com leve vidro verde-noite e filete dourado */
+html[data-skin="natal"] header,
+html[data-skin="natal"] .app-bar {
+  border-bottom-color: rgba(233, 196, 106, 0.22) !important;
+}
+
+/* ── Destaque (Hero) ── */
+html.rec-netflix[data-skin="natal"] body.layout-v2 .nf-hero {
+  background:
+    radial-gradient(ellipse 60% 120% at 96% 0%, rgba(215, 38, 61, 0.30) 0%, rgba(215, 38, 61, 0.06) 48%, transparent 72%),
+    radial-gradient(ellipse 50% 90% at 0% 100%, rgba(31, 111, 74, 0.35) 0%, transparent 70%),
+    linear-gradient(120deg, #13291F 0%, #0F211A 55%, #0B1A14 100%);
+  border: 1px solid rgba(233, 196, 106, 0.26);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(244, 217, 139, 0.10);
+  padding-top: 18px;
+}
+html.rec-netflix[data-skin="natal"] body.layout-v2 .nf-hero.nf-hero-crit { border-color: rgba(215, 38, 61, 0.55); }
+/* faixa lateral de bengala doce */
+html.rec-netflix[data-skin="natal"] .nf-hero::before {
+  width: 5px;
+  background: repeating-linear-gradient(-45deg, #D7263D 0 6px, #FBF7EF 6px 12px);
+}
+html.rec-netflix[data-skin="natal"] .nf-n-mark { background: linear-gradient(160deg, #E23A4F, #A8162A); box-shadow: 0 0 0 1px rgba(244, 217, 139, .5); }
+html.rec-netflix[data-skin="natal"] .nf-top-hd b { color: var(--natal-gold); }
+html.rec-netflix[data-skin="natal"] .nf-top-rank { color: var(--natal-gold); }
+html.rec-netflix[data-skin="natal"] .nf-hero-top { background: rgba(6, 16, 12, 0.45); border-color: rgba(233, 196, 106, 0.16); }
+html.rec-netflix[data-skin="natal"] .nf-top-item { background: rgba(251, 247, 239, 0.04); }
+html.rec-netflix[data-skin="natal"] .nf-top-item:hover { background: rgba(233, 196, 106, 0.10); border-color: rgba(233, 196, 106, 0.30); }
+html.rec-netflix[data-skin="natal"] .nf-btn-play { background: #FBF7EF; color: #0B1A14; }
+html.rec-netflix[data-skin="natal"] .nf-btn-play:hover { background: #F4D98B; }
+html.rec-netflix[data-skin="natal"] .nf-btn-info { background: rgba(31, 111, 74, 0.55); color: #FBF7EF; }
+html.rec-netflix[data-skin="natal"] .nf-btn-info:hover { background: rgba(31, 111, 74, 0.75); }
+html.rec-netflix[data-skin="natal"] .nf-chip { background: rgba(251, 247, 239, 0.05); border-color: rgba(233, 196, 106, 0.22); }
+html.rec-netflix[data-skin="natal"] .nf-chip:hover { background: rgba(233, 196, 106, 0.12); }
+
+/* Fio de pisca-pisca no topo do destaque (elemento criado por js/natal.js) */
+.natal-luzes { display: none; }
+html[data-skin="natal"] .natal-luzes {
+  display: flex; justify-content: space-around; align-items: flex-start;
+  position: absolute; left: 10px; right: 10px; top: 0; height: 14px;
+  pointer-events: none; z-index: 1;
+}
+html[data-skin="natal"] .natal-luzes::before {        /* o fio, em leve curva */
+  content: ''; position: absolute; left: 0; right: 0; top: -10px; height: 16px;
+  border-bottom: 1.5px solid rgba(20, 50, 36, 0.95);
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+}
+html[data-skin="natal"] .natal-luzes i {
+  position: relative; display: block; width: 6px; height: 9px; margin-top: 3px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: var(--c); box-shadow: 0 0 6px 1px var(--c);
+  animation: natal-pisca 2.4s ease-in-out infinite; animation-delay: var(--d);
+}
+html[data-skin="natal"] .natal-luzes i::before {     /* bocal */
+  content: ''; position: absolute; left: 1px; top: -2px; width: 4px; height: 3px; border-radius: 1px; background: #2D4A3C;
+}
+@keyframes natal-pisca { 0%, 100% { opacity: 1; } 50% { opacity: .35; box-shadow: 0 0 2px 0 var(--c); } }
+
+/* ── Painéis, cartões e janelas ── */
+html[data-skin="natal"] body.layout-v2 :is(.v2-tile, .v2-kpi, .inbox-section, .v2-timeline, .v2-chart, .mapa-calor) {
+  border-color: rgba(233, 196, 106, 0.14) !important;
+}
+html[data-skin="natal"] .modal-content { border-color: rgba(233, 196, 106, 0.22); }
+html[data-skin="natal"] .modal-header {
+  background-image: linear-gradient(90deg, rgba(215, 38, 61, 0.16), transparent 60%);
+}
+html[data-skin="natal"] ::selection { background: rgba(233, 196, 106, 0.35); color: #fff; }
+
+/* ── Neve (canvas de js/natal.js) ── */
+#natal-neve {
+  position: fixed; inset: 0; width: 100vw; height: 100vh;
+  pointer-events: none; z-index: 940;
+}
+html:not([data-skin="natal"]) #natal-neve { display: none; }
+
+/* ── Letreiro: Papai Noel com o trenó cruzando da direita para a esquerda ── */
+html[data-skin="natal"] .nf-ticker { border-color: rgba(233, 196, 106, 0.28); }
+html[data-skin="natal"] .nf-tk-label { background: rgba(215, 38, 61, 0.16); }
+html[data-skin="natal"] .nf-tk-viewport::after {
+  content: '';
+  position: absolute; top: 50%; left: 0;
+  width: 132px; height: 34px; margin-top: -17px;
+  pointer-events: none; z-index: 2;
+  background: url("../assets/natal-treno.svg") center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55));
+  transform: translateX(calc(100vw + 40px));
+  animation: natal-treno 34s linear infinite 3s;
+}
+@keyframes natal-treno {
+  0%   { transform: translate(var(--natal-ini, 1400px), 2px); }
+  8%   { transform: translate(calc(var(--natal-ini, 1400px) * .78), -3px); }
+  16%  { transform: translate(calc(var(--natal-ini, 1400px) * .56), 3px); }
+  24%  { transform: translate(calc(var(--natal-ini, 1400px) * .34), -3px); }
+  32%  { transform: translate(calc(var(--natal-ini, 1400px) * .12), 3px); }
+  40%  { transform: translate(-150px, -2px); }
+  100% { transform: translate(-150px, -2px); }
+}
+html[data-skin="natal"] .nf-tk-viewport { --natal-ini: 1400px; }
+@media (max-width: 640px) {
+  html[data-skin="natal"] .nf-tk-viewport { --natal-ini: 420px; }
+  html[data-skin="natal"] .nf-tk-viewport::after { width: 108px; height: 28px; margin-top: -14px; animation-duration: 26s; }
+}
+
+/* Quem prefere menos movimento: sem neve, luzes fixas e o trenó parado num canto */
+@media (prefers-reduced-motion: reduce) {
+  #natal-neve { display: none !important; }
+  html[data-skin="natal"] .natal-luzes i { animation: none; }
+  html[data-skin="natal"] .nf-tk-viewport::after { display: none; }
+}
+html[data-skin="natal"] body.high-contrast .natal-luzes,
+html[data-skin="natal"] body.high-contrast #natal-neve { display: none !important; }

@@ -8,12 +8,13 @@
    ══════════════════════════════════════════════════════════════ */
 (function () {
   var KEY = 'sir_mode';
-  var ORDER = ['dark', 'light'];
-  var LABEL = { dark: 'Escuro', light: 'Claro suave' };
-  var ICON  = { dark: 'moon', light: 'sun' };
+  var ORDER = ['dark', 'light', 'natal'];
+  var LABEL = { dark: 'Escuro', light: 'Claro suave', natal: 'Natal' };
+  var ICON  = { dark: 'moon', light: 'sun', natal: 'snowflake' };
   var LIGHT_LEGACY = { light: 1, sepia: 1, lavanda: 1 };
 
   function normalize(v) {
+    if (v === 'natal') return 'natal';   /* v164: terceiro tema (base escura + data-skin) */
     return LIGHT_LEGACY[v] ? 'light' : 'dark';
   }
   function getPref() {
@@ -36,14 +37,15 @@
   }
 
   function apply() {
-    var mode = getPref();
+    var pref = getPref();
+    var mode = pref === 'light' ? 'light' : 'dark';
     var root = document.documentElement;
     root.setAttribute('data-mode', mode);
-    root.setAttribute('data-mode-pref', mode);
-    root.removeAttribute('data-skin');
+    root.setAttribute('data-mode-pref', pref);
+    if (pref === 'natal') root.setAttribute('data-skin', 'natal'); else root.removeAttribute('data-skin');
     root.style.colorScheme = mode;
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', mode === 'light' ? '#ECE8E1' : '#141414');
+    if (meta) meta.setAttribute('content', pref === 'natal' ? '#08140F' : mode === 'light' ? '#ECE8E1' : '#141414');
     updateButton();
   }
 
@@ -56,7 +58,7 @@
       window.showActionToast('Tema: ' + LABEL[next], 'success');
   };
   window.cycleThemeMode = function () {
-    var next = getPref() === 'dark' ? 'light' : 'dark';
+    var next = ORDER[(ORDER.indexOf(getPref()) + 1) % ORDER.length];
     window.setThemeMode(next, false);
   };
 

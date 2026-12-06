@@ -40,6 +40,7 @@ const TOOL_GROUPS = {
 const THEMES = [
   { id: 'dark',  label: 'Escuro',      color: '#E50914', bg: '#141414', dark: true  },
   { id: 'light', label: 'Claro suave', color: '#B8252E', bg: '#ECE8E1', dark: false },
+  { id: 'natal', label: 'Natal',       color: '#D7263D', bg: '#0F211A', dark: true  },
 ];
 
 const VIEW_MODES = [
@@ -134,7 +135,7 @@ function openOtsFidere() {
 
 /* ── Tema (v94: apenas Escuro com vermelho principal e Claro suave) ── */
 function applyTheme(themeId) {
-  const mode = themeId === 'light' ? 'light' : 'dark';
+  const mode = themeId === 'light' || themeId === 'natal' ? themeId : 'dark';
   if (typeof window.setThemeMode === 'function') window.setThemeMode(mode, true);
   else {
     try { localStorage.setItem('sir_mode', mode); } catch (e) {}
