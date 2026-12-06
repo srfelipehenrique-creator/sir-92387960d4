@@ -248,7 +248,7 @@ function renderThemePicker() {
   const container = document.getElementById('theme-swatches');
   if (!container) return;
   const current = typeof window.getThemeModePref === 'function' ? window.getThemeModePref() : 'dark';
-  container.innerHTML = THEMES.map(t => `
+  container.innerHTML = THEMES.filter(t => t.id !== 'natal' || (typeof window.sirNatalLiberado === 'function' && window.sirNatalLiberado())).map(t => `
     <button type="button" class="theme-swatch${t.id === current ? ' theme-active' : ''}"
             onclick="_selectTheme(this,'${t.id}')" title="${t.label}" data-theme-btn="${t.id}" aria-pressed="${t.id === current}">
       <span class="theme-swatch-dot" style="background:${t.bg};box-shadow:0 0 0 4px ${t.color} inset"></span>

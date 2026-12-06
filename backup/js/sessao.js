@@ -64,6 +64,14 @@ function sirPrevia() { return !SIR_PREVIA_DEV || sirNivel() === 'dev'; }
 function sirPreviaAplicar() { if (document.body) document.body.classList.toggle('sir-previa', sirPrevia()); }
 document.addEventListener('DOMContentLoaded', sirPreviaAplicar);
 window.addEventListener('storage', e => { if (!e.key || e.key === LS_SESS) sirPreviaAplicar(); });
+/* v165 — A versão backup (endereço …/backup/) abre só para o nível Desenvolvedor.
+   Os demais voltam para a versão principal, com a mesma sessão (mesmo site). */
+function sirGuardaBackup() {
+  if (!/\/backup(\/|$)/.test(location.pathname)) return;
+  if (!sirSessao() || sirNivel() === 'dev') return;   /* sem sessão: o fluxo normal manda para o login */
+  location.replace(location.pathname.replace(/\/backup(\/.*)?$/, '/'));
+}
+sirGuardaBackup();
 function sirPode(acao) {
   const n = sirNivel();
   const regras = {
@@ -103,6 +111,7 @@ async function sirConferirSessao() {
         const cPend = _sirChamadoPendente(); if (cPend !== null) s.usuario.chamado = cPend;   /* v146 */
         try { localStorage.setItem(LS_SESS, JSON.stringify(s)); localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) {}
         sirAplicarNivel();
+        sirGuardaBackup();
         if (typeof _mcConferirTermos === 'function') _mcConferirTermos();   /* v130 */
         if (mudou && typeof showActionToast === 'function') showActionToast(`Seu nível de acesso agora é ${SIR_NIVEIS[j.usuario.nivel]}`, 'info');
       }
