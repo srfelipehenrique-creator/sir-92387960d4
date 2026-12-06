@@ -221,3 +221,9 @@ html.rec-netflix .nf-hero-meta .nf-clima-city { max-width: 120px; }
   html.rec-netflix .nf-top-hd { font-size: 10px; letter-spacing: 1px; }
   html.rec-netflix .nf-top-item { min-height: 40px; padding: 3px 8px; }
 }
+
+/* v163: Usuários e acessos — as abas (Pendentes, Equipe, Convidar…) eram espremidas até sumir */
+.us-box > .modal-header { flex: none; }
+.us-box > .us-abas { flex: none; min-height: 44px; align-items: stretch; flex-wrap: nowrap; }
+.us-box > .us-abas button { flex: none; }
+.us-box > .us-corpo { flex: 1 1 auto; min-height: 0; }
