@@ -160,9 +160,9 @@ html.rec-netflix .nf-clima-slot { margin-left: 0; }
 html.rec-netflix .nf-clima { min-height: 24px; padding: 1px 9px; font-size: 11.5px; }
 html.rec-netflix .nf-hero-title { font-size: clamp(21px, 2.1vw, 30px); line-height: 1.06; }
 html.rec-netflix .nf-hero-sub { font-size: 12px; line-height: 1.3; }
-/* RAL e REC em duas colunas, com divisória */
-html.rec-netflix .nf-hero-sla { display: grid; grid-template-columns: 1fr 1fr; gap: 0; align-items: center; }
-html.rec-netflix .nf-hero-sla .nf-sla-item { min-width: 0; gap: 8px; padding: 0 10px; }
+/* RAL e REC lado a lado, juntos à esquerda, com divisória (v166: sem esticar pela largura do hero) */
+html.rec-netflix .nf-hero-sla { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 0; align-items: center; }
+html.rec-netflix .nf-hero-sla .nf-sla-item { min-width: 0; gap: 8px; padding: 0 16px; }
 html.rec-netflix .nf-hero-sla .nf-sla-item:first-child { padding-left: 0; }
 html.rec-netflix .nf-hero-sla .nf-sla-item + .nf-sla-item { border-left: 1px solid var(--line-strong); }
 html.rec-netflix .nf-sla-pct { font-size: 20px; line-height: 1; }
