@@ -257,3 +257,8 @@ body.mp-full-on::after { content: ''; position: fixed; inset: 0; background: rgb
 }
 @media (max-width: 380px) { .mapa-calor .mp-sel { font-size: 11px; padding: 0 13px 0 5px; } }
 .mapa-calor .mp-rodape { padding: 4px 10px; }
+
+/* v174 — cidade + UF na janela de endereço */
+.mpe-cid { display: flex; gap: 6px; margin: 6px 0 4px; }
+.mpe-cid .mpe-uf { width: 78px; flex: 0 0 auto; }
+.mpe-cid input { flex: 1; min-width: 0; }
