@@ -9,17 +9,17 @@ const LS_VIEW_MODE  = 'sir_view_mode';
    oculto: true → o botão sai do menu, mas tudo continua no código.
    Para trazer de volta, basta apagar o "oculto: true" da linha. */
 const TOOLBAR_DEFS_TODOS = [
-  { id: 'cfg-torpedos',   label: 'Torpedos',   icon: 'megaphone',    onclick: 'openTorpedos()',     visible: true, group: 'incidente' },
-  { id: 'cfg-mascaras',   label: 'Máscaras',   icon: 'bot',          onclick: 'openMascaras()',     visible: true, group: 'incidente' },
+  { id: 'cfg-torpedos',   label: 'Torpedos',   icon: 'megaphone',    onclick: 'openTorpedos()',     visible: true, group: 'incidente', oculto: true }  /* v172: fora do menu a pedido */,
+  { id: 'cfg-mascaras',   label: 'Máscaras',   icon: 'bot',          onclick: 'openMascaras()',     visible: true, group: 'incidente', oculto: true }  /* v172: fora do menu a pedido */,
   { id: 'cfg-qualidade',  label: 'Qualidade',  icon: 'shield-alert', onclick: 'openQualidade()',    visible: true, group: 'incidente' },
-  { id: 'cfg-scripts',    label: 'Textos',     icon: 'pen-line',     onclick: 'openScripts()',      visible: true, group: 'consulta'  },
+  { id: 'cfg-scripts',    label: 'Textos',     icon: 'pen-line',     onclick: 'openScripts()',      visible: true, group: 'consulta', oculto: true }  /* v172: fora do menu a pedido */,
   { id: 'cfg-historico',  label: 'Histórico',  icon: 'archive',      onclick: 'openHistorico()',    visible: true, group: 'consulta'  },
   { id: 'cfg-siglas',     label: 'Siglas',     icon: 'book-open',    onclick: 'openSiglas()',       visible: true, group: 'consulta', oculto: true },  /* v65: fora do menu — as siglas seguem na busca de ENDEREÇOS */
   { id: 'cfg-nodes',      label: 'ENDEREÇOS', icon: 'map-pinned', onclick: 'openNodes()',   visible: true, group: 'consulta'  },
   { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta' },
   { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', previa: true },  /* v157: escala dos técnicos (Gestor para cima) */
   { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster' },  /* v152: só Gestor Master para cima */
-  { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util'      },
+  { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util', oculto: true }  /* v172: fora do menu a pedido */,
 ];
 const TOOLBAR_DEFS = TOOLBAR_DEFS_TODOS.filter(d => !d.oculto);
 /* v152: botões com nível mínimo (Relatórios) — some para quem está abaixo */
