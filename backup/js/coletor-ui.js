@@ -78,7 +78,7 @@ async function _colRefreshStatus() {
   const el = document.getElementById('col-status');
   if (!el) return;
   let s = null;
-  try { s = await fetch(_colUrl() + '/', { cache: 'no-store' }).then(r => r.json()); } catch (e) {}
+  try { s = await fetch(_colUrl() + '/', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: _colKey() }) }).then(r => r.json()); } catch (e) {}
   const wait = document.getElementById('col-wait');
   if (!s) {
     el.className = 'col-status bad';

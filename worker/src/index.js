@@ -1112,7 +1112,12 @@ export default {
       const v = await getVapid(env);
       return json({ publicKey: v.publicKey }, 200, h);
     }
-    if (req.method === 'GET' && url.pathname === '/') {
+    /* v168: a página inicial aberta só diz que o servidor está no ar;
+       a situação completa (coletor, erros, últimas notificações) exige login (POST / {key}) */
+    if (req.method === 'GET' && url.pathname === '/') return json({ ok: true }, 200, h);
+    if (req.method === 'POST' && url.pathname === '/') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
       const st = await hotGet(env, 'state');
       const le = await hotGet(env, 'lasterr');
       const subs = (await env.SIR_KV.list({ prefix: 'sub:' })).keys.length;
@@ -1125,7 +1130,13 @@ export default {
                     envios: ((await hotGet(env, 'pushlog')) || []).map(x => ({ em: new Date(x.at).toISOString(), servico: x.host, status: x.status, motivo: x.reason, titulo: x.title })) }, 200, h);
     }
     /* Diagnóstico: roda a verificação agora e devolve só contagens (sem dados de tickets) */
-    if (req.method === 'GET' && url.pathname === '/diag') {
+    /* v168: diagnóstico e reimportação dos nodes só para o Desenvolvedor (POST {key}) */
+    if (url.pathname === '/diag' || url.pathname === '/nodes/refresh') {
+      if (req.method !== 'POST') return json({ error: 'use POST com a chave' }, 405, h);
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      if (!(await authorizedNivel(env, body.key, ['dev']))) return json({ error: 'chave' }, 403, h);
+    }
+    if (url.pathname === '/diag') {
       const t0 = Date.now();
       try { const r = await check(env); return json({ ok: true, ...r, ms: Date.now() - t0 }, 200, h); }
       catch (e) { return json({ ok: false, erro: String(e && e.message || e), ms: Date.now() - t0 }, 200, h); }
@@ -1186,7 +1197,7 @@ export default {
       const kp = await getNodesKeypair(env);
       return json({ publicKey: kp.publicKey }, 200, h);
     }
-    if (req.method === 'GET' && url.pathname === '/nodes/refresh') {
+    if (url.pathname === '/nodes/refresh') {
       try { const r = await importNodesFromGithub(env, true); return json({ ok: true, ...r }, 200, h); }
       catch (e) { return json({ ok: false, erro: String(e && e.message || e) }, 200, h); }
     }
