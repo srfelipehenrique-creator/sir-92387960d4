@@ -104,19 +104,81 @@ async function exportBackup() {
   }
 }
 
+/* v171 — Conferência do arquivo antes de restaurar:
+   1º clique lê e confere o arquivo e mostra o que vai ser trocado; 2º clique (Confirmar) grava. */
+const BK_MAX_BYTES = 20 * 1024 * 1024;
+const BK_ROTULO = {
+  sir_minhas_areas: 'Minhas áreas', sir_presets: 'Seleções rápidas', minha_central_scripts: 'Textos prontos',
+  minhas_variacoes_bw: 'Máscaras', usuario_nome_bw: 'Nome nas máscaras', cop_rede_premium_data: 'Torpedos',
+  sir_sound_enabled: 'Alerta sonoro', sir_high_contrast: 'Alto contraste', sir_compact: 'Densidade',
+  cop_checklist_templates: 'Checklists (modelos)', cop_checklist_active: 'Checklists (em uso)',
+  sir_table_state_v5: 'Estado das tabelas', sir_inbox_state_v5: 'Novas entradas', sir_ticket_state_v5: 'Classificação e notas dos tickets',
+};
+let _bkPendente = null;
+
+function _bkConferir(backup) {
+  const erros = [], ok = {};
+  if (!backup || typeof backup !== 'object' || Array.isArray(backup)) throw new Error('Arquivo inválido');
+  if (!backup.version || !Number.isFinite(+backup.ts) || +backup.ts < Date.parse('2024-01-01') || +backup.ts > Date.now() + 86400000)
+    throw new Error('Arquivo inválido (sem versão ou data)');
+  const ls = backup.localStorage;
+  if (ls != null && (typeof ls !== 'object' || Array.isArray(ls))) throw new Error('Arquivo inválido (dados)');
+  for (const [k, v] of Object.entries(ls || {})) {
+    if (!BACKUP_LS_KEYS.includes(k)) { erros.push(`ignorado: ${k}`); continue; }
+    if (typeof v !== 'string' || v.length > 5 * 1024 * 1024) { erros.push(`ignorado: ${BK_ROTULO[k] || k} (formato)`); continue; }
+    /* valores que o painel guarda como JSON precisam continuar sendo JSON válido */
+    if (/^[\[{]/.test(v.trim())) { try { JSON.parse(v); } catch (e) { erros.push(`ignorado: ${BK_ROTULO[k] || k} (corrompido)`); continue; } }
+    ok[k] = v;
+  }
+  let hist = [];
+  if (backup.historico != null) {
+    if (!Array.isArray(backup.historico)) throw new Error('Arquivo inválido (históricos)');
+    hist = backup.historico.filter(h => h && typeof h === 'object' && !Array.isArray(h))
+      .map(h => ({ designacao: String(h.designacao ?? '').slice(0, 300), observacao: String(h.observacao ?? '').slice(0, 1000),
+                   texto: String(h.texto ?? '').slice(0, 50000), ts: Number.isFinite(+h.ts) ? +h.ts : Date.now() }))
+      .slice(0, 5000);
+    if (hist.length < backup.historico.length) erros.push(`${backup.historico.length - hist.length} histórico(s) ignorado(s)`);
+  }
+  if (!Object.keys(ok).length && !hist.length) throw new Error('O arquivo não tem nada para restaurar');
+  return { ts: +backup.ts, ok, hist, erros };
+}
+
+function _bkResumoHTML(c) {
+  const e = typeof escapeHtml === 'function' ? escapeHtml : String;
+  const itens = Object.keys(c.ok).map(k => `<li>${e(BK_ROTULO[k] || k)}${localStorage.getItem(k) !== null ? ' <small>(substitui o atual)</small>' : ''}</li>`);
+  if (c.hist.length) itens.push(`<li>Históricos: ${c.hist.length} <small>(substitui os ${'atuais'})</small></li>`);
+  return `<div class="bk-resumo" role="status"><b>Backup de ${e(new Date(c.ts).toLocaleString('pt-BR'))} — vai trocar:</b><ul>${itens.join('')}</ul>${
+    c.erros.length ? `<p class="backup-warn">${c.erros.slice(0, 6).map(e).join('<br>')}${c.erros.length > 6 ? '<br>…' : ''}</p>` : ''}</div>`;
+}
+
 async function importBackup() {
   const fileInput = document.getElementById('backup-file-input');
   const file = fileInput.files[0];
   if (!file) return;
 
   const btn = document.getElementById('btn-import-backup');
-  const origText = btn.textContent;
-  btn.disabled = true; btn.textContent = 'Restaurando...';
+  btn.disabled = true;
 
   try {
-    if (file.size > 50 * 1024 * 1024) throw new Error('Arquivo grande demais');
-    const text = await file.text();
-    let backup = JSON.parse(text);
+    /* 2º clique: grava o que já foi conferido */
+    if (_bkPendente && _bkPendente.file === file) {
+      const c = _bkPendente.c; _bkPendente = null;
+      btn.textContent = 'Restaurando...';
+      for (const [k, v] of Object.entries(c.ok)) localStorage.setItem(k, v);
+      if (c.hist.length) {
+        await dbClearHistorico();
+        for (const h of c.hist) await dbSaveHistorico(h);
+      }
+      showActionToast(`Backup de ${new Date(c.ts).toLocaleString('pt-BR')} restaurado! Recarregando...`, 'success');
+      setTimeout(() => location.reload(), 1800);
+      return;
+    }
+
+    /* 1º clique: confere o arquivo */
+    if (file.size > BK_MAX_BYTES) throw new Error('Arquivo grande demais (máx. 20 MB)');
+    btn.textContent = 'Conferindo...';
+    let backup;
+    try { backup = JSON.parse(await file.text()); } catch (e) { throw new Error('O arquivo não é um backup do SIR'); }
 
     if (backup && backup.formato === BACKUP_FORMATO) {
       const inp = document.getElementById('backup-senha-imp');
@@ -126,28 +188,17 @@ async function importBackup() {
       if (inp) inp.value = '';
     }
 
-    if (!backup || !backup.version || !backup.ts) throw new Error('Arquivo inválido');
-
-    /* Restaura só as chaves conhecidas do backup (um arquivo alterado não grava outras coisas no aparelho) */
-    if (backup.localStorage && typeof backup.localStorage === 'object') {
-      Object.entries(backup.localStorage).forEach(([k, v]) => { if (BACKUP_LS_KEYS.includes(k) && typeof v === 'string') localStorage.setItem(k, v); });
-    }
-
-    /* Restore historico → IndexedDB */
-    if (Array.isArray(backup.historico) && backup.historico.length) {
-      await dbClearHistorico();
-      for (const h of backup.historico) {
-        const { id: _id, ...data } = h;
-        await dbSaveHistorico(data);
-      }
-    }
-
-    const dt = new Date(backup.ts).toLocaleString('pt-BR');
-    showActionToast(`Backup de ${dt} restaurado! Recarregando...`, 'success');
-    setTimeout(() => location.reload(), 1800);
+    const c = _bkConferir(backup);
+    _bkPendente = { file, c };
+    let box = document.getElementById('bk-resumo');
+    if (!box) { box = document.createElement('div'); box.id = 'bk-resumo'; btn.insertAdjacentElement('beforebegin', box); }
+    box.innerHTML = _bkResumoHTML(c);
+    btn.textContent = '✓ Confirmar restauração';
+    btn.disabled = false;
   } catch(e) {
+    _bkPendente = null;
     showActionToast('Erro ao restaurar: ' + e.message, 'error');
-    btn.disabled = false; btn.textContent = origText;
+    btn.disabled = false; btn.textContent = '↺ Restaurar Backup';
   }
 }
 
@@ -158,6 +209,9 @@ function handleBackupFileSelect() {
   const file      = fileInput.files[0];
   if (!file) return;
   label.textContent = file.name;
+  _bkPendente = null;
+  const box = document.getElementById('bk-resumo'); if (box) box.remove();
+  btn.textContent = '↺ Restaurar Backup';
   btn.disabled = false;
 }
 

@@ -84,6 +84,23 @@ function sirPode(acao) {
   return !!(regras[acao] && regras[acao].includes(n));
 }
 
+/* v171: computador compartilhado — sai e apaga tudo o que o SIR guardou neste navegador
+   (preferências, notas locais, scripts, históricos, torpedos, cópia dos tickets e cache offline).
+   Vale para a principal e a backup, que dividem o mesmo armazenamento. */
+async function sirSairLimpar() {
+  if (!confirm('Sair e apagar TODOS os dados do SIR guardados neste aparelho?\n\nScripts, históricos, torpedos, máscaras, preferências e a cópia dos tickets serão apagados daqui (vale também para a versão principal). O que fica no servidor (conta, notas compartilhadas, lixeira) não muda.\n\nSe quiser guardar algo, exporte o backup antes.')) return;
+  const s = sirSessao();
+  if (s && typeof SIR_PUSH_URL === 'string') {
+    try { await fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/sair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }), keepalive: true }); } catch (e) {}
+  }
+  try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
+  try { localStorage.clear(); } catch (e) {}
+  try { sessionStorage.clear(); } catch (e) {}
+  try { if (typeof DB_NAME === 'string') indexedDB.deleteDatabase(DB_NAME); } catch (e) {}
+  try { if (window.caches) for (const k of await caches.keys()) if (/^sir-/.test(k)) await caches.delete(k); } catch (e) {}
+  location.replace('pages/login.html?sair=1&motivo=limpo');
+}
+
 function sirSair(motivo) {
   const s = sirSessao();
   if (s && typeof SIR_PUSH_URL === 'string') {
@@ -185,7 +202,8 @@ function _sirMenuConta() {
     </div>
     ${sirPode('usuarios') ? `<button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirUsuarios(_sirPend ? 'pend' : '');"><i data-lucide="users"></i><span>Usuários e acessos</span>${_sirPend ? `<b class="menu-pend" aria-label="${_sirPend} cadastro(s) aguardando aprovação">${_sirPend}</b>` : ''}</button>` : ''}
     <button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirMeusDados();"><i data-lucide="user-cog"></i><span>Minha conta</span></button>
-    <button type="button" class="menu-layout-opt" onclick="sirSair()"><i data-lucide="log-out"></i><span>Sair</span></button>`;
+    <button type="button" class="menu-layout-opt" onclick="sirSair()"><i data-lucide="log-out"></i><span>Sair</span></button>
+    <button type="button" class="menu-layout-opt" onclick="sirSairLimpar()" title="Para computador compartilhado: sai e apaga tudo o que o SIR guardou neste aparelho"><i data-lucide="eraser"></i><span>Sair e apagar dados deste aparelho</span></button>`;
   if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(box.querySelectorAll('[data-lucide]')) });
 }
 

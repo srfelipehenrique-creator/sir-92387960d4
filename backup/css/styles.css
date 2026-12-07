@@ -1977,3 +1977,10 @@ button:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); }
   .label-top { color: #333 !important; }
   .col-title { color: #111 !important; }
 }
+
+/* v171 — resumo da conferência do backup antes de restaurar */
+.bk-resumo { font-size: 12px; color: var(--text-muted); background: var(--bg-elevated, rgba(255,255,255,.04)); border: 1px solid var(--border, rgba(255,255,255,.1)); border-radius: 8px; padding: 10px 12px; margin: 6px 0 8px; }
+.bk-resumo b { color: var(--text, inherit); }
+.bk-resumo ul { margin: 6px 0 0 18px; padding: 0; }
+.bk-resumo li { margin: 2px 0; }
+.bk-resumo small { color: var(--text-dim); }
