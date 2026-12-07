@@ -526,3 +526,23 @@ tr.vide-head-oculto { display: none !important; }
 .hfc-srv-pend { color: #fbbf24; border-color: rgba(251,191,36,.4); }
 .hfc-srv-erro { color: #f87171; border-color: rgba(248,113,113,.45); }
 html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] .hfc-srv-pend { color: #92400e; } html[data-mode="light"] .hfc-srv-erro { color: #b91c1c; }
+
+/* ══ v183 — Cartão: tudo alinhado à esquerda ══
+   [bolinha] [CF] [classificação por extenso / número]  ·  SLA logo abaixo, à esquerda */
+.tag-extenso { display: none; }
+#modal-overlay.v2-cards tr.ticket-row { align-items: flex-end; }
+#modal-overlay.v2-cards tr.ticket-row td:nth-child(1) { align-self: flex-end; padding-bottom: 1px !important; }
+#modal-overlay.v2-cards tr.ticket-row td:nth-child(2) { align-self: flex-end; padding-bottom: 2px !important; }
+#modal-overlay.v2-cards tr.ticket-row td:nth-child(3) { white-space: normal; }
+#modal-overlay.v2-cards .tag-extenso {
+  display: table; margin: 0 0 4px; padding: 2px 8px; border: 0; border-radius: 6px; cursor: pointer;
+  font-family: var(--font-sans); font-size: 10.5px; font-weight: 800; letter-spacing: .4px; line-height: 1.3;
+  text-transform: uppercase; white-space: nowrap;
+}
+#modal-overlay.v2-cards .tag-extenso:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+#modal-overlay.v2-cards td.sla-col .tag-pill { display: none; }   /* já aparece acima do número */
+#modal-overlay.v2-cards tr.ticket-row td:nth-child(6) {
+  order: 4; flex: 1 1 100%; margin-left: 0; max-width: none; text-align: left; justify-self: start;
+}
+#modal-overlay.v2-cards tr.ticket-row td:nth-child(6) .sla-badge { margin-left: 0; }
+@media (pointer: coarse) { #modal-overlay.v2-cards .tag-extenso { padding: 6px 10px; } }
