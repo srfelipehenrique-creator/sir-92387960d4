@@ -262,3 +262,18 @@ body.mp-full-on::after { content: ''; position: fixed; inset: 0; background: rgb
 .mpe-cid { display: flex; gap: 6px; margin: 6px 0 4px; }
 .mpe-cid .mpe-uf { width: 78px; flex: 0 0 auto; }
 .mpe-cid input { flex: 1; min-width: 0; }
+
+/* v178 — evento avulso (sem ticket) */
+.mp-pin-avul { background: #f59e0b; }
+.mp-pop-avul { background: #b45309; }
+.mp-novo {
+  border: 1px solid var(--line); background: transparent; color: var(--text-main); border-radius: 8px;
+  height: 30px; padding: 0 10px; cursor: pointer; font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.mp-novo:hover { background: var(--bg-hover); }
+.mp-novo:focus-visible, .mp-pop-edit:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.mpe-avul { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.mp-pop-edit { margin-top: 4px; font-size: 11px; padding: 3px 8px; border-radius: 6px; border: 1px solid #d1d5db; background: #fff; color: #1f2937; cursor: pointer; }
+.mp-pop-edit:hover { background: #f3f4f6; }
+@media (pointer: coarse) { .mp-novo { min-height: 44px; } .mp-pop-edit { min-height: 36px; } }
+.mpe-avul[hidden] { display: none; }

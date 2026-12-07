@@ -36,13 +36,13 @@ const _mp = { itens: {}, carregado: false, local: false, mapa: null, calor: null
 
 /* ── Utilitários ── */
 /* v150: o mapa também aceita HFC e Qualidade, além de RAL e REC */
-const _MP_TKS = { rec: 'rec', hfc: 'hfc', qual: 'qual' };
+const _MP_TKS = { rec: 'rec', hfc: 'hfc', qual: 'qual', avul: 'avul' };   /* v178: avul = evento sem ticket */
 const _mpId = (tk, ticket) => `${_MP_TKS[tk] || 'ral'}:${String(ticket || '').trim()}`;
 const _mpTkDoId = id => { const p = String(id || '').split(':')[0]; return _MP_TKS[p] || 'ral'; };
 /* v150: "3 RAL · 1 REC · 2 HFC · 1 Qualidade" — só os tipos presentes */
-const _MP_TK_NOME = { ral: 'RAL', rec: 'REC', hfc: 'HFC', qual: 'Qualidade' };
+const _MP_TK_NOME = { ral: 'RAL', rec: 'REC', hfc: 'HFC', qual: 'Qualidade', avul: 'Avulso' };
 function _mpResumoTipos(lista) {
-  return ['ral', 'rec', 'hfc', 'qual']
+  return ['ral', 'rec', 'hfc', 'qual', 'avul']
     .map(tk => [tk, lista.filter(x => x.tk === tk).length])
     .filter(([, n]) => n > 0)
     .map(([tk, n]) => `${n} ${_MP_TK_NOME[tk]}`)
@@ -139,6 +139,7 @@ function abrirEnderecoEvento(btn) {
   _mpAtual = { id, tk, item, escolhido: salvo ? { lat: salvo.lat, lon: salvo.lon, achado: salvo.achado } : null };
 
   const ov = _mpJanela();
+  ov.querySelector('.mpe-avul').hidden = true;
   ov.querySelector('.mpe-tit').textContent = `${tk.toUpperCase()} ${item.ticket}`;
   ov.querySelector('.mpe-sub').textContent = [item.cfOrigem && 'CF ' + item.cfOrigem, item.designacao, item.abertura].filter(Boolean).join(' · ');
   ov.querySelector('#mpe-q').value = salvo ? salvo.end : '';
@@ -153,6 +154,39 @@ function abrirEnderecoEvento(btn) {
   ov.classList.add('active');
   setTimeout(() => ov.querySelector('#mpe-q').focus(), 60);
 }
+/* v178 — Evento avulso: inserido direto no mapa, sem ticket. Mesma janela e mesmas funções
+   (busca de endereço, cidade, classificação, prévia, remover); pede descrição e CF opcional. */
+function mapaNovoEvento(idExistente) {
+  const salvo = idExistente ? _mp.itens[idExistente] : null;
+  const id = salvo ? idExistente : 'avul:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  _mpAtual = { id, tk: 'avul', avulso: true, item: { ticket: '', designacao: '', cfOrigem: '', abertura: '' },
+               escolhido: salvo ? { lat: salvo.lat, lon: salvo.lon, achado: salvo.achado } : null, dtSalvo: salvo ? salvo.dt : 0 };
+  const ov = _mpJanela();
+  ov.querySelector('.mpe-avul').hidden = false;
+  ov.querySelector('.mpe-tit').textContent = salvo ? 'Evento avulso' : 'Novo evento avulso';
+  ov.querySelector('.mpe-sub').textContent = 'Não vinculado a nenhum ticket';
+  ov.querySelector('#mpe-avul-desc').value = salvo ? (salvo.desig || salvo.ticket || '') : '';
+  ov.querySelector('#mpe-avul-cf').value = salvo ? (salvo.cf || '') : '';
+  ov.querySelector('#mpe-q').value = salvo ? salvo.end : '';
+  ov.querySelector('#mpe-cidade').value = '';
+  ov.querySelector('#mpe-uf').value = 'RJ';
+  _mpCidadeUF();
+  ov.querySelector('#mpe-classe').value = (salvo && salvo.classe) || '';
+  ov.querySelector('.mpe-res').innerHTML = salvo ? '' : '<div class="mpe-dica">Descreva o evento, digite o endereço (ou o CEP) e toque em Buscar.</div>';
+  ov.querySelector('.mpe-del').hidden = !salvo;
+  ov.querySelector('.mpe-quem').textContent = salvo ? `Salvo em ${_mpDataTxt(salvo.at)}${salvo.by ? ' por ' + salvo.by : ''}` : '';
+  _mpMostrarEscolha();
+  ov.classList.add('active');
+  setTimeout(() => ov.querySelector(salvo ? '#mpe-q' : '#mpe-avul-desc').focus(), 60);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-mp-editar]');
+  if (!b) return;
+  e.preventDefault();
+  if (_mp.mapa) _mp.mapa.closePopup();
+  mapaNovoEvento(b.dataset.mpEditar);
+});
+
 /* v174: cidades oficiais do IBGE (RJ/ES) — sugestões e cidade junto na busca */
 function _mpCidadeUF() {
   const uf = document.getElementById('mpe-uf')?.value || 'RJ';
@@ -183,6 +217,13 @@ function _mpJanela() {
       <button class="modal-close-btn" onclick="fecharEnderecoEvento()" aria-label="Fechar">&times;</button>
     </div>
     <div class="mpe-body">
+      <div class="mpe-avul" hidden>
+        <label class="mpe-classe-lbl" for="mpe-avul-desc">Descrição do evento *</label>
+        <input type="text" id="mpe-avul-desc" class="mpe-input" maxlength="120" placeholder="Ex.: Poste caído na Av. Brasil" autocomplete="off">
+        <label class="mpe-classe-lbl" for="mpe-avul-cf">CF (opcional)</label>
+        <select id="mpe-avul-cf" class="mpe-input"><option value="">— Sem CF —</option>${Object.entries(REGIONS).map(([rn, cfs]) =>
+          `<optgroup label="${escapeHtml(rn)}">${Object.keys(cfs).map(cf => `<option value="${escapeHtml(cf)}">${escapeHtml(cf)}</option>`).join('')}</optgroup>`).join('')}</select>
+      </div>
       <form class="mpe-busca" onsubmit="event.preventDefault(); _mpBuscar();">
         <input type="search" id="mpe-q" class="mpe-input" placeholder="Endereço do evento ou CEP" autocomplete="off" aria-label="Endereço do evento">
         <button type="submit" class="mpe-btn mpe-btn-pri">Buscar</button>
@@ -297,6 +338,25 @@ async function _mpMostrarEscolha() {
 async function _mpSalvarAtual() {
   const a = _mpAtual; if (!a || !a.escolhido) return;
   const ov = _mpJanela(), btn = ov.querySelector('.mpe-salvar');
+  if (a.avulso) {   /* v178 */
+    const desc = ov.querySelector('#mpe-avul-desc').value.trim();
+    if (!desc) { ov.querySelector('#mpe-avul-desc').focus(); if (typeof showActionToast === 'function') showActionToast('Escreva a descrição do evento', 'error'); return; }
+    btn.disabled = true; btn.textContent = 'Salvando…';
+    try {
+      await _mpSalvar(a.id, {
+        ticket: desc.slice(0, 40), desig: desc, cf: ov.querySelector('#mpe-avul-cf').value || '',
+        end: ov.querySelector('#mpe-q').value.trim(), achado: a.escolhido.achado || '',
+        lat: a.escolhido.lat, lon: a.escolhido.lon, classe: ov.querySelector('#mpe-classe').value || '',
+        dt: a.dtSalvo || Date.now(),
+      });
+      fecharEnderecoEvento();
+      if (typeof showActionToast === 'function') showActionToast('Evento avulso no mapa de calor', 'success');
+      mapaFocar(a.id);
+    } catch (e) {
+      if (typeof showActionToast === 'function') showActionToast('Não foi possível salvar: ' + (e.message === 'chave' ? 'chave de acesso inválida' : e.message), 'error');
+    } finally { btn.textContent = 'Salvar no mapa'; btn.disabled = false; }
+    return;
+  }
   btn.disabled = true; btn.textContent = 'Salvando…';
   try {
     await _mpSalvar(a.id, {
@@ -368,6 +428,7 @@ function _mpPainelHTML() {
   return `<div class="mp-head">
       <div class="mp-tit"><span class="mp-dot" aria-hidden="true"></span>Mapa de calor <small class="mp-qtd"></small></div>
       <div class="mp-head-btns">
+        <button type="button" class="mp-novo" title="Inserir um evento direto no mapa, sem vincular a um ticket" aria-label="Inserir evento no mapa"><span aria-hidden="true">＋</span> Evento</button>
         <button type="button" class="v2-charts-toggle mp-toggle" aria-expanded="true" aria-controls="mp-corpo" title="Recolher ou expandir o Mapa de calor">▾ Recolher</button>
         <button type="button" class="mp-ico" onclick="mapaTelaCheia()" title="Ver em tela cheia" aria-label="Ver mapa em tela cheia">⤢</button>
       </div>
@@ -387,7 +448,7 @@ function _mpPainelHTML() {
     </div>
     <div class="mp-map"><div class="mp-vazio">Carregando mapa…</div><button type="button" class="mp-toque" hidden>Toque para mover o mapa</button></div>
     <div class="mp-rodape">
-      <span class="mp-leg"><i class="mp-pin mp-pin-ral"></i>RAL <i class="mp-pin mp-pin-rec"></i>REC <i class="mp-pin mp-pin-hfc"></i>HFC <i class="mp-pin mp-pin-qual"></i>Qualidade <i class="mp-pin mp-pin-mix"></i>Vários <i class="mp-leg-risco" aria-hidden="true">⚠</i>Área de risco <i class="mp-leg-energia" aria-hidden="true">⚡</i>Sem energia</span>
+      <span class="mp-leg"><i class="mp-pin mp-pin-ral"></i>RAL <i class="mp-pin mp-pin-rec"></i>REC <i class="mp-pin mp-pin-hfc"></i>HFC <i class="mp-pin mp-pin-qual"></i>Qualidade <i class="mp-pin mp-pin-avul"></i>Avulso <i class="mp-pin mp-pin-mix"></i>Vários <i class="mp-leg-risco" aria-hidden="true">⚠</i>Área de risco <i class="mp-leg-energia" aria-hidden="true">⚡</i>Sem energia</span>
       <span class="mp-escala" title="Cor do calor pela quantidade de eventos no mesmo local">1<i></i>${MAPA_CALOR_MAX}+</span>
       <span class="mp-info"></span>
     </div>
@@ -433,6 +494,7 @@ function _mpPainel() {
     _mpDesenhar(true);
   });
   sec.addEventListener('click', e => {
+    if (e.target.closest('.mp-novo')) { mapaNovoEvento(); return; }   /* v178 */
     if (e.target.closest('.mp-toggle')) { SirStore.set('mapaFechado', SirStore.get('mapaFechado') === '1' ? '0' : '1'); _mpAplicarFechado(sec); return; }
     const b = e.target.closest('.mp-seg button'); if (!b) return;
     const grupo = b.parentNode.dataset.mp;
@@ -557,10 +619,11 @@ function _mpPopupHTML(g) {
     ${n > 1 ? `<div class="mp-pop-h"><b>${n} eventos neste local</b> <span class="mp-pop-cf">${_mpResumoTipos(g.itens)}</span></div>` : ''}
     <div class="mp-pop-l">📍 ${escapeHtml(end)}</div>
     <div class="mp-pop-lista">${g.itens.map(x => `<div class="mp-pop-it">
-      <div><b class="mp-pop-tk mp-pop-${x.tk}">${x.tk.toUpperCase()}</b> <b>${escapeHtml(x.ticket)}</b>${x.cf ? ` <span class="mp-pop-cf">CF ${escapeHtml(x.cf)}</span>` : ''}</div>
+      <div><b class="mp-pop-tk mp-pop-${x.tk}">${x.tk === 'avul' ? 'AVULSO' : x.tk.toUpperCase()}</b> <b>${escapeHtml(x.ticket)}</b>${x.cf ? ` <span class="mp-pop-cf">CF ${escapeHtml(x.cf)}</span>` : ''}</div>
       ${x.desig ? `<div class="mp-pop-l">${escapeHtml(x.desig)}</div>` : ''}
       ${x.classe ? `<div class="mp-pop-l"><b class="mp-pop-classe">${escapeHtml(x.classe)}</b></div>` : ''}
-      <div class="mp-pop-s">Abertura: ${_mpDataTxt(x.dt)}${x.by ? ` · marcado por ${escapeHtml(x.by)}` : ''}</div>
+      <div class="mp-pop-s">${x.tk === 'avul' ? 'Inserido' : 'Abertura'}: ${_mpDataTxt(x.dt)}${x.by ? ` · marcado por ${escapeHtml(x.by)}` : ''}</div>
+      ${x.tk === 'avul' ? `<button type="button" class="mp-pop-edit" data-mp-editar="${escapeHtml(x.id)}">Editar / remover</button>` : ''}
     </div>`).join('')}</div>
   </div>`;
 }

@@ -8,7 +8,8 @@
      copiar, associar, filtro e CSV. Lista em modalData.ral['H:<área>'].
    - Se o OUTAGE já existe, só as informações são atualizadas (notas,
      classificação e registros ficam). "Encerrar" tira o OUTAGE da tela.
-   - Guardado neste aparelho (sir_hfc_v1).
+   - Guardado neste aparelho (sir_hfc_v1) e, desde a v178, no servidor:
+     todos veem os OUTAGEs inseridos por qualquer pessoa (hfcSincronizar).
    ══════════════════════════════════════════════════════════════ */
 
 const HKEY = 'H:';
@@ -69,14 +70,17 @@ function salvarHfc(d) {
     designacao: d.designacao.trim() || (ant ? ant.designacao : ''),
     abertura: d.abertura.trim() || (ant ? ant.abertura : ''),
     extra: HFC_TIPOS[d.tipo] ? d.tipo : (ant ? ant.extra : 'PERFORMANCE'),
-    by: ant ? ant.by : (localStorage.getItem('sir_user_name') || ''), at: ant ? ant.at : Date.now(), et: ant ? Date.now() : undefined
+    by: ant ? ant.by : (localStorage.getItem('sir_user_name') || ''), at: ant ? ant.at : Date.now(), et: ant ? Date.now() : undefined,
+    srv: false   /* v178: ainda não enviado ao servidor */
   };
   /* Notas, classificação e registros continuam no OUTAGE */
   if (ant && typeof setIdentityAlias === 'function')
     setIdentityAlias(makeIdentityRaw('ral', _hfcItem(novo)), makeIdentity('ral', _hfcItem(ant)));
   st.items = st.items.filter(r => r !== ant);
   st.items.push(novo);
+  if (st.del) st.del = st.del.filter(x => x !== ticket);   /* v178: reinserido depois de encerrar */
   _hfcWrite(st);
+  hfcSincronizar();   /* v178: envia para a equipe */
   return { ok: true, existia: !!ant, ticket };
 }
 /* v152 — histórico de HFC encerrados (para o relatório gerencial): guarda hora do
@@ -102,7 +106,9 @@ function encerrarHfc(ticket) {
   st.items = st.items.filter(r => _hfcNorm(r.ticket) !== k);
   if (st.items.length === n) return;
   if (alvo) _hfcRegistrarFechado(alvo);
+  st.del = Array.from(new Set([...(st.del || []), k]));   /* v178: encerra para todos */
   _hfcWrite(st);
+  hfcSincronizar();
   if (typeof showActionToast === 'function') showActionToast(`OUTAGE ${ticket} encerrado e retirado da tela`, 'success');
   _hfcAtualizarTela();
 }
@@ -237,3 +243,81 @@ document.addEventListener('click', e => {
   e.stopPropagation();
   if (confirm(`Encerrar o OUTAGE ${b.dataset.hfcFim}? Ele sai da tela; as notas ficam guardadas.`)) encerrarHfc(b.dataset.hfcFim);
 }, true);
+
+/* ══ v178 — HFC compartilhado com a equipe ═══════════════════════
+   O servidor (rota /hfc) guarda os OUTAGEs inseridos por qualquer pessoa.
+   - Ao inserir/atualizar/encerrar: grava aqui e envia ao servidor.
+   - Sem internet: fica pendente (srv:false / st.del) e é enviado depois.
+   - A cada minuto (aba visível) baixa a lista do servidor, que manda.
+   - Mudança feita por outra pessoa mantém notas e classificação (apelido de identidade).
+   - OUTAGEs já existentes neste aparelho sobem sozinhos na 1ª sincronização. */
+const HFC_SYNC_MS = 60000;
+function _hfcSrv() {
+  return typeof _pushUrl === 'function' && _pushUrl() && typeof _pushKey === 'function' && _pushKey() && location.protocol === 'https:';
+}
+async function _hfcPost(payload) {
+  const r = await fetch(_pushUrl() + '/hfc', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: _pushKey(), by: localStorage.getItem('sir_user_name') || '', ...payload })
+  });
+  let j = {}; try { j = await r.json(); } catch (e) { window._sirIgnora?.(e, 'hfc:post'); }
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+const _hfcAssinatura = it => [it.ticket, it.cfOrigem, it.designacao, it.abertura, it.extra].join('|');
+let _hfcSyncP = null;
+function hfcSincronizar() {
+  if (!_hfcSrv()) return Promise.resolve();
+  if (_hfcSyncP) { _hfcSyncP.denovo = true; return _hfcSyncP; }
+  const p = (async () => {
+    /* 1) encerramentos pendentes primeiro, depois inserções/alterações pendentes.
+          Cada resultado é aplicado relendo o armazenamento (nada inserido no meio se perde). */
+    const ini = _hfcRead();
+    for (const t of (ini.del || [])) {
+      try {
+        await _hfcPost({ op: 'del', ticket: t });
+        const cur = _hfcRead(); cur.del = (cur.del || []).filter(x => x !== t); _hfcWrite(cur);
+      } catch (e) { if (e.message === 'chave') throw e; window._sirIgnora?.(e, 'hfc:encerrar'); }
+    }
+    const MIGRA_DIAS = 7;   /* OUTAGE antigo deste aparelho (antes da v178) só sobe se for recente */
+    for (const r of ini.items.filter(x => x.srv !== true && x.srv !== 'erro')) {
+      if (r.srv === undefined && (r.et || r.at || 0) < Date.now() - MIGRA_DIAS * 86400000) continue;
+      const assin = _hfcAssinatura(r);
+      let marca = true;
+      try { await _hfcPost({ op: 'set', item: r }); }
+      catch (e) {
+        if (e.message === 'chave') throw e;
+        if (/^(outage|cf)$/.test(e.message)) {   /* o servidor recusou: não insiste a cada minuto */
+          marca = 'erro';
+          if (typeof showActionToast === 'function') showActionToast(`OUTAGE ${r.ticket} não foi compartilhado (${e.message === 'cf' ? 'CF inválido' : 'número inválido'})`, 'error');
+        } else { window._sirIgnora?.(e, 'hfc:enviar'); continue; }
+      }
+      const cur = _hfcRead(), it = cur.items.find(x => _hfcNorm(x.ticket) === _hfcNorm(r.ticket));
+      if (it && _hfcAssinatura(it) === assin) { it.srv = marca; _hfcWrite(cur); }   /* editado no meio: fica pendente */
+    }
+    /* 2) a lista do servidor passa a valer */
+    const j = await _hfcPost({ op: 'list' });
+    const atual = _hfcRead(), del = new Set(atual.del || []);
+    const doSrv = (j.itens || []).filter(x => x && x.ticket && !del.has(_hfcNorm(x.ticket))).map(x => ({ ...x, srv: true }));
+    const pend = atual.items.filter(r => r.srv !== true && !(r.srv === undefined && (r.et || r.at || 0) < Date.now() - MIGRA_DIAS * 86400000)
+                                         && !doSrv.some(x => _hfcNorm(x.ticket) === _hfcNorm(r.ticket)));
+    /* mantém notas/classificação quando outra pessoa muda CF, designação ou tipo */
+    for (const n of doSrv) {
+      const ant = atual.items.find(r => _hfcNorm(r.ticket) === _hfcNorm(n.ticket));
+      if (ant && _hfcAssinatura(ant) !== _hfcAssinatura(n) && typeof setIdentityAlias === 'function')
+        setIdentityAlias(makeIdentityRaw('ral', _hfcItem(n)), makeIdentity('ral', _hfcItem(ant)));
+    }
+    const antes = atual.items.map(_hfcAssinatura).sort().join('\n');
+    atual.items = doSrv.concat(pend);
+    _hfcWrite(atual);
+    if (atual.items.map(_hfcAssinatura).sort().join('\n') !== antes) _hfcAtualizarTela();
+  })().catch(e => console.warn('hfc', e)).finally(() => {
+    const again = p.denovo; _hfcSyncP = null;
+    if (again) hfcSincronizar();
+  });
+  _hfcSyncP = p;
+  return p;
+}
+setTimeout(hfcSincronizar, 1500);
+setInterval(() => { if (!document.hidden) hfcSincronizar(); }, HFC_SYNC_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) hfcSincronizar(); });

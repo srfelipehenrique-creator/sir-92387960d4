@@ -457,6 +457,7 @@ export class NotesStore {
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path === '/mapa') return this.mapa(request);
+    if (path === '/hfc') return this.hfc(request);   /* v178 */
     if (path === '/presenca') return this.presenca(request);
     if (path === '/escala') return this.escala(request);   /* v157 */
     if (path === '/kv') {   /* v124: armazenamento das contas/sessões (ver auth.js) */
@@ -589,7 +590,7 @@ export class NotesStore {
     const op = String(b.op || 'list');
     if (op === 'list') return jsonPlain({ itens, at: now }, 200);
     const id = String(b.id || '').slice(0, 120);
-    if (!/^(ral|rec|hfc|qual):.+/.test(id)) return jsonPlain({ error: 'id' }, 400);   /* v150: HFC e Qualidade também */
+    if (!/^(ral|rec|hfc|qual|avul):.+/.test(id)) return jsonPlain({ error: 'id' }, 400);   /* v150: HFC e Qualidade · v178: avulso (sem ticket) */
     if (op === 'del') { await st.delete('m:' + id); return jsonPlain({ ok: true }, 200); }
     if (op !== 'set') return jsonPlain({ error: 'op' }, 400);
     const e = b.item || {};
@@ -598,7 +599,7 @@ export class NotesStore {
     if (!(lat >= -34 && lat <= 6 && lon >= -75 && lon <= -28)) return jsonPlain({ error: 'coordenadas' }, 400);   /* dentro do Brasil */
     const _tkId = id.split(':')[0];
     const item = {
-      tk: ['ral', 'rec', 'hfc', 'qual'].includes(_tkId) ? _tkId : 'ral', ticket: txt(e.ticket, 40), desig: txt(e.desig, 120), cf: txt(e.cf, 12),
+      tk: ['ral', 'rec', 'hfc', 'qual', 'avul'].includes(_tkId) ? _tkId : 'ral', ticket: txt(e.ticket, 40), desig: txt(e.desig, 120), cf: txt(e.cf, 12),
       end: txt(e.end, 200), achado: txt(e.achado, 240), lat: +lat.toFixed(6), lon: +lon.toFixed(6),
       dt: Math.min(dt, now + 86400000), by: txt(b.by, 40), at: now
     };
@@ -607,6 +608,37 @@ export class NotesStore {
     if (MAPA_CLASSES.includes(classe)) item.classe = classe;
     await st.put('m:' + id, item);
     return jsonPlain({ ok: true, id, item }, 200);
+  }
+
+  /* ── HFC (v178): OUTAGEs inseridos à mão, vistos por toda a equipe ──
+     Chave 'h:<OUTAGE>'. Some ao encerrar; sem atualização há 30 dias, sai sozinho.
+     body: { op:'list' } | { op:'set', item:{ticket,cfOrigem,designacao,abertura,extra} } | { op:'del', ticket } */
+  async hfc(request) {
+    let b = {}; try { b = await request.json(); } catch (e) {}
+    const st = this.state.storage, now = Date.now(), LIM = 30 * 86400000;
+    const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+    const norm = t => txt(t, 40).toUpperCase().replace(/\s+/g, '');
+    const op = String(b.op || 'list');
+    if (op === 'list') {
+      const all = await st.list({ prefix: 'h:' }), itens = [], velhos = [];
+      for (const [k, v] of all) { if (Math.max(v.at || 0, v.et || 0) < now - LIM) velhos.push(k); else itens.push(v); }
+      for (let i = 0; i < velhos.length; i += 128) await st.delete(velhos.slice(i, i + 128));
+      return jsonPlain({ itens, at: now }, 200);
+    }
+    const ticket = norm(op === 'del' ? b.ticket : (b.item || {}).ticket);
+    if (!/^[A-Z0-9/_.-]{1,40}$/.test(ticket)) return jsonPlain({ error: 'outage' }, 400);
+    if (op === 'del') { await st.delete('h:' + ticket); return jsonPlain({ ok: true }, 200); }
+    if (op !== 'set') return jsonPlain({ error: 'op' }, 400);
+    const e = b.item || {}, cf = txt(e.cfOrigem, 12).toUpperCase();
+    if (!/^[A-Z0-9]{2,12}$/.test(cf)) return jsonPlain({ error: 'cf' }, 400);
+    const ant = await st.get('h:' + ticket);
+    const extra = txt(e.extra, 20).toUpperCase().startsWith('INTERRUP') ? 'INTERRUPÇÃO' : 'PERFORMANCE';
+    const item = {
+      ticket, cfOrigem: cf, designacao: txt(e.designacao, 120), abertura: txt(e.abertura, 20), extra,
+      by: ant ? ant.by : txt(b.by, 40), at: ant ? ant.at : now, et: ant ? now : undefined, ultBy: txt(b.by, 40)
+    };
+    await st.put('h:' + ticket, item);
+    return jsonPlain({ ok: true, item }, 200);
   }
 }
 
@@ -1373,6 +1405,14 @@ export default {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
       const r = await env.NOTES.get(env.NOTES.idFromName('mapa')).fetch('https://notes/mapa', { method: 'POST', body: JSON.stringify(body) });
+      return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+    }
+
+    /* ── HFC compartilhado (v178): OUTAGEs inseridos à mão por qualquer pessoa ── */
+    if (req.method === 'POST' && url.pathname === '/hfc') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
+      const r = await env.NOTES.get(env.NOTES.idFromName('hfc')).fetch('https://notes/hfc', { method: 'POST', body: JSON.stringify(body) });
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }
 
