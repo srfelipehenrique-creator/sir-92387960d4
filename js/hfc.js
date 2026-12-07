@@ -27,7 +27,7 @@ function _hfcWrite(v) { try { localStorage.setItem(LS_HFC, JSON.stringify(v)); }
 function _hfcNorm(t) { return String(t || '').trim().toUpperCase().replace(/\s+/g, ''); }
 function _hfcItem(r) {
   return { ticket: r.ticket, cfOrigem: r.cfOrigem, designacao: r.designacao || '', abertura: r.abertura || '',
-    extra: r.extra || 'PERFORMANCE', slaH: hfcSlaHoras(r.extra), hfc: true, manualBy: r.by || '', manualAt: r.at };
+    extra: r.extra || 'PERFORMANCE', slaH: hfcSlaHoras(r.extra), hfc: true, manualBy: r.by || '', manualAt: r.at, hfcSrv: r.srv };
 }
 
 /* ── Listas para a tela de tickets (chamada a cada atualização do painel) ── */
@@ -199,8 +199,16 @@ function _hfcJanela() {
 }
 
 /* Número do OUTAGE na linha/cartão (sem link para o SIR) + botão Encerrar */
+/* v180: selo de compartilhamento — ☁ todos veem · ⏳ ainda só neste aparelho · ⚠ o servidor recusou */
+function _hfcSeloSrv(item) {
+  if (!_hfcSrv()) return '';
+  const s = item.hfcSrv;
+  if (s === true) return `<span class="hfc-srv hfc-srv-ok" title="Compartilhado: toda a equipe vê este OUTAGE${hfcSincronizar._ok ? ' · conferido às ' + new Date(hfcSincronizar._ok).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}">☁ equipe</span>`;
+  if (s === 'erro') return `<span class="hfc-srv hfc-srv-erro" title="O servidor recusou este OUTAGE (CF ou número inválido). Corrija em Inserir.">⚠ não compartilhado</span>`;
+  return `<span class="hfc-srv hfc-srv-pend" title="Ainda só neste aparelho — será enviado à equipe assim que houver conexão">⏳ enviando</span>`;
+}
 function hfcTicketHTML(item) {
-  return `<span class="hfc-out" title="OUTAGE">${escapeHtml(item.ticket)}</span>`
+  return `<span class="hfc-out" title="OUTAGE">${escapeHtml(item.ticket)}</span>${_hfcSeloSrv(item)}`
     + `<button type="button" class="manual-badge hfc-encerrar" data-hfc-fim="${escapeHtml(item.ticket)}" title="Encerrar este OUTAGE (sai da tela; as notas ficam guardadas)">Encerrar</button>`;
 }
 
@@ -305,10 +313,12 @@ function hfcSincronizar() {
       if (ant && _hfcAssinatura(ant) !== _hfcAssinatura(n) && typeof setIdentityAlias === 'function')
         setIdentityAlias(makeIdentityRaw('ral', _hfcItem(n)), makeIdentity('ral', _hfcItem(ant)));
     }
-    const antes = atual.items.map(_hfcAssinatura).sort().join('\n');
+    const assinSrv = it => _hfcAssinatura(it) + '|' + String(it.srv);
+    const antes = atual.items.map(assinSrv).sort().join('\n');
     atual.items = doSrv.concat(pend);
     _hfcWrite(atual);
-    if (atual.items.map(_hfcAssinatura).sort().join('\n') !== antes) _hfcAtualizarTela();
+    hfcSincronizar._ok = Date.now(); hfcSincronizar._avisou = false;
+    if (atual.items.map(assinSrv).sort().join('\n') !== antes) _hfcAtualizarTela();
   })().catch(e => {
     console.warn('hfc', e);
     if (typeof sirErro === 'function') sirErro(e, 'hfc: compartilhar com a equipe');
@@ -326,3 +336,8 @@ function hfcSincronizar() {
 setTimeout(hfcSincronizar, 1500);
 setInterval(() => { if (!document.hidden) hfcSincronizar(); }, HFC_SYNC_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) hfcSincronizar(); });
+
+/* v180: ao abrir uma lista HFC, confere na hora com o servidor */
+document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('[data-hfc-cf], .v2-hfc, .v2-kpi-hfc')) setTimeout(hfcSincronizar, 50);
+}, true);
