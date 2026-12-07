@@ -29,7 +29,7 @@
       if (localStorage.getItem(KEY_AUTO) === ano) return;
       localStorage.setItem(KEY_AUTO, ano);
       localStorage.setItem(KEY, 'natal');
-    } catch (e) {}
+    } catch (e) { window._sirIgnora?.(e, 'theme-mode:32'); }
   }
 
   function normalize(v) {
@@ -72,7 +72,7 @@
   window.sirNatalLiberado = natalLiberado;
   window.setThemeMode = function (mode, silent) {
     var next = normalize(mode);
-    try { localStorage.setItem(KEY, next); } catch (e) {}
+    try { localStorage.setItem(KEY, next); } catch (e) { window._sirIgnora?.(e, 'theme-mode:75'); }
     apply();
     if (!silent && typeof window.showActionToast === 'function')
       window.showActionToast('Tema: ' + LABEL[next], 'success');

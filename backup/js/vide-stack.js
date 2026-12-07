@@ -117,7 +117,7 @@
     brilhoLinhas();
   }
 
-  function atualizar() { try { montarPilhas(); } catch (e) {} try { brilhoLinhas(); } catch (e) {} }
+  function atualizar() { try { montarPilhas(); } catch (e) { window._sirIgnora?.(e, 'vide-stack:120'); } try { brilhoLinhas(); } catch (e) { window._sirIgnora?.(e, 'vide-stack:120'); } }
 
   /* Ganchos — sem substituir o que já existe */
   if (typeof layoutEventGroups === 'function') {
@@ -126,12 +126,12 @@
   }
   if (typeof updateSlaCells === 'function') {
     const _u = updateSlaCells;
-    updateSlaCells = function () { const r = _u.apply(this, arguments); try { refreshSla(); } catch (e) {} return r; };
+    updateSlaCells = function () { const r = _u.apply(this, arguments); try { refreshSla(); } catch (e) { window._sirIgnora?.(e, 'vide-stack:129'); } return r; };
   }
   /* mudar o filtro de status remonta a pilha (o filtro sozinho não passa por layoutEventGroups) */
   if (typeof applyTagFilter === 'function') {
     const _f = applyTagFilter;
-    applyTagFilter = function () { const r = _f.apply(this, arguments); try { atualizar(); } catch (e) {} return r; };
+    applyTagFilter = function () { const r = _f.apply(this, arguments); try { atualizar(); } catch (e) { window._sirIgnora?.(e, 'vide-stack:134'); } return r; };
   }
   /* 1ª montagem depois que a lista abre */
   document.addEventListener('DOMContentLoaded', () => setTimeout(atualizar, 300));

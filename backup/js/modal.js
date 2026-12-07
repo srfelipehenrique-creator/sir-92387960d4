@@ -40,7 +40,8 @@ function updateSlaCells() {
 
 function startSlaTimer() {
   stopSlaTimer();
-  slaInterval = setInterval(updateSlaCells, 30000);
+  slaInterval = setInterval(() => { if (!document.hidden) updateSlaCells(); }, 30000);   /* v176 */
+  if (!startSlaTimer._vis) { startSlaTimer._vis = true; document.addEventListener('visibilitychange', () => { if (!document.hidden && slaInterval) updateSlaCells(); }); }
 }
 
 function stopSlaTimer() {

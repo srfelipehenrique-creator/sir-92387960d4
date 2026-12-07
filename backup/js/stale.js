@@ -25,7 +25,7 @@ async function _staleSourceTime() {
     try {
       const r = await fetch(api, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
       if (r.ok) { const j = await r.json(); const d = j && j[0] && j[0].commit && j[0].commit.committer && j[0].commit.committer.date; if (d) _staleGh.at = Date.parse(d); }
-    } catch (e) {}
+    } catch (e) { window._sirIgnora?.(e, 'stale:28'); }
   }
   return _staleGh.at || 0;
 }
@@ -88,6 +88,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const _sds = setDataSource;
     setDataSource = function () { const r = _sds.apply(this, arguments); setTimeout(updateStaleWarning, 0); return r; };
   }
-  setInterval(updateStaleWarning, 30000);
+  setInterval(() => { if (!document.hidden) updateStaleWarning(); }, 30000);   /* v176: pausa com a aba oculta */
   document.addEventListener('visibilitychange', () => { if (!document.hidden) updateStaleWarning(); });
 });

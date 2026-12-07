@@ -19,10 +19,10 @@ function isHfcKey(k) { return typeof k === 'string' && k.startsWith(HKEY); }
 function hfcSlaHoras(tipo) { return String(tipo || '').toUpperCase().startsWith('INTERRUP') ? 4 : 6; }
 
 function _hfcRead() {
-  try { const v = JSON.parse(localStorage.getItem(LS_HFC) || 'null'); if (v && Array.isArray(v.items)) return v; } catch (e) {}
+  try { const v = JSON.parse(localStorage.getItem(LS_HFC) || 'null'); if (v && Array.isArray(v.items)) return v; } catch (e) { window._sirIgnora?.(e, 'hfc:22'); }
   return { items: [] };
 }
-function _hfcWrite(v) { try { localStorage.setItem(LS_HFC, JSON.stringify(v)); } catch (e) {} }
+function _hfcWrite(v) { try { localStorage.setItem(LS_HFC, JSON.stringify(v)); } catch (e) { window._sirIgnora?.(e, 'hfc:25'); } }
 function _hfcNorm(t) { return String(t || '').trim().toUpperCase().replace(/\s+/g, ''); }
 function _hfcItem(r) {
   return { ticket: r.ticket, cfOrigem: r.cfOrigem, designacao: r.designacao || '', abertura: r.abertura || '',
@@ -93,7 +93,7 @@ function _hfcRegistrarFechado(r) {
     lista.push({ ticket: r.ticket, cf: r.cfOrigem || r.cf || '', extra: r.extra || 'PERFORMANCE', ab, fim, slaH, noPrazo });
     const corte = Date.now() - 730 * 86400000;   /* 2 anos */
     localStorage.setItem(LS_HFC_FECHADOS, JSON.stringify(lista.filter(x => (x.fim || 0) > corte).slice(-5000)));
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'hfc:96'); }
 }
 function encerrarHfc(ticket) {
   const st = _hfcRead(), k = _hfcNorm(ticket);

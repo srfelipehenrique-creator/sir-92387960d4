@@ -30,13 +30,13 @@
     setTimeout(() => {   /* espera a janela aparecer */
       if (box.contains(document.activeElement)) return;
       const alvo = box.querySelector('[autofocus]') || box.querySelector('input:not([type="hidden"]), textarea') || box.querySelector('.modal-close-btn') || visiveis(box)[0];
-      if (alvo) try { alvo.focus({ preventScroll: true }); } catch (e) {}
+      if (alvo) try { alvo.focus({ preventScroll: true }); } catch (e) { window._sirIgnora?.(e, 'janelas:33'); }
     }, 60);
   }
   function fechou(ov) {
     const o = origem.get(ov);
     origem.delete(ov);
-    if (o && document.contains(o) && !document.querySelector('.modal-overlay.active')) try { o.focus({ preventScroll: true }); } catch (e) {}
+    if (o && document.contains(o) && !document.querySelector('.modal-overlay.active')) try { o.focus({ preventScroll: true }); } catch (e) { window._sirIgnora?.(e, 'janelas:39'); }
   }
 
   const obs = new MutationObserver(lista => {
@@ -71,7 +71,9 @@
       const t = b.textContent.trim();
       if (NOMES[t]) b.setAttribute('aria-label', NOMES[t]);
       else if (t === '▲' || t === '▼') {
-        const a = (b.getAttribute('onclick') || '').match(/adjustCountdown\((-?\d+)\)/);
+        /* v176: a ação saiu do onclick para data-acao-click (js/acoes-index.js) */
+        const idA = b.getAttribute('data-acao-click'), fnA = idA && typeof SIR_ACOES_INDEX === 'object' && SIR_ACOES_INDEX[idA];
+        const a = (b.getAttribute('onclick') || (fnA ? String(fnA) : '')).match(/adjustCountdown\((-?\d+)\)/);
         if (a) { const v = +a[1]; b.setAttribute('aria-label', `${v > 0 ? 'Mais' : 'Menos'} ${Math.abs(v) >= 60 ? '1 minuto' : '1 segundo'}`); }
       } else if (!t && b.title) b.setAttribute('aria-label', b.title);
     });

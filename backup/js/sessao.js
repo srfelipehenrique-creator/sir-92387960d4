@@ -50,9 +50,9 @@ function sirSalvarChamado(modo, apelido) {
   const nome = modo === 'apelido' ? apelido : (sirNomeOpcoes(u.nome)[modo] || u.nome);
   const chamado = nome === u.nome ? '' : nome;
   const hist = [...new Set([...(ant.hist || []), sirNomeExibicao()].filter(Boolean))].slice(-10);
-  try { localStorage.setItem(LS_CHAMADO, JSON.stringify({ email: u.email, modo, apelido: modo === 'apelido' ? apelido : (ant.apelido || ''), hist })); } catch (e) {}
+  try { localStorage.setItem(LS_CHAMADO, JSON.stringify({ email: u.email, modo, apelido: modo === 'apelido' ? apelido : (ant.apelido || ''), hist })); } catch (e) { window._sirIgnora?.(e, 'sessao:53'); }
   u.chamado = chamado;
-  try { localStorage.setItem(LS_SESS, JSON.stringify(s)); localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) {}
+  try { localStorage.setItem(LS_SESS, JSON.stringify(s)); localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) { window._sirIgnora?.(e, 'sessao:55'); }
   return sirNomeExibicao();
 }
 
@@ -91,22 +91,22 @@ async function sirSairLimpar() {
   if (!confirm('Sair e apagar TODOS os dados do SIR guardados neste aparelho?\n\nScripts, históricos, torpedos, máscaras, preferências e a cópia dos tickets serão apagados daqui (vale também para a versão principal). O que fica no servidor (conta, notas compartilhadas, lixeira) não muda.\n\nSe quiser guardar algo, exporte o backup antes.')) return;
   const s = sirSessao();
   if (s && typeof SIR_PUSH_URL === 'string') {
-    try { await fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/sair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }), keepalive: true }); } catch (e) {}
+    try { await fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/sair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }), keepalive: true }); } catch (e) { window._sirIgnora?.(e, 'sessao:94'); }
   }
-  try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
-  try { localStorage.clear(); } catch (e) {}
-  try { sessionStorage.clear(); } catch (e) {}
-  try { if (typeof DB_NAME === 'string') indexedDB.deleteDatabase(DB_NAME); } catch (e) {}
-  try { if (window.caches) for (const k of await caches.keys()) if (/^sir-/.test(k)) await caches.delete(k); } catch (e) {}
+  try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { window._sirIgnora?.(e, 'sessao:96'); }
+  try { localStorage.clear(); } catch (e) { window._sirIgnora?.(e, 'sessao:97'); }
+  try { sessionStorage.clear(); } catch (e) { window._sirIgnora?.(e, 'sessao:98'); }
+  try { if (typeof DB_NAME === 'string') indexedDB.deleteDatabase(DB_NAME); } catch (e) { window._sirIgnora?.(e, 'sessao:99'); }
+  try { if (window.caches) for (const k of await caches.keys()) if (/^sir-/.test(k)) await caches.delete(k); } catch (e) { window._sirIgnora?.(e, 'sessao:100'); }
   location.replace('pages/login.html?sair=1&motivo=limpo');
 }
 
 function sirSair(motivo) {
   const s = sirSessao();
   if (s && typeof SIR_PUSH_URL === 'string') {
-    try { fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/sair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }), keepalive: true }); } catch (e) {}
+    try { fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/sair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }), keepalive: true }); } catch (e) { window._sirIgnora?.(e, 'sessao:107'); }
   }
-  try { localStorage.removeItem(LS_SESS); localStorage.removeItem('sir_auth_v1'); localStorage.removeItem('sir_conta_fila_v1'); } catch (e) {}   /* Sair também tira o acesso pela chave */
+  try { localStorage.removeItem(LS_SESS); localStorage.removeItem('sir_auth_v1'); localStorage.removeItem('sir_conta_fila_v1'); } catch (e) { window._sirIgnora?.(e, 'sessao:109'); }   /* Sair também tira o acesso pela chave */
   location.replace('pages/login.html?sair=1' + (motivo ? '&motivo=' + encodeURIComponent(motivo) : ''));
 }
 
@@ -126,14 +126,14 @@ async function sirConferirSessao() {
         s.usuario = j.usuario;
         const nPend = _sirNomePendente(); if (nPend) s.usuario.nome = nPend;   /* v123: nome alterado ainda não chegou ao servidor */
         const cPend = _sirChamadoPendente(); if (cPend !== null) s.usuario.chamado = cPend;   /* v146 */
-        try { localStorage.setItem(LS_SESS, JSON.stringify(s)); localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) {}
+        try { localStorage.setItem(LS_SESS, JSON.stringify(s)); localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) { window._sirIgnora?.(e, 'sessao:129'); }
         sirAplicarNivel();
         sirGuardaBackup();
         if (typeof _mcConferirTermos === 'function') _mcConferirTermos();   /* v130 */
         if (mudou && typeof showActionToast === 'function') showActionToast(`Seu nível de acesso agora é ${SIR_NIVEIS[j.usuario.nivel]}`, 'info');
       }
     }
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'sessao:136'); }
 }
 
 /* v123: nome alterado em "Meus dados" que ainda está na fila para o servidor */
@@ -149,8 +149,8 @@ function sirAvisoPendentes(n) {
   const antes = _sirPend;
   _sirPend = Math.max(0, n | 0);
   if (antes !== _sirPend) _sirMenuConta();
-  let visto = 0; try { visto = +(sessionStorage.getItem('sir_pend_visto') || 0); } catch (e) {}
-  if (_sirPend <= visto) { if (!_sirPend) try { sessionStorage.removeItem('sir_pend_visto'); } catch (e) {} document.getElementById('pend-aviso')?.remove(); return; }
+  let visto = 0; try { visto = +(sessionStorage.getItem('sir_pend_visto') || 0); } catch (e) { window._sirIgnora?.(e, 'sessao:152'); }
+  if (_sirPend <= visto) { if (!_sirPend) try { sessionStorage.removeItem('sir_pend_visto'); } catch (e) { window._sirIgnora?.(e, 'sessao:153'); } document.getElementById('pend-aviso')?.remove(); return; }
   let el = document.getElementById('pend-aviso');
   if (!el) {
     el = document.createElement('div');
@@ -158,7 +158,7 @@ function sirAvisoPendentes(n) {
     document.body.appendChild(el);
     el.addEventListener('click', e => {
       const a = e.target.closest('[data-pend]'); if (!a) return;
-      try { sessionStorage.setItem('sir_pend_visto', String(_sirPend)); } catch (err) {}
+      try { sessionStorage.setItem('sir_pend_visto', String(_sirPend)); } catch (err) { window._sirIgnora?.(err, 'sessao:161'); }
       el.remove();
       if (a.dataset.pend === 'ver' && typeof abrirUsuarios === 'function') abrirUsuarios('pend');
     });
@@ -202,6 +202,7 @@ function _sirMenuConta() {
     </div>
     ${sirPode('usuarios') ? `<button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirUsuarios(_sirPend ? 'pend' : '');"><i data-lucide="users"></i><span>Usuários e acessos</span>${_sirPend ? `<b class="menu-pend" aria-label="${_sirPend} cadastro(s) aguardando aprovação">${_sirPend}</b>` : ''}</button>` : ''}
     <button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirMeusDados();"><i data-lucide="user-cog"></i><span>Minha conta</span></button>
+    ${typeof sirNivel === 'function' && sirNivel() === 'dev' && typeof abrirErros === 'function' ? `<button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirErros();"><i data-lucide="bug"></i><span>Erros deste aparelho</span></button>` : ''}
     <button type="button" class="menu-layout-opt" onclick="sirSair()"><i data-lucide="log-out"></i><span>Sair</span></button>
     <button type="button" class="menu-layout-opt" onclick="sirSairLimpar()" title="Para computador compartilhado: sai e apaga tudo o que o SIR guardou neste aparelho"><i data-lucide="eraser"></i><span>Sair e apagar dados deste aparelho</span></button>`;
   if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(box.querySelectorAll('[data-lucide]')) });
@@ -220,7 +221,7 @@ if (typeof canManageNote === 'function') {
 
 document.addEventListener('DOMContentLoaded', () => {
   const u = sirUsuario();
-  if (u && !_sirNomePendente()) { try { localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) {} }
+  if (u && !_sirNomePendente()) { try { localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) { window._sirIgnora?.(e, 'sessao:224'); } }
   sirAplicarNivel();
   /* v105: entrou de um 3º IP e a sessão mais antiga foi encerrada */
   try {
@@ -228,7 +229,7 @@ document.addEventListener('DOMContentLoaded', () => {
       sessionStorage.removeItem('sir_aviso_ip');
       setTimeout(() => typeof showActionToast === 'function' && showActionToast('Você pode ficar conectado em até 2 redes (IPs) ao mesmo tempo: a sessão mais antiga foi encerrada.', 'info'), 1500);
     }
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'sessao:232'); }
   /* Coletor, servidor e chaves: só o Desenvolvedor */
   if (typeof openColetor === 'function') {
     const _oc = openColetor;
@@ -236,7 +237,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   sirConferirSessao();
   /* v132: quem aprova cadastros confere a cada 5 min (os demais, a cada 10) */
-  setInterval(sirConferirSessao, (sirPode('usuarios') ? 5 : 10) * 60000);
+  setInterval(() => { if (!document.hidden) sirConferirSessao(); }, (sirPode('usuarios') ? 5 : 10) * 60000);   /* v176: pausa com a aba oculta */
+  let _sirUltConf = Date.now();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - _sirUltConf > 60000) { _sirUltConf = Date.now(); sirConferirSessao(); } });
   /* Sessão vence no fim do turno (12 h): volta para o login */
   const s = sirSessao();
   if (s) setTimeout(() => sirSair('expirou'), Math.max(0, s.expira - Date.now()) + 1000);

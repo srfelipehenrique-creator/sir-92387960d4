@@ -25,10 +25,10 @@ const OFF_RAL_TIPOS = ['FOTONICA', 'FOTÔNICA', 'BACKBONE', 'COLETOR', 'PPC', 'A
 
 /* ───────── Guardado no aparelho ───────── */
 function _offRead() {
-  try { const v = JSON.parse(localStorage.getItem(LS_OFFLINE) || 'null'); if (v && Array.isArray(v.items)) return v; } catch (e) {}
+  try { const v = JSON.parse(localStorage.getItem(LS_OFFLINE) || 'null'); if (v && Array.isArray(v.items)) return v; } catch (e) { window._sirIgnora?.(e, 'offline-feed:28'); }
   return { fp: '', at: 0, items: [] };
 }
-function _offWrite(v) { try { localStorage.setItem(LS_OFFLINE, JSON.stringify(v)); } catch (e) {} }
+function _offWrite(v) { try { localStorage.setItem(LS_OFFLINE, JSON.stringify(v)); } catch (e) { window._sirIgnora?.(e, 'offline-feed:31'); } }
 function offlineFeedCount() { return _offRead().items.length; }
 
 /* Impressão digital simples do conteúdo da fonte (para saber quando ela mudou) */

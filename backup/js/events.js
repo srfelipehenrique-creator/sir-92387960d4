@@ -36,7 +36,7 @@ function _evSetLocal(ids, clear, ev) {
     appState.ticketStates[id] = { ...cur, ev: { ...ev }, ts: Date.now() };
   }
   if (typeof _snSaveLocal === 'function') _snSaveLocal();
-  else try { localStorage.setItem(STORAGE_TICKET, JSON.stringify(appState.ticketStates)); } catch (e) {}
+  else try { localStorage.setItem(STORAGE_TICKET, JSON.stringify(appState.ticketStates)); } catch (e) { window._sirIgnora?.(e, 'events:39'); }
 }
 async function evSave(ids, clear, ev) {
   _evSetLocal(ids, clear, ev);        /* mostra na hora */

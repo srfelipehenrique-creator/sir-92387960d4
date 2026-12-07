@@ -20,7 +20,7 @@ const NODES_MAX_RESULTS = 60;
 const XLSX_CDN = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
 
 let _nodes = { at: 0, rows: [], idx: null };
-try { const c = JSON.parse(localStorage.getItem(LS_NODES) || 'null'); if (c && Array.isArray(c.rows)) _nodes = { at: c.at || 0, rows: c.rows, idx: null }; } catch (e) {}
+try { const c = JSON.parse(localStorage.getItem(LS_NODES) || 'null'); if (c && Array.isArray(c.rows)) _nodes = { at: c.at || 0, rows: c.rows, idx: null }; } catch (e) { window._sirIgnora?.(e, 'nodes:23'); }
 
 const _ndNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 function _ndUrl() { return typeof _pushUrl === 'function' ? _pushUrl() : ''; }
@@ -71,7 +71,7 @@ function _sgWorker() {
 }
 /* Sem trabalhador (ou ele falhou): usa a página mesmo */
 function _sgUsarLocal() {
-  if (_sg.worker) { try { _sg.worker.terminate(); } catch (e) {} }
+  if (_sg.worker) { try { _sg.worker.terminate(); } catch (e) { window._sirIgnora?.(e, 'nodes:74'); } }
   _sg.worker = null; _sg.local = true;
   const f = _sg.pend.get('load'); if (f) { _sg.pend.delete('load'); f({ tipo: 'local' }); }
   _sg.pend.forEach((fn, id) => fn({ tipo: 'resultado', id, res: { exact: [], starts: [], has: [], text: [] }, itens: {} }));
@@ -350,7 +350,7 @@ function _ndDrawResults(box, q, sg) {
 /* ── Servidor ── */
 async function _ndPost(path, payload) {
   const r = await fetch(_ndUrl() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-  let j = {}; try { j = await r.json(); } catch (e) {}
+  let j = {}; try { j = await r.json(); } catch (e) { window._sirIgnora?.(e, 'nodes:353'); }
   return { status: r.status, body: j };
 }
 async function syncNodes() {
@@ -363,7 +363,7 @@ async function syncNodes() {
     if (r.status === 403) { if (typeof _ntAskKeyCard === 'function') _ntAskKeyCard('Chave incorreta. Digite novamente.'); return; }
     if (r.status === 200 && !r.body.same && Array.isArray(r.body.rows)) {
       _nodes = { at: r.body.at || 0, rows: r.body.rows, idx: null };
-      try { localStorage.setItem(LS_NODES, JSON.stringify({ at: _nodes.at, rows: _nodes.rows })); } catch (e) {}
+      try { localStorage.setItem(LS_NODES, JSON.stringify({ at: _nodes.at, rows: _nodes.rows })); } catch (e) { window._sirIgnora?.(e, 'nodes:366'); }
       renderNodeResults();
     } else if (!document.getElementById('nodes-q')?.value.trim()) _ndStatus(_ndInfo());
   } catch (e) {
@@ -422,7 +422,7 @@ async function uploadNodesXlsx(file) {
     const r = await _ndPost('/nodes/set', { key, rows: parsed.rows, by });
     if (r.status !== 200) throw new Error(r.status === 403 ? 'chave incorreta' : 'o servidor recusou (' + r.status + ')');
     _nodes = { at: r.body.at, rows: parsed.rows, idx: null };
-    try { localStorage.setItem(LS_NODES, JSON.stringify({ at: _nodes.at, rows: _nodes.rows })); } catch (e) {}
+    try { localStorage.setItem(LS_NODES, JSON.stringify({ at: _nodes.at, rows: _nodes.rows })); } catch (e) { window._sirIgnora?.(e, 'nodes:425'); }
     renderNodeResults(); _ndStatus(_ndInfo());
     if (typeof showActionToast === 'function') showActionToast(`Base atualizada: ${parsed.rows.length.toLocaleString('pt-BR')} nodes (aba ${parsed.sheet})`, 'success');
   } catch (e) {

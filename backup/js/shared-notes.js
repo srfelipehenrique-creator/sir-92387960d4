@@ -14,7 +14,7 @@ const LS_NOTES_SRV_IDS = 'sir_notes_server_ids';
 const SN_POLL_MS       = 60000;
 
 let _snServerIds = new Set();
-try { _snServerIds = new Set(JSON.parse(localStorage.getItem(LS_NOTES_SRV_IDS) || '[]')); } catch (e) {}
+try { _snServerIds = new Set(JSON.parse(localStorage.getItem(LS_NOTES_SRV_IDS) || '[]')); } catch (e) { window._sirIgnora?.(e, 'shared-notes:17'); }
 let _snLastPull = 0, _snPulling = false, _snKeyAsked = false;
 
 function _snUrl()  { return typeof _pushUrl === 'function' ? _pushUrl() : ''; }
@@ -38,7 +38,7 @@ function _snNewId() { return 'n' + Date.now().toString(36) + Math.random().toStr
 
 async function _snPost(path, payload) {
   const r = await fetch(_snUrl() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-  let j = {}; try { j = await r.json(); } catch (e) {}
+  let j = {}; try { j = await r.json(); } catch (e) { window._sirIgnora?.(e, 'shared-notes:41'); }
   return { status: r.status, body: j };
 }
 function _snAskKey() {
@@ -65,8 +65,8 @@ function _snSetLocal(identity, patch) {
   _snSaveLocal();
 }
 function _snSaveLocal() {
-  try { localStorage.setItem(STORAGE_TICKET, JSON.stringify(appState.ticketStates)); } catch (e) {}
-  try { localStorage.setItem(LS_NOTES_SRV_IDS, JSON.stringify([..._snServerIds])); } catch (e) {}
+  try { localStorage.setItem(STORAGE_TICKET, JSON.stringify(appState.ticketStates)); } catch (e) { window._sirIgnora?.(e, 'shared-notes:68'); }
+  try { localStorage.setItem(LS_NOTES_SRV_IDS, JSON.stringify([..._snServerIds])); } catch (e) { window._sirIgnora?.(e, 'shared-notes:69'); }
 }
 function _snApplyServer(id, n) {
   const cur = appState.ticketStates[id] || {};
@@ -158,7 +158,7 @@ function _snOpenInput(container, value, onSave, onCancel, withName) {
     const v = inp.value.trim();
     if (!v) return onCancel();
     const name = who ? who.value.trim().slice(0, 30) : '';
-    if (who && name) { try { localStorage.setItem(LS_USER_NAME, name); } catch (e) {} }   /* vira o padrão da próxima */
+    if (who && name) { try { localStorage.setItem(LS_USER_NAME, name); } catch (e) { window._sirIgnora?.(e, 'shared-notes:161'); } }   /* vira o padrão da próxima */
     onSave(v, name);
   };
   wrap.querySelector('.btn-obs-confirm').addEventListener('click', e => { e.stopPropagation(); save(); });
@@ -197,7 +197,7 @@ async function notesOp(identity, op, args = {}) {
     const r = legacy
       ? await _snPost('/note', { key, id: identity, op: op === 'del' ? 'meta' : 'add', text: args.text, by: user })
       : await _snPost('/note', { key, id: identity, op, nid, text: args.text, by: user });
-    if (r.status === 403) { try { localStorage.removeItem('sir_push_key'); } catch (e) {} _snKeyAsked = false; _snAskKey(); return; }
+    if (r.status === 403) { try { localStorage.removeItem('sir_push_key'); } catch (e) { window._sirIgnora?.(e, 'shared-notes:200'); } _snKeyAsked = false; _snAskKey(); return; }
     if (r.status === 409 && r.body && r.body.error === 'autor') {     /* servidor recusou: nota de outra pessoa */
       if (typeof showActionToast === 'function') showActionToast('Esta nota é de outra pessoa: só o autor pode mudar', 'error');
       if (r.body.note) { _snApplyServer(identity, r.body.note); _snSaveLocal(); _snRefreshOpenModal(); }
@@ -227,7 +227,7 @@ async function _snPushMeta(identity) {
       _snSaveLocal();
       _snRefreshOpenModal();
     }
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'shared-notes:230'); }
 }
 
 /* ── Baixa tudo da equipe ── */
@@ -239,12 +239,12 @@ async function pullSharedNotes(force) {
   _snPulling = true;
   try {
     const r = await _snPost('/notes', { key });
-    if (r.status === 403) { try { localStorage.removeItem('sir_push_key'); } catch (e) {} _snKeyAsked = false; _snAskKey(); return; }
+    if (r.status === 403) { try { localStorage.removeItem('sir_push_key'); } catch (e) { window._sirIgnora?.(e, 'shared-notes:242'); } _snKeyAsked = false; _snAskKey(); return; }
     if (r.status !== 200 || !r.body.notes) return;
     const notes = r.body.notes;
 
     /* 1ª vez nesta versão: envia o que existia só neste aparelho */
-    let migrated = false; try { migrated = localStorage.getItem(LS_NOTES_MIGR) === '1'; } catch (e) {}
+    let migrated = false; try { migrated = localStorage.getItem(LS_NOTES_MIGR) === '1'; } catch (e) { window._sirIgnora?.(e, 'shared-notes:247'); }
     if (!migrated) {
       for (const [id, st] of Object.entries(appState.ticketStates)) {
         if (notes[id] || _snServerIds.has(id)) continue;
@@ -258,7 +258,7 @@ async function pullSharedNotes(force) {
           if (res.body && res.body.note) notes[id] = res.body.note;
         }
       }
-      try { localStorage.setItem(LS_NOTES_MIGR, '1'); } catch (e) {}
+      try { localStorage.setItem(LS_NOTES_MIGR, '1'); } catch (e) { window._sirIgnora?.(e, 'shared-notes:261'); }
     }
 
     for (const [id, n] of Object.entries(notes)) _snApplyServer(id, n);
@@ -295,7 +295,7 @@ function _snAskName() {
       e.preventDefault();
       const v = c.querySelector('input').value.trim().slice(0, 30);
       if (!v) return;
-      try { localStorage.setItem(LS_USER_NAME, v); } catch (err) {}
+      try { localStorage.setItem(LS_USER_NAME, v); } catch (err) { window._sirIgnora?.(err, 'shared-notes:298'); }
       _ntRemove(c);
     });
   });

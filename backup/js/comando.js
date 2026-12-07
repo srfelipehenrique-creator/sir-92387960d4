@@ -168,7 +168,7 @@ const SirComando = (function () {
   function fecha() {
     if (!ov || ov.hidden) return;
     ov.classList.remove('on'); ov.hidden = true;
-    if (voltaFoco && voltaFoco.focus) try { voltaFoco.focus({ preventScroll: true }); } catch (e) {}
+    if (voltaFoco && voltaFoco.focus) try { voltaFoco.focus({ preventScroll: true }); } catch (e) { window._sirIgnora?.(e, 'comando:171'); }
   }
 
   document.addEventListener('keydown', e => {

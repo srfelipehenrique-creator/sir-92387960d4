@@ -377,7 +377,7 @@
     try { p = JSON.parse(localStorage.getItem(LS_TK) || '{}') || {}; } catch (e) { p = {}; }
     return { on: p.on !== false, vel: TK_VEL.some(v => v.k === p.vel) ? p.vel : 'mod' };
   }
-  function tkSalvar(p) { try { localStorage.setItem(LS_TK, JSON.stringify(p)); } catch (e) {} }
+  function tkSalvar(p) { try { localStorage.setItem(LS_TK, JSON.stringify(p)); } catch (e) { window._sirIgnora?.(e, 'netflix:380'); } }
   function tkRedesenhar(focoAct) {
     _tickSig = null;
     renderTicker(_tickLast);
@@ -518,7 +518,7 @@
     _resizeTick = true;
     requestAnimationFrame(() => {
       _resizeTick = false;
-      try { setupRails(); } catch (e) {}
+      try { setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:521'); }
     });
   }, { passive: true });
 
@@ -527,7 +527,7 @@
     const _orig = renderDashboardV2;
     renderDashboardV2 = function () {
       const r = _orig.apply(this, arguments);
-      try { renderHero(); setupRails(); requestAnimationFrame(() => { try { setupRails(); } catch (e) {} }); } catch (e) { console.warn('netflix hero', e); }
+      try { renderHero(); setupRails(); requestAnimationFrame(() => { try { setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:530'); } }); } catch (e) { console.warn('netflix hero', e); }
       return r;
     };
   }
@@ -535,7 +535,7 @@
     const _tv = toggleV2Tile;
     toggleV2Tile = function () {
       const r = _tv.apply(this, arguments);
-      setTimeout(() => { try { setupRails(); } catch (e) {} }, 40);
+      setTimeout(() => { try { setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:538'); } }, 40);
       return r;
     };
   }
@@ -543,18 +543,18 @@
     const _ri = renderInbox;
     renderInbox = function () {
       const r = _ri.apply(this, arguments);
-      try { renderHero(); } catch (e) {}
+      try { renderHero(); } catch (e) { window._sirIgnora?.(e, 'netflix:546'); }
       return r;
     };
   }
   document.addEventListener('sir-recursos', e => {
     if (!e.detail || e.detail.id === 'netflix') {
       document.body.classList.toggle('nf-scrolled', ligado() && window.scrollY > 12);
-      try { renderHero(); setupRails(); } catch (err) {}
+      try { renderHero(); setupRails(); } catch (err) { window._sirIgnora?.(err, 'netflix:553'); }
     }
   });
   document.addEventListener('DOMContentLoaded', () => {
-    try { renderHero(); setupRails(); } catch (e) {}
+    try { renderHero(); setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:557'); }
   });
 
   /* API pública mínima (usada pelos ganchos acima e por verificações) */

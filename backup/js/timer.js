@@ -186,7 +186,7 @@ function _fireCdAlert() {
       o.start(ctx.currentTime + delay); o.stop(ctx.currentTime + delay + 0.22);
     });
     setTimeout(() => ctx.close(), 1400);
-  } catch(e) {}
+  } catch (e) { window._sirIgnora?.(e, 'timer:189'); }
 }
 
 function pad(n) { return String(n).padStart(2, '0'); }

@@ -11,7 +11,7 @@
    ══════════════════════════════════════════════════════════════ */
 (function () {
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  try { if (sessionStorage.getItem('sir_intro_skip') === '1') { sessionStorage.removeItem('sir_intro_skip'); return; } } catch (e) {}
+  try { if (sessionStorage.getItem('sir_intro_skip') === '1') { sessionStorage.removeItem('sir_intro_skip'); return; } } catch (e) { window._sirIgnora?.(e, 'intro-fx:14'); }
 
   const claro = document.documentElement.getAttribute('data-mode') === 'light';
   const FUNDO = claro ? '#ECE8E1' : '#141414';

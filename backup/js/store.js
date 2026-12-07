@@ -42,7 +42,7 @@ const SirStore = (function () {
     const k = KEYS[name];
     if (!k) throw new Error('SirStore: preferência desconhecida ' + name);
     let raw = null;
-    try { raw = localStorage.getItem(k.ls); } catch (e) {}
+    try { raw = localStorage.getItem(k.ls); } catch (e) { window._sirIgnora?.(e, 'store:45'); }
     if (raw === null || raw === '') return clone(k.def);
     if (!k.json) return raw;
     try { const v = JSON.parse(raw); return sameType(v, k.def) ? v : clone(k.def); } catch (e) { return clone(k.def); }
@@ -51,7 +51,7 @@ const SirStore = (function () {
   function set(name, value) {
     const k = KEYS[name];
     if (!k) throw new Error('SirStore: preferência desconhecida ' + name);
-    try { localStorage.setItem(k.ls, k.json ? JSON.stringify(value) : String(value)); } catch (e) {}
+    try { localStorage.setItem(k.ls, k.json ? JSON.stringify(value) : String(value)); } catch (e) { window._sirIgnora?.(e, 'store:54'); }
     emit(name, value);
   }
   function update(name, fn) { const v = fn(get(name)); set(name, v); return v; }

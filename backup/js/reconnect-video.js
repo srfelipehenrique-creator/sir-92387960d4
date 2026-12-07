@@ -28,7 +28,7 @@
     try {
       if (v > 0) localStorage.setItem(k, String(v));
       else localStorage.removeItem(k);
-    } catch (e) {}
+    } catch (e) { window._sirIgnora?.(e, 'reconnect-video:31'); }
   }
 
   function fecharOverlay() {
@@ -37,7 +37,7 @@
     ativo = null;
     clearTimeout(timer);
     document.removeEventListener('keydown', onKey, true);
-    try { vid.pause(); } catch (e) {}
+    try { vid.pause(); } catch (e) { window._sirIgnora?.(e, 'reconnect-video:40'); }
     ov.classList.remove('on');
     ov.classList.add('sai');
     setTimeout(() => { if (ov.isConnected) ov.remove(); }, 380);
@@ -195,7 +195,7 @@
             lsSetNum(LS_STALE_AT, 0);
           }
         }
-      } catch (e) {}
+      } catch (e) { window._sirIgnora?.(e, 'reconnect-video:198'); }
       return r;
     };
   }

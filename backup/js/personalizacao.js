@@ -138,7 +138,7 @@ function applyTheme(themeId) {
   const mode = themeId === 'light' || themeId === 'natal' ? themeId : 'dark';
   if (typeof window.setThemeMode === 'function') window.setThemeMode(mode, true);
   else {
-    try { localStorage.setItem('sir_mode', mode); } catch (e) {}
+    try { localStorage.setItem('sir_mode', mode); } catch (e) { window._sirIgnora?.(e, 'personalizacao:141'); }
     document.documentElement.setAttribute('data-mode', mode);
   }
   document.documentElement.setAttribute('data-theme', 'red');

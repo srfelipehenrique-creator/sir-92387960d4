@@ -33,7 +33,7 @@
   const lsTurnoKey = 'sir_turno_tec';
   const lsTurno = () => { try { return JSON.parse(localStorage.getItem(lsTurnoKey) || '{}'); } catch { return {}; } };
   const getTurnoTec = id => lsTurno()[id] || '';
-  const setTurnoTec = (id, c) => { const s = lsTurno(); if (c) s[id] = c; else delete s[id]; try { localStorage.setItem(lsTurnoKey, JSON.stringify(s)); } catch {} };
+  const setTurnoTec = (id, c) => { const s = lsTurno(); if (c) s[id] = c; else delete s[id]; try { localStorage.setItem(lsTurnoKey, JSON.stringify(s)); } catch (_e) { window._sirIgnora?.(_e, 'escala:36'); } };
   const TIPO = Object.fromEntries(TIPOS.map(t => [t.c, t]));
   /* horário padrão de cada turno (usado quando o dia não tem horário próprio) */
   const TURNO_PADRAO = {

@@ -185,7 +185,7 @@ async function _ntSystem(items) {
   try {
     const n = new Notification(title, opts);
     n.onclick = () => { window.focus(); if (opts.data.cf) notifyOpenTicket(opts.data.cf, opts.data.tk, opts.data.ticket); n.close(); };
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'notify:188'); }
 }
 
 function notifyNewTickets(items) {
@@ -221,9 +221,9 @@ function _ntUpdateButton() {
 
 async function toggleNotifications() {
   const turningOn = !notifyEnabled();
-  try { localStorage.setItem(LS_NOTIFY, turningOn ? 'on' : 'off'); } catch (e) {}
+  try { localStorage.setItem(LS_NOTIFY, turningOn ? 'on' : 'off'); } catch (e) { window._sirIgnora?.(e, 'notify:224'); }
   if (turningOn && 'Notification' in window && Notification.permission === 'default') {
-    try { await Notification.requestPermission(); } catch (e) {}
+    try { await Notification.requestPermission(); } catch (e) { window._sirIgnora?.(e, 'notify:226'); }
   }
   _ntUpdateButton();
   if (typeof showActionToast === 'function') {
@@ -288,7 +288,7 @@ function _b64uToU8(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.le
 
 async function _pushPost(path, payload) {
   const r = await fetch(_pushUrl() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-  let j = {}; try { j = await r.json(); } catch (e) {}
+  let j = {}; try { j = await r.json(); } catch (e) { window._sirIgnora?.(e, 'notify:291'); }
   return { status: r.status, body: j };
 }
 
@@ -312,12 +312,12 @@ async function syncPushSubscription(opts = {}) {
     const device = (navigator.userAgentData && navigator.userAgentData.platform) || (/iPhone|iPad/.test(navigator.userAgent) ? 'iPhone/iPad' : /Android/.test(navigator.userAgent) ? 'Android' : 'PC');
     const res = await _pushPost('/subscribe', { key, subscription: sub.toJSON(), areas, enabled: notifyEnabled(), device });
     if (res.status === 403) {
-      try { localStorage.removeItem(LS_PUSH_KEY); localStorage.removeItem(LS_PUSH_OK); } catch (e) {}
+      try { localStorage.removeItem(LS_PUSH_KEY); localStorage.removeItem(LS_PUSH_OK); } catch (e) { window._sirIgnora?.(e, 'notify:315'); }
       if (opts.interactive) _ntAskKeyCard('Chave incorreta. Digite novamente.');
       return false;
     }
     const ok = res.status === 200;
-    try { localStorage.setItem(LS_PUSH_OK, ok && notifyEnabled() ? '1' : '0'); } catch (e) {}
+    try { localStorage.setItem(LS_PUSH_OK, ok && notifyEnabled() ? '1' : '0'); } catch (e) { window._sirIgnora?.(e, 'notify:320'); }
     if (ok && opts.test) {
       await _pushPost('/test', { key, subscription: sub.toJSON(), delay: 10 });
       if (typeof showActionToast === 'function') showActionToast('Teste em 10 s — saia do SIR para ver a notificação chegar', 'success');
@@ -349,7 +349,7 @@ function _ntAskKeyCard(msg) {
       e.preventDefault();
       const v = c.querySelector('input').value.trim();
       if (!v) return;
-      try { localStorage.setItem(LS_PUSH_KEY, v); } catch (err) {}
+      try { localStorage.setItem(LS_PUSH_KEY, v); } catch (err) { window._sirIgnora?.(err, 'notify:352'); }
       _ntRemove(c);
       document.dispatchEvent(new Event('sir-key-saved'));
       const ok = await syncPushSubscription({ interactive: true, test: true });

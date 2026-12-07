@@ -64,7 +64,7 @@ async function _mpPost(payload) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ key: _pushKey(), by: _mpAutor(), ...payload })
   });
-  let j = {}; try { j = await r.json(); } catch (e) {}
+  let j = {}; try { j = await r.json(); } catch (e) { window._sirIgnora?.(e, 'mapa-calor:67'); }
   if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
   return j;
 }

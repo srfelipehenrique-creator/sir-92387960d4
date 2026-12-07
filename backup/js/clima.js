@@ -66,12 +66,12 @@
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed.temp === 'number' && parsed.at) return parsed;
-    } catch (e) {}
+    } catch (e) { window._sirIgnora?.(e, 'clima:69'); }
     return null;
   }
 
   function saveCache(data) {
-    try { localStorage.setItem(LS_CACHE, JSON.stringify(data)); } catch (e) {}
+    try { localStorage.setItem(LS_CACHE, JSON.stringify(data)); } catch (e) { window._sirIgnora?.(e, 'clima:74'); }
   }
 
   function notify() {
@@ -147,7 +147,7 @@
     }
     if (st.status === 'loading') return;
     if (!manual) {
-      try { sessionStorage.setItem(LS_ASKED, '1'); } catch (e) {}
+      try { sessionStorage.setItem(LS_ASKED, '1'); } catch (e) { window._sirIgnora?.(e, 'clima:150'); }
     }
     st.status = 'loading';
     notify();

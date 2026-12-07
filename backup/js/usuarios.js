@@ -36,7 +36,7 @@ async function _usApi(rota, corpo) {
   const s = sirSessao();
   if (!s) { sirSair('expirou'); throw new Error('sessão'); }
   const r = await fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/' + rota, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token, ...corpo }) });
-  let j = {}; try { j = await r.json(); } catch (e) {}
+  let j = {}; try { j = await r.json(); } catch (e) { window._sirIgnora?.(e, 'usuarios:39'); }
   if (r.status === 401) { sirSair('expirou'); throw new Error('sessão'); }
   if (!r.ok) throw new Error(j.error === 'permissao' ? 'Seu nível de acesso não permite esta ação' : (j.error || 'Falha ' + r.status));
   return j;
@@ -46,7 +46,7 @@ const _usToast = (t, ok = true) => typeof showActionToast === 'function' && show
 async function abrirUsuarios(aba) {
   if (!sirPode('usuarios')) return;
   _us.busca = ''; _us.fNivel = ''; _us.fArea = '';
-  if (aba === 'pend') { _us.aba = 'pend'; try { sessionStorage.setItem('sir_pend_visto', String(typeof _sirPend === 'number' ? _sirPend : 0)); } catch (e) {} document.getElementById('pend-aviso')?.remove(); }
+  if (aba === 'pend') { _us.aba = 'pend'; try { sessionStorage.setItem('sir_pend_visto', String(typeof _sirPend === 'number' ? _sirPend : 0)); } catch (e) { window._sirIgnora?.(e, 'usuarios:49'); } document.getElementById('pend-aviso')?.remove(); }
   if (aba === 'gerenciar' && _usGerencia()) _us.aba = 'gerenciar';
   const ov = _usJanela();
   ov.classList.add('active');

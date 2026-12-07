@@ -41,7 +41,7 @@
 
   /* ── Coleta ── */
   function _mapaItens() {
-    try { if (typeof _mp !== 'undefined' && _mp && _mp.itens) return _mp.itens; } catch (e) {}
+    try { if (typeof _mp !== 'undefined' && _mp && _mp.itens) return _mp.itens; } catch (e) { window._sirIgnora?.(e, 'relatorios:44'); }
     try { return SirStore.get('mapaCache') || {}; } catch (e) { return {}; }
   }
   /* abertos no período (atuais + os que já saíram), sem duplicar por ticket, sem RAL associada */

@@ -9,29 +9,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#141416">
-<link rel="icon" href="https://www.svgrepo.com/show/502412/sale.svg" sizes="any" type="image/svg+xml">
+<link rel="icon" href="assets/icon.svg" sizes="any" type="image/svg+xml">
 <link rel="manifest" href="assets/manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="SIR">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<script>/* v144: ícone verde na versão backup (mesmo código nas duas; decide pelo endereço) */
-(function () { if (!/\/backup\//.test(location.pathname)) return;
-  var novo = { icon: 'icon-backup.svg', 'apple-touch-icon': 'apple-touch-icon-backup.png', manifest: 'manifest-backup.json' };
-  document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"],link[rel="manifest"]').forEach(function (l) {
-    var h = l.getAttribute('href'), base = /^https?:/.test(h) ? 'assets/' : h.replace(/[^\/]*$/, '');
-    l.href = base + novo[l.rel]; if (l.rel === 'icon') l.type = 'image/svg+xml';
-  }); })();</script>
-<script>
-  /* Porta de entrada (v130): só entra com sessão válida (e-mail + senha + código do autenticador).
-     A chave antiga (sir_auth_v1) não abre mais o painel (o valor fica no aparelho porque a principal ainda o usa). Sem sessão → tela de login. */
-  (function () {
-    var s = null;
-    try { s = JSON.parse(localStorage.getItem('sir_sess_v1') || 'null'); } catch (e) {}
-    if (!(s && s.token && s.expira > Date.now())) location.replace('pages/login.html');
-  })();
-</script>
+<script src="js/porta.js"></script>
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/layout-v2.css">
 <link rel="stylesheet" href="css/mobile.css">
@@ -63,6 +48,7 @@
 <link rel="stylesheet" href="css/relatorios.css">
 <link rel="stylesheet" href="css/escala.css">
 <link rel="stylesheet" href="css/tema-natal.css">
+<script src="js/erros.js"></script>
 <script src="js/theme-mode.js"></script>
 <script src="js/recursos.js"></script>
 <script src="assets/vendor/lucide-1.81.0.min.js"></script>
@@ -74,7 +60,7 @@
 
 <header>
   <div class="app-bar">
-    <button type="button" class="app-menu-btn" id="btn-app-menu" onclick="openAppMenu()"
+    <button type="button" class="app-menu-btn" id="btn-app-menu" data-acao-click="1"
             aria-label="Abrir menu" aria-controls="app-menu" aria-expanded="false" title="Menu">
       <i data-lucide="menu"></i>
     </button>
@@ -83,13 +69,13 @@
     <div class="hdr-scope" id="hdr-scope"></div>
     <!-- Atualizar / Notificações / Tema (vieram do rodapé) -->
     <div class="hdr-quick" id="hdr-quick">
-      <button class="btn-settings btn-icon" id="btn-refresh-now" onclick="loadNow()" title="Atualizar dados" aria-label="Atualizar dados" style="background:transparent;border-color:transparent;">
+      <button class="btn-settings btn-icon" id="btn-refresh-now" data-acao-click="2" title="Atualizar dados" aria-label="Atualizar dados" style="background:transparent;border-color:transparent;">
         <i data-lucide="cloud-sync"></i>
       </button>
-      <button class="btn-settings btn-icon" id="btn-notify" onclick="toggleNotifications()" title="Notificações" aria-label="Notificações" style="background:transparent;border-color:transparent;">
+      <button class="btn-settings btn-icon" id="btn-notify" data-acao-click="3" title="Notificações" aria-label="Notificações" style="background:transparent;border-color:transparent;">
         <i data-lucide="bell-ring"></i>
       </button>
-      <button class="btn-settings btn-icon" id="btn-theme-mode" onclick="cycleThemeMode()" title="Tema" aria-label="Tema" style="background:transparent;border-color:transparent;">
+      <button class="btn-settings btn-icon" id="btn-theme-mode" data-acao-click="4" title="Tema" aria-label="Tema" style="background:transparent;border-color:transparent;">
         <i data-lucide="sun-moon"></i>
       </button>
     </div>
@@ -97,11 +83,11 @@
 </header>
 
 <!-- MENU LATERAL — todas as ferramentas (os botões continuam os mesmos, só mudaram de lugar) -->
-<div class="app-menu-backdrop" id="app-menu-backdrop" onclick="closeAppMenu()" aria-hidden="true"></div>
+<div class="app-menu-backdrop" id="app-menu-backdrop" data-acao-click="5" aria-hidden="true"></div>
 <nav class="app-menu" id="app-menu" aria-label="Menu" aria-hidden="true" inert>
   <div class="app-menu-head">
     <span class="app-menu-title">Menu</span>
-    <button type="button" class="app-menu-close" onclick="closeAppMenu()" aria-label="Fechar menu">&times;</button>
+    <button type="button" class="app-menu-close" data-acao-click="6" aria-label="Fechar menu">&times;</button>
   </div>
   <div class="app-menu-body">
       <div class="header-left">
@@ -109,11 +95,11 @@
           <!-- Botões configuráveis — renderizados por personalizacao.js -->
           <div id="header-action-btns"></div>
 
-          <button class="btn-settings btn-settings-areas" onclick="openSettings()">
+          <button class="btn-settings btn-settings-areas" data-acao-click="7">
             <i data-lucide="layers"></i>
             Minhas Áreas
           </button>
-          <button class="btn-settings btn-icon btn-trash" id="btn-trash" onclick="openTrash()" title="Lixeira — tickets que saíram da tela nos últimos 2 anos" aria-label="Lixeira">
+          <button class="btn-settings btn-icon btn-trash" id="btn-trash" data-acao-click="8" title="Lixeira — tickets que saíram da tela nos últimos 2 anos" aria-label="Lixeira">
             <i data-lucide="trash-2"></i><b class="trash-count" hidden></b>
           </button>
         </div>
@@ -121,17 +107,17 @@
       <!-- Visualização SIR (REDE 1 / REDE 2) -->
       <div class="menu-sir-group" id="menu-sir-group" hidden>  <!-- v172: fora do menu a pedido -->
         <button type="button" class="menu-sir-toggle" id="btn-menu-sir" data-menu-keep-open="true"
-                aria-expanded="false" aria-controls="menu-sir-sub" onclick="toggleSirSubmenu(this)">
+                aria-expanded="false" aria-controls="menu-sir-sub" data-acao-click="9">
           <i data-lucide="monitor"></i>
           <span>Visualização SIR</span>
           <i data-lucide="chevron-down" class="menu-sir-chev"></i>
         </button>
         <div class="menu-sir-sub" id="menu-sir-sub" hidden>
-          <button type="button" class="menu-sir-sub-opt" data-sir-rede="rede1" onclick="openSirVisao('rede1')">
+          <button type="button" class="menu-sir-sub-opt" data-sir-rede="rede1" data-acao-click="10">
             <span class="sir-sub-head"><i class="sir-sub-dot"></i>REDE 1</span>
             <small>10.13.54.150:20020 · nofoc</small>
           </button>
-          <button type="button" class="menu-sir-sub-opt" data-sir-rede="rede2" onclick="openSirVisao('rede2')">
+          <button type="button" class="menu-sir-sub-opt" data-sir-rede="rede2" data-acao-click="11">
             <span class="sir-sub-head"><i class="sir-sub-dot"></i>REDE 2</span>
             <small>10.53.224.155 · finalizada</small>
           </button>
@@ -140,7 +126,7 @@
       <!-- Layout do painel (Painel / Grafana) — preenchido por layout-v2.js -->
       <div class="menu-layout" id="menu-layout"></div>
       <div class="menu-layout">
-        <button type="button" class="menu-layout-opt" onclick="closeAppMenu(); openPersonalizacao();">
+        <button type="button" class="menu-layout-opt" data-acao-click="12">
           <i data-lucide="settings"></i><span>Configurações</span>
         </button>
       </div>
@@ -153,7 +139,7 @@
     As RECs associadas às RAL só entram na contagem quando os dados vêm do seu coletor.
     Com a fonte pública, a quantidade real de RECs pode estar divergente do exibido no painel.
   </div>
-  <button class="toast-close" onclick="dismissToast()" aria-label="Fechar">&times;</button>
+  <button class="toast-close" data-acao-click="13" aria-label="Fechar">&times;</button>
   <div class="toast-progress" id="toast-progress"></div>
 </div>
 
@@ -162,17 +148,17 @@
     <div class="inbox-header">
       <div class="inbox-title-wrap" id="inbox-title-toggle" role="button" tabindex="0"
            aria-controls="inbox-body-wrap" aria-expanded="false" title="Expandir / recolher"
-           onclick="toggleInboxBody(true)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleInboxBody(true);}">
+           data-acao-click="14" data-acao-keydown="15">
         <div class="inbox-title">Novas Entradas</div>
         <div class="inbox-badge" id="inbox-count" aria-live="polite" aria-atomic="true">0</div>
         <svg class="inbox-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
         <div class="inbox-view-seg" role="group" aria-label="Exibir novas entradas como">
-          <button type="button" data-inbox-view="cards" onclick="setInboxView('cards')" title="Exibir em cards (com SLA e botões)">Cards</button>
-          <button type="button" data-inbox-view="list" onclick="setInboxView('list')" title="Exibir em lista compacta">Lista</button>
+          <button type="button" data-inbox-view="cards" data-acao-click="16" title="Exibir em cards (com SLA e botões)">Cards</button>
+          <button type="button" data-inbox-view="list" data-acao-click="17" title="Exibir em lista compacta">Lista</button>
         </div>
-        <button class="btn-inbox-toggle" id="btn-inbox-ack-all" onclick="acknowledgeAllInboxItems()" style="display:none;">Marcar Tudo</button>
+        <button class="btn-inbox-toggle" id="btn-inbox-ack-all" data-acao-click="18" style="display:none;">Marcar Tudo</button>
         
       </div>
     </div>
@@ -218,11 +204,11 @@
   <!-- Controles do painel (antes ficavam no topo) -->
   <div class="footer-ctrls" id="footer-ctrls">
     <span class="status-flash" id="status-flash">ATUALIZADO</span>
-    <button class="btn-settings btn-icon" onclick="openPersonalizacao()" title="Configurações" aria-label="Configurações" style="background:transparent;border-color:transparent;">
+    <button class="btn-settings btn-icon" data-acao-click="19" title="Configurações" aria-label="Configurações" style="background:transparent;border-color:transparent;">
       <i data-lucide="settings"></i>
     </button>
     <!-- Mantido oculto para compatibilidade com a lógica de PWA install -->
-    <button id="btn-pwa-install" onclick="triggerPWAInstall()" style="display:none;" aria-hidden="true"></button>
+    <button id="btn-pwa-install" data-acao-click="20" style="display:none;" aria-hidden="true"></button>
     <div id="countdown">Sincronizando...</div>
     <div id="last-update" title="Horário da última atualização">Última atualização: --:--:--</div>
     <div class="pulse-dot" id="status-dot"></div> 
@@ -230,25 +216,25 @@
 </div>
 
 <!-- MODAL TORPEDOS -->
-<div class="modal-overlay" id="torpedo-modal" onclick="closeTorpedos()">
-  <div class="modal-content" style="max-width:1080px;max-height:90vh;" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="torpedo-modal" data-acao-click="21">
+  <div class="modal-content" style="max-width:1080px;max-height:90vh;" data-acao-click="22">
     <div class="modal-header">
       <div class="modal-title">Gerenciador de Torpedos</div>
       <div class="modal-tools">
-        <button class="btn-pin-modal" data-pin-modal="torpedo-modal" onclick="pinModule('torpedo-modal')" title="Fixar na tela principal"><i data-lucide="pin"></i></button>
-        <button class="modal-close-btn" onclick="closeTorpedos()">&times;</button>
+        <button class="btn-pin-modal" data-pin-modal="torpedo-modal" data-acao-click="23" title="Fixar na tela principal"><i data-lucide="pin"></i></button>
+        <button class="modal-close-btn" data-acao-click="24">&times;</button>
       </div>
     </div>
     <div class="torpedo-modal-body">
       <div class="torpedo-sidebar">
-        <button class="btn-torpedo-new" onclick="criarNovoTorpedo()">+ Novo Evento</button>
+        <button class="btn-torpedo-new" data-acao-click="25">+ Novo Evento</button>
         <div class="torpedo-list" id="torpedo-list"></div>
       </div>
       <div class="torpedo-main">
         <div class="torpedo-form-empty" id="torpedo-form-empty">Selecione ou crie um evento na barra lateral.</div>
         <div class="torpedo-form-wrap" id="torpedo-form-wrap" style="display:none;">
           <div class="torpedo-notepad-wrap">
-            <div class="torpedo-notepad" id="torpedo-notepad" oninput="salvarDadosTorpedo()">
+            <div class="torpedo-notepad" id="torpedo-notepad" data-acao-input="26">
               <div class="tline"><strong>COP REDE INFORMA:</strong></div>
               <div class="tline">🟡 ROMPIMENTO DE FIBRA REDE EMPRESARIAL</div>
               <div class="tline">💥 Impacto: REC <span id="tf_rec" contenteditable="true"></span> RAL <span id="tf_ral" contenteditable="true"></span></div>
@@ -275,9 +261,9 @@
                 <div class="sla-calc-label">Esert6h — RAL (6h)</div>
                 <div class="sla-calc-fields">
                   <label>Total</label>
-                  <input class="sla-calc-input" id="sc_ral_total" type="number" min="0" oninput="calcSlaPanel()" placeholder="0">
+                  <input class="sla-calc-input" id="sc_ral_total" type="number" min="0" data-acao-input="27" placeholder="0">
                   <label>Fora do prazo</label>
-                  <input class="sla-calc-input" id="sc_ral_fora" type="number" min="0" oninput="calcSlaPanel()" placeholder="0">
+                  <input class="sla-calc-input" id="sc_ral_fora" type="number" min="0" data-acao-input="28" placeholder="0">
                 </div>
                 <div class="sla-calc-result" id="sc_ral_result">—</div>
               </div>
@@ -285,23 +271,23 @@
                 <div class="sla-calc-label">Esert4h — REC (4h)</div>
                 <div class="sla-calc-fields">
                   <label>Total</label>
-                  <input class="sla-calc-input" id="sc_rec_total" type="number" min="0" oninput="calcSlaPanel()" placeholder="0">
+                  <input class="sla-calc-input" id="sc_rec_total" type="number" min="0" data-acao-input="29" placeholder="0">
                   <label>Fora do prazo</label>
-                  <input class="sla-calc-input" id="sc_rec_fora" type="number" min="0" oninput="calcSlaPanel()" placeholder="0">
+                  <input class="sla-calc-input" id="sc_rec_fora" type="number" min="0" data-acao-input="30" placeholder="0">
                 </div>
                 <div class="sla-calc-result" id="sc_rec_result">—</div>
               </div>
             </div>
             <div class="sla-calc-footer">
-              <button class="btn-sla-apply" onclick="aplicarSlaAoTorpedo()">Aplicar ao Torpedo</button>
+              <button class="btn-sla-apply" data-acao-click="31">Aplicar ao Torpedo</button>
             </div>
           </div>
           <div class="torpedo-actions">
             <div class="torpedo-timer-badge" id="torpedo-timer-badge">—</div>
             <div>
-              <button id="btn-torpedo-calc" class="btn-torpedo-calc" onclick="toggleSlaCalc()">Calc SLA</button>
-              <button id="btn-torpedo-copiar" class="btn-torpedo-copy" onclick="copiarTorpedo()">COPIAR</button>
-              <button id="btn-torpedo-encerrar" class="btn-torpedo-close" onclick="encerrarTorpedo()">EXCLUIR</button>
+              <button id="btn-torpedo-calc" class="btn-torpedo-calc" data-acao-click="32">Calc SLA</button>
+              <button id="btn-torpedo-copiar" class="btn-torpedo-copy" data-acao-click="33">COPIAR</button>
+              <button id="btn-torpedo-encerrar" class="btn-torpedo-close" data-acao-click="34">EXCLUIR</button>
             </div>
           </div>
         </div>
@@ -311,13 +297,13 @@
 </div>
 
 <!-- MODAL MÁSCARAS -->
-<div class="modal-overlay" id="mascaras-modal" onclick="closeMascaras()">
-  <div class="modal-content" style="max-width:900px;max-height:84vh;" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="mascaras-modal" data-acao-click="35">
+  <div class="modal-content" style="max-width:900px;max-height:84vh;" data-acao-click="36">
     <div class="modal-header">
       <div class="modal-title">Gerador de Máscaras</div>
       <div class="modal-tools">
-        <button class="btn-pin-modal" data-pin-modal="mascaras-modal" onclick="pinModule('mascaras-modal')" title="Fixar na tela principal"><i data-lucide="pin"></i></button>
-        <button class="modal-close-btn" onclick="closeMascaras()">&times;</button>
+        <button class="btn-pin-modal" data-pin-modal="mascaras-modal" data-acao-click="37" title="Fixar na tela principal"><i data-lucide="pin"></i></button>
+        <button class="modal-close-btn" data-acao-click="38">&times;</button>
       </div>
     </div>
     <div class="modal-body" style="padding:0;flex:1;overflow:hidden;display:flex;">
@@ -328,20 +314,20 @@
             <div class="mascaras-field">
               <label>Nome do Analista</label>
               <input type="text" id="m_userName" class="mascaras-input nome-input" placeholder="Digite seu nome"
-                     oninput="salvarNomeMascara(); atualizarPreviewMascara()">
+                     data-acao-input="39">
             </div>
             <div class="mascaras-field">
               <label>Visualização da Máscara</label>
               <div class="mascaras-preview">
                 <span class="mascaras-preview-text" id="m_preview">@@ DD/MM HH:MM NOME:</span>
-                <button class="btn-mascaras primary" onclick="copiarMascaraVazia()" title="Copiar máscara base">⎘</button>
+                <button class="btn-mascaras primary" data-acao-click="40" title="Copiar máscara base">⎘</button>
               </div>
             </div>
           </div>
           <div class="mascaras-section" style="flex:1;">
             <div class="mascaras-section-title">Nova Variação</div>
             <input type="text" id="m_newVariation" class="mascaras-input" placeholder="Cole aqui o novo complemento...">
-            <button class="btn-mascaras" onclick="adicionarMascaraVariacao()" style="width:100%;">+ Adicionar</button>
+            <button class="btn-mascaras" data-acao-click="41" style="width:100%;">+ Adicionar</button>
           </div>
         </div>
         <div class="mascaras-right">
@@ -353,8 +339,8 @@
                       placeholder="Digite o complemento da nota aqui...&#10;(Enter para copiar)"></textarea>
           </div>
           <div style="display:flex;gap:8px;">
-            <button class="btn-mascaras primary" onclick="copiarMascaraCustom()" style="flex:1;">Copiar com Texto</button>
-            <button class="btn-mascaras" onclick="limparMascaraCustom()">Limpar</button>
+            <button class="btn-mascaras primary" data-acao-click="42" style="flex:1;">Copiar com Texto</button>
+            <button class="btn-mascaras" data-acao-click="43">Limpar</button>
           </div>
           <div class="mascaras-last">Último copiado: <span id="m_lastCopied">—</span></div>
         </div>
@@ -364,13 +350,13 @@
 </div>
 
 <!-- MODAL CENTRAL DE SCRIPTS -->
-<div class="modal-overlay" id="scripts-modal" onclick="closeScripts()">
-  <div class="modal-content" style="max-width:900px;max-height:82vh;" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="scripts-modal" data-acao-click="44">
+  <div class="modal-content" style="max-width:900px;max-height:82vh;" data-acao-click="45">
     <div class="modal-header">
       <div class="modal-title">Textos Prontos</div>
       <div class="modal-tools">
-        <button class="btn-pin-modal" data-pin-modal="scripts-modal" onclick="pinModule('scripts-modal')" title="Fixar na tela principal"><i data-lucide="pin"></i></button>
-        <button class="modal-close-btn" onclick="closeScripts()">&times;</button>
+        <button class="btn-pin-modal" data-pin-modal="scripts-modal" data-acao-click="46" title="Fixar na tela principal"><i data-lucide="pin"></i></button>
+        <button class="modal-close-btn" data-acao-click="47">&times;</button>
       </div>
     </div>
     <div class="modal-body" style="padding:0;flex:1;overflow:hidden;display:flex;">
@@ -390,8 +376,8 @@
             <label>Conteúdo</label>
             <textarea id="scripts-texto" class="scripts-textarea" placeholder="Caros, favor liberar o acesso..."></textarea>
           </div>
-          <button class="btn-scripts-save" id="btn-scripts-save" onclick="saveScript()">Salvar</button>
-          <button class="scripts-cancel-edit" id="btn-scripts-cancel" onclick="cancelEditScript()" style="display:none;">Cancelar Edição</button>
+          <button class="btn-scripts-save" id="btn-scripts-save" data-acao-click="48">Salvar</button>
+          <button class="scripts-cancel-edit" id="btn-scripts-cancel" data-acao-click="49" style="display:none;">Cancelar Edição</button>
           <div class="scripts-hint">Shift + Enter para salvar</div>
         </div>
         <div class="scripts-grid-panel">
@@ -399,7 +385,7 @@
             <div class="scripts-panel-title">Registros salvos</div>
           </div>
           <div class="scripts-search-wrap">
-            <input type="text" id="scripts-search" class="scripts-search-inp" placeholder="Filtrar por nome..." autocomplete="off" oninput="renderScriptsGrid()">
+            <input type="text" id="scripts-search" class="scripts-search-inp" placeholder="Filtrar por nome..." autocomplete="off" data-acao-input="50">
           </div>
           <div class="scripts-cat-row" id="scripts-cats"></div>
           <div class="scripts-grid" id="scripts-grid"></div>
@@ -410,14 +396,14 @@
 </div>
 
 <!-- MODAL BANCO DE HISTÓRICOS -->
-<div class="modal-overlay" id="historico-modal" onclick="closeHistorico()">
-  <div class="modal-content" style="max-width:960px;max-height:84vh;" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="historico-modal" data-acao-click="51">
+  <div class="modal-content" style="max-width:960px;max-height:84vh;" data-acao-click="52">
     <div class="modal-header">
       <div class="modal-title">Banco de Históricos</div>
       <div class="modal-tools">
-        <button class="btn-historico-export" id="btn-hist-export" onclick="exportarHistoricos()">Exportar ZIP</button>
-        <button class="btn-pin-modal" data-pin-modal="historico-modal" onclick="pinModule('historico-modal')" title="Fixar na tela principal"><i data-lucide="pin"></i></button>
-        <button class="modal-close-btn" onclick="closeHistorico()">&times;</button>
+        <button class="btn-historico-export" id="btn-hist-export" data-acao-click="53">Exportar ZIP</button>
+        <button class="btn-pin-modal" data-pin-modal="historico-modal" data-acao-click="54" title="Fixar na tela principal"><i data-lucide="pin"></i></button>
+        <button class="modal-close-btn" data-acao-click="55">&times;</button>
       </div>
     </div>
     <div class="modal-body" style="padding:0;flex:1;overflow:hidden;display:flex;">
@@ -436,12 +422,12 @@
             <label>Texto</label>
             <textarea id="hist-texto" class="historico-textarea" placeholder="Digite o conteúdo do histórico..."></textarea>
           </div>
-          <button class="btn-historico-save" onclick="salvarHistorico()">Salvar</button>
+          <button class="btn-historico-save" data-acao-click="56">Salvar</button>
           <div class="historico-hint">Shift + Enter para salvar</div>
         </div>
         <div class="historico-list-panel">
           <div class="historico-search-bar">
-            <input type="text" id="hist-search" placeholder="Filtrar por designação..." autocomplete="off" oninput="renderHistoricoList()">
+            <input type="text" id="hist-search" placeholder="Filtrar por designação..." autocomplete="off" data-acao-input="57">
           </div>
           <div class="historico-list-header">
             <span class="historico-panel-title">Registros salvos</span>
@@ -455,35 +441,35 @@
 </div>
 
 <!-- MODAL TICKETS -->
-<div class="modal-overlay" id="modal-overlay" onclick="closeModal()">
-  <div class="modal-content" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="modal-overlay" data-acao-click="58">
+  <div class="modal-content" data-acao-click="59">
     <div class="modal-header">
       <div class="modal-title-group">
         <div class="modal-title" id="modal-title">Detalhes</div>
-        <button id="copy-desig-btn" class="copy-btn" onclick="copyDesignations()" style="display:none;">Copiar Designações</button>
+        <button id="copy-desig-btn" class="copy-btn" data-acao-click="60" style="display:none;">Copiar Designações</button>
       </div>
       <div class="modal-tools">
-        <button class="modal-csv-btn btn-copy-all btn-copy-sel" id="btn-modal-copy-sel" onclick="copySelectedWA(this)" disabled title="Selecione em &quot;Filtrar status ▾&quot; para usar">Copiar selecionados</button>
-        <button class="modal-csv-btn btn-copy-all" id="btn-modal-copy-all" onclick="copyAllWA(this)" title="Copiar todos os tickets da lista (respeita o filtro) para enviar no WhatsApp">Copiar todos</button>
-        <button class="modal-csv-btn" id="btn-modal-csv" onclick="exportModalCSV()" title="Exportar CSV">CSV ↓</button>
-        <button class="modal-close-btn" onclick="closeModal()">&times;</button>
+        <button class="modal-csv-btn btn-copy-all btn-copy-sel" id="btn-modal-copy-sel" data-acao-click="61" disabled title="Selecione em &quot;Filtrar status ▾&quot; para usar">Copiar selecionados</button>
+        <button class="modal-csv-btn btn-copy-all" id="btn-modal-copy-all" data-acao-click="62" title="Copiar todos os tickets da lista (respeita o filtro) para enviar no WhatsApp">Copiar todos</button>
+        <button class="modal-csv-btn" id="btn-modal-csv" data-acao-click="63" title="Exportar CSV">CSV ↓</button>
+        <button class="modal-close-btn" data-acao-click="64">&times;</button>
       </div>
     </div>
     <div class="modal-filter-bar" id="modal-filter-bar">
-      <input type="text" id="modal-filter-input" class="modal-filter-input" placeholder="Filtrar tickets..." autocomplete="off" oninput="filterModalTable()">
+      <input type="text" id="modal-filter-input" class="modal-filter-input" placeholder="Filtrar tickets..." autocomplete="off" data-acao-input="65">
       <span class="modal-filter-count" id="modal-filter-count"></span>
     </div>
     <div class="modal-body" id="modal-body-scroll">
       <table class="data-table">
         <thead>
           <tr>
-            <th class="color-cycle-col sortable" data-sort-col="tag" onclick="sortModalTable('tag')" title="Ordenar por classificação"><span class="th-tag-label">Classificação</span> <span class="sort-icon">↕</span></th>
+            <th class="color-cycle-col sortable" data-sort-col="tag" data-acao-click="66" title="Ordenar por classificação"><span class="th-tag-label">Classificação</span> <span class="sort-icon">↕</span></th>
             <th>CF</th>
             <th>Ticket</th>
             <th>Designação</th>
-            <th class="sortable" id="th-abertura" data-sort-col="abertura" onclick="sortModalTable('abertura')">Abertura <span class="sort-icon">↓</span></th>
+            <th class="sortable" id="th-abertura" data-sort-col="abertura" data-acao-click="67">Abertura <span class="sort-icon">↓</span></th>
             <th class="sla-col">Prazo SLA</th>
-            <th class="sortable" id="col-extra-header" data-sort-col="extra" onclick="sortModalTable('extra')">Detalhe <span class="sort-icon">↕</span></th>
+            <th class="sortable" id="col-extra-header" data-sort-col="extra" data-acao-click="68">Detalhe <span class="sort-icon">↕</span></th>
             <th class="obs-cell">Nota</th>
             <th class="obs-status-col">OBS</th>
             <th class="copy-col"></th>
@@ -496,11 +482,11 @@
 </div>
 
 <!-- MODAL SETTINGS -->
-<div class="modal-overlay" id="settings-modal" onclick="closeSettings()">
-  <div class="modal-content areas-modal-content" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="settings-modal" data-acao-click="69">
+  <div class="modal-content areas-modal-content" data-acao-click="70">
     <div class="modal-header">
       <div class="modal-title">Minhas Áreas</div>
-      <button class="modal-close-btn" onclick="closeSettings()">&times;</button>
+      <button class="modal-close-btn" data-acao-click="71">&times;</button>
     </div>
     <div class="modal-body areas-modal-body">
 
@@ -519,10 +505,10 @@
       <!-- Rodapé -->
       <div class="areas-footer">
         <div class="areas-footer-left">
-          <button class="btn-areas-secondary" onclick="deselectAll()">Limpar tudo</button>
-          <button class="btn-areas-secondary" onclick="startSavePreset()">+ Salvar seleção</button>
+          <button class="btn-areas-secondary" data-acao-click="72">Limpar tudo</button>
+          <button class="btn-areas-secondary" data-acao-click="73">+ Salvar seleção</button>
         </div>
-        <button class="btn-save-settings" onclick="applySettings()">Aplicar</button>
+        <button class="btn-save-settings" data-acao-click="74">Aplicar</button>
       </div>
 
     </div>
@@ -533,10 +519,10 @@
 <div class="timer-float" id="timer-float">
   <div class="timer-float-header" id="timer-drag-handle">
     <div class="timer-mode-tabs">
-      <button class="tmtab tmtab-active" id="tab-crono"  onclick="switchTimerMode('cronometro')">Cronômetro</button>
-      <button class="tmtab"              id="tab-timer"  onclick="switchTimerMode('temporizador')">Temporizador</button>
+      <button class="tmtab tmtab-active" id="tab-crono"  data-acao-click="75">Cronômetro</button>
+      <button class="tmtab"              id="tab-timer"  data-acao-click="76">Temporizador</button>
     </div>
-    <button class="timer-float-close-btn" onclick="toggleTimerFloat()" title="Fechar">×</button>
+    <button class="timer-float-close-btn" data-acao-click="77" title="Fechar">×</button>
   </div>
   <div class="timer-float-body">
 
@@ -544,8 +530,8 @@
     <div id="timer-crono-body">
       <div class="timer-display" id="timer-display">00:00</div>
       <div class="timer-controls">
-        <button class="timer-btn t-start" id="timer-start-btn" onclick="timerStartPause()">Iniciar</button>
-        <button class="timer-btn t-reset" onclick="timerReset()">Reset</button>
+        <button class="timer-btn t-start" id="timer-start-btn" data-acao-click="78">Iniciar</button>
+        <button class="timer-btn t-reset" data-acao-click="79">Reset</button>
       </div>
     </div>
 
@@ -553,22 +539,22 @@
     <div id="timer-cd-body" style="display:none;">
       <div class="timer-cd-setup" id="timer-cd-setup">
         <div class="timer-cd-unit">
-          <button class="timer-adj" onclick="adjustCountdown(60)">▲</button>
+          <button class="timer-adj" data-acao-click="80">▲</button>
           <span class="timer-cd-val" id="cd-min-val">10</span>
-          <button class="timer-adj" onclick="adjustCountdown(-60)">▼</button>
+          <button class="timer-adj" data-acao-click="81">▼</button>
         </div>
         <span class="timer-cd-sep-lbl">:</span>
         <div class="timer-cd-unit">
-          <button class="timer-adj" onclick="adjustCountdown(1)">▲</button>
+          <button class="timer-adj" data-acao-click="82">▲</button>
           <span class="timer-cd-val" id="cd-sec-val">00</span>
-          <button class="timer-adj" onclick="adjustCountdown(-1)">▼</button>
+          <button class="timer-adj" data-acao-click="83">▼</button>
         </div>
       </div>
       <div class="timer-display" id="timer-cd-display" style="display:none;">10:00</div>
       <div class="timer-cd-hint">Alerta automático ao atingir zero</div>
       <div class="timer-controls" style="margin-top:8px;">
-        <button class="timer-btn t-start" id="timer-cd-start-btn" onclick="timerCdStartPause()">Iniciar</button>
-        <button class="timer-btn t-reset" onclick="timerCdReset()">Reset</button>
+        <button class="timer-btn t-start" id="timer-cd-start-btn" data-acao-click="84">Iniciar</button>
+        <button class="timer-btn t-reset" data-acao-click="85">Reset</button>
       </div>
     </div>
 
@@ -576,13 +562,13 @@
 </div>
 
 <!-- MODAL SIGLAS -->
-<div class="modal-overlay" id="siglas-modal" onclick="closeSiglas()">
-  <div class="modal-content siglas-modal-content" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="siglas-modal" data-acao-click="86">
+  <div class="modal-content siglas-modal-content" data-acao-click="87">
     <div class="modal-header">
       <div class="modal-title">Consulta de Siglas</div>
       <div class="modal-tools">
-        <button class="btn-pin-modal" data-pin-modal="siglas-modal" onclick="pinModule('siglas-modal')" title="Fixar na tela principal"><i data-lucide="pin"></i></button>
-        <button class="modal-close-btn" onclick="closeSiglas()">&times;</button>
+        <button class="btn-pin-modal" data-pin-modal="siglas-modal" data-acao-click="88" title="Fixar na tela principal"><i data-lucide="pin"></i></button>
+        <button class="modal-close-btn" data-acao-click="89">&times;</button>
       </div>
     </div>
     <div class="siglas-modal-body">
@@ -592,11 +578,11 @@
 </div>
 
 <!-- MODAL BACKUP -->
-<div class="modal-overlay" id="backup-modal" onclick="closeBackupModal()">
-  <div class="modal-content" style="max-width:520px;" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="backup-modal" data-acao-click="90">
+  <div class="modal-content" style="max-width:520px;" data-acao-click="91">
     <div class="modal-header">
       <div class="modal-title">Backup de Dados</div>
-      <button class="modal-close-btn" onclick="closeBackupModal()">&times;</button>
+      <button class="modal-close-btn" data-acao-click="92">&times;</button>
     </div>
     <div class="backup-body">
 
@@ -616,7 +602,7 @@
           <input type="password" id="backup-senha" class="backup-pass" autocomplete="new-password" minlength="8" maxlength="200"></label>
         <label class="backup-pass-lbl">Repita a senha
           <input type="password" id="backup-senha2" class="backup-pass" autocomplete="new-password" minlength="8" maxlength="200"></label>
-        <button class="btn-backup-export" id="btn-export-backup" onclick="exportBackup()">
+        <button class="btn-backup-export" id="btn-export-backup" data-acao-click="93">
           ⬇ Exportar Backup Completo
         </button>
       </div>
@@ -629,12 +615,12 @@
         <div class="backup-import-area">
           <div class="backup-file-row">
             <label class="backup-file-choose" for="backup-file-input">Escolher arquivo</label>
-            <input type="file" id="backup-file-input" accept=".json,.sirbak" style="display:none;" onchange="handleBackupFileSelect()">
+            <input type="file" id="backup-file-input" accept=".json,.sirbak" style="display:none;" data-acao-change="94">
             <span id="backup-file-label">Nenhum arquivo selecionado</span>
           </div>
           <label class="backup-pass-lbl">Senha do backup (arquivos protegidos)
             <input type="password" id="backup-senha-imp" class="backup-pass" autocomplete="off" maxlength="200"></label>
-          <button class="btn-backup-import" id="btn-import-backup" onclick="importBackup()" disabled>
+          <button class="btn-backup-import" id="btn-import-backup" data-acao-click="95" disabled>
             ↺ Restaurar Backup
           </button>
           <p class="backup-warn">⚠ A restauração sobrescreve os dados atuais e recarrega a página.</p>
@@ -646,18 +632,18 @@
 </div>
 
 <!-- MODAL CONFIGURAÇÕES -->
-<div class="modal-overlay" id="personalizacao-modal" onclick="cancelPersonalizacao()">
-  <div class="modal-content cfg-modal-content" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="personalizacao-modal" data-acao-click="96">
+  <div class="modal-content cfg-modal-content" data-acao-click="97">
     <div class="modal-header">
       <div class="modal-title">Configurações</div>
-      <button class="modal-close-btn" onclick="cancelPersonalizacao()">&times;</button>
+      <button class="modal-close-btn" data-acao-click="98">&times;</button>
     </div>
 
     <div class="modal-body cfg-modal-body">
 
       <!-- APARÊNCIA -->
       <div class="cfg-section">
-        <button type="button" class="cfg-section-hd" aria-expanded="false" onclick="toggleCfgSection(this)">
+        <button type="button" class="cfg-section-hd" aria-expanded="false" data-acao-click="99">
           <span class="cfg-section-title">Aparência</span>
           <i data-lucide="chevron-down" class="cfg-section-chevron"></i>
         </button>
@@ -669,26 +655,26 @@
           <div class="cfg-row">
             <div class="cfg-row-label">Densidade do painel</div>
             <div class="density-row">
-              <button class="density-btn" id="density-normal"  onclick="setDensity('normal')">Padrão</button>
-              <button class="density-btn" id="density-compact" onclick="setDensity('compact')">Compacto</button>
+              <button class="density-btn" id="density-normal"  data-acao-click="100">Padrão</button>
+              <button class="density-btn" id="density-compact" data-acao-click="101">Compacto</button>
             </div>
           </div>
           <div class="cfg-row" style="margin-bottom:0">
             <div class="cfg-row-label">Modo de exibição dos CFs</div>
             <div class="view-mode-grid">
-              <button class="view-mode-btn vmode-active" data-view-mode="cards"   onclick="setViewMode('cards')">
+              <button class="view-mode-btn vmode-active" data-view-mode="cards"   data-acao-click="102">
                 <span class="view-mode-icon">▦</span>
                 <span class="view-mode-label">Cards</span>
               </button>
-              <button class="view-mode-btn" data-view-mode="bars"    onclick="setViewMode('bars')">
+              <button class="view-mode-btn" data-view-mode="bars"    data-acao-click="103">
                 <span class="view-mode-icon">▮</span>
                 <span class="view-mode-label">Barras</span>
               </button>
-              <button class="view-mode-btn" data-view-mode="bubbles" onclick="setViewMode('bubbles')">
+              <button class="view-mode-btn" data-view-mode="bubbles" data-acao-click="104">
                 <span class="view-mode-icon">◎</span>
                 <span class="view-mode-label">Bolhas</span>
               </button>
-              <button class="view-mode-btn" data-view-mode="heatmap" onclick="setViewMode('heatmap')">
+              <button class="view-mode-btn" data-view-mode="heatmap" data-acao-click="105">
                 <span class="view-mode-icon">▣</span>
                 <span class="view-mode-label">Calor</span>
               </button>
@@ -699,7 +685,7 @@
 
       <!-- BARRA DE FERRAMENTAS -->
       <div class="cfg-section">
-        <button type="button" class="cfg-section-hd" aria-expanded="false" onclick="toggleCfgSection(this)">
+        <button type="button" class="cfg-section-hd" aria-expanded="false" data-acao-click="106">
           <span class="cfg-section-title">Barra de Ferramentas</span>
           <i data-lucide="chevron-down" class="cfg-section-chevron"></i>
         </button>
@@ -711,7 +697,7 @@
 
       <!-- NOVIDADES (v83): cada recurso novo pode ser desligado aqui -->
       <div class="cfg-section">
-        <button type="button" class="cfg-section-hd" aria-expanded="false" onclick="toggleCfgSection(this)">
+        <button type="button" class="cfg-section-hd" aria-expanded="false" data-acao-click="107">
           <span class="cfg-section-title">Novidades — ligar/desligar</span>
           <i data-lucide="chevron-down" class="cfg-section-chevron"></i>
         </button>
@@ -723,7 +709,7 @@
 
       <!-- ACESSIBILIDADE -->
       <div class="cfg-section">
-        <button type="button" class="cfg-section-hd" aria-expanded="false" onclick="toggleCfgSection(this)">
+        <button type="button" class="cfg-section-hd" aria-expanded="false" data-acao-click="108">
           <span class="cfg-section-title">Acessibilidade</span>
           <i data-lucide="chevron-down" class="cfg-section-chevron"></i>
         </button>
@@ -733,7 +719,7 @@
               <span class="cfg-toggle-label">Alerta sonoro</span>
               <span class="cfg-toggle-desc">Notificação ao receber novas entradas no inbox</span>
             </div>
-            <button type="button" class="cfg-toggle-btn" role="switch" aria-checked="false" id="cfg-sound-btn" onclick="toggleSound(); syncCfgToggles();" aria-label="Alerta sonoro">
+            <button type="button" class="cfg-toggle-btn" role="switch" aria-checked="false" id="cfg-sound-btn" data-acao-click="109" aria-label="Alerta sonoro">
               <span class="cfg-toggle-track" id="cfg-sound-track"><span class="cfg-toggle-thumb"></span></span>
             </button>
           </div>
@@ -742,7 +728,7 @@
               <span class="cfg-toggle-label">Alto Contraste</span>
               <span class="cfg-toggle-desc">Aumenta o contraste para melhor legibilidade</span>
             </div>
-            <button type="button" class="cfg-toggle-btn" role="switch" aria-checked="false" id="cfg-contrast-btn" onclick="toggleContrast(); syncCfgToggles();" aria-label="Alto Contraste">
+            <button type="button" class="cfg-toggle-btn" role="switch" aria-checked="false" id="cfg-contrast-btn" data-acao-click="110" aria-label="Alto Contraste">
               <span class="cfg-toggle-track" id="cfg-contrast-track"><span class="cfg-toggle-thumb"></span></span>
             </button>
           </div>
@@ -751,13 +737,13 @@
 
       <!-- SISTEMA -->
       <div class="cfg-section">
-        <button type="button" class="cfg-section-hd" aria-expanded="false" onclick="toggleCfgSection(this)">
+        <button type="button" class="cfg-section-hd" aria-expanded="false" data-acao-click="111">
           <span class="cfg-section-title">Aplicativo</span>
           <i data-lucide="chevron-down" class="cfg-section-chevron"></i>
         </button>
         <div class="cfg-section-bd">
           <div class="cfg-action-row">
-            <button class="cfg-action-btn" id="cfg-pwa-btn" onclick="triggerPWAInstall()">
+            <button class="cfg-action-btn" id="cfg-pwa-btn" data-acao-click="112">
               <i data-lucide="download"></i>
               Instalar como aplicativo
             </button>
@@ -768,24 +754,24 @@
 
       <!-- DADOS -->
       <div class="cfg-section">
-        <button type="button" class="cfg-section-hd" aria-expanded="false" onclick="toggleCfgSection(this)">
+        <button type="button" class="cfg-section-hd" aria-expanded="false" data-acao-click="113">
           <span class="cfg-section-title">Dados</span>
           <i data-lucide="chevron-down" class="cfg-section-chevron"></i>
         </button>
         <div class="cfg-section-bd">
           <div class="cfg-action-row">
-            <button class="cfg-action-btn" onclick="cancelPersonalizacao(); openColetor();">
+            <button class="cfg-action-btn" data-acao-click="114">
               <i data-lucide="radio-tower"></i>
               Meu coletor (fonte dos dados)
             </button>
           </div>
           <p class="cfg-section-note">Liga e mostra a situação do coletor que traz as RAL e REC do SIR para o painel.</p>
           <div class="cfg-action-row">
-            <button class="cfg-action-btn" onclick="exportBackup()">
+            <button class="cfg-action-btn" data-acao-click="115">
               <i data-lucide="upload"></i>
               Exportar backup completo
             </button>
-            <button class="cfg-action-btn" onclick="openBackupModal()">
+            <button class="cfg-action-btn" data-acao-click="116">
               <i data-lucide="hard-drive-download"></i>
               Restaurar backup
             </button>
@@ -797,15 +783,15 @@
     </div>
 
     <div class="pers-footer">
-      <button class="btn-pers-cancel" onclick="cancelPersonalizacao()">Fechar</button>
-      <button class="btn-pers-save"   onclick="savePersonalizacao()">Salvar</button>
+      <button class="btn-pers-cancel" data-acao-click="117">Fechar</button>
+      <button class="btn-pers-save"   data-acao-click="118">Salvar</button>
     </div>
   </div>
 </div>
 
 <!-- MODAL RALs DE QUALIDADE -->
-<div class="modal-overlay" id="qualidade-modal" onclick="closeQualidade()">
-  <div class="modal-content ql-modal-content" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="qualidade-modal" data-acao-click="119">
+  <div class="modal-content ql-modal-content" data-acao-click="120">
 
     <div class="modal-header">
       <div class="ql-header-left">
@@ -813,7 +799,7 @@
         <span class="ql-header-sub">Acompanhamento e análise de circuitos / trechos</span>
       </div>
       <div class="modal-tools">
-        <button class="modal-close-btn" onclick="closeQualidade()">&times;</button>
+        <button class="modal-close-btn" data-acao-click="121">&times;</button>
       </div>
     </div>
 
@@ -835,6 +821,8 @@
   📡 Modo offline — exibindo último snapshot válido. Verifique sua conexão.
 </div>
 
+<script src="js/acoes-index.js"></script>
+<script src="js/acoes.js"></script>
 <script src="js/config.js"></script>
 <script src="js/store.js"></script>
 <script src="js/morph.js"></script>

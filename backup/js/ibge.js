@@ -8,7 +8,7 @@ const SirIbge = (function () {
   const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 
   function _ler() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } }
-  function _gravar(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} }
+  function _gravar(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { window._sirIgnora?.(e, 'ibge:11'); } }
 
   /* Lista de municípios da UF (RJ/ES). Busca na rede só se o cache venceu. */
   async function carregar(sigla) {
