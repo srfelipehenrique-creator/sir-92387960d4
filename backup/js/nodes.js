@@ -16,7 +16,7 @@
 
 const LS_NODES = 'sir_nodes_cache';
 const NODES_MAX_RESULTS = 60;
-const XLSX_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+const XLSX_CDN = 'assets/vendor/xlsx-0.18.5.full.min.js';
 
 let _nodes = { at: 0, rows: [], idx: null };
 try { const c = JSON.parse(localStorage.getItem(LS_NODES) || 'null'); if (c && Array.isArray(c.rows)) _nodes = { at: c.at || 0, rows: c.rows, idx: null }; } catch (e) {}

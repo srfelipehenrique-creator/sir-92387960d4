@@ -189,8 +189,7 @@
     if (window.jspdf && window.jspdf.jsPDF) { _jspdf = window.jspdf.jsPDF; return Promise.resolve(_jspdf); }
     return new Promise((ok, err) => {
       const s = document.createElement('script');
-      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js';
-      s.crossOrigin = 'anonymous';
+      s.src = 'assets/vendor/jspdf-2.5.2.umd.min.js';
       s.onload = () => { _jspdf = window.jspdf && window.jspdf.jsPDF; _jspdf ? ok(_jspdf) : err(new Error('jspdf')); };
       s.onerror = () => { s.remove(); err(new Error('rede')); };   /* tira o <script> que falhou (evita acúmulo) */
       document.head.appendChild(s);

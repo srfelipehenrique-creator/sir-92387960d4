@@ -24,9 +24,9 @@ const MAPA_CLASSES = ['ÁREA DE RISCO', 'CABO QUEIMADO', 'CAIXA BOMBA', 'CARGA A
 const MAPA_POLL_MS = 120000;
 const MAPA_CALOR_MAX = 5;   /* v75: com 5 ou mais eventos no mesmo local o calor fica vermelho completo */
 const MAPA_LIBS = {
-  css:  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-  js:   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  heat: 'https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js',
+  css:  'assets/vendor/leaflet/leaflet.css',
+  js:   'assets/vendor/leaflet/leaflet.js',
+  heat: 'assets/vendor/leaflet/leaflet-heat-0.2.0.js',
 };
 /* Região de busca preferida (RJ + ES); não impede achar fora dela */
 const MAPA_VIEWBOX = '-44.95,-17.85,-39.6,-23.45';
