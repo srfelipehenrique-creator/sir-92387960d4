@@ -622,13 +622,21 @@ export class NotesStore {
     if (op === 'list') {
       const all = await st.list({ prefix: 'h:' }), itens = [], velhos = [];
       for (const [k, v] of all) { if (Math.max(v.at || 0, v.et || 0) < now - LIM) velhos.push(k); else itens.push(v); }
+      /* v182: encerrados (quem e quando) — o aparelho só apaga um OUTAGE se ele estiver aqui */
+      const fim = await st.list({ prefix: 'x:' }), encerrados = [];
+      for (const [k, v] of fim) { if ((v.fim || 0) < now - LIM) velhos.push(k); else encerrados.push(v); }
       for (let i = 0; i < velhos.length; i += 128) await st.delete(velhos.slice(i, i + 128));
-      return jsonPlain({ itens, at: now }, 200);
+      return jsonPlain({ itens, encerrados, at: now }, 200);
     }
     const ticket = norm(op === 'del' ? b.ticket : (b.item || {}).ticket);
     if (!/^[A-Z0-9/_.-]{1,40}$/.test(ticket)) return jsonPlain({ error: 'outage' }, 400);
-    if (op === 'del') { await st.delete('h:' + ticket); return jsonPlain({ ok: true }, 200); }
+    if (op === 'del') {
+      await st.delete('h:' + ticket);
+      await st.put('x:' + ticket, { ticket, fim: now, by: txt(b.by, 40) });   /* v182: registro do encerramento */
+      return jsonPlain({ ok: true }, 200);
+    }
     if (op !== 'set') return jsonPlain({ error: 'op' }, 400);
+    await st.delete('x:' + ticket);   /* reinserido: deixa de constar como encerrado */
     const e = b.item || {}, cf = txt(e.cfOrigem, 12).toUpperCase();
     if (!/^[A-Z0-9]{2,12}$/.test(cf)) return jsonPlain({ error: 'cf' }, 400);
     const ant = await st.get('h:' + ticket);

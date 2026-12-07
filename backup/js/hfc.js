@@ -306,7 +306,24 @@ function hfcSincronizar() {
     const j = await _hfcPost({ op: 'list' });
     const atual = _hfcRead(), del = new Set(atual.del || []);
     const doSrv = (j.itens || []).filter(x => x && x.ticket && !del.has(_hfcNorm(x.ticket))).map(x => ({ ...x, srv: true }));
-    const pend = atual.items.filter(r => r.srv !== true && !doSrv.some(x => _hfcNorm(x.ticket) === _hfcNorm(r.ticket)));
+    /* v182: um OUTAGE só sai deste aparelho se o servidor disser que foi ENCERRADO (e por quem).
+       Se ele simplesmente não estiver no servidor, volta a ser enviado — nada some sem motivo. */
+    const fimPor = new Map((j.encerrados || []).map(x => [_hfcNorm(x.ticket), x]));
+    const pend = [];
+    let sumiram = 0;
+    for (const r of atual.items) {
+      const k = _hfcNorm(r.ticket);
+      if (doSrv.some(x => _hfcNorm(x.ticket) === k)) continue;
+      const fim = fimPor.get(k);
+      if (fim && (fim.fim || 0) >= Math.max(r.et || 0, r.at || 0)) {
+        if (r.srv === true && typeof showActionToast === 'function')
+          showActionToast(`OUTAGE ${r.ticket} foi encerrado${fim.by ? ' por ' + fim.by : ''}`, 'success');
+        continue;
+      }
+      if (r.srv === true) sumiram++;
+      pend.push(r.srv === true ? { ...r, srv: false } : r);
+    }
+    if (sumiram) setTimeout(hfcSincronizar, 2000);   /* reenvia já o que faltava no servidor */
     /* mantém notas/classificação quando outra pessoa muda CF, designação ou tipo */
     for (const n of doSrv) {
       const ant = atual.items.find(r => _hfcNorm(r.ticket) === _hfcNorm(n.ticket));
