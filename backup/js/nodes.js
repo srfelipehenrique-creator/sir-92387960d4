@@ -16,7 +16,8 @@
 
 const LS_NODES = 'sir_nodes_cache';
 const NODES_MAX_RESULTS = 60;
-const XLSX_CDN = 'assets/vendor/xlsx-0.18.5.full.min.js';
+/* v168: leitor de planilhas 0.20.3 (corrige falhas da 0.18.5 com arquivos adulterados) — mesmo endereço oficial usado no alimentar offline */
+const XLSX_CDN = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
 
 let _nodes = { at: 0, rows: [], idx: null };
 try { const c = JSON.parse(localStorage.getItem(LS_NODES) || 'null'); if (c && Array.isArray(c.rows)) _nodes = { at: c.at || 0, rows: c.rows, idx: null }; } catch (e) {}
