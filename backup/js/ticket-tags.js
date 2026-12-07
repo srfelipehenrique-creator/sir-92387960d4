@@ -48,6 +48,24 @@ function renderTicketTag(row) {
   if (tag) { row.style.setProperty('--tag-color', tag.bg); row.setAttribute('data-tag-on', ''); }
   else { row.style.removeProperty('--tag-color'); row.removeAttribute('data-tag-on'); }
 
+  /* v183: classificação por extenso ACIMA do número do ticket (modo cartões; a pílula abaixo
+     do SLA continua no modo tabela) */
+  const tdTk = row.querySelector('td:nth-child(3)');
+  if (tdTk) {
+    tdTk.querySelector('.tag-extenso')?.remove();
+    if (tag) {
+      const lab = document.createElement('button');
+      lab.type = 'button';
+      lab.className = 'tag-extenso';
+      lab.style.background = tag.bg;
+      lab.style.color = tag.fg;
+      lab.textContent = tag.label;
+      lab.title = 'Classificação — clique para alterar';
+      lab.addEventListener('click', e => { e.stopPropagation(); showTagPicker(e, row); });
+      tdTk.insertBefore(lab, tdTk.firstChild);
+    }
+  }
+
   const sla = row.querySelector('td.sla-col');
   if (sla) {
     sla.querySelector('.tag-pill')?.remove();

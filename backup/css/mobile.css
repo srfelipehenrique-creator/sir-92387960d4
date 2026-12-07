@@ -879,7 +879,7 @@ body.layout-v2 .v2-kpi-btn.v2-kpi-qual .v2-kpi-type { color: #b9a5ff; }
 #modal-overlay.trash-ro .ev-btn[data-evact="del"],
 #modal-overlay.trash-ro tr.ticket-row[data-obs-status="none"] .btn-obs-trigger { display: none !important; }
 #modal-overlay.trash-ro .color-cycle-dot,
-#modal-overlay.trash-ro .tag-pill,
+#modal-overlay.trash-ro .tag-pill, #modal-overlay.trash-ro .tag-extenso,
 #modal-overlay.trash-ro .btn-obs-trigger { pointer-events: none; cursor: default; }
 
 .btn-trash { position: relative; }
