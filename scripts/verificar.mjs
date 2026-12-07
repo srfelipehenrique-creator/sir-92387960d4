@@ -48,6 +48,9 @@ try {
   const c = (ler('sw.js').match(/CACHE_NAME\s*=\s*CACHE_PREFIX\s*\+\s*'(\d+)'/) || [])[1];
   if (!v || !c) erro('Versão: não achei SIR_APP_VERSION ou CACHE_NAME');
   else if (v !== c) erro(`Versão diferente: layout-v2.js v${v} × sw.js ${c}`);
+  /* v181: data/versao.json avisa os painéis abertos que há versão nova */
+  try { const j = JSON.parse(ler('data/versao.json')); if (j.v !== 'v' + v) erro(`data/versao.json (${j.v}) diferente de v${v}`); }
+  catch (e) { erro('data/versao.json ausente ou inválido'); }
 } catch (e) { erro('Versão: ' + e.message); }
 
 /* 3. Tudo o que o service worker guarda existe */
