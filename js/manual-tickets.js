@@ -25,10 +25,10 @@ function _mtRead() {
       v.items = v.items.filter(r => r && r.item && r.item.ticket && (r.at || 0) >= lim);
       return v;
     }
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'manual-tickets:28'); }
   return { items: [] };
 }
-function _mtWrite(v) { try { localStorage.setItem(LS_MANUAL, JSON.stringify(v)); } catch (e) {} }
+function _mtWrite(v) { try { localStorage.setItem(LS_MANUAL, JSON.stringify(v)); } catch (e) { window._sirIgnora?.(e, 'manual-tickets:31'); } }
 function _mtUser() { try { return localStorage.getItem('sir_user_name') || ''; } catch (e) { return ''; } }
 
 function _mtPattern(cf) {

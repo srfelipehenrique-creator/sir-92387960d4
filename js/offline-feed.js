@@ -17,16 +17,18 @@
 
 const LS_OFFLINE = 'sir_offline_feed_v1';   /* { fp, at, items: [{ tk: 'ral'|'rec'|'qual', item }] } */
 const OFF_XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
-const OFF_OCR_URL  = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+const OFF_OCR_URL  = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+/* v167: versão exata + verificação de integridade (o navegador recusa o arquivo se ele for alterado no CDN) */
+const OFF_SRI = { [OFF_OCR_URL]: 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F' };
 const OFF_RX_TICKET = /\b(RAL|REC|QUA)?\s*[-–]?\s*(\d{5,8})\s*\/\s*(20\d\d)\b/i;
 const OFF_RAL_TIPOS = ['FOTONICA', 'FOTÔNICA', 'BACKBONE', 'COLETOR', 'PPC', 'ACESSO CLIENTE', 'QUALIDADE'];
 
 /* ───────── Guardado no aparelho ───────── */
 function _offRead() {
-  try { const v = JSON.parse(localStorage.getItem(LS_OFFLINE) || 'null'); if (v && Array.isArray(v.items)) return v; } catch (e) {}
+  try { const v = JSON.parse(localStorage.getItem(LS_OFFLINE) || 'null'); if (v && Array.isArray(v.items)) return v; } catch (e) { window._sirIgnora?.(e, 'offline-feed:28'); }
   return { fp: '', at: 0, items: [] };
 }
-function _offWrite(v) { try { localStorage.setItem(LS_OFFLINE, JSON.stringify(v)); } catch (e) {} }
+function _offWrite(v) { try { localStorage.setItem(LS_OFFLINE, JSON.stringify(v)); } catch (e) { window._sirIgnora?.(e, 'offline-feed:31'); } }
 function offlineFeedCount() { return _offRead().items.length; }
 
 /* Impressão digital simples do conteúdo da fonte (para saber quando ela mudou) */
@@ -114,6 +116,7 @@ function _offLoadScript(url, globalName) {
   return new Promise((ok, fail) => {
     const s = document.createElement('script');
     s.src = url; s.async = true;
+    if (OFF_SRI[url]) { s.integrity = OFF_SRI[url]; s.crossOrigin = 'anonymous'; }
     s.onload = () => window[globalName] ? ok(window[globalName]) : fail(new Error('biblioteca'));
     s.onerror = () => fail(new Error('Sem internet para carregar o leitor (' + globalName + ')'));
     document.head.appendChild(s);

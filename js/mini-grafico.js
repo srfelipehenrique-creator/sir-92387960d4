@@ -16,10 +16,15 @@
 
   /* aberturas por hora (24 pontos + 2 de folga para a soma móvel; o último é a hora atual).
      Considera abertos + encerrados nas últimas 24h (Lixeira), sem duplicar por ticket e sem RAL associada. */
+  /* v150: HFC fica em modalData.ral['H:'+cf]; só entra no gráfico quando há HFC contando SLA */
+  function _hfcLista(cf) {
+    const k = (typeof HKEY !== 'undefined' ? HKEY : 'H:') + cf;
+    return (typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral[k]) || [];
+  }
   function porHora(tk, cf, fim) {
     const v = new Array(N + JAN - 1).fill(0);
-    const abertos = (typeof modalData !== 'undefined' && modalData && modalData[tk] && modalData[tk][cf]) || [];
-    const fechados = typeof getTrashItemsFor === 'function' ? getTrashItemsFor(tk, cf) : [];
+    const abertos = tk === 'hfc' ? _hfcLista(cf) : ((typeof modalData !== 'undefined' && modalData && modalData[tk] && modalData[tk][cf]) || []);
+    const fechados = (tk !== 'hfc' && typeof getTrashItemsFor === 'function') ? getTrashItemsFor(tk, cf) : [];
     const seen = new Set();
     const normTk = s => (typeof normTicket === 'function' ? normTicket(s) : String(s || '').replace(/\s+/g, '').toUpperCase());
     const processar = lista => {
@@ -53,11 +58,15 @@
   let escala = { k: '', max: 3 };
   function maxPainel(fim) {
     const tLen = typeof getTrashItemsFor === 'function' ? (getTrashItemsFor('ral').length + getTrashItemsFor('rec').length) : 0;
-    const k = Math.floor(Date.now() / 60000) + ':' + (((typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral.ALL) || []).length) + ':' + (((typeof modalData !== 'undefined' && modalData && modalData.rec && modalData.rec.ALL) || []).length) + ':' + tLen;
+    const hLen = ((typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral[(typeof HKEY !== 'undefined' ? HKEY : 'H:') + 'ALL']) || []).length;   /* v150: HFC muda → recalcula escala */
+    const k = Math.floor(Date.now() / 60000) + ':' + (((typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral.ALL) || []).length) + ':' + (((typeof modalData !== 'undefined' && modalData && modalData.rec && modalData.rec.ALL) || []).length) + ':' + tLen + ':' + hLen;
     if (escala.k === k) return escala.max;
     let m = 3;
     const cfs = typeof REGIONS !== 'undefined' ? Object.values(REGIONS).flatMap(o => Object.keys(o)) : [];
-    for (const cf of cfs) m = Math.max(m, ...serie('ral', cf, fim).s, ...serie('rec', cf, fim).s);
+    for (const cf of cfs) {
+      m = Math.max(m, ...serie('ral', cf, fim).s, ...serie('rec', cf, fim).s);
+      if (_hfcLista(cf).length) m = Math.max(m, ...serie('hfc', cf, fim).s);   /* v150 */
+    }
     escala = { k, max: m };
     return m;
   }
@@ -79,28 +88,35 @@
   SirUI.miniGrafico = function (cf) {
     const fim = (Math.floor(Date.now() / HORA) + 1) * HORA;   /* blocos alinhados à hora cheia */
     const r = serie('ral', cf, fim), c = serie('rec', cf, fim);
+    const temHfc = _hfcLista(cf).length > 0;   /* v150: só desenha HFC quando está contando SLA */
+    const hfc = temHfc ? serie('hfc', cf, fim) : null;
     const max = maxPainel(fim);
     const id = 'mg' + String(cf).replace(/[^A-Za-z0-9]/g, '');
     const dR = curva(r.s, max), dC = curva(c.s, max);
+    const dH = hfc ? curva(hfc.s, max) : '';
     /* posição (em %) do último ponto de cada curva — a hora atual */
     const yp = n => ((BASE - n / max * (BASE - TOPO)) / H * 100).toFixed(1);
-    const uR = r.s[r.s.length - 1], uC = c.s[c.s.length - 1];
-    return `<div class="mini-box">
-      <div class="mini-tot" aria-hidden="true"><span class="mt-ral">${r.total} RAL</span><span class="mt-rec">${c.total} REC</span><span class="mt-lbl">novas em 24h</span></div>
+    const uR = r.s[r.s.length - 1], uC = c.s[c.s.length - 1], uH = hfc ? hfc.s[hfc.s.length - 1] : 0;
+    return `<div class="mini-box${temHfc ? ' mini-tem-hfc' : ''}">
+      <div class="mini-tot" aria-hidden="true"><span class="mt-ral">${r.total} RAL</span><span class="mt-rec">${c.total} REC</span>${hfc ? `<span class="mt-hfc">${hfc.total} HFC</span>` : ''}<span class="mt-lbl">novas em 24h</span></div>
       <div class="mini-plot">
       <svg class="mini-graf" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
-          aria-label="Aberturas nas últimas 24 horas em ${escapeHtml(cf)}: ${r.total} RAL e ${c.total} REC">
+          aria-label="Aberturas nas últimas 24 horas em ${escapeHtml(cf)}: ${r.total} RAL, ${c.total} REC${hfc ? ` e ${hfc.total} HFC` : ''}">
         <defs>
           <linearGradient id="${id}r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="mg-ral-s1"/><stop offset="1" class="mg-ral-s2"/></linearGradient>
           <linearGradient id="${id}c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="mg-rec-s1"/><stop offset="1" class="mg-rec-s2"/></linearGradient>
+          ${hfc ? `<linearGradient id="${id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="mg-hfc-s1"/><stop offset="1" class="mg-hfc-s2"/></linearGradient>` : ''}
         </defs>
         <line class="mini-base" x1="0" x2="${W}" y1="${BASE}" y2="${BASE}"/>
+        ${hfc ? `<path class="mini-area-hfc" fill="url(#${id}h)" d="${dH} L${W} ${H} L0 ${H} Z"/>` : ''}
         <path class="mini-area-rec" fill="url(#${id}c)" d="${dC} L${W} ${H} L0 ${H} Z"/>
         <path class="mini-area-ral" fill="url(#${id}r)" d="${dR} L${W} ${H} L0 ${H} Z"/>
+        ${hfc ? `<path class="mini-hfc" d="${dH}"/>` : ''}
         <path class="mini-rec" d="${dC}"/>
         <path class="mini-ral" d="${dR}"/>
       </svg>
       <span class="mini-agora" aria-hidden="true" title="Agora"></span>
+      ${hfc ? `<i class="mini-pt mp-hfc" style="top:${yp(uH)}%" aria-hidden="true" title="Agora: ${uH} HFC nas últimas 3h"></i>` : ''}
       <i class="mini-pt mp-rec" style="top:${yp(uC)}%" aria-hidden="true" title="Agora: ${uC} REC nas últimas 3h"></i>
       <i class="mini-pt mp-ral" style="top:${yp(uR)}%" aria-hidden="true" title="Agora: ${uR} RAL nas últimas 3h"></i>
       </div>
@@ -130,8 +146,10 @@
   SirUI.grupo = function (p) {
     const html = _grupo(p);
     if (!ligado()) return html;
+    const temHfcPainel = (typeof REGIONS !== 'undefined' ? Object.values(REGIONS).flatMap(o => Object.keys(o)) : [])
+      .some(cf => _hfcLista(cf).length);
     const leg = `<span class="mini-legenda" title="Aberturas nas últimas 24 horas (soma de 3 em 3 horas)">
-        <i class="ml-ral" aria-hidden="true"></i>RAL <i class="ml-rec" aria-hidden="true"></i>REC <span>· aberturas 24h ·</span> <b class="ml-agora" aria-hidden="true"></b>agora</span>`;
+        <i class="ml-ral" aria-hidden="true"></i>RAL <i class="ml-rec" aria-hidden="true"></i>REC ${temHfcPainel ? '<i class="ml-hfc" aria-hidden="true"></i>HFC ' : ''}<span>· aberturas 24h ·</span> <b class="ml-agora" aria-hidden="true"></b>agora</span>`;
     return html.replace(/(<span class="v2-region-count">[^<]*<\/span>)/, m => m + leg);
   };
   /* Quando a Lixeira termina de carregar do IndexedDB, atualiza os mini-gráficos já na tela */

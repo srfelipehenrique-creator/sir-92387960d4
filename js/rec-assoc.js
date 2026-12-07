@@ -255,7 +255,7 @@ function renderAssocStatus() {
 }
 
 function _assocToast() {
-  if (appState.assocInfo && appState.assocInfo.temLista && typeof dismissToast === 'function') { try { dismissToast(); } catch (e) {} }
+  if (appState.assocInfo && appState.assocInfo.temLista && typeof dismissToast === 'function') { try { dismissToast(); } catch (e) { window._sirIgnora?.(e, 'rec-assoc:258'); } }
 }
 
 /* VIDE automático: vale quando o ticket não tem um vínculo/evento feito à mão */

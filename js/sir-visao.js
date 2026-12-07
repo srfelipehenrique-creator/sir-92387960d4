@@ -33,7 +33,7 @@
     ringTimer: null
   };
 
-  try { st.voz = localStorage.getItem(LS_VOZ) === '1'; } catch (e) {}
+  try { st.voz = localStorage.getItem(LS_VOZ) === '1'; } catch (e) { window._sirIgnora?.(e, 'sir-visao:36'); }
 
   const esc = s => (typeof escapeHtml === 'function')
     ? escapeHtml(String(s ?? ''))
@@ -80,7 +80,7 @@
     try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch (e) { return def; }
   }
   function saveJson(key, val) {
-    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { window._sirIgnora?.(e, 'sir-visao:83'); }
   }
 
   function getMinhasAreas() {
@@ -141,7 +141,7 @@
     if (ov) ov.hidden = true;
     if (!isPainelGeralOpen()) {
       document.body.style.overflow = '';
-      try { st.lastFocus?.focus?.({ preventScroll: true }); } catch (e) {}
+      try { st.lastFocus?.focus?.({ preventScroll: true }); } catch (e) { window._sirIgnora?.(e, 'sir-visao:144'); }
     }
   }
 
@@ -270,7 +270,7 @@
       try {
         if (lembrar) localStorage.setItem(LS_USER, u);
         else localStorage.removeItem(LS_USER);
-      } catch (err) {}
+      } catch (err) { window._sirIgnora?.(err, 'sir-visao:273'); }
       st.usuario = u;
       st.loggedIn = true;
       st.tab = 'lista';
@@ -285,7 +285,7 @@
           ch.postMessage({ type: 'user-logged', usuario: u, rede: st.rede, at: Date.now() });
           ch.close();
         }
-      } catch (err) {}
+      } catch (err) { window._sirIgnora?.(err, 'sir-visao:288'); }
     });
     setTimeout(() => {
       const target = savedUser ? ov.querySelector('#sv-inp-pass') : ov.querySelector('#sv-inp-user');
@@ -458,7 +458,7 @@
     });
     ov.querySelector('#sv-btn-voz')?.addEventListener('click', () => {
       st.voz = !st.voz;
-      try { localStorage.setItem(LS_VOZ, st.voz ? '1' : '0'); } catch (e) {}
+      try { localStorage.setItem(LS_VOZ, st.voz ? '1' : '0'); } catch (e) { window._sirIgnora?.(e, 'sir-visao:461'); }
       if (st.voz) SirRegrasAE.falar('Anúncio por voz ativado');
       render('#sv-btn-voz');
     });
@@ -542,6 +542,8 @@
 
     const agora = Date.now();
     base.sort((a, b) => {
+      const aN = a.cor === 'pend-encerramento' ? 1 : 0, bN = b.cor === 'pend-encerramento' ? 1 : 0;
+      if (aN !== bN) return aN - bN;
       if (st.area === '*' && !q) {
         const aDp = a.cod === 'DP' ? 0 : 1, bDp = b.cod === 'DP' ? 0 : 1;
         if (aDp !== bDp) return aDp - bDp;
@@ -882,7 +884,7 @@
 
     const fechar = () => {
       bg.hidden = true;
-      try { prevFocus?.focus?.({ preventScroll: true }); } catch (e) {}
+      try { prevFocus?.focus?.({ preventScroll: true }); } catch (e) { window._sirIgnora?.(e, 'sir-visao:887'); }
     };
 
     const renderEmail = () => {
@@ -1026,7 +1028,7 @@
 
     const fechar = () => {
       bg.hidden = true;
-      try { prevFocus?.focus?.({ preventScroll: true }); } catch (e) {}
+      try { prevFocus?.focus?.({ preventScroll: true }); } catch (e) { window._sirIgnora?.(e, 'sir-visao:1031'); }
     };
 
     const renderPl = () => {
@@ -1165,7 +1167,7 @@
           if (typeof pullSharedNotes === 'function') pullSharedNotes(true);
         }
       };
-    } catch (e) {}
+    } catch (e) { window._sirIgnora?.(e, 'sir-visao:1170'); }
   }
   window.addEventListener('message', ev => {
     if (ev.origin !== location.origin) return;

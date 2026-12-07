@@ -90,7 +90,7 @@ function cleanupStorage() {
       if (ts[k] < cutoff24h) { delete all[k]; delete ts[k]; changed = true; }
     });
     if (changed) { all._ts = ts; localStorage.setItem(STORAGE_TABLE, JSON.stringify(all)); }
-  } catch(e) {}
+  } catch (e) { window._sirIgnora?.(e, 'persistence:93'); }
 
   try {
     const ts = JSON.parse(localStorage.getItem(STORAGE_TICKET) || '{}');
@@ -99,7 +99,7 @@ function cleanupStorage() {
       if (ts[id].ts && ts[id].ts < cutoff24h) { delete ts[id]; changed = true; }
     }
     if (changed) localStorage.setItem(STORAGE_TICKET, JSON.stringify(ts));
-  } catch(e) {}
+  } catch (e) { window._sirIgnora?.(e, 'persistence:102'); }
 
   try {
     const state = JSON.parse(localStorage.getItem(STORAGE_INBOX) || '{}');
@@ -112,5 +112,5 @@ function cleanupStorage() {
       state.acknowledgedKeys = state.acknowledgedKeys.slice(-500);
       localStorage.setItem(STORAGE_INBOX, JSON.stringify(state));
     }
-  } catch(e) {}
+  } catch (e) { window._sirIgnora?.(e, 'persistence:115'); }
 }

@@ -40,7 +40,8 @@ function updateSlaCells() {
 
 function startSlaTimer() {
   stopSlaTimer();
-  slaInterval = setInterval(updateSlaCells, 30000);
+  slaInterval = setInterval(() => { if (!document.hidden) updateSlaCells(); }, 30000);   /* v176 */
+  if (!startSlaTimer._vis) { startSlaTimer._vis = true; document.addEventListener('visibilitychange', () => { if (!document.hidden && slaInterval) updateSlaCells(); }); }
 }
 
 function stopSlaTimer() {
@@ -242,22 +243,41 @@ function applyPinnedSort() {
   const tbody = document.getElementById('modal-tbody');
   if (!tbody) return;
   const allRows  = Array.from(tbody.querySelectorAll('tr'));
-  const newRows  = allRows.filter(r => r.classList.contains('is-new'));
-  const sepRow   = allRows.find(r => r.classList.contains('separator-row') && !r.classList.contains('pinned-separator-row'));
-  const normalOld = allRows.filter(r => r.classList.contains('ticket-row') && !r.classList.contains('is-new') && (!r.dataset.obsStatus || r.dataset.obsStatus === 'none'));
-  const pinned    = allRows.filter(r => r.classList.contains('ticket-row') && !r.classList.contains('is-new') && r.dataset.obsStatus && r.dataset.obsStatus !== 'none');
+  const tickets  = allRows.filter(r => r.classList.contains('ticket-row'));
+  if (!tickets.length) return;
+  const sepRow   = allRows.find(r => r.classList.contains('separator-row') && !r.classList.contains('pinned-separator-row') && !r.classList.contains('norm-separator-row'));
+  const isNorm   = r => r.dataset.eventColor === 'pend-encerramento';
+  const aguarda  = r => !!r.dataset.obsStatus && r.dataset.obsStatus !== 'none';
+  /* Ordem de abertura como base: quem deixa de ser normalizado volta para o lugar certo */
+  const porAbertura = (a, b) => parseAbertura(b.dataset.abertura || '') - parseAbertura(a.dataset.abertura || '');
+  const newRows   = tickets.filter(r => !isNorm(r) && r.classList.contains('is-new')).sort(porAbertura);
+  const normalOld = tickets.filter(r => !isNorm(r) && !r.classList.contains('is-new') && !aguarda(r)).sort(porAbertura);
+  const pinned    = tickets.filter(r => !isNorm(r) && !r.classList.contains('is-new') && aguarda(r));
+  const norm      = tickets.filter(isNorm).sort(porAbertura);
   sortRowsArray(normalOld);
+  sortRowsArray(norm);
+  const separador = (cls, texto) => {
+    const tr = document.createElement('tr');
+    tr.className = 'separator-row ' + cls;
+    tr.innerHTML = `<td colspan="10">${texto}</td>`;
+    return tr;
+  };
+  const foco = tbody.contains(document.activeElement) ? document.activeElement : null;
   tbody.innerHTML = '';
   newRows.forEach(r => tbody.appendChild(r));
-  if (sepRow && newRows.length && (normalOld.length + pinned.length)) tbody.appendChild(sepRow);
+  if (newRows.length && (normalOld.length + pinned.length)) tbody.appendChild(sepRow || separador('', 'Anteriores — ordenados por abertura'));
   normalOld.forEach(r => tbody.appendChild(r));
   if (pinned.length) {
-    const pSep = document.createElement('tr');
-    pSep.className = 'separator-row pinned-separator-row';
-    pSep.innerHTML = `<td colspan="10">Aguardando — fora da ordenação</td>`;
-    tbody.appendChild(pSep);
+    tbody.appendChild(separador('pinned-separator-row', 'Aguardando — fora da ordenação'));
     pinned.forEach(r => tbody.appendChild(r));
   }
+  if (norm.length) {
+    tbody.appendChild(separador('norm-separator-row', 'Normalizados'));
+    norm.forEach(r => tbody.appendChild(r));
+  }
+  const q = document.getElementById('modal-filter-input');
+  if (q && q.value.trim()) filterModalTable();
+  if (foco && foco.isConnected) foco.focus({ preventScroll: true });
 }
 
 function sortModalTable(col) {
@@ -278,68 +298,6 @@ function updateSortHeaders() {
   });
 }
 
-/* ── Virtual table ── */
-const VT_ROW_HEIGHT = 43;
-const VT_BUFFER     = 8;
-let vtAllRows       = [];
-let vtContainer     = null;
-let vtTopSpacer     = null;
-let vtBotSpacer     = null;
-let vtRenderedStart = 0;
-let vtRenderedEnd   = 0;
-
-function vtRender() {
-  if (!vtContainer || !vtAllRows.length) return;
-  const scrollTop = vtContainer.scrollTop;
-  const viewH     = vtContainer.clientHeight;
-  const total     = vtAllRows.length;
-
-  let start = Math.max(0, Math.floor(scrollTop / VT_ROW_HEIGHT) - VT_BUFFER);
-  let end   = Math.min(total, Math.ceil((scrollTop + viewH) / VT_ROW_HEIGHT) + VT_BUFFER);
-
-  if (start === vtRenderedStart && end === vtRenderedEnd) return;
-  vtRenderedStart = start;
-  vtRenderedEnd   = end;
-
-  const tbody = document.getElementById('modal-tbody');
-  if (!tbody) return;
-
-  const topH = start * VT_ROW_HEIGHT;
-  const botH = Math.max(0, (total - end) * VT_ROW_HEIGHT);
-
-  tbody.innerHTML = '';
-  if (topH > 0) {
-    const tr = document.createElement('tr');
-    tr.className = 'vt-spacer';
-    tr.innerHTML = `<td colspan="10" style="height:${topH}px;"></td>`;
-    tbody.appendChild(tr);
-  }
-  vtAllRows.slice(start, end).forEach(html => {
-    const tmp = document.createElement('tbody');
-    tmp.innerHTML = html;
-    tbody.appendChild(tmp.firstElementChild);
-  });
-  if (botH > 0) {
-    const tr = document.createElement('tr');
-    tr.className = 'vt-spacer';
-    tr.innerHTML = `<td colspan="10" style="height:${botH}px;"></td>`;
-    tbody.appendChild(tr);
-  }
-}
-
-function vtInit(rowsHTML, scrollContainerEl) {
-  vtAllRows = rowsHTML;
-  vtContainer = scrollContainerEl;
-  vtRenderedStart = 0; vtRenderedEnd = 0;
-  if (vtContainer) vtContainer.addEventListener('scroll', vtRender, { passive: true });
-  vtRender();
-}
-
-function vtDestroy() {
-  if (vtContainer) vtContainer.removeEventListener('scroll', vtRender);
-  vtAllRows = []; vtContainer = null;
-}
-
 /* ── Table state restore ── */
 function restoreTableState(saved) {
   const tbody = document.getElementById('modal-tbody');
@@ -349,13 +307,15 @@ function restoreTableState(saved) {
   saved.forEach(entry => {
     const row = byId[entry.identity];
     if (!row) return;
-    const color = entry.eventColor || 'none';
+    /* v161: classificação e status valem pelo estado atual (equipe), não pela cópia antiga da tabela */
+    const atual = appState.ticketStates[entry.identity] || {};
+    const color = atual.eventColor || 'none';
     row.dataset.eventColor = color;
     const dot = row.querySelector('.color-cycle-dot');
     if (dot) dot.className = `color-cycle-dot ev-${color}`;
     const notaCell = row.querySelector('td.obs-cell');
     if (notaCell) { notaCell.innerHTML = buildObsHTML(entry.obs || ''); notaCell.classList.toggle('has-obs', !!(entry.obs)); }
-    const obsStatus = entry.obsStatus || 'none';
+    const obsStatus = atual.obsStatus || 'none';
     row.dataset.obsStatus = obsStatus;
     if (obsStatus !== 'none') row.classList.add('pinned-bottom');
     const obsStatusCell = row.querySelector('td.obs-status-col');
@@ -405,7 +365,6 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
 
   appState.currentModalType = tk;
   appState.currentModalKey  = dataKey;
-  vtDestroy();
 
   document.getElementById('modal-title').textContent = titleOverride;
   modalSortState.col = 'abertura'; modalSortState.dir = 'desc';
@@ -435,8 +394,7 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
   const scrollContainer = document.getElementById('modal-body-scroll');
 
   if (!arr.length) {
-    vtDestroy();
-    tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state">Nenhum ticket mapeado nesta seleção.</div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state">Nenhum ticket mapeado nesta seleção.</div></td></tr>`;
   } else {
     const { newItems, oldItems } = partitionAndSort(arr, tk);
     const buildRowHTML = (item, isNew) => {
@@ -473,13 +431,9 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
 
     const allHTML = [...newRowsHTML, ...(sepHTML ? [sepHTML] : []), ...oldRowsHTML];
 
-    /* Em cartões (layout novo / celular) as alturas variam: sem rolagem virtual */
-    const _cards = typeof useTicketCards === 'function' && useTicketCards();
-    if (allHTML.length > 80 && !_cards) {
-      vtInit(allHTML, scrollContainer);
-    } else {
-      tbody.innerHTML = allHTML.join('');
-    }
+    /* v161: sempre a lista inteira. A rolagem virtual (só no modo tabela, +80 linhas) ordenava,
+       classificava e exportava apenas as linhas desenhadas na hora. */
+    tbody.innerHTML = allHTML.join('');
 
     const saved = loadTableState(tk, dataKey);
     if (saved) restoreTableState(saved);
@@ -518,7 +472,6 @@ function closeModal() {
   stopSlaTimer();
   removeColorPicker();
   removeObsPicker();
-  vtDestroy();
   document.getElementById('modal-overlay').classList.remove('active');
 }
 

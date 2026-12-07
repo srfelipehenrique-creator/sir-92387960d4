@@ -44,7 +44,7 @@
     const b = alvo(e.target); if (!b) return;
     x0 = e.clientX; y0 = e.clientY;
     apertar(b);
-    if (e.pointerType === 'touch' && navigator.vibrate) { try { navigator.vibrate(8); } catch (_) {} }
+    if (e.pointerType === 'touch' && navigator.vibrate) { try { navigator.vibrate(8); } catch (_) { window._sirIgnora?.(_, 'pressable:47'); } }
   }, { passive: true, capture: true });
 
   document.addEventListener('pointermove', e => {

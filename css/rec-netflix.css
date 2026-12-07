@@ -207,10 +207,9 @@ html.rec-netflix .hdr-quick .btn-icon:hover {
 /* ── 3. Hero Billboard Operacional (#nf-hero) ── */
 .nf-hero { display: none; }
 html.rec-netflix body.layout-v2 .nf-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px 24px;
-  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   position: relative;
   overflow: hidden;
   border-radius: 12px;
@@ -246,11 +245,101 @@ html.rec-netflix .nf-hero::before {
   background: var(--nf-red);
 }
 
+/* v150: a grade interna (destaque + "em alta") — o letreiro fica abaixo, fora dela */
+html.rec-netflix body.layout-v2 .nf-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px 24px;
+  align-items: center;
+}
 .nf-hero-main {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+}
+
+/* v150: "no prazo agora" por tipo, dentro do descritivo (dados dos medidores) */
+.nf-hero-sla {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 2px 0 1px;
+}
+.nf-sla-item { display: inline-flex; align-items: center; gap: 9px; }
+.nf-sla-pct {
+  font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums;
+  line-height: 1; letter-spacing: .3px;
+}
+.nf-sla-ok   { color: var(--v2-ok); }
+.nf-sla-warn { color: var(--v2-warn); }
+.nf-sla-crit { color: var(--v2-crit); }
+.nf-sla-txt { display: flex; flex-direction: column; line-height: 1.25; }
+.nf-sla-txt b { font-size: 12px; font-weight: 700; color: var(--text-main); }
+.nf-sla-txt small { font-size: 11.5px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+
+/* ── v150: Letreiro de novas entradas (direita → esquerda) ─────────────── */
+.nf-ticker {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+  min-height: 38px;
+}
+html.rec-netflix[data-mode="light"] .nf-ticker { background: rgba(20, 20, 20, 0.03); }
+.nf-tk-label {
+  display: inline-flex; align-items: center; gap: 7px;
+  flex: none; padding: 0 12px; cursor: pointer;
+  font: 700 11px/1 var(--font-sans); letter-spacing: .6px; text-transform: uppercase;
+  color: var(--text-soft); background: rgba(229, 9, 20, 0.10);
+  border: 0; border-right: 1px solid var(--line-strong);
+}
+.nf-tk-label:hover { background: var(--nf-red-soft); color: var(--text-main); }
+.nf-tk-live {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--nf-red); flex: none;
+  box-shadow: 0 0 0 0 rgba(229, 9, 20, 0.55); animation: nf-tk-pulse 2s ease-out infinite;
+}
+.nf-tk-count {
+  min-width: 18px; padding: 1px 5px; border-radius: 9px; text-align: center;
+  background: var(--nf-red); color: #fff; font-size: 11px; font-weight: 800;
+}
+.nf-tk-pause {
+  flex: none; width: 34px; cursor: pointer; border: 0; border-right: 1px solid var(--line-strong);
+  background: transparent; color: var(--text-soft); font-size: 12px; line-height: 1;
+}
+.nf-tk-pause:hover { background: var(--nf-red-soft); color: var(--text-main); }
+.nf-tk-viewport { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; display: flex; align-items: center; }
+.nf-tk-viewport:focus-visible { outline: 2px solid var(--nf-red); outline-offset: -2px; }
+.nf-tk-track { display: flex; width: max-content; margin: 0; padding: 0; list-style: none; will-change: transform; animation: nf-tk-scroll var(--nf-tk-dur, 40s) linear infinite; }
+/* parar para ler: ponteiro, foco de teclado ou botão de pausa */
+.nf-tk-viewport:hover .nf-tk-track,
+.nf-tk-viewport:focus-within .nf-tk-track,
+.nf-ticker.nf-tk-paused .nf-tk-track { animation-play-state: paused; }
+.nf-tk-run { display: flex; align-items: center; margin: 0; padding: 0; list-style: none; }
+.nf-tk-item { display: inline-flex; align-items: baseline; gap: 7px; padding: 0 16px; white-space: nowrap; font-size: 14.5px; }
+.nf-tk-dot { width: 7px; height: 7px; border-radius: 2px; align-self: center; flex: none; }
+.nf-tk-ral { background: var(--v2-warn, #e5a50a); }
+.nf-tk-rec { background: var(--nf-red, #e50914); }
+.nf-tk-tipo { font-size: 11.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--text-soft); }
+.nf-tk-num { font-weight: 700; color: var(--text-main); font-variant-numeric: tabular-nums; }
+.nf-tk-cf { font-size: 12.5px; font-weight: 700; color: var(--v2-crit); }
+.nf-tk-sub { color: var(--text-soft); max-width: 46ch; overflow: hidden; text-overflow: ellipsis; }
+.nf-tk-sep { color: var(--line-strong); padding: 0 2px; align-self: center; }
+.nf-tk-all {
+  flex: none; padding: 0 12px; cursor: pointer; border: 0; border-left: 1px solid var(--line-strong);
+  background: transparent; color: var(--text-soft); font: 700 11.5px/1 var(--font-sans);
+}
+.nf-tk-all:hover { background: var(--nf-red-soft); color: var(--text-main); }
+@keyframes nf-tk-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes nf-tk-pulse { 0% { box-shadow: 0 0 0 0 rgba(229, 9, 20, 0.5); } 70% { box-shadow: 0 0 0 7px rgba(229, 9, 20, 0); } 100% { box-shadow: 0 0 0 0 rgba(229, 9, 20, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .nf-tk-track { animation: none; transform: none; }
+  .nf-tk-run + .nf-tk-run { display: none; }   /* sem laço: mostra uma vez, rola no toque */
+  .nf-tk-viewport { overflow-x: auto; }
+  .nf-tk-live { animation: none; }
 }
 .nf-eyebrow {
   display: flex;
@@ -1023,10 +1112,8 @@ html.rec-netflix[data-mode="light"] .page-footer {
 
 /* ── 11. Responsivo (Tablet & Celular ≤ 640px) — reorganizado v94 ── */
 @media (max-width: 960px) {
-  html.rec-netflix body.layout-v2 .nf-hero {
-    grid-template-columns: 1fr;
-    padding: 16px;
-  }
+  html.rec-netflix body.layout-v2 .nf-hero { padding: 16px; }
+  html.rec-netflix body.layout-v2 .nf-hero-grid { grid-template-columns: 1fr; }
   html.rec-netflix .nf-hero-top {
     max-width: none;
   }
@@ -1262,6 +1349,13 @@ html.rec-netflix body.high-contrast .nf-btn-info,
 html.rec-netflix body.high-contrast .nf-chip {
   border-color: var(--text-main) !important;
 }
+/* v150: letreiro e SLA no Alto Contraste — bordas e rótulos mais firmes */
+html.rec-netflix body.high-contrast .nf-ticker { border-color: var(--text-main) !important; border-width: 1.5px !important; }
+html.rec-netflix body.high-contrast :is(.nf-tk-label, .nf-tk-pause, .nf-tk-all) { border-color: var(--text-main) !important; color: var(--text-main) !important; }
+html.rec-netflix body.high-contrast .nf-tk-tipo,
+html.rec-netflix body.high-contrast .nf-tk-sub,
+html.rec-netflix body.high-contrast .nf-sla-txt small { color: var(--text-soft) !important; }
+html.rec-netflix body.high-contrast .nf-tk-item + .nf-tk-item { border-left: 1px solid var(--line-strong); padding-left: 16px; }
 @media (prefers-reduced-motion: reduce) {
   html.rec-netflix header,
   html.rec-netflix body.layout-v2 .nf-rail-btn { transition: none !important; }
@@ -1281,4 +1375,78 @@ html[class] body.layout-v2 .v2-regions .v2-tiles>.v2-tile.v2-open{grid-column:sp
 @media (max-width:640px){
      html[class] body.layout-v2 .v2-regions .v2-tiles{grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr))!important}
      html[class] body.layout-v2 .v2-regions .v2-tiles>.v2-tile.v2-open{grid-column:1/-1}
+}
+
+/* v150 — letreiro e SLA do Hero no celular */
+@media (max-width: 640px) {
+  html.rec-netflix .nf-ticker { min-height: 44px; }
+  html.rec-netflix .nf-tk-all { display: none; }            /* o rótulo já abre a lista */
+  html.rec-netflix .nf-tk-label { padding: 0 9px; font-size: 10px; }
+  html.rec-netflix .nf-tk-label, html.rec-netflix .nf-tk-pause { min-height: 44px; }
+  html.rec-netflix .nf-tk-sub { max-width: 28ch; }
+  html.rec-netflix .nf-hero-sla { gap: 6px 16px; }
+  html.rec-netflix .nf-sla-pct { font-size: 17px; }
+}
+
+/* ── v154 — Computador: Hero na largura toda; sai o bloco da direita repetido ──
+   Os medidores "RAL/REC no prazo" e a lista Novas Entradas já aparecem no Hero
+   (descritivo + letreiro). A lista completa abre por cima pelo "Ver todas". */
+html.rec-netflix #hud-prazo { display: none !important; }
+@media (min-width: 1101px) {   /* a classe nf-hero-largo (JS) já exclui o dobrável aberto */
+  html.rec-netflix body.layout-v2.nf-hero-largo .page-shell {
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "hero hero" "bar inbox" "dash inbox";
+  }
+  html.rec-netflix body.layout-v2.nf-hero-largo .page-shell > #nf-hero { grid-area: hero; min-width: 0; margin-bottom: 0; }
+  html.rec-netflix body.layout-v2.nf-hero-largo:not(.nf-entradas-aberto) #inbox-section { display: none !important; }
+  html.rec-netflix body.layout-v2.nf-hero-largo.nf-entradas-aberto #inbox-section {
+    position: fixed !important; top: 72px; right: 20px; z-index: 950;
+    width: min(420px, calc(100vw - 40px));
+    max-height: calc(100dvh - 140px) !important;
+    display: flex !important; flex-direction: column;
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.6) !important;
+  }
+}
+.nf-inbox-fechar { display: none; }
+body.nf-entradas-aberto .nf-inbox-fechar {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 32px; height: 32px; padding: 0; border-radius: 6px;
+  background: transparent; border: 1px solid var(--line); color: var(--text-main);
+  font-size: 20px; line-height: 1; cursor: pointer;
+}
+body.nf-entradas-aberto .nf-inbox-fechar:hover { background: color-mix(in srgb, var(--text-main) 10%, transparent); }
+body.nf-entradas-aberto .nf-inbox-fechar:focus-visible { outline: 2px solid var(--accent, #E50914); outline-offset: 2px; }
+
+/* ── v156 — Letreiro: ligar/desligar e velocidade ── */
+.nf-tk-onoff, .nf-tk-vel {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; cursor: pointer;
+  border: 0; border-left: 1px solid var(--line-strong); background: transparent;
+  color: var(--text-soft); font: 700 11.5px/1 var(--font-sans); white-space: nowrap;
+}
+.nf-tk-onoff:hover, .nf-tk-vel:hover { background: var(--nf-red-soft); color: var(--text-main); }
+.nf-tk-onoff:focus-visible, .nf-tk-vel:focus-visible, .nf-tk-all:focus-visible,
+.nf-tk-pause:focus-visible, .nf-tk-label:focus-visible { outline: 2px solid var(--nf-red); outline-offset: -2px; }
+/* chavinha liga/desliga */
+.nf-tk-sw { position: relative; width: 26px; height: 15px; border-radius: 8px; background: var(--line-strong); flex: none; transition: background .2s; }
+.nf-tk-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--text-soft); transition: transform .2s, background .2s; }
+.nf-tk-onoff[aria-pressed="true"] .nf-tk-sw { background: color-mix(in srgb, #22c55e 55%, transparent); }
+.nf-tk-onoff[aria-pressed="true"] .nf-tk-sw::after { transform: translateX(11px); background: #fff; }
+/* velocidade: 3 barrinhas, acende 1, 2 ou 3 */
+.nf-tk-vel-ico { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.nf-tk-vel-ico i { width: 3px; border-radius: 1px; background: var(--line-strong); }
+.nf-tk-vel-ico i:nth-child(1) { height: 5px; } .nf-tk-vel-ico i:nth-child(2) { height: 8px; } .nf-tk-vel-ico i:nth-child(3) { height: 12px; }
+.nf-tk-vel[data-vel="0"] .nf-tk-vel-ico i:nth-child(-n+1),
+.nf-tk-vel[data-vel="1"] .nf-tk-vel-ico i:nth-child(-n+2),
+.nf-tk-vel[data-vel="2"] .nf-tk-vel-ico i { background: currentColor; }
+.nf-tk-vel .nf-tk-ctl-txt { min-width: 8.2ch; text-align: left; }
+/* desligado: faixa parada, só o resumo */
+.nf-tk-parado { padding: 0 14px; }
+.nf-tk-msg { font-size: 13px; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.rec-netflix body.high-contrast :is(.nf-tk-onoff, .nf-tk-vel) { color: var(--text-main) !important; border-color: var(--text-main) !important; }
+@media (max-width: 640px) {
+  .nf-tk-onoff .nf-tk-ctl-txt, .nf-tk-vel .nf-tk-ctl-txt { display: none; }
+  .nf-tk-onoff, .nf-tk-vel { min-width: 44px; min-height: 44px; justify-content: center; padding: 0 8px; }
+}
+@media (max-width: 640px) {   /* v156: no celular sobra espaço para o letreiro passar */
+  body.sir-previa .nf-tk-label .nf-tk-lbl-txt { display: none; }
 }

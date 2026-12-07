@@ -21,7 +21,7 @@ const SirRecursos = (function () {
     { id: 'gravidade', nome: 'Animações gravitacionais',   desc: 'Queda leve, peso e acomodação elástica nos cards, janelas, números e botões (PC e celular).' }
   ];
   let estado = {};
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s === 'object') estado = s; } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s === 'object') estado = s; } catch (e) { window._sirIgnora?.(e, 'recursos:24'); }
   const ativo = id => estado[id] !== false;   /* padrão: ligado */
 
   function aplicarClasses() {
@@ -32,10 +32,10 @@ const SirRecursos = (function () {
 
   function set(id, v) {
     estado[id] = !!v;
-    try { localStorage.setItem(KEY, JSON.stringify(estado)); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify(estado)); } catch (e) { window._sirIgnora?.(e, 'recursos:35'); }
     aplicarClasses();
     document.dispatchEvent(new CustomEvent('sir-recursos', { detail: { id, ativo: !!v } }));
-    if (typeof _rerender === 'function') { try { _rerender(); } catch (e) {} }
+    if (typeof _rerender === 'function') { try { _rerender(); } catch (e) { window._sirIgnora?.(e, 'recursos:38'); } }
     render();
     const b = document.querySelector(`#cfg-recursos [data-recurso="${id}"]`); if (b) b.focus();   /* o foco fica na chave */
   }

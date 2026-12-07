@@ -194,7 +194,7 @@
       u.lang = 'pt-BR';
       u.rate = 1.05;
       window.speechSynthesis.speak(u);
-    } catch (e) {}
+    } catch (e) { window._sirIgnora?.(e, 'sir-regras:197'); }
   }
 
   /* Converte dados ativos do SIR Dashboard (modalData + qualidadeItems + appState.sirExtra)
@@ -209,7 +209,7 @@
         if (typeof makeIdentity === 'function' && typeof appState !== 'undefined' && appState.ticketStates) {
           return appState.ticketStates[makeIdentity(tk, item)] || {};
         }
-      } catch (e) {}
+      } catch (e) { window._sirIgnora?.(e, 'sir-regras:212'); }
       return {};
     };
 
@@ -425,7 +425,7 @@
         ch.postMessage({ type: 'cloud-updated', at: Date.now(), by: usuario || '' });
         ch.close();
       }
-    } catch (e) {}
+    } catch (e) { window._sirIgnora?.(e, 'sir-regras:428'); }
     return { ok: true, res: ij };
   }
 

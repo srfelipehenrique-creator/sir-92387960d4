@@ -23,6 +23,17 @@ const TICKET_TAGS = [
 ];
 function getTicketTag(key) { return TICKET_TAGS.find(t => t.key === key) || null; }
 
+/* v161: ticket classificado como NORMALIZADO vai para o fim de qualquer lista */
+const TAG_NORMALIZADO = 'pend-encerramento';
+function isNormalizado(tk, item) {
+  const st = (typeof appState !== 'undefined' && appState.ticketStates) ? appState.ticketStates[makeIdentity(tk, item)] : null;
+  return !!st && st.eventColor === TAG_NORMALIZADO;
+}
+/* Mantém a ordem que a lista já tinha e só empurra os normalizados para baixo */
+function normalizadosNoFim(lista, eNorm) {
+  return lista.filter(x => !eNorm(x)).concat(lista.filter(x => eNorm(x)));
+}
+
 /* Desenha a classificação de uma linha/cartão */
 function renderTicketTag(row) {
   if (!row) return;
@@ -103,6 +114,8 @@ function showTagPicker(e, row) {
     row.dataset.eventColor = key;
     renderTicketTag(row);
     persistTicketState(row.dataset.identity, { eventColor: key });
+    if (typeof applyPinnedSort === 'function') applyPinnedSort();
+    if (typeof renderInbox === 'function') renderInbox();
     if (typeof saveTableState === 'function')
       saveTableState(appState.currentModalType, appState.currentModalKey, document.getElementById('modal-tbody'));
     removeTagPicker();
@@ -257,7 +270,7 @@ async function copySelectedWA(btn) {
   const tk = appState.currentModalType, isRal = tk === 'ral';
   const list = (modalData[tk] && modalData[tk][appState.currentModalKey]) || [];
   const keyOf = i => { const k = (appState.ticketStates[makeIdentity(tk, i)] || {}).eventColor; return getTicketTag(k) ? k : 'none'; };
-  const rank = k => { const x = TICKET_TAGS.findIndex(t => t.key === k); return x < 0 ? 99 : x; };
+  const rank = k => { if (k === TAG_NORMALIZADO) return 100; const x = TICKET_TAGS.findIndex(t => t.key === k); return x < 0 ? 99 : x; };
   const items = list.filter(i => tagFilter.has(keyOf(i)))
     .sort((a, b) => (rank(keyOf(a)) - rank(keyOf(b))) || (parseAbertura(b.abertura) - parseAbertura(a.abertura)));
   if (!items.length) { if (typeof showActionToast === 'function') showActionToast('Nenhum ticket com essas classificações', 'error'); return; }

@@ -28,14 +28,14 @@ let _trash = [];          /* [{ id, tk: 'ral'|'rec'|'qual', item, st, at }] */
 let _trashBlocked = 0;
 
 function _trashRead(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
-function _trashWrite(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function _trashWrite(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { window._sirIgnora?.(e, 'lixeira:31'); } }
 let _trashLoaded = false, _trashDirty = false;
 /* Guarda no IndexedDB (cabe muito mais que o localStorage). Até a leitura
    inicial terminar, só marca que precisa salvar — para não apagar o que já estava lá. */
 function _trashSave() {
   if (!_trashLoaded || typeof tx !== 'function') { _trashDirty = true; if (typeof tx !== 'function') _trashWrite(LS_TRASH, _trash); return; }
   tx('snapshots', 'readwrite', st => st.put({ key: 'trash_v1', list: _trash, ts: Date.now() }))
-    .then(() => { try { localStorage.removeItem(LS_TRASH); } catch (e) {} })
+    .then(() => { try { localStorage.removeItem(LS_TRASH); } catch (e) { window._sirIgnora?.(e, 'lixeira:38'); } })
     .catch(() => _trashWrite(LS_TRASH, _trash));
 }
 function _trashPurge() {
@@ -50,10 +50,10 @@ function _trashLoad() {
   const done = () => {
     _trashLoaded = true; _trashPurge(); if (_trashDirty || _trash.length) _trashSave(); _trashDirty = false;
     if (typeof updateTrashBadge === 'function') updateTrashBadge();
-    try { window.dispatchEvent(new CustomEvent('sir:trash-ready')); } catch (e) {}
+    try { window.dispatchEvent(new CustomEvent('sir:trash-ready')); } catch (e) { window._sirIgnora?.(e, 'lixeira:53'); }
   };
   /* v140: 2 anos guardados — pede ao navegador para não apagar este armazenamento quando faltar espaço */
-  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); } catch (e) {}
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); } catch (e) { window._sirIgnora?.(e, 'lixeira:56'); }
   if (typeof tx !== 'function') { _trashLoaded = true; _trashPurge(); return; }
   tx('snapshots', 'readonly', st => st.get('trash_v1')).then(rec => {
     const saved = rec && Array.isArray(rec.list) ? rec.list : [];
@@ -74,6 +74,9 @@ function getTrashItemsFor(tk, cf) {
   return out;
 }
 function _trashIdTk(tk) { return tk === 'rec' ? 'rec' : 'ral'; }
+/* v152 — entradas da Lixeira com a hora de saída da tela (at), para o relatório gerencial
+   (saída da tela usada como aproximação do fechamento). */
+window.trashEntries = function () { return Array.isArray(_trash) ? _trash.slice() : []; };
 
 /* Tudo o que está em tela agora: identidade → { tk, item } */
 function _trashCurrent() {
@@ -157,7 +160,7 @@ async function trashSync() {
       if (sumiram.length) _trashSyncSalvar(email, x => { x.del = [...new Set([...(x.del || []), ...sumiram])]; });
     }
     /* 3. baixa só o que mudou desde a última vez */
-    let emTela = null; try { emTela = _trashCurrent(); } catch (e) {}
+    let emTela = null; try { emTela = _trashCurrent(); } catch (e) { window._sirIgnora?.(e, 'lixeira:163'); }
     let mais = true, novos = 0, seq = sy.seq || 0;
     while (mais) {
       const j = await _trashApi(s, 'list', { desde: seq });
@@ -270,7 +273,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const _lt = listTitle;
   listTitle = function (kind, base) {
     if (base !== TRASH_KEY) return _lt.apply(this, arguments);
-    return `Lixeira · ${kind === 'qual' ? 'RAL Qualidade' : kind.toUpperCase()} — saíram da tela nos últimos 2 anos`;
+    return `Lixeira · ${kind === 'qual' ? 'RAL Qualidade' : kind.toUpperCase()}`;
   };
 
   /* No lugar do SLA: "Saiu da tela" */
@@ -281,8 +284,6 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const _rat = renderAllTicketTags;
   renderAllTicketTags = function () { const r = _rat.apply(this, arguments); trashDecorate(); return r; };
-  const _vt = vtRender;
-  vtRender = function () { const r = _vt.apply(this, arguments); trashDecorate(); return r; };
 
   /* Somente leitura: nada de notas, classificação, status ou associação */
   const _no = notesOp;
@@ -321,9 +322,9 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('#list-bar [data-tscope]');
     if (!b || b.classList.contains('on')) return;
-    try { localStorage.setItem(LS_TRASH_SCOPE, b.dataset.tscope); } catch (err) {}
+    try { localStorage.setItem(LS_TRASH_SCOPE, b.dataset.tscope); } catch (err) { window._sirIgnora?.(err, 'lixeira:325'); }
     openTrash(currentListKind());
   });
 
-  setInterval(() => { _trashPurge(); updateTrashBadge(); if (trashModeActive()) trashDecorate(); }, 60000);
+  setInterval(() => { if (document.hidden) return; _trashPurge(); updateTrashBadge(); if (trashModeActive()) trashDecorate(); }, 60000);
 });

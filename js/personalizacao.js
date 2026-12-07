@@ -9,17 +9,27 @@ const LS_VIEW_MODE  = 'sir_view_mode';
    oculto: true → o botão sai do menu, mas tudo continua no código.
    Para trazer de volta, basta apagar o "oculto: true" da linha. */
 const TOOLBAR_DEFS_TODOS = [
-  { id: 'cfg-torpedos',   label: 'Torpedos',   icon: 'megaphone',    onclick: 'openTorpedos()',     visible: true, group: 'incidente' },
-  { id: 'cfg-mascaras',   label: 'Máscaras',   icon: 'bot',          onclick: 'openMascaras()',     visible: true, group: 'incidente' },
+  { id: 'cfg-torpedos',   label: 'Torpedos',   icon: 'megaphone',    onclick: 'openTorpedos()',     visible: true, group: 'incidente', oculto: true }  /* v172: fora do menu a pedido */,
+  { id: 'cfg-mascaras',   label: 'Máscaras',   icon: 'bot',          onclick: 'openMascaras()',     visible: true, group: 'incidente', oculto: true }  /* v172: fora do menu a pedido */,
   { id: 'cfg-qualidade',  label: 'Qualidade',  icon: 'shield-alert', onclick: 'openQualidade()',    visible: true, group: 'incidente' },
-  { id: 'cfg-scripts',    label: 'Textos',     icon: 'pen-line',     onclick: 'openScripts()',      visible: true, group: 'consulta'  },
+  { id: 'cfg-scripts',    label: 'Textos',     icon: 'pen-line',     onclick: 'openScripts()',      visible: true, group: 'consulta', oculto: true }  /* v172: fora do menu a pedido */,
   { id: 'cfg-historico',  label: 'Histórico',  icon: 'archive',      onclick: 'openHistorico()',    visible: true, group: 'consulta'  },
   { id: 'cfg-siglas',     label: 'Siglas',     icon: 'book-open',    onclick: 'openSiglas()',       visible: true, group: 'consulta', oculto: true },  /* v65: fora do menu — as siglas seguem na busca de ENDEREÇOS */
   { id: 'cfg-nodes',      label: 'ENDEREÇOS', icon: 'map-pinned', onclick: 'openNodes()',   visible: true, group: 'consulta'  },
   { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta' },
-  { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util'      },
+  { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', previa: true },  /* v157: escala dos técnicos (Gestor para cima) */
+  { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster' },  /* v152: só Gestor Master para cima */
+  { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util', oculto: true }  /* v172: fora do menu a pedido */,
 ];
 const TOOLBAR_DEFS = TOOLBAR_DEFS_TODOS.filter(d => !d.oculto);
+/* v152: botões com nível mínimo (Relatórios) — some para quem está abaixo */
+const _NIVEL_ORD = ['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'];
+function _btnPermitido(d) {
+  if (d && d.previa && !(typeof sirPrevia === 'function' && sirPrevia())) return false;   /* v158: novidade em teste */
+  if (!d || !d.minNivel) return true;
+  const n = typeof sirNivel === 'function' ? sirNivel() : '';
+  return _NIVEL_ORD.indexOf(n) >= _NIVEL_ORD.indexOf(d.minNivel);
+}
 
 const TOOL_GROUPS = {
   incidente: 'Incidente',
@@ -30,6 +40,7 @@ const TOOL_GROUPS = {
 const THEMES = [
   { id: 'dark',  label: 'Escuro',      color: '#E50914', bg: '#141414', dark: true  },
   { id: 'light', label: 'Claro suave', color: '#B8252E', bg: '#ECE8E1', dark: false },
+  { id: 'natal', label: 'Natal',       color: '#D7263D', bg: '#0F211A', dark: true  },
 ];
 
 const VIEW_MODES = [
@@ -89,7 +100,7 @@ function saveToolbarConfig(config) {
 function renderToolbarButtons() {
   const container = document.getElementById('header-action-btns');
   if (!container) return;
-  const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible);
+  const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible && _btnPermitido(b));
 
   if (!config.length) { container.innerHTML = ''; return; }
 
@@ -124,10 +135,10 @@ function openOtsFidere() {
 
 /* ── Tema (v94: apenas Escuro com vermelho principal e Claro suave) ── */
 function applyTheme(themeId) {
-  const mode = themeId === 'light' ? 'light' : 'dark';
+  const mode = themeId === 'light' || themeId === 'natal' ? themeId : 'dark';
   if (typeof window.setThemeMode === 'function') window.setThemeMode(mode, true);
   else {
-    try { localStorage.setItem('sir_mode', mode); } catch (e) {}
+    try { localStorage.setItem('sir_mode', mode); } catch (e) { window._sirIgnora?.(e, 'personalizacao:141'); }
     document.documentElement.setAttribute('data-mode', mode);
   }
   document.documentElement.setAttribute('data-theme', 'red');
@@ -237,7 +248,7 @@ function renderThemePicker() {
   const container = document.getElementById('theme-swatches');
   if (!container) return;
   const current = typeof window.getThemeModePref === 'function' ? window.getThemeModePref() : 'dark';
-  container.innerHTML = THEMES.map(t => `
+  container.innerHTML = THEMES.filter(t => t.id !== 'natal' || (typeof window.sirNatalLiberado === 'function' && window.sirNatalLiberado())).map(t => `
     <button type="button" class="theme-swatch${t.id === current ? ' theme-active' : ''}"
             onclick="_selectTheme(this,'${t.id}')" title="${t.label}" data-theme-btn="${t.id}" aria-pressed="${t.id === current}">
       <span class="theme-swatch-dot" style="background:${t.bg};box-shadow:0 0 0 4px ${t.color} inset"></span>
@@ -260,7 +271,7 @@ function _selectTheme(btn, themeId) {
 function renderToolbarEditor() {
   const list = document.getElementById('toolbar-editor-list');
   if (!list) return;
-  const config = loadToolbarConfig().sort((a, b) => a.order - b.order);
+  const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(_btnPermitido);
 
   const parts = [];
   let lastGroup = null;

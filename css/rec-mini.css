@@ -38,3 +38,14 @@ html.mini-intro .mini-graf { animation: miniIn 1s cubic-bezier(.2,.8,.2,1) both;
 .mini-legenda .ml-ral { border-color: var(--mini-ral); border-top-width: 3px; }
 .mini-legenda .ml-rec { border-color: var(--mini-rec); }
 @media (prefers-reduced-motion: reduce) { .mini-graf, .mini-pt { animation: none !important; } }
+
+/* v150 — curva de HFC no gráfico do card (mesma cor teal dos cartões de HFC).
+   Só aparece quando o CF tem HFC contando SLA (a linha é desenhada pelo JS). */
+:root { --mini-hfc: #2DD4BF; }
+:root[data-mode="light"] { --mini-hfc: #0F766E; }
+.mini-tot .mt-hfc { color: var(--mini-hfc); font-weight: 700; }
+.mini-pt.mp-hfc { background: var(--mini-hfc); width: 6px; height: 6px; right: -3px; margin-top: -3px; }
+.mini-graf .mini-hfc { fill: none; stroke: var(--mini-hfc); stroke-width: 1.6; stroke-dasharray: 3 2.4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.mini-graf .mg-hfc-s1 { stop-color: var(--mini-hfc); stop-opacity: .22; }
+.mini-graf .mg-hfc-s2 { stop-color: var(--mini-hfc); stop-opacity: 0; }
+.mini-legenda .ml-hfc { border-color: var(--mini-hfc); border-style: dashed; }

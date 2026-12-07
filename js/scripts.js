@@ -19,8 +19,11 @@ function renderScriptsGrid() {
   const search  = (document.getElementById('scripts-search')?.value || '').toLowerCase().trim();
   const cats    = ['Todos', ...new Set(scriptBank.map(s => s.categoria).filter(Boolean))];
   if (catsEl) {
-    catsEl.innerHTML = cats.map(c =>
-      `<button class="scripts-cat-chip${c === scriptCatFilter ? ' active' : ''}" onclick="setScriptCat('${escapeHtml(c)}')">${escapeHtml(c)}</button>`
+    /* v167: a categoria vai pelo índice, não pelo texto — uma categoria com aspas (ex.: D'Ávila)
+       não quebra o botão nem vira código dentro do onclick */
+    _scriptCats = cats;
+    catsEl.innerHTML = cats.map((c, i) =>
+      `<button class="scripts-cat-chip${c === scriptCatFilter ? ' active' : ''}" onclick="setScriptCatIdx(${i})">${escapeHtml(c)}</button>`
     ).join('');
   }
   let filtered = scriptBank.map((s, i) => ({ ...s, _idx: i }));
@@ -36,6 +39,8 @@ function renderScriptsGrid() {
 }
 
 function setScriptCat(cat) { scriptCatFilter = cat; renderScriptsGrid(); }
+let _scriptCats = ['Todos'];
+function setScriptCatIdx(i) { setScriptCat(_scriptCats[i] ?? 'Todos'); }
 
 function saveScript() {
   const nomeEl  = document.getElementById('scripts-nome');

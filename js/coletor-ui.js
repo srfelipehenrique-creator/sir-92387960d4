@@ -78,7 +78,7 @@ async function _colRefreshStatus() {
   const el = document.getElementById('col-status');
   if (!el) return;
   let s = null;
-  try { s = await fetch(_colUrl() + '/', { cache: 'no-store' }).then(r => r.json()); } catch (e) {}
+  try { s = await fetch(_colUrl() + '/', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: _colKey() }) }).then(r => r.json()); } catch (e) { window._sirIgnora?.(e, 'coletor-ui:81'); }
   const wait = document.getElementById('col-wait');
   if (!s) {
     el.className = 'col-status bad';
@@ -159,7 +159,7 @@ async function _colWindows(zip) {
 
 function openColetor() {
   const ov = _colModal(); ov.classList.add('active');
-  if (typeof dismissToast === 'function') { try { dismissToast(); } catch (e) {} }
+  if (typeof dismissToast === 'function') { try { dismissToast(); } catch (e) { window._sirIgnora?.(e, 'coletor-ui:162'); } }
   _colRefreshStatus();
   clearInterval(_colTimer);
   _colTimer = setInterval(_colRefreshStatus, 10000);

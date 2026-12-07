@@ -15,7 +15,7 @@ function carregarCacheTorpedo() {
   try {
     s = JSON.parse(localStorage.getItem(TORPEDO_KEY));
     if (s) { torpedos = Array.isArray(s.torpedos) ? s.torpedos : []; contadorTorpedos = s.contadorTorpedos || 1; idTorpedoAtivo = s.idTorpedoAtivo || null; }
-  } catch(e) {}
+  } catch (e) { window._sirIgnora?.(e, 'torpedos:18'); }
   /* v82: formato antigo (só "tempo") → prazo por horário (venceEm). "tempo"/"atrasado" continuam gravados
      para a versão principal antiga ler. */
   /* Sem "salvoEm" = quem gravou por último foi a versão principal antiga (que só atualiza "tempo"):

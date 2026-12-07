@@ -1977,3 +1977,21 @@ button:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); }
   .label-top { color: #333 !important; }
   .col-title { color: #111 !important; }
 }
+
+/* v171 — resumo da conferência do backup antes de restaurar */
+.bk-resumo { font-size: 12px; color: var(--text-muted); background: var(--bg-elevated, rgba(255,255,255,.04)); border: 1px solid var(--border, rgba(255,255,255,.1)); border-radius: 8px; padding: 10px 12px; margin: 6px 0 8px; }
+.bk-resumo b { color: var(--text, inherit); }
+.bk-resumo ul { margin: 6px 0 0 18px; padding: 0; }
+.bk-resumo li { margin: 2px 0; }
+.bk-resumo small { color: var(--text-dim); }
+
+/* v176 — janela "Erros deste aparelho" */
+.erros-box { max-width: 760px; width: calc(100% - 24px); max-height: 86vh; display: flex; flex-direction: column; }
+.erros-body { overflow: auto; font-size: 12px; }
+.erros-dica, .erros-vazio { color: var(--text-muted); margin: 4px 0 10px; }
+.erros-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.erros-it { border: 1px solid var(--border, rgba(255,255,255,.1)); border-radius: 8px; padding: 8px 10px; }
+.erros-msg { margin-top: 3px; word-break: break-word; }
+.erros-onde { color: var(--text-dim); margin-top: 2px; font-family: ui-monospace, monospace; font-size: 11px; word-break: break-all; }
+.erros-it pre { white-space: pre-wrap; font-size: 11px; max-height: 180px; overflow: auto; }
+.erros-ign { margin-top: 14px; }

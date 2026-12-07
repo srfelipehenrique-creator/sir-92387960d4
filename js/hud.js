@@ -180,9 +180,9 @@
 
   function atualiza() {
     if (!ligado()) return;
-    try { logo(); } catch (e) {}
+    try { logo(); } catch (e) { window._sirIgnora?.(e, 'hud:183'); }
     try { const c = contas(); status(c); prazo(c); talvezVarrer(c); } catch (e) { console.warn('hud', e); }
-    try { pulsoCriticas(); } catch (e) {}
+    try { pulsoCriticas(); } catch (e) { window._sirIgnora?.(e, 'hud:185'); }
   }
 
   if (typeof renderDashboardV2 === 'function') {

@@ -20,7 +20,7 @@ async function _mcApi(rota, corpo = {}) {
   const s = typeof sirSessao === 'function' ? sirSessao() : null;
   if (!s || typeof SIR_PUSH_URL !== 'string') throw new Error('Entre com sua conta');
   const r = await fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/' + rota, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...corpo, token: s.token }) });
-  let j = {}; try { j = await r.json(); } catch (e) {}
+  let j = {}; try { j = await r.json(); } catch (e) { window._sirIgnora?.(e, 'minha-conta:23'); }
   if (r.status === 401) { if (typeof sirSair === 'function') sirSair('expirou'); throw new Error('Sessão encerrada'); }
   if (!r.ok) throw new Error(j.error === 'rota' ? 'Servidor ainda não atualizado' : (j.error || 'Falha ' + r.status));
   return j;
@@ -32,7 +32,7 @@ function _mcUser() { return typeof sirUsuario === 'function' ? sirUsuario() : nu
 function _mcNome() {
   const u = _mcUser();
   let n = '';
-  try { n = localStorage.getItem('sir_user_name') || ''; } catch (e) {}
+  try { n = localStorage.getItem('sir_user_name') || ''; } catch (e) { window._sirIgnora?.(e, 'minha-conta:35'); }
   return n || (u && u.nome) || '';
 }
 const _mcToast = (t, tipo = 'success') => typeof showActionToast === 'function' && showActionToast(t, tipo);
@@ -60,7 +60,7 @@ function renderHdrUser() {
 
 /* ── Fila de pedidos ao servidor (offline first) ── */
 function _mcFila() { try { return JSON.parse(localStorage.getItem(LS_CONTA_FILA) || '[]') || []; } catch (e) { return []; } }
-function _mcFilaSalvar(f) { try { f.length ? localStorage.setItem(LS_CONTA_FILA, JSON.stringify(f)) : localStorage.removeItem(LS_CONTA_FILA); } catch (e) {} }
+function _mcFilaSalvar(f) { try { f.length ? localStorage.setItem(LS_CONTA_FILA, JSON.stringify(f)) : localStorage.removeItem(LS_CONTA_FILA); } catch (e) { window._sirIgnora?.(e, 'minha-conta:63'); } }
 function _mcEnfileirar(rota, corpo) {
   const u = _mcUser(); if (!u) return;
   const fila = _mcFila(), mesmo = x => x.rota === rota && x.email === u.email;
@@ -86,7 +86,7 @@ async function _mcEnviarFila() {
         if (!r.ok) continue;   /* servidor ainda não aceita (ex.: rota não publicada) → tenta de novo depois */
         feitos.push(p.at + p.rota);
         if (p.rota === 'eu-excluir') { _mcFilaSalvar([]); _mcToast('Conta excluída no servidor'); setTimeout(() => typeof sirSair === 'function' && sirSair(), 1200); return; }
-      } catch (e) {}
+      } catch (e) { window._sirIgnora?.(e, 'minha-conta:89'); }
     }
     /* relê a fila: o que foi pedido durante o envio não se perde */
     _mcFilaSalvar(_mcFila().filter(x => !feitos.includes(x.at + x.rota)));
@@ -102,7 +102,7 @@ function _mcGuardados() {
       if (!/^sir_/.test(k)) continue;
       out.push({ k, b: (localStorage.getItem(k) || '').length });
     }
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'minha-conta:105'); }
   return out.sort((a, b) => b.b - a.b);
 }
 const _mcKB = b => b > 1024 ? (b / 1024).toFixed(1).replace('.', ',') + ' KB' : b + ' B';
@@ -140,7 +140,7 @@ function _mcRender() {
   const sessoes = srv ? srv.sessoes || [] : [];
   const outras = sessoes.filter(x => !x.esta).length;
   const temPush = typeof pushActive === 'function' && pushActive();
-  let chaveAntiga = false; try { chaveAntiga = localStorage.getItem('sir_auth_v1') === 'granted'; } catch (e) {}
+  let chaveAntiga = false; try { chaveAntiga = localStorage.getItem('sir_auth_v1') === 'granted'; } catch (e) { window._sirIgnora?.(e, 'minha-conta:143'); }
   ov.innerHTML = `<div class="modal-content md-box" role="dialog" aria-modal="true" aria-labelledby="md-tit" onclick="event.stopPropagation()">
     <div class="modal-header">
       <div class="modal-title" id="md-tit">Minha conta</div>
@@ -258,7 +258,7 @@ async function baixarMeusDados() {
   try {
     const srv = navigator.onLine ? (await _mcApi('eu-dados')).dados : _mc.srv;
     const loc = {};
-    _mcGuardados().forEach(x => { if (!/sess|auth|key|token|chave/i.test(x.k)) { try { loc[x.k] = localStorage.getItem(x.k); } catch (e) {} } });
+    _mcGuardados().forEach(x => { if (!/sess|auth|key|token|chave/i.test(x.k)) { try { loc[x.k] = localStorage.getItem(x.k); } catch (e) { window._sirIgnora?.(e, 'minha-conta:261'); } } });
     const out = { geradoEm: new Date().toISOString(), servidor: srv || 'sem conexão no momento', aparelho: loc };
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
@@ -275,31 +275,31 @@ async function revogarSessoes(todas) {
   try {
     const j = await _mcApi('eu-revogar', { todas: !!todas });
     if (todas) { _mcToast('Todas as sessões foram encerradas'); setTimeout(() => typeof sirSair === 'function' && sirSair(), 900); return; }
-    const s = sirSessao(); if (s && j.usuario) { s.usuario = j.usuario; try { localStorage.setItem('sir_sess_v1', JSON.stringify(s)); } catch (e) {} }
+    const s = sirSessao(); if (s && j.usuario) { s.usuario = j.usuario; try { localStorage.setItem('sir_sess_v1', JSON.stringify(s)); } catch (e) { window._sirIgnora?.(e, 'minha-conta:278'); } }
     _mcToast('Sessões dos outros aparelhos encerradas');
     _mcCarregarServidor();
   } catch (e) { _mcToast(e.message, 'error'); }
 }
 async function revogarNotificacoes() {
-  try { localStorage.setItem('sir_notify', 'off'); } catch (e) {}
+  try { localStorage.setItem('sir_notify', 'off'); } catch (e) { window._sirIgnora?.(e, 'minha-conta:284'); }
   try {
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.ready;
       const sub = reg.pushManager && await reg.pushManager.getSubscription();
       if (sub) {
-        try { if (typeof _pushPost === 'function') await _pushPost('/unsubscribe', { key: typeof _pushKey === 'function' ? _pushKey() : '', subscription: sub.toJSON() }); } catch (e) {}
+        try { if (typeof _pushPost === 'function') await _pushPost('/unsubscribe', { key: typeof _pushKey === 'function' ? _pushKey() : '', subscription: sub.toJSON() }); } catch (e) { window._sirIgnora?.(e, 'minha-conta:290'); }
         await sub.unsubscribe();
       }
     }
-  } catch (e) {}
-  try { if (typeof LS_PUSH_OK !== 'undefined') localStorage.setItem(LS_PUSH_OK, '0'); } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'minha-conta:294'); }
+  try { if (typeof LS_PUSH_OK !== 'undefined') localStorage.setItem(LS_PUSH_OK, '0'); } catch (e) { window._sirIgnora?.(e, 'minha-conta:295'); }
   if (typeof _ntUpdateButton === 'function') _ntUpdateButton();
   _mcToast('Notificações desligadas neste aparelho');
   _mcRender();
 }
 function revogarChaveAntiga() {
   if (!confirm('Remover a chave antiga deste aparelho? A versão principal do SIR vai pedir login com conta.')) return;
-  try { localStorage.removeItem('sir_auth_v1'); } catch (e) {}
+  try { localStorage.removeItem('sir_auth_v1'); } catch (e) { window._sirIgnora?.(e, 'minha-conta:302'); }
   _mcToast('Chave antiga removida deste aparelho');
   _mcRender();
 }
@@ -324,7 +324,7 @@ function _mcConferirTermos() {
     e.target.disabled = true;
     try {
       const j = await _mcApi('eu-termos', { termos: SIR_TERMOS_VERSAO });
-      const s = sirSessao(); if (s && j.usuario) { s.usuario = j.usuario; try { localStorage.setItem('sir_sess_v1', JSON.stringify(s)); } catch (err) {} }
+      const s = sirSessao(); if (s && j.usuario) { s.usuario = j.usuario; try { localStorage.setItem('sir_sess_v1', JSON.stringify(s)); } catch (err) { window._sirIgnora?.(err, 'minha-conta:327'); } }
       ov.remove(); _mcToast('Termos aceitos');
     } catch (err) { e.target.disabled = false; _mcToast(err.message, 'error'); }
   };
@@ -336,12 +336,12 @@ function fecharMeusDados() { document.getElementById('meus-dados-modal')?.classL
 function salvarMeuNome() {
   const v = (document.getElementById('md-nome')?.value || '').trim().replace(/\s+/g, ' ').slice(0, 60);
   if (v.length < 2) { _mcToast('Informe um nome com pelo menos 2 letras', 'error'); return; }
-  try { localStorage.setItem('sir_user_name', v); } catch (e) {}
+  try { localStorage.setItem('sir_user_name', v); } catch (e) { window._sirIgnora?.(e, 'minha-conta:339'); }
   const s = typeof sirSessao === 'function' ? sirSessao() : null;
   if (s && s.usuario) {
     s.usuario.nome = v;
-    try { localStorage.setItem('sir_sess_v1', JSON.stringify(s)); } catch (e) {}
-    try { if (typeof sirNomeExibicao === 'function') localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) {}
+    try { localStorage.setItem('sir_sess_v1', JSON.stringify(s)); } catch (e) { window._sirIgnora?.(e, 'minha-conta:343'); }
+    try { if (typeof sirNomeExibicao === 'function') localStorage.setItem('sir_user_name', sirNomeExibicao()); } catch (e) { window._sirIgnora?.(e, 'minha-conta:344'); }
     _mcEnfileirar('eu-alterar', { nome: v });
   }
   renderHdrUser();
@@ -355,8 +355,8 @@ function apagarDadosAparelho() {
   try {
     const ks = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^sir_/.test(k)) ks.push(k); }
     ks.forEach(k => localStorage.removeItem(k));
-  } catch (e) {}
-  try { indexedDB.databases && indexedDB.databases().then(dbs => dbs.forEach(d => /sir/i.test(d.name || '') && indexedDB.deleteDatabase(d.name))); } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'minha-conta:358'); }
+  try { indexedDB.databases && indexedDB.databases().then(dbs => dbs.forEach(d => /sir/i.test(d.name || '') && indexedDB.deleteDatabase(d.name))); } catch (e) { window._sirIgnora?.(e, 'minha-conta:359'); }
   location.replace('pages/login.html?sair=1');
 }
 

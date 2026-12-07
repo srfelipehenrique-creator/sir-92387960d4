@@ -390,7 +390,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v149';
+const SIR_APP_VERSION = 'v178';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -404,7 +404,7 @@ function _addAreasToToolGrid() {
   b.type = 'button';
   b.title = 'Minhas Áreas';
   b.setAttribute('aria-label', 'Minhas Áreas');
-  b.setAttribute('onclick', 'openSettings()');
+  b.addEventListener('click', () => openSettings());   /* v176: sem onclick escrito */
   b.innerHTML = '<i data-lucide="layers"></i><span>Minhas Áreas</span>';
   bar.appendChild(b);
   /* Lixeira ao lado de Minhas Áreas */
@@ -413,7 +413,7 @@ function _addAreasToToolGrid() {
   t.type = 'button';
   t.title = 'Lixeira — tickets que saíram da tela';
   t.setAttribute('aria-label', 'Lixeira');
-  t.setAttribute('onclick', 'openTrash()');
+  t.addEventListener('click', () => openTrash());
   t.innerHTML = '<i data-lucide="trash-2"></i><span>Lixeira</span><b class="trash-count" hidden></b>';
   bar.appendChild(t);
   bar.closest('.header-actions')?.classList.add('has-tool-areas');
@@ -422,7 +422,7 @@ function _addAreasToToolGrid() {
 }
 
 /* O app sempre abre no topo, com os botões à vista */
-try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) { }
+try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) { window._sirIgnora?.(e, 'layout-v2:425'); }
 window.addEventListener('load', () => window.scrollTo(0, 0));
 
 document.addEventListener('DOMContentLoaded', () => {

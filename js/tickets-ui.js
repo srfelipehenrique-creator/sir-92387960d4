@@ -74,12 +74,12 @@ function _tkEnsureOptsBtn() {
   btn.addEventListener('click', () => {
     const open = !_tkContent().classList.contains('tk-opts-open');
     _tkSetOpts(open);
-    try { localStorage.setItem(LS_TK_OPTS, open ? '1' : '0'); } catch (e) {}
+    try { localStorage.setItem(LS_TK_OPTS, open ? '1' : '0'); } catch (e) { window._sirIgnora?.(e, 'tickets-ui:77'); }
     if (open) { const b = document.getElementById('modal-body-scroll'); if (b) b.scrollTop = 0; }
   });
   fb.appendChild(btn);
   let open = false;
-  try { open = localStorage.getItem(LS_TK_OPTS) === '1'; } catch (e) {}
+  try { open = localStorage.getItem(LS_TK_OPTS) === '1'; } catch (e) { window._sirIgnora?.(e, 'tickets-ui:82'); }
   _tkSetOpts(open);
 }
 
@@ -108,8 +108,6 @@ function _tkEnsureFoot() {
 function _tkCount() {
   const tbody = document.getElementById('modal-tbody');
   if (!tbody) return 0;
-  /* Lista longa com rolagem virtual: só parte das linhas está na tela */
-  if (typeof vtAllRows !== 'undefined' && vtAllRows.length) return vtAllRows.filter(h => h.includes('ticket-row')).length;
   let n = 0;
   tbody.querySelectorAll('tr.ticket-row').forEach(r => { if (r.style.display !== 'none' && !r.hidden) n++; });
   return n;

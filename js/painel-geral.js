@@ -28,14 +28,14 @@
     st.voz = localStorage.getItem(LS_VOZ) === '1';
     const saved = JSON.parse(localStorage.getItem(LS_DP_CIENTE) || '[]');
     if (Array.isArray(saved)) saved.forEach(k => st.dpCientes.add(k));
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'painel-geral:31'); }
 
   const esc = s => (typeof escapeHtml === 'function')
     ? escapeHtml(String(s ?? ''))
     : String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
   function saveDpCientes() {
-    try { localStorage.setItem(LS_DP_CIENTE, JSON.stringify([...st.dpCientes].slice(-200))); } catch (e) {}
+    try { localStorage.setItem(LS_DP_CIENTE, JSON.stringify([...st.dpCientes].slice(-200))); } catch (e) { window._sirIgnora?.(e, 'painel-geral:38'); }
   }
 
   function toastMsg(msg) {
@@ -97,7 +97,7 @@
     if (!keepSirVisaoOpen) {
       if (typeof closeSirVisao === 'function') closeSirVisao();
       document.body.style.overflow = '';
-      try { st.lastFocus?.focus?.({ preventScroll: true }); } catch (e) {}
+      try { st.lastFocus?.focus?.({ preventScroll: true }); } catch (e) { window._sirIgnora?.(e, 'painel-geral:100'); }
     }
   }
 
@@ -435,7 +435,7 @@
     });
     ov.querySelector('#pg-btn-voz')?.addEventListener('click', () => {
       st.voz = !st.voz;
-      try { localStorage.setItem(LS_VOZ, st.voz ? '1' : '0'); } catch (e) {}
+      try { localStorage.setItem(LS_VOZ, st.voz ? '1' : '0'); } catch (e) { window._sirIgnora?.(e, 'painel-geral:438'); }
       if (st.voz) SirRegrasAE.falar('Anúncio por voz ativado no Painel Geral');
       render('#pg-btn-voz');
     });
@@ -443,7 +443,7 @@
       try {
         if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
         else document.exitFullscreen?.();
-      } catch (e) {}
+      } catch (e) { window._sirIgnora?.(e, 'painel-geral:446'); }
     });
     ov.querySelector('#pg-btn-atualizar')?.addEventListener('click', () => {
       if (typeof loadNow === 'function') { loadNow(); toastMsg('Atualizando 1º e 2º dashboards em tempo real…'); }
@@ -512,7 +512,7 @@
     const bg = document.getElementById('pg-modal-bg');
     const spec = st.activeModal;
     if (!bg || !spec) return;
-    const itens = resolveModalItems(dados, spec);
+    const itens = normalizadosNoFim(resolveModalItems(dados, spec), i => i.cor === 'pend-encerramento');
     const agora = Date.now();
     bg.hidden = false;
     const rows = itens.length

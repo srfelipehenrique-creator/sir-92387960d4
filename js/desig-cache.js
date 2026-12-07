@@ -29,7 +29,7 @@ function _dcSave() {
   if (ks.length > DESIG_MAX) ks = ks.sort((a, b) => c[b].t - c[a].t).slice(0, DESIG_MAX);
   const out = {}; ks.forEach(k => { out[k] = c[k]; });
   _desigCache = out;
-  try { localStorage.setItem(LS_DESIG_CACHE, JSON.stringify(out)); } catch (e) {}
+  try { localStorage.setItem(LS_DESIG_CACHE, JSON.stringify(out)); } catch (e) { window._sirIgnora?.(e, 'desig-cache:32'); }
 }
 
 /* Preenche e mantém as notas/classificação na mesma identidade do ticket

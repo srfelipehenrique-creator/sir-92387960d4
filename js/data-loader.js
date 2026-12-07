@@ -333,11 +333,11 @@ async function fetchAndParseInline(userSavedAreas) {
       if (rt && rt.trim().length > 20 && ct && ct.trim().length > 20) {
         ralText = rt; recText = ct; src = 'github';
         if (stResp && stResp.ok) {
-          try { const j = await stResp.json(); if (j && j.atualizadoEm) srcAt = Date.parse(j.atualizadoEm) || 0; } catch (e) {}
+          try { const j = await stResp.json(); if (j && j.atualizadoEm) srcAt = Date.parse(j.atualizadoEm) || 0; } catch (e) { window._sirIgnora?.(e, 'data-loader:336'); }
         }
       }
     }
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'data-loader:340'); }
   /* 2º: seu servidor Cloudflare Worker */
   if (ralText === null) {
     const own = _ownSource();
@@ -345,7 +345,7 @@ async function fetchAndParseInline(userSavedAreas) {
       try {
         const r = await _fetchLimite(own.url + '/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: own.key }), cache: 'no-store' }, 12000);
         if (r.ok) { const d = await r.json(); if (d && d.ral && d.rec) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; } }
-      } catch (e) {}
+      } catch (e) { window._sirIgnora?.(e, 'data-loader:348'); }
     }
   }
   /* 3º (reserva): repositório público do Pralon */
@@ -376,7 +376,7 @@ async function fetchAndParseInline(userSavedAreas) {
           merged = true;
           if (chk.covered.size <= 3) { ralText = fbRalTxt; recText = fbRecTxt; }
         }
-      } catch (e) {}
+      } catch (e) { window._sirIgnora?.(e, 'data-loader:379'); }
     }
   }
   onDataReady(ralRes, recRes, ralText, recText, userSavedAreas);
@@ -405,7 +405,7 @@ async function fetchAndParseWorker(userSavedAreas) {
     worker.onerror = err => { clearTimeout(limite); if (csvWorker === worker) csvWorker = null; reject(err); };
     /* v82: rede travada → desiste em 45 s e usa o último snapshot */
     const limite = setTimeout(() => {
-      try { worker.terminate(); } catch (e) {}
+      try { worker.terminate(); } catch (e) { window._sirIgnora?.(e, 'data-loader:408'); }
       if (csvWorker === worker) csvWorker = null;
       reject(new Error('tempo esgotado ao buscar os dados'));
     }, 45000);
@@ -515,7 +515,7 @@ function onDataReady(ralRes, recRes, ralText, recText, userSavedAreas) {
 
   _refreshOpenTicketModal();
 
-  try { window.dispatchEvent(new CustomEvent('sir:data-ready', { detail: { at: now } })); } catch (e) {}
+  try { window.dispatchEvent(new CustomEvent('sir:data-ready', { detail: { at: now } })); } catch (e) { window._sirIgnora?.(e, 'data-loader:518'); }
 }
 
 /* ── Offline snapshot fallback ── */
@@ -569,7 +569,7 @@ function _refreshOpenTicketModal() {
         if (sc && prevY) sc.scrollTop = prevY;
       }
     }
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'data-loader:572'); }
 
 }
 
@@ -605,7 +605,7 @@ async function loadAll(userSavedAreas) {
     document.getElementById('status-dot').style.background = '#c62828';
     document.getElementById('data-source')?.classList.add('ds-off');
     let fallback = false;
-    try { fallback = await loadFromSnapshot(userSavedAreas); } catch (e) {}
+    try { fallback = await loadFromSnapshot(userSavedAreas); } catch (e) { window._sirIgnora?.(e, 'data-loader:608'); }
     if (!fallback) {
       document.getElementById('main-grid').innerHTML =
         `<div style="text-align:center;grid-column:1/-1;color:#c62828;font-size:22px;padding-top:40px;">
@@ -626,7 +626,7 @@ async function loadAll(userSavedAreas) {
 function getActivePollInterval() {
   try {
     if (typeof getSirVisaoState === 'function' && getSirVisaoState().loggedIn) return 60000;
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'data-loader:629'); }
   return INTERVAL;
 }
 let nextLoadAt = 0, _lastAreas = null;

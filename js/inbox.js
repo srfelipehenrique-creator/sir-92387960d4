@@ -37,6 +37,7 @@ function renderInboxType(tk, items) {
   const empty     = document.getElementById(`inbox-empty-${tk}`);
   const countEl   = document.getElementById(`inbox-count-${tk}`);
   const isRal     = tk === 'ral';
+  items = normalizadosNoFim(items, i => isNormalizado(tk, i));
   if (countEl) countEl.textContent = items.length;
   if (!items.length) {
     container.innerHTML = '';
@@ -128,7 +129,7 @@ function _paintInboxViewSeg() {
   document.getElementById('inbox-section')?.classList.toggle('inbox-list-mode', v === 'list');
 }
 function setInboxView(v) {
-  try { localStorage.setItem(LS_INBOX_VIEW, v === 'list' ? 'list' : 'cards'); } catch (e) {}
+  try { localStorage.setItem(LS_INBOX_VIEW, v === 'list' ? 'list' : 'cards'); } catch (e) { window._sirIgnora?.(e, 'inbox:132'); }
   _paintInboxViewSeg();
   renderInboxType('ral', appState.inboxItems.filter(i => i.typeKey === 'ral'));
   renderInboxType('rec', appState.inboxItems.filter(i => i.typeKey === 'rec'));

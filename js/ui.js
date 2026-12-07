@@ -33,7 +33,7 @@ function playInboxSound() {
     osc.start(ctx.currentTime);
     osc.stop(ctx.currentTime + 0.4);
     setTimeout(() => ctx.close(), 600);
-  } catch(e) {}
+  } catch (e) { window._sirIgnora?.(e, 'ui:36'); }
 }
 
 function toggleSound() {

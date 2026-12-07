@@ -24,7 +24,7 @@ const SirComando = (function () {
       <label id="cmd-lbl" for="cmd-inp" class="cmd-lbl">Buscar área, ticket ou comando</label>
       <div class="cmd-field">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="cmd-inp" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmd-lista" aria-autocomplete="list" placeholder="Ex.: OE1, RAL-746901, torpedo">
+        <input id="cmd-inp" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmd-lista" aria-autocomplete="list" placeholder="Ex.: OE1, RAL-746901">
         <button type="button" class="cmd-fechar" aria-label="Fechar busca (Esc)">Esc</button>
       </div>
       <div id="cmd-lista" class="cmd-lista" role="listbox" aria-label="Resultados"></div>
@@ -56,7 +56,7 @@ const SirComando = (function () {
       c.push({ t: 'Mostrar só minhas áreas', s: 'Filtra o painel', f: () => setV2Scope('mine') });
       c.push({ t: 'Mostrar todas as áreas', s: 'Volta ao painel completo', f: () => setV2Scope('all') });
     }
-    if (typeof openTorpedos === 'function') c.push({ t: 'Novo torpedo', s: 'Abre o gerenciador de torpedos', f: () => openTorpedos() });
+    /* v173: "Novo torpedo" saiu da busca rápida a pedido */
     if (typeof loadNow === 'function') c.push({ t: 'Atualizar dados agora', s: 'Busca RAL e REC de novo', f: () => loadNow() });
     if (typeof openSettings === 'function') c.push({ t: 'Escolher minhas áreas', s: 'Abre Minhas Áreas', f: () => openSettings() });
     if (typeof openPersonalizacao === 'function') c.push({ t: 'Abrir configurações', s: 'Tema, densidade, novidades', f: () => openPersonalizacao() });
@@ -126,8 +126,9 @@ const SirComando = (function () {
     }
     /* mais perto de vencer primeiro: os que ainda estão no prazo (menor tempo restante), depois os atrasados mais recentes */
     tks.sort((a, b) => (a.rest < 0) - (b.rest < 0) || (a.rest >= 0 ? a.rest - b.rest : b.rest - a.rest));
+    const ordenados = normalizadosNoFim(tks, x => isNormalizado(x.isRal ? 'ral' : 'rec', x.it));
     const hm = ms => { const m = Math.round(Math.abs(ms) / 60000); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
-    const linhas = tks.slice(0, 6).map(x => {
+    const linhas = ordenados.slice(0, 6).map(x => {
       const pct = Math.min(100, Math.max(4, (1 - x.rest / x.lim) * 100));
       const cor = x.rest < 3600000 ? 'var(--v2-crit)' : x.rest <= 2 * 3600000 ? 'var(--v2-warn)' : 'var(--text-muted)';   /* vencido ou < 1h · até 2h · resto */
       return `<button type="button" class="cmd-tk" data-cf="${esc(cf)}" data-tk="${esc(x.it.ticket)}" data-ral="${x.isRal}" style="--c:${cor}">
@@ -167,7 +168,7 @@ const SirComando = (function () {
   function fecha() {
     if (!ov || ov.hidden) return;
     ov.classList.remove('on'); ov.hidden = true;
-    if (voltaFoco && voltaFoco.focus) try { voltaFoco.focus({ preventScroll: true }); } catch (e) {}
+    if (voltaFoco && voltaFoco.focus) try { voltaFoco.focus({ preventScroll: true }); } catch (e) { window._sirIgnora?.(e, 'comando:171'); }
   }
 
   document.addEventListener('keydown', e => {

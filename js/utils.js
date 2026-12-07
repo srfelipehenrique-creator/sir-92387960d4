@@ -6,6 +6,18 @@ const fixMojibake = s => {
   try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
 };
 const escapeHtml   = s => String(s??'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+/* v176 — Montagem de HTML segura por padrão (use em código novo no lugar de `...${x}...`):
+     el.innerHTML = sirHtml`<b>${ticket.designacao}</b> ${sirSeguro(iconeSvg)}`;
+   Tudo o que entra em ${} é escapado; só o que vier dentro de sirSeguro(...) entra como HTML
+   (use sirSeguro só para HTML montado pelo próprio painel, nunca para dado de ticket/usuário).
+   Listas: sirHtml`<ul>${sirSeguro(itens.map(i => sirHtml`<li>${i}</li>`).join(''))}</ul>` */
+class SirHtmlSeguro { constructor(v) { this.v = String(v ?? ''); } toString() { return this.v; } }
+const sirSeguro = v => new SirHtmlSeguro(v);
+function sirHtml(partes, ...vals) {
+  let out = partes[0];
+  vals.forEach((v, i) => { out += (v instanceof SirHtmlSeguro ? v.v : escapeHtml(v)) + partes[i + 1]; });
+  return new SirHtmlSeguro(out);
+}
 const normTicket   = t => String(t||'').replace(/\s+/g,'').replace(/[^A-Za-z0-9/-]/g,'').toUpperCase();
 
 const makeIdentityRaw = (tk, i) =>
@@ -39,7 +51,7 @@ function setIdentityAlias(from, to) {
     const disco = JSON.parse(localStorage.getItem(LS_IDENT_ALIAS) || '{}') || {};
     for (const k of Object.keys(disco)) if (!_identAlias[k]) _identAlias[k] = disco[k];
     localStorage.setItem(LS_IDENT_ALIAS, JSON.stringify(_identAlias));
-  } catch (e) {}
+  } catch (e) { window._sirIgnora?.(e, 'utils:42'); }
 }
 const makeIdentity = (tk, i) => resolveIdentity(makeIdentityRaw(tk, i));
 
