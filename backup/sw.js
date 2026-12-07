@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '176';
+const CACHE_NAME = CACHE_PREFIX + '177';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
@@ -161,8 +161,8 @@ self.addEventListener('activate', e => {
 
 /* Estratégia:
    - CSVs do GitHub raw → só rede (o app tem o snapshot offline no IndexedDB)
-   - Arquivos do próprio app → REDE PRIMEIRO (sempre a versão mais nova);
-     sem internet, usa a cópia guardada
+   - Páginas (HTML) e dados do app → REDE PRIMEIRO; sem internet, usa a cópia guardada
+   - Arquivos estáticos do app (js/css/ícones/bibliotecas) → CACHE PRIMEIRO (v177)
    - Bibliotecas externas (ícones, zip, fontes) → cache primeiro */
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -175,6 +175,20 @@ self.addEventListener('fetch', e => {
   if (url.includes('/coletor/')) return;                  /* coletor: sempre a versão mais nova */
 
   const sameOrigin = new URL(url).origin === self.location.origin;
+
+  /* v177: arquivos estáticos do próprio app (js, css, ícones, bibliotecas) → CACHE PRIMEIRO.
+     É seguro porque cada versão nova troca o CACHE_NAME e o install baixa tudo de novo.
+     Antes (rede primeiro com no-cache) cada abertura reconferia ~100 arquivos no GitHub → lento. */
+  const path = new URL(url).pathname;
+  if (sameOrigin && req.mode !== 'navigate' && !path.includes('/data/') && /\.(js|css|svg|png|jpg|webp|woff2?|mp4|json)$/.test(path) && !/manifest[^/]*\.json$/.test(path)) {
+    e.respondWith(
+      caches.match(req, { ignoreSearch: true }).then(cached => cached || fetch(req).then(resp => {
+        if (resp && resp.ok) { const clone = resp.clone(); caches.open(CACHE_NAME).then(c => c.put(req, clone)); }
+        return resp;
+      }))
+    );
+    return;
+  }
 
   if (sameOrigin) {
     e.respondWith(
