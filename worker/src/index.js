@@ -46,7 +46,7 @@ function cors(env, req) {
   /* Página OTS também publicada no Cloudflare Pages (endereço sem nome pessoal) */
   const ok = allowed.includes(origin) || /^https:\/\/([a-z0-9-]+\.)?ots-fidere(-[a-z0-9]+)?\.pages\.dev$/.test(origin);
   return {
-    'Access-Control-Allow-Origin': ok ? origin : (allowed[0] || '*'),
+    'Access-Control-Allow-Origin': ok ? origin : (allowed[0] || 'null'),
     'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Vary': 'Origin',
@@ -1301,7 +1301,9 @@ export default {
     }
 
     /* ── Notas compartilhadas → Durable Object (consistência imediata, uma operação por vez) ── */
-    if (req.method === 'GET' && url.pathname === '/notes/status') {
+    if (req.method === 'POST' && url.pathname === '/notes/status') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
       const r = await env.NOTES.get(env.NOTES.idFromName('notes')).fetch('https://notes/status');
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }
