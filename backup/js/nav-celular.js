@@ -27,7 +27,7 @@
     if (!nav) {
       nav = document.createElement('nav');
       nav.id = 'nav-celular'; nav.className = 'nav-celular'; nav.setAttribute('aria-label', 'Atalhos');
-      nav.innerHTML = [['painel', 'Painel'], ['entradas', 'Entradas'], ['buscar', 'Buscar'], ['torpedos', 'Torpedos']].map(([k, t]) =>
+      nav.innerHTML = [['painel', 'Painel'], ['entradas', 'Entradas'], ['buscar', 'Buscar']]  /* v173: Torpedos saiu a pedido */.map(([k, t]) =>
         `<button type="button" data-nav="${k}"${k === 'painel' ? ' class="on"' : ''}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ico[k]}</svg>
           <span>${t}</span></button>`).join('');

@@ -24,7 +24,7 @@ const SirComando = (function () {
       <label id="cmd-lbl" for="cmd-inp" class="cmd-lbl">Buscar área, ticket ou comando</label>
       <div class="cmd-field">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="cmd-inp" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmd-lista" aria-autocomplete="list" placeholder="Ex.: OE1, RAL-746901, torpedo">
+        <input id="cmd-inp" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmd-lista" aria-autocomplete="list" placeholder="Ex.: OE1, RAL-746901">
         <button type="button" class="cmd-fechar" aria-label="Fechar busca (Esc)">Esc</button>
       </div>
       <div id="cmd-lista" class="cmd-lista" role="listbox" aria-label="Resultados"></div>
@@ -56,7 +56,7 @@ const SirComando = (function () {
       c.push({ t: 'Mostrar só minhas áreas', s: 'Filtra o painel', f: () => setV2Scope('mine') });
       c.push({ t: 'Mostrar todas as áreas', s: 'Volta ao painel completo', f: () => setV2Scope('all') });
     }
-    if (typeof openTorpedos === 'function') c.push({ t: 'Novo torpedo', s: 'Abre o gerenciador de torpedos', f: () => openTorpedos() });
+    /* v173: "Novo torpedo" saiu da busca rápida a pedido */
     if (typeof loadNow === 'function') c.push({ t: 'Atualizar dados agora', s: 'Busca RAL e REC de novo', f: () => loadNow() });
     if (typeof openSettings === 'function') c.push({ t: 'Escolher minhas áreas', s: 'Abre Minhas Áreas', f: () => openSettings() });
     if (typeof openPersonalizacao === 'function') c.push({ t: 'Abrir configurações', s: 'Tema, densidade, novidades', f: () => openPersonalizacao() });
