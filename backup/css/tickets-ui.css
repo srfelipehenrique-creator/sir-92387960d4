@@ -519,3 +519,10 @@ tr.vide-head-oculto { display: none !important; }
 @media (pointer: coarse) {
   .vide-pilha-hd .ev-btn { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
 }
+
+/* v180 — selo de compartilhamento do HFC */
+.hfc-srv { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: 10px; font-weight: 700; letter-spacing: .2px; vertical-align: middle; border: 1px solid transparent; }
+.hfc-srv-ok { color: #34d399; border-color: rgba(52,211,153,.35); }
+.hfc-srv-pend { color: #fbbf24; border-color: rgba(251,191,36,.4); }
+.hfc-srv-erro { color: #f87171; border-color: rgba(248,113,113,.45); }
+html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] .hfc-srv-pend { color: #92400e; } html[data-mode="light"] .hfc-srv-erro { color: #b91c1c; }

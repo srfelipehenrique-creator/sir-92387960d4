@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '179';
+const CACHE_NAME = CACHE_PREFIX + '180';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
@@ -182,10 +182,16 @@ self.addEventListener('fetch', e => {
   const path = new URL(url).pathname;
   if (sameOrigin && req.mode !== 'navigate' && !path.includes('/data/') && /\.(js|css|svg|png|jpg|webp|woff2?|mp4|json)$/.test(path) && !/manifest[^/]*\.json$/.test(path)) {
     e.respondWith(
-      caches.match(req, { ignoreSearch: true }).then(cached => cached || fetch(req).then(resp => {
-        if (resp && resp.ok) { const clone = resp.clone(); caches.open(CACHE_NAME).then(c => c.put(req, clone)); }
-        return resp;
-      }))
+      /* v180: responde do cache e confere com a rede em segundo plano (stale-while-revalidate):
+         se o GitHub ainda estava com o arquivo antigo quando a versão foi instalada, a cópia se corrige sozinha */
+      caches.match(req, { ignoreSearch: true }).then(cached => {
+        const rede = fetch(req, { cache: 'no-cache' }).then(resp => {
+          if (resp && resp.ok) { const clone = resp.clone(); caches.open(CACHE_NAME).then(c => c.put(req, clone)); }
+          return resp;
+        });
+        if (cached) { e.waitUntil(rede.catch(() => null)); return cached; }
+        return rede;
+      })
     );
     return;
   }
