@@ -23,6 +23,30 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     if (typeof showActionToast === 'function') showActionToast('Versão nova do SIR disponível — atualiza ao voltar para esta aba', 'success');
     document.addEventListener('visibilitychange', () => { if (!document.hidden) location.reload(); }, { once: true });
   });
+
+  /* v181: painel aberto o dia todo também se atualiza. A cada 5 min (aba visível) confere
+     data/versao.json; se a versão publicada for outra, pede ao service worker para se atualizar
+     e recarrega quando ninguém estiver digitando nem com janela aberta. */
+  const _sirOcupado = () => !!document.querySelector('.modal-overlay.active') ||
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName) ||
+    (document.activeElement && document.activeElement.isContentEditable);
+  let _sirVerPend = false;
+  async function _sirConferirVersao() {
+    if (document.hidden || typeof SIR_APP_VERSION !== 'string') return;
+    try {
+      const r = await fetch('data/versao.json?_=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const v = (await r.json()).v;
+      if (!v || v === SIR_APP_VERSION) return;
+      if (!_sirVerPend) {
+        _sirVerPend = true;
+        try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) { window._sirIgnora?.(e, 'app:versao'); }
+      }
+      if (!_sirOcupado()) location.reload();
+    } catch (e) { window._sirIgnora?.(e, 'app:versao'); }
+  }
+  setInterval(_sirConferirVersao, 5 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(_sirConferirVersao, 1500); });
 }
 
 function applySettings() {
