@@ -279,9 +279,8 @@ function hfcSincronizar() {
         const cur = _hfcRead(); cur.del = (cur.del || []).filter(x => x !== t); _hfcWrite(cur);
       } catch (e) { if (e.message === 'chave') throw e; window._sirIgnora?.(e, 'hfc:encerrar'); }
     }
-    const MIGRA_DIAS = 7;   /* OUTAGE antigo deste aparelho (antes da v178) só sobe se for recente */
+    /* v179: todo OUTAGE aberto neste aparelho sobe, qualquer que seja a idade (antes: só 7 dias) */
     for (const r of ini.items.filter(x => x.srv !== true && x.srv !== 'erro')) {
-      if (r.srv === undefined && (r.et || r.at || 0) < Date.now() - MIGRA_DIAS * 86400000) continue;
       const assin = _hfcAssinatura(r);
       let marca = true;
       try { await _hfcPost({ op: 'set', item: r }); }
@@ -299,8 +298,7 @@ function hfcSincronizar() {
     const j = await _hfcPost({ op: 'list' });
     const atual = _hfcRead(), del = new Set(atual.del || []);
     const doSrv = (j.itens || []).filter(x => x && x.ticket && !del.has(_hfcNorm(x.ticket))).map(x => ({ ...x, srv: true }));
-    const pend = atual.items.filter(r => r.srv !== true && !(r.srv === undefined && (r.et || r.at || 0) < Date.now() - MIGRA_DIAS * 86400000)
-                                         && !doSrv.some(x => _hfcNorm(x.ticket) === _hfcNorm(r.ticket)));
+    const pend = atual.items.filter(r => r.srv !== true && !doSrv.some(x => _hfcNorm(x.ticket) === _hfcNorm(r.ticket)));
     /* mantém notas/classificação quando outra pessoa muda CF, designação ou tipo */
     for (const n of doSrv) {
       const ant = atual.items.find(r => _hfcNorm(r.ticket) === _hfcNorm(n.ticket));
@@ -311,7 +309,14 @@ function hfcSincronizar() {
     atual.items = doSrv.concat(pend);
     _hfcWrite(atual);
     if (atual.items.map(_hfcAssinatura).sort().join('\n') !== antes) _hfcAtualizarTela();
-  })().catch(e => console.warn('hfc', e)).finally(() => {
+  })().catch(e => {
+    console.warn('hfc', e);
+    if (typeof sirErro === 'function') sirErro(e, 'hfc: compartilhar com a equipe');
+    if (!hfcSincronizar._avisou && typeof showActionToast === 'function') {
+      hfcSincronizar._avisou = true;
+      showActionToast('HFC: não foi possível compartilhar com a equipe agora (' + (e.message === 'chave' ? 'sessão expirada — entre de novo' : e.message) + ')', 'error');
+    }
+  }).finally(() => {
     const again = p.denovo; _hfcSyncP = null;
     if (again) hfcSincronizar();
   });

@@ -10,10 +10,18 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
      (versão nova, ou a backup tomando o lugar do da principal, que cobre /backup/ também),
      a página era recarregada logo depois de abrir. Os arquivos do app já vêm da rede
      primeiro (sw.js), então a página aberta já está na versão nova: só avisa. */
+  /* v179: com os arquivos vindo do cache (v177), a página aberta pode estar na versão anterior.
+     Quando a versão nova assume: recarrega já se ninguém estiver digitando nem com janela aberta;
+     senão, recarrega na próxima vez que a aba voltar a ficar visível. */
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!_hadSW || window.__sirSwAviso) return;
     window.__sirSwAviso = true;
-    console.info('SIR: versão nova do app ativada (sem recarregar).');
+    const ocupado = () => !!document.querySelector('.modal-overlay.active') ||
+      ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName) ||
+      (document.activeElement && document.activeElement.isContentEditable);
+    if (!ocupado()) { location.reload(); return; }
+    if (typeof showActionToast === 'function') showActionToast('Versão nova do SIR disponível — atualiza ao voltar para esta aba', 'success');
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) location.reload(); }, { once: true });
   });
 }
 
