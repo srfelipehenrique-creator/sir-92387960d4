@@ -43,6 +43,42 @@
           accent2: '#06b6d4',
           tag: 'Topologia Backbone',
         },
+        {
+          id: 'datacom',
+          titulo: 'Datacom · Device Manage',
+          subtitulo: 'Gestão e diagnóstico de equipamentos Datacom na rede',
+          url: 'https://10.16.159.126:8101/#/device/manage',
+          img: 'assets/apoio/datacom.png',
+          mode: 'dark-logo',
+          plaqueBg: '#001e5f',
+          accent: '#2563eb',
+          accent2: '#38bdf8',
+          tag: 'Equipamentos',
+        },
+        {
+          id: 'grafana-fo-rj',
+          titulo: 'Grafana · Painel FO RJ',
+          subtitulo: 'Telemetria e indicadores em tempo real de Fibra Óptica (RJ)',
+          url: 'http://10.10.62.42:3000/d/fdlb6lzthks1sc/painel-fo-rj?orgId=1&refresh=1m',
+          img: 'assets/apoio/grafana.png',
+          mode: 'dark-logo',
+          plaqueBg: '#181b1f',
+          accent: '#f97316',
+          accent2: '#facc15',
+          tag: 'Telemetria FO RJ',
+        },
+        {
+          id: 'sir-rede1',
+          titulo: 'SIR · Rede 1',
+          subtitulo: 'Sistema Integrado de Recuperação — acesso direto REDE 1 (nofoc)',
+          url: 'http://10.13.54.150:20020/index.cfm?nofoc=yes',
+          img: 'assets/apoio/sir-rede1.png',
+          mode: 'dark-logo',
+          plaqueBg: '#000058',
+          accent: '#eab308',
+          accent2: '#2563eb',
+          tag: 'SIR 10.5.0',
+        },
       ],
     },
   ];
@@ -326,15 +362,16 @@
     }
 
     track.innerHTML = itens.map((it, i) => {
-      const mediaHtml = it.mode === 'logo'
-        ? `<div class="at-card-media is-logo">
+      const num = String(i + 1).padStart(2, '0');
+      const mediaHtml = (it.mode === 'logo' || it.mode === 'dark-logo')
+        ? `<div class="at-card-media ${it.mode === 'dark-logo' ? 'is-dark-logo' : 'is-logo'}">
              <span class="at-card-badge">${_esc(g.nome)}</span>
-             <span class="at-card-index">0${i + 1}</span>
-             <div class="at-logo-plaque"><img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy"></div>
+             <span class="at-card-index">${num}</span>
+             <div class="at-logo-plaque"${it.plaqueBg ? ` style="--plaque-bg:${_esc(it.plaqueBg)};"` : ''}><img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy"></div>
            </div>`
         : `<div class="at-card-media is-cover">
              <span class="at-card-badge">${_esc(g.nome)}</span>
-             <span class="at-card-index">0${i + 1}</span>
+             <span class="at-card-index">${num}</span>
              <img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy">
            </div>`;
 
