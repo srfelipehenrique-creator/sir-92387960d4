@@ -34,6 +34,15 @@ function toggleSirSubmenu(btn) {
   btn.classList.toggle('is-open', open);
 }
 
+function toggleGestaoSubmenu(btn) {
+  const sub = document.getElementById('menu-gestao-sub');
+  if (!sub || !btn) return;
+  const open = sub.hidden;
+  sub.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  btn.classList.toggle('is-open', open);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const body = document.querySelector('#app-menu .app-menu-body');
   /* Tocou numa ferramenta: ela abre e o menu fecha (exceto toggles de submenu) */

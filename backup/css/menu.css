@@ -174,6 +174,30 @@ body.app-menu-open .app-menu {
 .menu-layout-opt.on { color: var(--accent); font-weight: 700; }
 .menu-layout-opt.on svg { color: var(--accent); }
 
+/* ── Submenu Gestão (Relatórios, Fidere, Escala) ── */
+#app-menu .menu-gestao-wrap { display: flex; flex-direction: column; width: 100%; }
+#app-menu .menu-gestao-chev {
+  width: 16px !important; height: 16px !important;
+  color: var(--text-muted) !important;
+  margin-left: auto;
+  transition: transform .2s var(--ease), color .2s var(--ease);
+}
+#app-menu .menu-gestao-toggle.is-open .menu-gestao-chev {
+  transform: rotate(180deg);
+  color: var(--accent) !important;
+}
+#app-menu .menu-gestao-sub {
+  display: flex; flex-direction: column; gap: 2px;
+  margin: 2px 0 4px 18px; padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+#app-menu .menu-gestao-sub[hidden] { display: none !important; }
+#app-menu #header-action-btns .menu-gestao-item {
+  height: 42px !important;
+  padding: 0 12px !important;
+  font-size: 13.5px !important;
+}
+
 /* ── Submenu Visualização SIR (REDE 1 / REDE 2) ── */
 .menu-sir-group { position: relative; margin-top: 13px; padding-top: 6px; }
 .menu-sir-group::before { content: ''; position: absolute; top: -7px; left: 12px; right: 12px; height: 1px; background: var(--line); }

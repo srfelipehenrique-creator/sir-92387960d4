@@ -16,9 +16,9 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-historico',  label: 'Histórico',  icon: 'archive',      onclick: 'openHistorico()',    visible: true, group: 'consulta'  },
   { id: 'cfg-siglas',     label: 'Siglas',     icon: 'book-open',    onclick: 'openSiglas()',       visible: true, group: 'consulta', oculto: true },  /* v65: fora do menu — as siglas seguem na busca de ENDEREÇOS */
   { id: 'cfg-nodes',      label: 'ENDEREÇOS', icon: 'map-pinned', onclick: 'openNodes()',   visible: true, group: 'consulta'  },
-  { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta' },
-  { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', previa: true },  /* v157: escala dos técnicos (Gestor para cima) */
-  { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster' },  /* v152: só Gestor Master para cima */
+  { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta', parent: 'gestao' },
+  { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', previa: true, parent: 'gestao' },  /* v157: escala dos técnicos (Gestor para cima) */
+  { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster', parent: 'gestao' },  /* v152: só Gestor Master para cima */
   { id: 'cfg-apoio-tecnico', label: 'Apoio Técnico', icon: 'headset', onclick: 'openApoioTecnico()', visible: true, group: 'consulta', minNivel: 'dev' },  /* v186: somente Desenvolvedor por enquanto */
   { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util', oculto: true }  /* v172: fora do menu a pedido */,
 ];
@@ -106,9 +106,38 @@ function renderToolbarButtons() {
   if (!config.length) { container.innerHTML = ''; return; }
 
   /* Constrói a barra segmentada agrupada */
+  const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-escala'];
+  const gestaoBtns = config
+    .filter(b => b.parent === 'gestao')
+    .sort((a, b) => gestaoOrdem.indexOf(a.id) - gestaoOrdem.indexOf(b.id));
+  const mainBtns = config.filter(b => b.parent !== 'gestao');
+
   let html = '<div class="tool-bar-grouped" role="toolbar" aria-label="Ferramentas">';
   let lastGroup = null;
-  config.forEach(btn => {
+  let gestaoRendered = false;
+  const renderGestaoHtml = () => {
+    if (!gestaoBtns.length || gestaoRendered) return '';
+    gestaoRendered = true;
+    const subItems = gestaoBtns.map(btn => `
+      <button class="tool-group-btn menu-gestao-item" onclick="${btn.onclick}"
+              title="${btn.label}" aria-label="${btn.label}">
+        <i data-lucide="${btn.icon}"></i>
+        <span>${btn.label}</span>
+      </button>`).join('');
+    return `
+      <div class="menu-gestao-wrap">
+        <button type="button" class="tool-group-btn menu-gestao-toggle" id="btn-menu-gestao"
+                data-menu-keep-open="true" aria-expanded="false" aria-controls="menu-gestao-sub"
+                onclick="toggleGestaoSubmenu(this)" title="Gestão" aria-label="Gestão">
+          <i data-lucide="briefcase"></i>
+          <span>Gestão</span>
+          <i data-lucide="chevron-down" class="menu-gestao-chev"></i>
+        </button>
+        <div class="menu-gestao-sub" id="menu-gestao-sub" hidden>${subItems}</div>
+      </div>`;
+  };
+
+  mainBtns.forEach(btn => {
     const g = btn.group || 'util';
     if (lastGroup !== null && g !== lastGroup)
       html += '<div class="tool-group-sep" aria-hidden="true"></div>';
@@ -119,6 +148,11 @@ function renderToolbarButtons() {
              </button>`;
     lastGroup = g;
   });
+  if (gestaoBtns.length) {
+    if (lastGroup !== null && lastGroup !== 'consulta')
+      html += '<div class="tool-group-sep" aria-hidden="true"></div>';
+    html += renderGestaoHtml();
+  }
   html += '</div>';
 
   container.innerHTML = html;
