@@ -1,7 +1,8 @@
 /* ══════════════════════════════════════════════════════════════
-   Apoio Técnico (v187) — Dashboard navegável em carrossel de links
+   Apoio Técnico (v191) — Hub Navegável em Carrosséis Empilhados
    Visível somente para o Desenvolvedor por enquanto.
-   Para adicionar novos grupos ou links, basta incluir em AT_GRUPOS.
+   Exibe 2 grupos em paralelo na tela e os demais com rolagem
+   vertical, com botão Copiar link operante em cada card.
    ══════════════════════════════════════════════════════════════ */
 (function () {
   const AT_GRUPOS = [
@@ -189,8 +190,6 @@
   ];
 
   const _state = {
-    grupoId: AT_GRUPOS[0].id,
-    idx: 0,
     busca: '',
     aberto: false,
   };
@@ -209,38 +208,43 @@
           .replace(/"/g, '&quot;');
   }
 
-  function _hostDe(url) {
-    try {
-      const u = new URL(url);
-      return u.host + (u.pathname && u.pathname !== '/' ? u.pathname : '');
-    } catch (e) {
-      return url;
-    }
-  }
-
-  function _grupoAtual() {
-    return AT_GRUPOS.find(g => g.id === _state.grupoId) || AT_GRUPOS[0];
-  }
-
-  function _itensVisiveis() {
-    const q = _state.busca.trim().toLowerCase();
-    const g = _grupoAtual();
-    const base = g ? g.itens : [];
-    if (!q) return base;
-    return base.filter(it =>
-      (it.titulo + ' ' + it.subtitulo + ' ' + it.tag + ' ' + it.url).toLowerCase().includes(q)
-    );
-  }
-
   function _abrirLink(url) {
     const w = window.open(url, '_blank', 'noopener,noreferrer');
     if (w) w.opener = null;
   }
 
-  function _aplicarAura(hub, item) {
-    if (!hub || !item) return;
-    hub.style.setProperty('--at-accent', item.accent || '#2563eb');
-    hub.style.setProperty('--at-accent-2', item.accent2 || '#14b8a6');
+  function _copiarTexto(texto) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(texto).catch(() => _copiarFallback(texto));
+    }
+    return _copiarFallback(texto);
+  }
+
+  function _copiarFallback(texto) {
+    return new Promise((resolve, reject) => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = texto;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, texto.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        ok ? resolve() : reject(new Error('copy_failed'));
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  function _aplicarAura(hub, accent, accent2) {
+    if (!hub) return;
+    if (accent) hub.style.setProperty('--at-accent', accent);
+    if (accent2) hub.style.setProperty('--at-accent-2', accent2);
   }
 
   function _criarHub() {
@@ -267,6 +271,7 @@
             <span class="at-dev-pill">Dev</span>
           </div>
         </div>
+        <nav class="at-header-mid" id="at-group-pills" aria-label="Atalhos dos grupos"></nav>
         <div class="at-header-right">
           <div class="at-search-wrap">
             <i data-lucide="search"></i>
@@ -274,53 +279,21 @@
           </div>
         </div>
       </header>
-      <main class="at-main">
-        <div class="at-groups-bar">
-          <div class="at-groups-tabs" id="at-groups-tabs" role="tablist" aria-label="Grupos de links"></div>
-          <div class="at-group-meta" id="at-group-meta"></div>
-        </div>
-
-        <div class="at-stage">
-          <button type="button" class="at-nav-btn at-nav-prev" id="at-prev" aria-label="Anterior">
-            <i data-lucide="chevron-left"></i>
-          </button>
-          <div class="at-track" id="at-track" role="region" aria-label="Carrossel de links"></div>
-          <button type="button" class="at-nav-btn at-nav-next" id="at-next" aria-label="Próximo">
-            <i data-lucide="chevron-right"></i>
-          </button>
-        </div>
-
-        <div class="at-dots" id="at-dots" aria-label="Navegação por página"></div>
-
-        <div class="at-spotlight" id="at-spotlight"></div>
-      </main>`;
+      <main class="at-main" id="at-main"></main>`;
 
     document.body.appendChild(hub);
 
     hub.querySelector('#at-btn-back').addEventListener('click', closeApoioTecnico);
-    hub.querySelector('#at-prev').addEventListener('click', () => _mover(-1));
-    hub.querySelector('#at-next').addEventListener('click', () => _mover(1));
     hub.querySelector('#at-search').addEventListener('input', e => {
       _state.busca = e.target.value || '';
-      _state.idx = 0;
       _render();
     });
 
-    /* Navegação por teclado quando o hub está aberto */
     document.addEventListener('keydown', e => {
       if (!_state.aberto) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         closeApoioTecnico();
-        return;
-      }
-      if (document.activeElement && document.activeElement.id === 'at-search') return;
-      if (e.key === 'ArrowLeft') { e.preventDefault(); _mover(-1); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); _mover(1); }
-      else if (e.key === 'Enter') {
-        const itens = _itensVisiveis();
-        const cur = itens[_state.idx];
-        if (cur) { e.preventDefault(); _abrirLink(cur.url); }
       }
     });
 
@@ -330,100 +303,14 @@
     return hub;
   }
 
-  function _mover(delta) {
-    const itens = _itensVisiveis();
-    if (!itens.length) return;
-    _state.idx = (_state.idx + delta + itens.length) % itens.length;
-    _atualizarFoco(true);
-  }
-
-  function _selecionar(index, abrirSeAtivo) {
-    const itens = _itensVisiveis();
-    if (!itens[index]) return;
-    if (abrirSeAtivo && _state.idx === index) {
-      _abrirLink(itens[index].url);
-      return;
-    }
-    _state.idx = index;
-    _atualizarFoco(true);
-  }
-
-  function _atualizarFoco(rolar) {
-    const hub = document.getElementById('apoio-tecnico-hub');
-    if (!hub) return;
-    const itens = _itensVisiveis();
-    if (_state.idx >= itens.length) _state.idx = Math.max(0, itens.length - 1);
-    const cur = itens[_state.idx];
-    const g = _grupoAtual();
-
-    hub.querySelectorAll('.at-card').forEach((el, i) => {
-      const ativo = i === _state.idx;
-      el.classList.toggle('is-active', ativo);
-      el.setAttribute('aria-current', ativo ? 'true' : 'false');
-      if (ativo && rolar) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-      }
-    });
-
-    hub.querySelectorAll('.at-dot').forEach((el, i) => {
-      el.classList.toggle('is-active', i === _state.idx);
-    });
-
-    const prevBtn = hub.querySelector('#at-prev');
-    const nextBtn = hub.querySelector('#at-next');
-    if (prevBtn) prevBtn.disabled = itens.length <= 1;
-    if (nextBtn) nextBtn.disabled = itens.length <= 1;
-
-    const spot = hub.querySelector('#at-spotlight');
-    if (!cur) {
-      spot.innerHTML = `<div class="at-spot-info"><span class="at-spot-title">Nenhum sistema encontrado</span><span class="at-spot-url">Tente limpar o filtro de busca.</span></div>`;
-      return;
-    }
-
-    _aplicarAura(hub, cur);
-    spot.innerHTML = `
-      <div class="at-spot-info">
-        <span class="at-spot-eyebrow">${_esc(g.nome)} · ${_esc(cur.tag)} · ${_state.idx + 1}/${itens.length}</span>
-        <h2 class="at-spot-title">${_esc(cur.titulo)}</h2>
-        <div class="at-spot-url" title="${_esc(cur.url)}">${_esc(cur.url)}</div>
-      </div>
-      <div class="at-spot-actions">
-        <button type="button" class="at-btn-ghost" id="at-copy-url">
-          <i data-lucide="copy"></i>
-          <span>Copiar link</span>
-        </button>
-        <a class="at-btn-primary" href="${_esc(cur.url)}" target="_blank" rel="noopener noreferrer">
-          <span>Abrir sistema</span>
-          <i data-lucide="external-link"></i>
-        </a>
-      </div>
-      <div class="at-kbd-hint">
-        <span><kbd>←</kbd> <kbd>→</kbd> navegar</span>
-        <span><kbd>Enter</kbd> abrir</span>
-        <span><kbd>Esc</kbd> voltar</span>
-      </div>`;
-
-    spot.querySelector('#at-copy-url')?.addEventListener('click', function () {
-      const btn = this;
-      navigator.clipboard?.writeText(cur.url).then(() => {
-        const sp = btn.querySelector('span');
-        if (sp) { sp.textContent = 'Copiado!'; setTimeout(() => { sp.textContent = 'Copiar link'; }, 1600); }
-      }).catch(() => {});
-    });
-
-    if (typeof lucide !== 'undefined') {
-      lucide.createIcons({ nodes: Array.from(spot.querySelectorAll('[data-lucide]')) });
-    }
-  }
-
   function _ligarTilt3D(card) {
     card.addEventListener('pointermove', e => {
       if (e.pointerType !== 'mouse') return;
       const r = card.getBoundingClientRect();
       const px = (e.clientX - r.left) / r.width - 0.5;
       const py = (e.clientY - r.top) / r.height - 0.5;
-      card.style.setProperty('--ry', (px * 8).toFixed(2) + 'deg');
-      card.style.setProperty('--rx', (-py * 6).toFixed(2) + 'deg');
+      card.style.setProperty('--ry', (px * 7).toFixed(2) + 'deg');
+      card.style.setProperty('--rx', (-py * 5).toFixed(2) + 'deg');
     });
     card.addEventListener('pointerleave', () => {
       card.style.setProperty('--rx', '0deg');
@@ -431,108 +318,175 @@
     });
   }
 
+  function _cardHtml(g, it, i) {
+    const num = String(i + 1).padStart(2, '0');
+    const mediaHtml = (it.mode === 'logo' || it.mode === 'dark-logo')
+      ? `<div class="at-card-media ${it.mode === 'dark-logo' ? 'is-dark-logo' : 'is-logo'}">
+           <span class="at-card-badge">${_esc(g.nome)}</span>
+           <span class="at-card-index">${num}</span>
+           <div class="at-logo-plaque"${it.plaqueBg ? ` style="--plaque-bg:${_esc(it.plaqueBg)};"` : ''}><img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy"></div>
+         </div>`
+      : it.mode === 'emblem'
+        ? `<div class="at-card-media is-emblem">
+             <span class="at-card-badge">${_esc(g.nome)}</span>
+             <span class="at-card-index">${num}</span>
+             <div class="at-emblem-plaque">
+               <span class="at-emblem-title">${_esc(it.emblemText || it.titulo)}</span>
+               ${it.emblemSub ? `<span class="at-emblem-sub">${_esc(it.emblemSub)}</span>` : ''}
+             </div>
+           </div>`
+        : `<div class="at-card-media is-cover">
+             <span class="at-card-badge">${_esc(g.nome)}</span>
+             <span class="at-card-index">${num}</span>
+             <img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy">
+           </div>`;
+
+    return `
+      <article class="at-card" tabindex="0" role="button"
+               aria-label="${_esc(it.titulo)} — ${_esc(it.subtitulo)}"
+               data-url="${_esc(it.url)}"
+               data-accent="${_esc(it.accent || '#2563eb')}"
+               data-accent2="${_esc(it.accent2 || '#14b8a6')}"
+               style="--card-accent:${_esc(it.accent)};--card-accent-2:${_esc(it.accent2)};">
+        ${mediaHtml}
+        <div class="at-card-body">
+          <h3 class="at-card-title">${_esc(it.titulo)}</h3>
+          <p class="at-card-sub">${_esc(it.subtitulo)}</p>
+          <div class="at-card-foot">
+            <button type="button" class="at-card-copy" data-copy-url="${_esc(it.url)}" title="Copiar link: ${_esc(it.url)}">
+              <i data-lucide="copy"></i>
+              <span>Copiar link</span>
+            </button>
+            <span class="at-card-cta">Acessar ↗</span>
+          </div>
+        </div>
+      </article>`;
+  }
+
   function _render() {
     const hub = document.getElementById('apoio-tecnico-hub');
     if (!hub) return;
-    const g = _grupoAtual();
-    const itens = _itensVisiveis();
+    const q = _state.busca.trim().toLowerCase();
 
-    /* Tabs de grupos */
-    const tabsEl = hub.querySelector('#at-groups-tabs');
-    tabsEl.innerHTML = AT_GRUPOS.map(gr => `
-      <button type="button" role="tab" class="at-group-tab ${gr.id === g.id ? 'is-active' : ''}"
-              aria-selected="${gr.id === g.id}" data-grupo="${_esc(gr.id)}">
-        <span>${_esc(gr.nome)}</span>
-        <span class="at-group-count">${gr.itens.length}</span>
+    const gruposFiltrados = AT_GRUPOS.map(g => {
+      const itens = !q
+        ? g.itens
+        : g.itens.filter(it =>
+            (g.nome + ' ' + it.titulo + ' ' + it.subtitulo + ' ' + it.tag + ' ' + it.url)
+              .toLowerCase()
+              .includes(q)
+          );
+      return { ...g, itens };
+    }).filter(g => g.itens.length > 0);
+
+    /* Atalhos de grupo no cabeçalho (rolam até a fileira) */
+    const pillsEl = hub.querySelector('#at-group-pills');
+    pillsEl.innerHTML = gruposFiltrados.map((g, idx) => `
+      <button type="button" class="at-group-pill ${idx === 0 ? 'is-active' : ''}" data-jump="${_esc(g.id)}">
+        <span>${_esc(g.nome)}</span>
+        <span class="at-group-count">${g.itens.length}</span>
       </button>`).join('');
-    tabsEl.querySelectorAll('.at-group-tab').forEach(btn => {
+
+    pillsEl.querySelectorAll('.at-group-pill').forEach(btn => {
       btn.addEventListener('click', () => {
-        _state.grupoId = btn.dataset.grupo;
-        _state.idx = 0;
-        _render();
+        const alvo = hub.querySelector(`#at-row-${btn.dataset.jump}`);
+        if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        pillsEl.querySelectorAll('.at-group-pill').forEach(p => p.classList.toggle('is-active', p === btn));
       });
     });
 
-    hub.querySelector('#at-group-meta').textContent = g ? g.descricao : '';
-
-    /* Cartões do carrossel */
-    const track = hub.querySelector('#at-track');
-    const dots = hub.querySelector('#at-dots');
-
-    if (!itens.length) {
-      track.innerHTML = '<div class="at-empty">Nenhum link corresponde ao filtro digitado.</div>';
-      dots.innerHTML = '';
-      _atualizarFoco(false);
+    const mainEl = hub.querySelector('#at-main');
+    if (!gruposFiltrados.length) {
+      mainEl.innerHTML = '<div class="at-empty">Nenhum link corresponde ao filtro digitado.</div>';
       return;
     }
 
-    track.innerHTML = itens.map((it, i) => {
-      const num = String(i + 1).padStart(2, '0');
-      const mediaHtml = (it.mode === 'logo' || it.mode === 'dark-logo')
-        ? `<div class="at-card-media ${it.mode === 'dark-logo' ? 'is-dark-logo' : 'is-logo'}">
-             <span class="at-card-badge">${_esc(g.nome)}</span>
-             <span class="at-card-index">${num}</span>
-             <div class="at-logo-plaque"${it.plaqueBg ? ` style="--plaque-bg:${_esc(it.plaqueBg)};"` : ''}><img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy"></div>
-           </div>`
-        : it.mode === 'emblem'
-          ? `<div class="at-card-media is-emblem">
-               <span class="at-card-badge">${_esc(g.nome)}</span>
-               <span class="at-card-index">${num}</span>
-               <div class="at-emblem-plaque">
-                 <span class="at-emblem-title">${_esc(it.emblemText || it.titulo)}</span>
-                 ${it.emblemSub ? `<span class="at-emblem-sub">${_esc(it.emblemSub)}</span>` : ''}
-               </div>
-             </div>`
-          : `<div class="at-card-media is-cover">
-               <span class="at-card-badge">${_esc(g.nome)}</span>
-               <span class="at-card-index">${num}</span>
-               <img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy">
-             </div>`;
-
-      return `
-        <article class="at-card" tabindex="0" role="button"
-                 aria-label="${_esc(it.titulo)} — ${_esc(it.subtitulo)}"
-                 style="--card-accent:${_esc(it.accent)};--card-accent-2:${_esc(it.accent2)};"
-                 data-idx="${i}">
-          ${mediaHtml}
-          <div class="at-card-body">
-            <h3 class="at-card-title">${_esc(it.titulo)}</h3>
-            <p class="at-card-sub">${_esc(it.subtitulo)}</p>
-            <div class="at-card-foot">
-              <span class="at-card-host" title="${_esc(it.url)}">${_esc(_hostDe(it.url))}</span>
-              <span class="at-card-cta">Acessar ↗</span>
-            </div>
+    mainEl.innerHTML = gruposFiltrados.map(g => `
+      <section class="at-row" id="at-row-${_esc(g.id)}" aria-label="${_esc(g.nome)}">
+        <div class="at-row-head">
+          <div class="at-row-title-wrap">
+            <h2 class="at-row-title">${_esc(g.nome)}</h2>
+            <span class="at-row-badge">${g.itens.length}</span>
           </div>
-        </article>`;
-    }).join('');
+          <span class="at-row-desc">${_esc(g.descricao)}</span>
+        </div>
+        <div class="at-stage">
+          <button type="button" class="at-nav-btn at-nav-prev" data-dir="-1" aria-label="Anterior em ${_esc(g.nome)}">
+            <i data-lucide="chevron-left"></i>
+          </button>
+          <div class="at-track" role="region" aria-label="Carrossel ${_esc(g.nome)}">
+            ${g.itens.map((it, i) => _cardHtml(g, it, i)).join('')}
+          </div>
+          <button type="button" class="at-nav-btn at-nav-next" data-dir="1" aria-label="Próximo em ${_esc(g.nome)}">
+            <i data-lucide="chevron-right"></i>
+          </button>
+        </div>
+      </section>`).join('');
 
-    track.querySelectorAll('.at-card').forEach((card, i) => {
-      _ligarTilt3D(card);
-      card.addEventListener('click', e => {
-        if (e.target.closest('.at-card-cta')) {
-          _state.idx = i;
-          _atualizarFoco(true);
-          _abrirLink(itens[i].url);
-          return;
-        }
-        _selecionar(i, true);
+    /* Setas horizontais independentes por fileira */
+    mainEl.querySelectorAll('.at-row').forEach(row => {
+      const track = row.querySelector('.at-track');
+      row.querySelectorAll('.at-nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const dir = Number(btn.dataset.dir) || 1;
+          track.scrollBy({ left: dir * Math.max(300, track.clientWidth * 0.65), behavior: 'smooth' });
+        });
       });
+    });
+
+    /* Interações dos cartões (tilt 3D, aura dinâmica, abrir link e copiar link) */
+    mainEl.querySelectorAll('.at-card').forEach(card => {
+      _ligarTilt3D(card);
+
+      card.addEventListener('mouseenter', () => {
+        _aplicarAura(hub, card.dataset.accent, card.dataset.accent2);
+      });
+      card.addEventListener('focusin', () => {
+        _aplicarAura(hub, card.dataset.accent, card.dataset.accent2);
+      });
+
+      const copyBtn = card.querySelector('.at-card-copy');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          const url = copyBtn.dataset.copyUrl || card.dataset.url;
+          if (!url) return;
+          _copiarTexto(url).then(() => {
+            const sp = copyBtn.querySelector('span');
+            copyBtn.classList.add('is-copied');
+            if (sp) sp.textContent = 'Copiado!';
+            clearTimeout(copyBtn._t);
+            copyBtn._t = setTimeout(() => {
+              copyBtn.classList.remove('is-copied');
+              if (sp) sp.textContent = 'Copiar link';
+            }, 1600);
+          }).catch(() => {
+            const sp = copyBtn.querySelector('span');
+            if (sp) { sp.textContent = 'Erro ao copiar'; setTimeout(() => { sp.textContent = 'Copiar link'; }, 1600); }
+          });
+        });
+      }
+
+      card.addEventListener('click', e => {
+        if (e.target.closest('.at-card-copy')) return;
+        const url = card.dataset.url;
+        if (url) _abrirLink(url);
+      });
+
       card.addEventListener('keydown', e => {
+        if (e.target.closest('.at-card-copy')) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          _selecionar(i, true);
+          const url = card.dataset.url;
+          if (url) _abrirLink(url);
         }
       });
     });
 
-    dots.innerHTML = itens.map((it, i) =>
-      `<button type="button" class="at-dot" aria-label="Ir para ${_esc(it.titulo)}" data-idx="${i}"></button>`
-    ).join('');
-    dots.querySelectorAll('.at-dot').forEach((d, i) => {
-      d.addEventListener('click', () => _selecionar(i, false));
-    });
-
-    _atualizarFoco(false);
+    if (typeof lucide !== 'undefined') {
+      lucide.createIcons({ nodes: Array.from(mainEl.querySelectorAll('[data-lucide]')) });
+    }
   }
 
   window.openApoioTecnico = function () {
