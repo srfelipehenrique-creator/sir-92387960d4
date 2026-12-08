@@ -122,9 +122,11 @@ function _usRender() {
   const vêTudo = eu.nivel === 'dev' || eu.nivel === 'gerencia';
   ov.querySelector('#us-sub').textContent = `Você: ${eu.nome || ''} · ${SIR_NIVEIS[eu.nivel] || ''}${(eu.nivel === 'gestor' || eu.nivel === 'gmaster') && (eu.areas || []).length ? ' · áreas ' + eu.areas.join(', ') : ''}`;
   const pend = d ? d.usuarios.filter(u => u.status === 'pendente') : [];
+  const ehDev = eu.nivel === 'dev';
+  if (_us.aba === 'registro' && !ehDev) _us.aba = 'pend';
   const abas = [['pend', `Pendentes${pend.length ? ' (' + pend.length + ')' : ''}`], ['equipe', vêTudo ? 'Todos' : 'Minha equipe'],
     ...(_usGerencia() ? [['gerenciar', 'Gerenciar']] : []), ['convidar', 'Convidar'],
-    ['pre', 'Pré-autorizados'], ['registro', 'Registro']];   /* v149: do Gestor para cima */
+    ['pre', 'Pré-autorizados'], ...(ehDev ? [['registro', 'Registro']] : [])];   /* Registro: somente Desenvolvedor */
   ov.querySelector('.us-abas').innerHTML = abas.map(([k, t]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${_us.aba === k}">${t}</button>`).join('');
   const c = ov.querySelector('.us-corpo');
   if (_us.carregando) { c.innerHTML = '<div class="mpe-dica">Carregando…</div>'; return; }
@@ -214,7 +216,7 @@ function _usRender() {
         <span class="us-meta">${escapeHtml((p.areas || []).join(', '))} · por ${escapeHtml(p.por)}</span><span class="mpe-esp"></span><button type="button" class="mpe-btn mpe-del" data-act="remover-pre">Remover</button></div></div>`).join('')}`;
     return;
   }
-  if (_us.aba === 'registro') {
+  if (_us.aba === 'registro' && ehDev) {
     c.innerHTML = (d.registro || []).length ? `<table class="us-reg"><thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Alvo</th></tr></thead><tbody>${d.registro.map(r => `<tr><td>${_usQuando(r.at)}</td><td>${escapeHtml(r.quem)}</td><td>${escapeHtml(r.acao)}${r.extra ? ' · ' + escapeHtml(r.extra) : ''}</td><td>${escapeHtml(r.alvo)}</td></tr>`).join('')}</tbody></table>` : '<div class="mpe-dica">Sem registros ainda.</div>';
   }
 }
