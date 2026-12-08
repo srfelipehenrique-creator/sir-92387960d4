@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 68">
+  <defs>
+    <g id="r">
+      <!-- rena galopando para a esquerda -->
+      <path d="M44 36 L54 44 L58 42" fill="none" stroke="#5E3A1C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M40 38 L48 49" fill="none" stroke="#5E3A1C" stroke-width="2.6" stroke-linecap="round"/>
+      <ellipse cx="32" cy="33" rx="16" ry="7.5" fill="#8A5A2E"/>
+      <ellipse cx="32" cy="36" rx="11" ry="3.6" fill="#B88752"/>
+      <path d="M47 30 q5 -3 6 1 q-3 2 -6 1z" fill="#F6EFE3"/>
+      <path d="M19 32 L11 23 L17 20 L24 29 Z" fill="#8A5A2E"/>
+      <ellipse cx="9" cy="21" rx="6.5" ry="4" fill="#8A5A2E" transform="rotate(-14 9 21)"/>
+      <circle cx="3.4" cy="22.6" r="1.5" fill="#2A1A0E"/>
+      <circle cx="9.5" cy="19.5" r="0.9" fill="#1A1A1A"/>
+      <path d="M13 17 l3 -2 l-0.5 4z" fill="#6E4522"/>
+      <path d="M12 17 L14 8 M13.3 11 L18 7 M12.6 13.5 L8.5 9" fill="none" stroke="#D8B47A" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M19 37 L9 43 L4 41" fill="none" stroke="#5E3A1C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M22 38 L14 47" fill="none" stroke="#5E3A1C" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M17 27 q4 5 9 4" fill="none" stroke="#C8102E" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="21" cy="31.5" r="1.8" fill="#F4D98B" stroke="#B8902F" stroke-width=".6"/>
+    </g>
+  </defs>
+
+  <!-- rastro de brilho -->
+  <g fill="#F4D98B">
+    <path d="M252 28 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2z" opacity=".9"/>
+    <path d="M260 40 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" opacity=".6"/>
+    <circle cx="256" cy="20" r="1" opacity=".55"/>
+    <circle cx="262" cy="30" r=".8" opacity=".4"/>
+  </g>
+
+  <!-- rédeas -->
+  <path d="M24 31 Q60 40 84 35 Q120 42 186 34" fill="none" stroke="#E9C46A" stroke-width="1.2"/>
+
+  <use href="#r" x="0" y="4"/>
+  <use href="#r" x="64" y="2"/>
+
+  <!-- saco de presentes -->
+  <path d="M222 38 Q218 22 228 14 Q232 10 236 14 Q246 24 240 38 Z" fill="#1F6F4A"/>
+  <path d="M227 15 q4 -4 8 0" fill="none" stroke="#E9C46A" stroke-width="1.6"/>
+  <rect x="236" y="22" width="10" height="10" rx="1" fill="#E9C46A"/>
+  <path d="M241 22 v10 M236 27 h10" stroke="#C8102E" stroke-width="1.6"/>
+
+  <!-- Papai Noel -->
+  <circle cx="206" cy="30" r="11" fill="#C8102E"/>
+  <rect x="195" y="31" width="22" height="3" fill="#2A1A0E"/>
+  <rect x="203" y="30.5" width="5" height="4" fill="#E9C46A"/>
+  <path d="M199 26 Q192 30 186 33" fill="none" stroke="#C8102E" stroke-width="4.2" stroke-linecap="round"/>
+  <circle cx="186" cy="33.5" r="2.4" fill="#1F6F4A"/>
+  <circle cx="205" cy="16" r="6" fill="#F2C6A0"/>
+  <path d="M198 17 Q197 27 204 28 Q211 27 211 19 Q205 22 198 17Z" fill="#FBF7EF"/>
+  <circle cx="201.6" cy="15" r=".9" fill="#2A1A0E"/>
+  <circle cx="200" cy="17.6" r="1.5" fill="#E89B86"/>
+  <path d="M198.5 12 Q205 2 219 8 L211 13 Z" fill="#C8102E"/>
+  <rect x="197.5" y="11" width="14.5" height="3.4" rx="1.7" fill="#FBF7EF"/>
+  <circle cx="219.4" cy="8.6" r="2.6" fill="#FBF7EF"/>
+
+  <!-- trenó -->
+  <path d="M152 44 Q149 31 160 31 Q166 31 169 38 L232 38 L236 24 Q247 23 246 32 L244 50 Q243 55 237 55 L163 55 Q153 55 152 44 Z" fill="#C8102E" stroke="#E9C46A" stroke-width="1.4"/>
+  <path d="M170 44 H232" stroke="#E9C46A" stroke-width="1" opacity=".7"/>
+  <circle cx="200" cy="47" r="2.2" fill="#E9C46A"/>
+  <path d="M146 61 H238 Q250 61 250 55" fill="none" stroke="#E9C46A" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M146 61 Q135 61 137 52 Q139 46 145 50" fill="none" stroke="#E9C46A" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M162 55 L160 61 M228 55 L230 61" stroke="#E9C46A" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

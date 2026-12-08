@@ -1,0 +1,17 @@
+/* Relatórios gerenciais (v152) */
+.rel-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
+.rel-sub { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-soft); }
+.rel-escopo { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--text-main);
+  background: color-mix(in srgb, var(--accent, #4da3ff) 12%, transparent); border: 1px solid var(--line-strong); border-radius: 9px; padding: 9px 11px; }
+.rel-escopo i { width: 18px; height: 18px; flex: none; }
+.rel-campo { display: flex; flex-direction: column; gap: 7px; }
+.rel-campo > label { font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-muted); }
+.rel-periodo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rel-per { padding: 11px 8px; min-height: 44px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--bg-elevated, rgba(255,255,255,.04));
+  color: var(--text-main); font: 700 13px/1 var(--font-sans); cursor: pointer; }
+.rel-per.on { background: var(--accent, #e50914); color: #fff; border-color: transparent; }
+.rel-gerar-btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; border: 0; border-radius: 10px;
+  background: #16a34a; color: #fff; font: 800 15px/1 var(--font-sans); cursor: pointer; }
+.rel-gerar-btn:disabled { opacity: .6; cursor: wait; }
+.rel-gerar-btn i { width: 18px; height: 18px; }
+.rel-nota { margin: 0; font-size: 11.5px; color: var(--text-muted); text-align: center; }

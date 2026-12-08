@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-mode="dark">
+<head>
+<meta charset="UTF-8">
+<!-- v170: política de segurança (CSP) — só deixa carregar código e dados dos endereços listados -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.sheetjs.com https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://servicodados.ibge.gov.br https://sir-push.srfelipehenrique.workers.dev https://raw.githubusercontent.com https://api.github.com https://nominatim.openstreetmap.org https://api.open-meteo.com https://api.bigdatacloud.net https://cdn.jsdelivr.net https://cdn.sheetjs.com data: blob:; frame-src 'self' http://10.53.224.155; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#141414">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>SIR · Termos de Uso e Privacidade</title>
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<script>/* v144: ícone verde na versão backup (mesmo código nas duas; decide pelo endereço) */
+(function () { if (!/\/backup\//.test(location.pathname)) return;
+  var novo = { icon: 'icon-backup.svg', 'apple-touch-icon': 'apple-touch-icon-backup.png', manifest: 'manifest-backup.json' };
+  document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"],link[rel="manifest"]').forEach(function (l) {
+    var h = l.getAttribute('href'), base = /^https?:/.test(h) ? 'assets/' : h.replace(/[^\/]*$/, '');
+    l.href = base + novo[l.rel]; if (l.rel === 'icon') l.type = 'image/svg+xml';
+  }); })();</script>
+<!-- v130: versão dos termos = TERMOS_VERSAO em worker/src/auth.js e SIR_TERMOS_VERSAO em js/minha-conta.js -->
+<style>
+  :root { --accent:#E50914; --bg:#141414; --panel:#1b1b1b; --line:rgba(255,255,255,.10); --text:#e8e8e8; --soft:rgba(232,232,232,.78); --muted:rgba(232,232,232,.62); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.6 Inter, system-ui, -apple-system, Segoe UI, sans-serif; padding: 24px 16px 48px; -webkit-font-smoothing: antialiased; }
+  main { max-width: 720px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px 24px; }
+  h1 { font-size: 21px; margin-bottom: 4px; }
+  .versao { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  h2 { font-size: 16px; margin: 22px 0 8px; }
+  p, li { color: var(--soft); font-size: 14.5px; }
+  ul { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 6px; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--soft); }
+  th { color: var(--text); font-weight: 700; }
+  .resumo { border-left: 3px solid var(--accent); padding: 10px 14px; background: rgba(255,255,255,.03); border-radius: 0 10px 10px 0; }
+  a { color: #fff; }
+  .voltar { display: inline-block; margin-top: 24px; padding: 12px 16px; border-radius: 10px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 700; min-height: 44px; }
+  a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Termos de Uso e Privacidade do SIR</h1>
+  <p class="versao">Versão 2026-12-03.2 · vale para o painel principal e para a versão backup</p>
+
+  <p class="resumo"><b>Em resumo:</b> o SIR guarda só o mínimo para você entrar e ver as RAL/REC da sua área: nome, e-mail, nível, área de origem e a prova de que é você (senha cifrada e autenticador). Ninguém vê sua senha ou o segredo do seu autenticador, nem o Desenvolvedor. Você pode ver, baixar e apagar seus dados a qualquer momento em <b>Minha conta</b>.</p>
+
+  <h2>1. Para que serve o SIR</h2>
+  <p>O SIR é um painel de apoio ao trabalho do COP REDE Fibra RJ/ES: mostra chamados (RAL/REC) por área, notas da equipe e ferramentas de texto. O uso é interno, apenas por pessoas aprovadas na hierarquia.</p>
+
+  <h2>2. Quem cuida dos dados</h2>
+  <p>O responsável pelo funcionamento do SIR é o Desenvolvedor do painel. Pedidos sobre seus dados podem ser feitos em <b>Minha conta</b> ou ao seu gestor imediato, que encaminha.</p>
+
+  <h2>3. Quais dados são coletados e por quê</h2>
+  <table>
+    <thead><tr><th>Dado</th><th>Para quê</th><th>Por quanto tempo</th></tr></thead>
+    <tbody>
+      <tr><td>Nome</td><td>Mostrar quem escreveu notas e eventos</td><td>Até você excluir a conta</td></tr>
+      <tr><td>E-mail</td><td>Identificar sua conta no login</td><td>Até você excluir a conta</td></tr>
+      <tr><td>Nível de acesso e área de origem (uma)</td><td>Mostrar só os dados da sua área e definir quem aprova você</td><td>Até você excluir a conta</td></tr>
+      <tr><td>Senha</td><td>Entrar no painel. Guardada só cifrada (PBKDF2), sem como ser lida</td><td>Até você trocar ou excluir a conta</td></tr>
+      <tr><td>Segredo do autenticador</td><td>Conferir o código de 6 dígitos (2º fator). Fica só no servidor e nunca é mostrado a ninguém</td><td>Até você excluir a conta</td></tr>
+      <tr><td>Rede (IP) e horário das sessões</td><td>Segurança: limite de 2 redes ao mesmo tempo e bloqueio de tentativas erradas</td><td>12 horas (fim da sessão)</td></tr>
+      <tr><td>Último acesso, situação da conta, quem aprovou</td><td>Gestão da equipe e segurança</td><td>Até você excluir a conta</td></tr>
+      <tr><td>Registro de ações de acesso (aprovou, suspendeu, entrou…)</td><td>Prestação de contas da hierarquia</td><td>Últimas 500 ações da equipe</td></tr>
+      <tr><td>Lixeira (tickets que saíram da tela, com notas, classificação e status daquele momento)</td><td>Consultar chamados encerrados em qualquer aparelho seu</td><td>2 anos</td></tr>
+      <tr><td>Aceite destes termos (versão e data)</td><td>Comprovar que você foi informado</td><td>Até você excluir a conta</td></tr>
+    </tbody>
+  </table>
+  <p style="margin-top:8px">Não coletamos CPF, telefone pessoal, endereço, foto, localização do aparelho nem qualquer dado além da tabela acima. Preferências do painel (tema, áreas marcadas, textos prontos, históricos) ficam <b>só no seu aparelho</b>.</p>
+
+  <h2>4. Base legal (LGPD)</h2>
+  <p>O tratamento se apoia no legítimo interesse de organizar o trabalho da equipe e na proteção do acesso (Lei 13.709/2018, art. 7º, IX), sempre com o mínimo de dados necessário (art. 6º, III).</p>
+
+  <h2>5. Quem pode ver seus dados</h2>
+  <ul>
+    <li>Você vê tudo o que o servidor guarda sobre você.</li>
+    <li>Seu gestor imediato e os níveis acima (Gestor Master, Gerência, Desenvolvedor) veem nome, e-mail, nível, área, situação e último acesso, para aprovar e gerir a equipe.</li>
+    <li>Senha e segredo do autenticador não são visíveis para ninguém.</li>
+    <li>Os dados não são vendidos, não são compartilhados com terceiros e não são usados para treinar inteligência artificial.</li>
+  </ul>
+
+  <h2>6. Onde ficam</h2>
+  <p>Os dados de conta ficam no servidor do SIR (Cloudflare Workers), com conexão sempre cifrada (HTTPS). O que fica no seu aparelho é guardado pelo navegador e pode ser apagado por você.</p>
+
+  <h2>7. Seus direitos</h2>
+  <p>Em <b>Minha conta</b> você pode, sem pedir a ninguém: ver seus dados, baixar uma cópia, corrigir seu nome, encerrar sessões em outros aparelhos, desligar as notificações, apagar os dados do aparelho e excluir sua conta. Para corrigir e-mail, nível ou área, fale com seu gestor imediato.</p>
+
+  <h2>8. Regras de uso</h2>
+  <ul>
+    <li>O acesso é pessoal: não compartilhe senha, autenticador nem a tela com quem não tem acesso.</li>
+    <li>Os dados de rede e de chamados são internos: não publique prints ou cópias fora dos canais de trabalho.</li>
+    <li>O cadastro só aceita e-mail @claro.com.br ou @gmail.com.</li>
+    <li>O cadastro é feito com uma única área de origem e só vale depois da aprovação do gestor imediato da área (ou de um nível acima).</li>
+    <li>Seu superior imediato (ou um nível acima) pode <b>suspender</b> ou <b>banir</b> seu acesso em caso de uso indevido. A reativação depende do Gestor Master, da Gerência ou do Desenvolvedor.</li>
+    <li>Todas essas ações ficam no registro de acesso.</li>
+  </ul>
+
+  <h2>9. Mudanças nestes termos</h2>
+  <p>Se o texto mudar, o painel pede um novo aceite antes de continuar.</p>
+
+  <a class="voltar" href="login.html">Voltar</a>
+</main>
+</body>
+</html>

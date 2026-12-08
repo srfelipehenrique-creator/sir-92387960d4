@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-mode="dark">
+<head>
+<meta charset="UTF-8">
+<!-- v170: política de segurança (CSP) — só deixa carregar código e dados dos endereços listados -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.sheetjs.com https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://servicodados.ibge.gov.br https://sir-push.srfelipehenrique.workers.dev https://raw.githubusercontent.com https://api.github.com https://nominatim.openstreetmap.org https://api.open-meteo.com https://api.bigdatacloud.net https://cdn.jsdelivr.net https://cdn.sheetjs.com data: blob:; frame-src 'self' http://10.53.224.155; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#141414">
+<meta name="robots" content="noindex">
+<title>SIR · Entrar</title>
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="../assets/manifest.json">
+<script>/* v144: ícone verde na versão backup (mesmo código nas duas; decide pelo endereço) */
+(function () { if (!/\/backup\//.test(location.pathname)) return;
+  var novo = { icon: 'icon-backup.svg', 'apple-touch-icon': 'apple-touch-icon-backup.png', manifest: 'manifest-backup.json' };
+  document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"],link[rel="manifest"]').forEach(function (l) {
+    var h = l.getAttribute('href'), base = /^https?:/.test(h) ? 'assets/' : h.replace(/[^\/]*$/, '');
+    l.href = base + novo[l.rel]; if (l.rel === 'icon') l.type = 'image/svg+xml';
+  }); })();</script>
+<!-- v104: login com e-mail, senha e código do Google/Microsoft Authenticator.
+     Cadastro por convite (link) ou pendente de aprovação do gestor/gerência. -->
+<style>
+  :root { --accent:#E50914; --bg:#141414; --panel:#1b1b1b; --elev:#242424; --line:rgba(255,255,255,.10); --line2:rgba(255,255,255,.18);
+          --text:#e8e8e8; --soft:rgba(232,232,232,.74); --muted:rgba(232,232,232,.62); --ok:#34d27b; --warn:#fbbf24; --err:#f87171; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.5 Inter, system-ui, -apple-system, Segoe UI, sans-serif;
+         min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; -webkit-font-smoothing: antialiased; }
+  .card { width: 100%; max-width: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px 24px 22px; }
+  .marca { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+  .marca b { font: 800 22px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 2px; }
+  .marca .selo { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line2); color: var(--soft); }
+  h1 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .abas { display: flex; gap: 4px; padding: 4px; background: var(--elev); border-radius: 10px; margin-bottom: 18px; }
+  .abas button { flex: 1; background: none; border: 0; color: var(--soft); font: 600 14px/1 inherit; padding: 10px; border-radius: 8px; cursor: pointer; min-height: 40px; }
+  .abas button[aria-selected="true"] { background: var(--accent); color: #fff; }
+  form { display: flex; flex-direction: column; gap: 12px; }
+  label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--soft); }
+  input, select { font: 500 15px/1.3 inherit; color: var(--text); background: var(--elev); border: 1px solid var(--line2); border-radius: 10px; padding: 11px 12px; min-height: 44px; width: 100%; }
+  input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  input.codigo { font: 800 26px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 8px; text-align: center; }
+  .btn { background: var(--accent); color: #fff; border: 0; border-radius: 10px; font: 700 15px/1 inherit; padding: 14px; min-height: 46px; cursor: pointer; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+  .link-esqueci { background: none; border: 0; color: var(--soft, var(--muted)); font: 600 13px/1.3 inherit; text-decoration: underline; cursor: pointer; padding: 12px 4px; min-height: 44px; align-self: center; }
+  .link-esqueci:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .btn.sec { background: var(--elev); color: var(--text); border: 1px solid var(--line2); }
+  .msg { font-size: 13px; padding: 10px 12px; border-radius: 10px; }
+  .msg:empty { display: none; }
+  .msg.err { background: rgba(248,113,113,.12); color: var(--err); border: 1px solid rgba(248,113,113,.35); }
+  .msg.ok { background: rgba(52,210,123,.10); color: var(--ok); border: 1px solid rgba(52,210,123,.35); }
+  .msg.info { background: rgba(251,191,36,.10); color: var(--warn); border: 1px solid rgba(251,191,36,.35); }
+  .areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; max-height: 190px; overflow: auto; padding: 2px; }
+  .areas label { flex-direction: row; align-items: center; gap: 6px; font: 600 12.5px/1 'JetBrains Mono', ui-monospace, monospace; color: var(--text);
+                 background: var(--elev); border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-height: 38px; cursor: pointer; }
+  .areas input { width: auto; min-height: 0; accent-color: var(--accent); }
+  .areas.perfis { grid-template-columns: 1fr 1fr; max-height: none; }
+  .areas.perfis label { font-family: inherit; font-size: 13.5px; min-height: 44px; }
+  .grupo-t { grid-column: 1 / -1; font-size: 11px; color: var(--muted); margin-top: 4px; letter-spacing: .5px; }
+  details { border: 1px dashed var(--line2); border-radius: 10px; padding: 8px 12px; }
+  summary { cursor: pointer; font-size: 12.5px; color: var(--soft); }
+  details[open] summary { margin-bottom: 10px; }
+  .qr { background: #fff; border-radius: 12px; padding: 14px; width: 220px; height: 220px; margin: 4px auto 0; }
+  .qr svg { width: 100%; height: 100%; display: block; }
+  .segredo { font: 700 13px/1.4 'JetBrains Mono', ui-monospace, monospace; word-break: break-all; text-align: center; color: var(--soft); user-select: all; }
+  ol { padding-left: 20px; font-size: 13.5px; color: var(--soft); display: flex; flex-direction: column; gap: 4px; }
+  .rodape { margin-top: 18px; font-size: 11.5px; color: var(--muted); text-align: center; }
+  .termos { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 500; line-height: 1.45; }
+  .termos input { width: 20px; height: 20px; min-height: 0; flex: none; margin-top: 2px; accent-color: var(--accent); }
+  .termos a, .rodape a { color: var(--text); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="card" aria-labelledby="titulo">
+  <div class="marca"><b>SIR</b><span class="selo" id="selo-versao">Acesso seguro</span></div>
+
+  <!-- ── Entrar / Cadastrar ── -->
+  <section id="tela-inicio">
+    <div class="abas" role="tablist" aria-label="Entrar ou cadastrar">
+      <button type="button" role="tab" id="aba-entrar" aria-selected="true" aria-controls="form-entrar">Entrar</button>
+      <button type="button" role="tab" id="aba-cad" aria-selected="false" aria-controls="form-cad">Cadastrar</button>
+    </div>
+
+    <form id="form-entrar" autocomplete="on">
+      <h1 id="titulo">Entrar no SIR</h1>
+      <p class="sub">E-mail, senha e o código de 6 dígitos do seu app autenticador.</p>
+      <label>E-mail<input type="email" id="en-email" autocomplete="username" required inputmode="email"></label>
+      <label>Senha<input type="password" id="en-senha" autocomplete="current-password" required></label>
+      <label>Código do autenticador<input class="codigo" id="en-codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="000000"></label>
+      <div class="msg" id="en-msg" role="alert" aria-live="polite"></div>
+      <button class="btn" type="submit">Entrar</button>
+      <button type="button" class="link-esqueci" id="btn-esqueci">Esqueci minha senha</button>
+    </form>
+
+    <!-- v124: recuperar senha com o app autenticador -->
+    <form id="form-rec" hidden autocomplete="on">
+      <h1>Recuperar senha</h1>
+      <p class="sub">Confirme com o código de 6 dígitos do seu app autenticador e crie uma senha nova. As sessões abertas em outros aparelhos são encerradas.</p>
+      <label>E-mail<input type="email" id="rec-email" autocomplete="username" required inputmode="email"></label>
+      <label>Código do autenticador<input class="codigo" id="rec-codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="000000"></label>
+      <label>Senha nova (mínimo 10 caracteres)<input type="password" id="rec-senha" autocomplete="new-password" required minlength="10"></label>
+      <label>Repita a senha nova<input type="password" id="rec-senha2" autocomplete="new-password" required minlength="10"></label>
+      <div class="msg" id="rec-msg" role="alert" aria-live="polite"></div>
+      <button class="btn" type="submit">Salvar senha nova</button>
+      <button class="btn sec" type="button" id="rec-voltar">Voltar para Entrar</button>
+      <p class="sub" style="margin:4px 0 0">Perdeu o celular com o autenticador? Fale com seu gestor.</p>
+    </form>
+
+    <form id="form-cad" hidden autocomplete="on">
+      <h1>Criar acesso</h1>
+      <p class="sub" id="cad-sub">Seu acesso fica pendente até um gestor (ou um nível acima) aprovar. Os gestores recebem um aviso na hora.</p>
+      <div class="msg info" id="cad-convite" hidden></div>
+      <label>Nome<input id="cad-nome" autocomplete="name" required maxlength="60"></label>
+      <label>E-mail (@claro.com.br ou @gmail.com)<input type="email" id="cad-email" autocomplete="username" required inputmode="email" placeholder="nome@claro.com.br"></label>
+      <label>Senha (mínimo 10 caracteres)<input type="password" id="cad-senha" autocomplete="new-password" required minlength="10"></label>
+      <label>Repita a senha<input type="password" id="cad-senha2" autocomplete="new-password" required minlength="10"></label>
+      <div id="cad-perfil-box">
+        <label style="margin-bottom:6px" id="cad-perfil-rot">Seu perfil</label>
+        <div class="areas perfis" role="radiogroup" aria-labelledby="cad-perfil-rot">
+          <label><input type="radio" name="cad-perfil" value="apoio" checked>Apoio técnico</label>
+          <label><input type="radio" name="cad-perfil" value="coprede">Cop Rede</label>
+        </div>
+        <p class="sub" style="margin:6px 0 0;font-size:12px">Cop Rede: escreve notas em todos os cards de todas as áreas, e a equipe da área recebe o aviso. Precisa da aprovação de um Gestor (ou acima).</p>
+      </div>
+      <div id="cad-areas-box">
+        <label style="margin-bottom:6px" id="cad-areas-rot">Sua área de origem (escolha uma)</label>
+        <div class="areas" id="cad-areas" role="radiogroup" aria-labelledby="cad-areas-rot"></div>
+      </div>
+      <label class="termos"><input type="checkbox" id="cad-termos" required>
+        <span>Li e aceito os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso e Privacidade</a>. Só são guardados nome, e-mail, área, nível e os dados de segurança do acesso.</span></label>
+      <div class="msg" id="cad-msg" role="alert" aria-live="polite"></div>
+      <button class="btn" type="submit">Continuar</button>
+    </form>
+  </section>
+
+  <!-- ── Ativar o autenticador ── -->
+  <section id="tela-2fa" hidden>
+    <h1>Ative o segundo fator</h1>
+    <p class="sub">Use o Google Authenticator ou o Microsoft Authenticator no celular.</p>
+    <ol>
+      <li>No app, toque em <b>+</b> e escolha <b>ler código QR</b>.</li>
+      <li>Aponte para o código abaixo (ou digite a chave).</li>
+      <li>Digite o código de 6 dígitos que aparecer.</li>
+    </ol>
+    <div class="qr" id="qr" role="img" aria-label="Código QR para o app autenticador"></div>
+    <p class="segredo" id="segredo"></p>
+    <form id="form-2fa" style="margin-top:12px">
+      <label>Código do autenticador<input class="codigo" id="fa-codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="000000"></label>
+      <div class="msg" id="fa-msg" role="alert" aria-live="polite"></div>
+      <button class="btn" type="submit">Ativar e concluir</button>
+    </form>
+  </section>
+
+  <!-- ── Aguardando aprovação ── -->
+  <section id="tela-pendente" hidden>
+    <h1>Cadastro enviado</h1>
+    <p class="sub">Seu acesso está <b>aguardando aprovação</b>. Os gestores já foram avisados e qualquer um deles (ou um nível acima) pode aprovar. Quando aprovarem, entre com e-mail, senha e o código do autenticador.</p>
+    <p class="sub" id="pend-situacao" role="status" aria-live="polite"></p>
+    <button class="btn" type="button" id="pend-avisar" hidden>Me avisar neste aparelho quando aprovarem</button>
+    <button class="btn sec" type="button" id="pend-consultar">Consultar agora</button>
+    <button class="btn sec" type="button" id="volta-entrar">Voltar para Entrar</button>
+  </section>
+
+  <p class="rodape">Entrada só com conta aprovada. A senha é guardada cifrada (PBKDF2), o segundo fator é obrigatório e ninguém tem acesso às suas chaves. <a href="termos.html">Termos de Uso e Privacidade</a></p>
+</main>
+
+<script src="../js/erros.js"></script>
+<script src="../js/config.js"></script>
+<script src="../js/push-config.js"></script>
+<script src="../js/qrcode.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const URL_SRV = (typeof SIR_PUSH_URL === 'string' ? SIR_PUSH_URL : '').replace(/\/+$/, '');
+  const DESTINO = '../index.html';
+  const params = new URLSearchParams(location.search);
+  const SIR_TERMOS_VERSAO = '2026-12-03.2';   /* igual a TERMOS_VERSAO no servidor */
+  const convite = params.get('convite') || '';
+  let pend = null;   /* { email, senha } entre o cadastro e a ativação do 2º fator */
+  let regToken = '';  /* permite refazer o próprio cadastro antes de ativar o autenticador */
+
+  if (/\/backup\//.test(location.pathname)) { $('selo-versao').textContent = 'BACKUP · Acesso seguro'; document.title = 'BACKUP · ' + document.title; }
+
+  /* Já tem sessão válida: vai direto */
+  try { const s = JSON.parse(localStorage.getItem('sir_sess_v1') || 'null'); if (s && s.token && s.expira > Date.now() && !params.has('sair')) { location.replace(DESTINO); return; } } catch (e) {}
+  if (params.has('sair')) try { localStorage.removeItem('sir_sess_v1'); } catch (e) {}
+
+  async function api(rota, corpo) {
+    if (!URL_SRV) throw new Error('Servidor do SIR não configurado');
+    let r;
+    try { r = await fetch(URL_SRV + '/auth/' + rota, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }); }
+    catch (e) { throw new Error(navigator.onLine ? 'Não foi possível falar com o servidor do SIR. Tente de novo em instantes.' : 'Sem internet. Conecte-se e tente de novo.'); }
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error(j.error === 'rota' ? 'Servidor ainda não atualizado. Tente de novo em alguns minutos.' : (j.error || 'Falha ' + r.status));
+    return j;
+  }
+  const msg = (el, txt, tipo) => { el.className = 'msg ' + (tipo || 'err'); el.textContent = txt || ''; };
+  const ocupado = (form, sim) => form.querySelectorAll('button[type="submit"]').forEach(b => { b.disabled = sim; });
+
+  function entrarCom(j) {
+    try {
+      localStorage.setItem('sir_sess_v1', JSON.stringify({ token: j.token, usuario: j.usuario, expira: j.expira }));
+      localStorage.setItem('sir_user_name', j.usuario.nome);          /* autor das notas */
+      sessionStorage.setItem('sir_intro_skip', '1');
+      if (j.encerrados) sessionStorage.setItem('sir_aviso_ip', '1');
+    } catch (e) {}
+    location.replace(DESTINO);
+  }
+  function mostrar(tela) { ['tela-inicio', 'tela-2fa', 'tela-pendente'].forEach(t => { $(t).hidden = t !== tela; }); }
+  function aba(qual) {
+    const cad = qual === 'cad';
+    $('aba-entrar').setAttribute('aria-selected', String(!cad)); $('aba-cad').setAttribute('aria-selected', String(cad));
+    $('form-entrar').hidden = cad; $('form-cad').hidden = !cad; $('form-rec').hidden = true;
+    (cad ? $('cad-nome') : $('en-email')).focus();
+  }
+  $('aba-entrar').onclick = () => aba('entrar');
+  $('aba-cad').onclick = () => aba('cad');
+  $('volta-entrar').onclick = () => { mostrar('tela-inicio'); aba('entrar'); };
+
+  /* Áreas para escolher no cadastro */
+  if (typeof REGIONS !== 'undefined') {
+    const box = $('cad-areas'), nomes = typeof CF_NAMES !== 'undefined' ? CF_NAMES : {};
+    for (const [rn, cfs] of Object.entries(REGIONS)) {
+      box.insertAdjacentHTML('beforeend', `<div class="grupo-t">${rn}</div>`);
+      for (const cf of Object.keys(cfs)) box.insertAdjacentHTML('beforeend', `<label title="${(nomes[cf] || cf).replace(/"/g, '')}"><input type="radio" name="cad-area" value="${cf}">${cf}</label>`);
+    }
+  }
+
+  if (convite) {
+    aba('cad');
+    $('cad-convite').hidden = false;
+    $('cad-convite').textContent = 'Você recebeu um convite: o nível e as áreas já vêm definidos por quem convidou e o acesso fica liberado assim que você ativar o autenticador.';
+    $('cad-sub').hidden = true; $('cad-areas-box').hidden = true; $('cad-perfil-box').hidden = true;
+  }
+
+  /* ── Recuperar senha (v124) ── */
+  $('btn-esqueci').onclick = () => {
+    $('form-entrar').hidden = true; $('form-rec').hidden = false;
+    if ($('en-email').value) $('rec-email').value = $('en-email').value;
+    ($('rec-email').value ? $('rec-codigo') : $('rec-email')).focus();
+  };
+  $('rec-voltar').onclick = () => aba('entrar');
+  $('form-rec').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.currentTarget; msg($('rec-msg'), '');
+    if ($('rec-senha').value !== $('rec-senha2').value) { msg($('rec-msg'), 'As senhas não são iguais'); return; }
+    ocupado(f, true);
+    try {
+      await api('recuperar', { email: $('rec-email').value, codigo: $('rec-codigo').value, novaSenha: $('rec-senha').value });
+      $('en-email').value = $('rec-email').value; $('en-senha').value = ''; $('en-codigo').value = '';
+      f.reset(); aba('entrar');
+      msg($('en-msg'), 'Senha alterada. Entre com a senha nova e um código novo do autenticador.', 'ok');
+    } catch (err) { msg($('rec-msg'), err.message); $('rec-codigo').value = ''; }
+    finally { ocupado(f, false); }
+  });
+
+  /* ── Entrar ── */
+  $('form-entrar').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.currentTarget; ocupado(f, true); msg($('en-msg'), '');
+    try {
+      const j = await api('entrar', { email: $('en-email').value, senha: $('en-senha').value, codigo: $('en-codigo').value });
+      if (j.pendente) { acompanhar(j.acompanhar); return; }
+      entrarCom(j);
+    } catch (err) { msg($('en-msg'), err.message); $('en-codigo').value = ''; }
+    finally { ocupado(f, false); }
+  });
+
+  /* ── Cadastro (passo 1) ── */
+  $('form-cad').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    if ($('cad-senha').value !== $('cad-senha2').value) { msg($('cad-msg'), 'As senhas não são iguais'); $('cad-senha2').focus(); return; }
+    const area = (document.querySelector('#cad-areas input:checked') || {}).value || '';
+    if (!/@(claro\.com\.br|gmail\.com|gmail\.com\.br)$/i.test($('cad-email').value.trim())) { msg($('cad-msg'), 'Use um e-mail @claro.com.br ou @gmail.com'); $('cad-email').focus(); return; }
+    if (!convite && !area) { msg($('cad-msg'), 'Escolha a sua área de origem'); return; }
+    if (!$('cad-termos').checked) { msg($('cad-msg'), 'Leia e aceite os Termos de Uso e Privacidade para continuar'); $('cad-termos').focus(); return; }
+    ocupado(f, true); msg($('cad-msg'), '');
+    try {
+      const j = await api('cadastro', { nome: $('cad-nome').value, email: $('cad-email').value, senha: $('cad-senha').value, area: area || undefined, perfil: convite ? undefined : ((document.querySelector('input[name=cad-perfil]:checked') || {}).value || 'apoio'), termos: SIR_TERMOS_VERSAO, convite: convite || undefined, regToken: regToken || undefined });
+      regToken = j.regToken || '';
+      pend = { email: $('cad-email').value, senha: $('cad-senha').value };
+      try { const q = qrcode(0, 'M'); q.addData(j.otpauth); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
+      catch (err) { $('qr').textContent = 'QR indisponível — use a chave abaixo'; }
+      $('segredo').textContent = j.segredo.replace(/(.{4})/g, '$1 ').trim();
+      mostrar('tela-2fa'); $('fa-codigo').focus();
+    } catch (err) { msg($('cad-msg'), err.message); }
+    finally { ocupado(f, false); }
+  });
+
+  /* ── Cadastro (passo 2): ativa o autenticador ── */
+  $('form-2fa').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.currentTarget; ocupado(f, true); msg($('fa-msg'), '');
+    try {
+      const j = await api('confirmar', { email: pend.email, senha: pend.senha, codigo: $('fa-codigo').value });
+      pend = null;
+      if (j.pendente) { acompanhar(j.acompanhar); return; }
+      entrarCom(j);
+    } catch (err) { msg($('fa-msg'), err.message); $('fa-codigo').value = ''; }
+    finally { ocupado(f, false); }
+  });
+
+  /* ── v145: acompanhar o próprio cadastro (resposta da aprovação) ── */
+  const LS_ACOMP = 'sir_acomp_v1';
+  let _acompT = 0;
+  function acompanhar(codigo) {
+    if (codigo) { try { localStorage.setItem(LS_ACOMP, codigo); } catch (e) {} }
+    mostrar('tela-pendente');
+    $('pend-avisar').hidden = !('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) || Notification.permission === 'denied';
+    consultar(false);
+    clearInterval(_acompT); _acompT = setInterval(() => consultar(true), 120000);
+  }
+  async function consultar(silencioso) {
+    let cod = ''; try { cod = localStorage.getItem(LS_ACOMP) || ''; } catch (e) {}
+    if (!cod) return;
+    try {
+      const j = await api('meu-cadastro', { acompanhar: cod });
+      const sit = j.situacao;
+      if (sit === 'pendente') { if (!silencioso) $('pend-situacao').textContent = 'Situação: aguardando aprovação · consultado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); return; }
+      clearInterval(_acompT);
+      try { localStorage.removeItem(LS_ACOMP); } catch (e) {}
+      const txt = sit === 'aprovado' ? 'Seu acesso foi aprovado! Entre com e-mail, senha e o código do autenticador.'
+        : sit === 'recusado' ? 'Seu cadastro não foi aprovado. Fale com o seu gestor para saber o motivo.'
+        : 'Este aparelho não acompanha mais o seu cadastro (você entrou em outro aparelho, ou o cadastro saiu). Entre com e-mail, senha e código para ver a situação.';
+      mostrar('tela-inicio'); msg($('en-msg'), txt, sit === 'aprovado' ? 'ok' : '');
+      if (silencioso && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('SIR', { body: txt, icon: '../assets/icon-192.png' }); } catch (e) {} }
+    } catch (e) { if (!silencioso) $('pend-situacao').textContent = 'Sem conexão para consultar agora. Tente de novo em instantes.'; }
+  }
+  $('pend-consultar').addEventListener('click', () => consultar(false));
+  $('pend-avisar').addEventListener('click', async () => {
+    const b = $('pend-avisar'); b.disabled = true;
+    try {
+      let cod = ''; try { cod = localStorage.getItem(LS_ACOMP) || ''; } catch (e) {}
+      if (await Notification.requestPermission() !== 'granted') throw new Error('Permita as notificações para receber o aviso');
+      const reg = await navigator.serviceWorker.register('../sw.js', { updateViaCache: 'none' });
+      await navigator.serviceWorker.ready;
+      const v = await (await fetch(URL_SRV + '/vapid')).json();
+      const raw = atob(v.publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - v.publicKey.length % 4) % 4));
+      const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
+      const r = await fetch(URL_SRV + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: cod, subscription: sub.toJSON(), areas: [], device: 'cadastro' }) });
+      if (!r.ok) throw new Error('Não foi possível ligar o aviso agora');
+      $('pend-situacao').textContent = 'Pronto: você vai receber uma notificação neste aparelho quando o seu acesso for aprovado (mesmo com o SIR fechado).';
+      b.hidden = true;
+    } catch (err) { $('pend-situacao').textContent = err.message; b.disabled = false; }
+  });
+  /* aberto pela notificação, ou com um cadastro em acompanhamento neste aparelho */
+  if (params.get('acesso') === 'aprovado') msg($('en-msg'), 'Seu acesso foi aprovado! Entre com e-mail, senha e o código do autenticador.', 'ok');
+  else if (params.get('acesso') === 'recusado') msg($('en-msg'), 'Seu cadastro não foi aprovado. Fale com o seu gestor para saber o motivo.');
+  else { try { if (localStorage.getItem(LS_ACOMP)) acompanhar(''); } catch (e) {} }
+
+  [$('en-codigo'), $('fa-codigo')].forEach(i => i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, '').slice(0, 6); }));
+})();
+</script>
+</body>
+</html>

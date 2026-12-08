@@ -1,27 +1,28 @@
 # SIR Dashboard — regras de trabalho
 
-## Duas versões no mesmo site (desde a v70)
+## Duas versões no mesmo site (desde a v70) — fonte única desde a v184
 
 | Versão | Pasta no repositório | Endereço |
 |---|---|---|
-| **Principal** (usada no dia a dia) | raiz do repositório | `…/sir-92387960d4/` |
-| **Backup** (onde as mudanças são feitas e testadas) | `backup/` | `…/sir-92387960d4/backup/` |
+| **Principal** (usada no dia a dia) | raiz do repositório (gerada) | `…/sir-92387960d4/` |
+| **Backup** (testes) | `backup/` (gerada) | `…/sir-92387960d4/backup/` |
+| **Fonte** (onde se edita) | `src/` | — (também publicada em `/src/`) |
 
-1. **Toda alteração no dashboard é feita SÓ dentro de `backup/`.** Não mexer nos arquivos da raiz.
-2. Quando o usuário disser **"publique na principal"**: copiar todo o conteúdo de `backup/` para a raiz,
-   substituindo os arquivos (não copiar a própria pasta `backup/`), e enviar ao ramo `main`.
-   Conferir depois que a raiz ficou igual à `backup/`, por exemplo com:
-   `diff -rq --exclude backup --exclude .git --exclude .github --exclude worker --exclude docs --exclude CLAUDE.md --exclude AGENTS.md --exclude .nojekyll . backup`
-3. Ficam fora dessa regra (existem só na raiz e servem às duas versões):
+1. **Toda alteração no dashboard é feita SÓ dentro de `src/`.** Não editar `backup/` nem a raiz: são geradas.
+2. Para testar: rodar `node scripts/gerar.mjs`. Ele copia `src/` para a raiz e para `backup/` e confere que ficaram iguais.
+   Testar em `…/backup/`.
+3. Quando o usuário disser **"publique na principal"** (ou "publique"): rodar `node scripts/gerar.mjs`, conferir
+   que a saída diz ✓ nas duas, e então commitar e enviar ao ramo `main`.
+4. Ficam fora da geração (existem só na raiz e servem às duas versões):
    `worker/` (servidor de notificações/nodes no Cloudflare), `.github/` (publicações automáticas),
-   `docs/`, `CLAUDE.md`, `AGENTS.md`, `.nojekyll`.
+   `docs/`, `scripts/`, `CLAUDE.md`, `AGENTS.md`, `.nojekyll`.
    Mudança nesses itens afeta as duas versões — avisar o usuário antes.
-4. O código é o mesmo nas duas versões. A backup se identifica sozinha pelo endereço (`/backup/`):
+5. O código é o mesmo nas duas versões. A backup se identifica sozinha pelo endereço (`/backup/`):
    selo "BACKUP" no rodapé, título da aba com "BACKUP ·" e caches próprios do service worker
    (`sir-backup-vNN`). Não criar diferenças manuais entre as duas.
-5. A cada mudança: aumentar a versão em `js/layout-v2.js` (`SIR_APP_VERSION`) e no `sw.js` (`CACHE_NAME`),
+6. A cada mudança: aumentar a versão em `js/layout-v2.js` (`SIR_APP_VERSION`) e no `sw.js` (`CACHE_NAME`),
    sempre com o mesmo número.
-6. As duas versões estão no mesmo endereço de site, então compartilham as preferências salvas no aparelho
+7. As duas versões estão no mesmo endereço de site, então compartilham as preferências salvas no aparelho
    (localStorage) e a chave de acesso. Mudanças no formato de dados salvos precisam continuar lendo o formato antigo.
 
 ## Outras regras do usuário
@@ -29,7 +30,7 @@
 - Se o usuário não aprovar uma versão, oferecer voltar para até 5 versões anteriores (a imediatamente anterior primeiro).
 
 ## Revisão automática por agentes (desde a v78)
-Depois de cada alteração em `backup/` e ANTES de enviar ao GitHub, rodar os agentes de revisão **sem esperar o usuário pedir**.
+Depois de cada alteração em `src/` e ANTES de enviar ao GitHub, rodar os agentes de revisão **sem esperar o usuário pedir**.
 As definições ficam em `.claude/agents/`. Rodar em paralelo os que se aplicam:
 
 | Quando | Agente | Skills que ele usa |

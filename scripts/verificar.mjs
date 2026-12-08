@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* ══════════════════════════════════════════════════════════════
    Verificação do SIR Dashboard antes de publicar (v176)
-   Uso:  node scripts/verificar.mjs            → confere a backup/
+   Uso:  node scripts/verificar.mjs            → confere a backup/ (gerada a partir de src/)
          node scripts/verificar.mjs --raiz     → confere a principal (raiz)
    Sai com código 1 se houver ERRO; AVISO não bloqueia.
    Sem dependências: só Node 18+.
@@ -33,7 +33,7 @@ function arquivos(dir, filtro, fora = []) {
   }
   return out;
 }
-const FORA = ['backup', 'assets/vendor', 'worker', 'node_modules', '.git', 'docs', 'scripts', 'ots', 'teste-2fa'];
+const FORA = ['backup', 'src', 'assets/vendor', 'worker', 'node_modules', '.git', 'docs', 'scripts', 'ots', 'teste-2fa'];
 
 /* 1. Sintaxe de todos os .js */
 const jss = arquivos(join(ALVO, 'js'), n => n.endsWith('.js')).concat(existsSync(join(ALVO, 'sw.js')) ? ['sw.js'] : []);

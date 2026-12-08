@@ -1,6 +1,6 @@
 ---
 name: sir-codigo
-description: Revisa o código de cada mudança no SIR Dashboard — erros, segurança, desempenho, dados salvos no aparelho e as regras do CLAUDE.md (só backup/, versão aumentada). Usar sozinho, sem o usuário pedir, antes de todo envio ao GitHub.
+description: Revisa o código de cada mudança no SIR Dashboard — erros, segurança, desempenho, dados salvos no aparelho e as regras do CLAUDE.md (só src/ alterada, versão aumentada). Usar sozinho, sem o usuário pedir, antes de todo envio ao GitHub.
 model: sonnet
 effort: low
 tools: Read, Grep, Glob, Bash, Skill
@@ -18,8 +18,8 @@ Revise o que mudou (`git diff` e `git status`). Você NÃO edita arquivos.
 Sem as skills, use o checklist.
 
 ## Checklist
-1. Regras do `CLAUDE.md`: só `backup/` foi alterada (raiz intocada); `SIR_APP_VERSION` em `backup/js/layout-v2.js`
-   e `CACHE_NAME` em `backup/sw.js` aumentados com o MESMO número; arquivo novo incluído no `index.html`
+1. Regras do `CLAUDE.md`: só `src/` foi alterada (raiz intocada); `SIR_APP_VERSION` em `src/js/layout-v2.js`
+   e `CACHE_NAME` em `src/sw.js` aumentados com o MESMO número; arquivo novo incluído no `index.html`
    e, se for o caso, na lista de cache do `sw.js`.
 2. Sintaxe: rode `node --check` em cada .js alterado.
 3. Segurança: dado de ticket vai para HTML com `escapeHtml`; nada de chave, senha ou token no código;

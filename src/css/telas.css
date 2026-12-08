@@ -1,0 +1,229 @@
+/* ══ Boas práticas para cada tipo de tela (v147) ═══════════════════════════════
+   Carregado por último. Completa o que já existe em mobile.css / rec-fhd.css:
+   1. Base para todas as telas (sem rolagem lateral, textos longos quebram,
+      mídia não estoura, alturas com dvh em vez de vh).
+   2. Telefone pequeno e tela externa de dobrável (até 320px).
+   3. Telefone deitado (pouca altura).
+   4. Tablet e dobrável aberto (quase quadrado, 600–1100px).
+   5. Dobrável com dobra/duas telas (Surface Duo, Galaxy Fold em modo livro).
+   6. Notebook com pouca altura (768px ou menos).
+   7. Telas grandes, monitores 2K/4K e televisores (ampliação automática).
+   8. Controle remoto / sem mouse (foco bem visível).
+   ════════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Base ─────────────────────────────────────────────────────────────── */
+html { overflow-x: clip; }
+img, video, iframe { max-width: 100%; }
+img, video { height: auto; }
+.data-table td, .inbox-entries, .ql-cards-area, .scripts-grid, .historico-list { overflow-wrap: anywhere; }
+.page-shell > *, .v2-dash-col > * { min-width: 0; }   /* filhos de grade não empurram a largura */
+.modal-body, .ql-cards-area, .historico-list, .scripts-grid, .torpedo-list {
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+}
+/* janelas com altura fixa em vh (no próprio HTML) passam a usar dvh:
+   no celular a barra do navegador não corta mais o fim da janela */
+@supports (height: 100dvh) {
+  .modal-content[style*="max-height:90vh"] { max-height: 90dvh !important; }
+  .modal-content[style*="max-height:84vh"] { max-height: 84dvh !important; }
+  .modal-content[style*="max-height:82vh"] { max-height: 82dvh !important; }
+}
+/* aparelhos com recorte (notch) deitados: nada fica atrás do recorte */
+.modal-overlay {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* ── 2. Telefone pequeno / tela externa de dobrável (≤ 320px) ─────────────── */
+@media (max-width: 320px) {
+  header, body.layout-v2 header { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+  body.layout-v2 .page-shell, .page-shell { padding-left: 8px !important; padding-right: 8px !important; }
+  .header-actions, .footer-ctrls { flex-wrap: wrap; gap: 4px; }
+  .btn-settings-areas { font-size: 12px; padding-left: 8px; padding-right: 8px; }
+  #last-update, .page-footer .footer-brand { display: none !important; }   /* informação secundária some para caber */
+  .hdr-scope { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+  .hdr-scope-opt:not(.on) { display: none; }   /* mostra só o escopo escolhido; os outros abrem no toque */
+  .hdr-scope-opt { min-width: 0; max-width: 100%; }
+  .hdr-scope-opt span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .modal-header { flex-wrap: wrap; gap: 6px; }
+  .modal-tools { flex-wrap: wrap; }
+}
+
+/* ── 3. Telefone deitado (pouca altura) ──────────────────────────────────── */
+@media (orientation: landscape) and (max-height: 480px) and (pointer: coarse) {
+  body.layout-v2 .inbox-section { max-height: 70dvh; }
+  .modal-content { max-height: 100dvh !important; }
+  .timer-float { max-height: 90dvh; overflow: auto; }
+}
+
+/* ── 4. Tablet e dobrável aberto ─────────────────────────────────────────────
+   Já cobertos por layout-v2.css / mobile.css (inbox embaixo da barra até 1100px,
+   alvos de toque de 44px com dedo). Aqui só: tela quase quadrada em pé não
+   deixa a caixa de Novas Entradas tomar meia tela. */
+@media (min-width: 600px) and (max-width: 1100px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 5/4) {
+  body.layout-v2 .inbox-section { max-height: min(320px, 38dvh); }
+}
+/* tablet / dobrável aberto: totais (RRE, Capital, Interior, ES) em 2×2 em vez de
+   fileira com rolagem — assim QUAL não fica cortado ("QU…") nem o ES escondido;
+   e o mapa com altura fixa (não toma a tela) */
+@media (min-width: 641px) and (max-width: 1100px) {
+  html body.layout-v2 .v2-kpis:not(.v2-kpis-mine) { flex-wrap: wrap !important; overflow-x: visible !important; }
+  html body.layout-v2 .v2-kpis:not(.v2-kpis-mine) > .v2-kpi { flex: 1 1 calc(50% - 10px) !important; min-width: 0 !important; }
+  body.layout-v2 .mapa-calor .mp-map { height: min(300px, 34dvh) !important; flex: none !important; }
+  body.layout-v2 .v2-side .mapa-calor { flex: none !important; min-height: 0 !important; }
+}
+
+/* ── 5. Dobrável com dobra no meio (duas telas lado a lado) ──────────────────
+   O painel fica na tela da esquerda e as Novas Entradas na da direita,
+   sem nada embaixo da dobra. As janelas abrem inteiras na tela da esquerda. */
+@media (horizontal-viewport-segments: 2) {
+  body.layout-v2 .page-shell {
+    display: grid !important;
+    grid-template-areas: "bar inbox" "dash inbox";
+    grid-template-rows: auto 1fr;
+    --v2-sidebar: calc(env(viewport-segment-width 1 0) - 16px);
+    grid-template-columns: calc(env(viewport-segment-width 0 0) - 16px) var(--v2-sidebar);
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 16px);
+    padding-left: 8px; padding-right: 8px;
+  }
+  body.layout-v2 .inbox-section { position: sticky; top: 8px; max-height: calc(100dvh - 120px); }
+  .modal-overlay { justify-content: flex-start; }
+  .modal-content { max-width: env(viewport-segment-width 0 0) !important; width: env(viewport-segment-width 0 0); }
+}
+/* dobra na horizontal (meio aberto, tipo notebook): janelas ficam na parte de cima */
+@media (vertical-viewport-segments: 2) {
+  .modal-overlay { align-items: flex-start; }
+  .modal-content { max-height: env(viewport-segment-height 0 0) !important; }
+}
+
+/* ── 6. Notebook com pouca altura (1366×768, 1280×720…) ──────────────────── */
+@media (min-width: 1101px) and (max-height: 768px) {
+  .modal-content { max-height: 94dvh !important; }
+  .warning-toast { max-width: 420px; }
+}
+
+/* ── 7. Telas grandes, 2K, 4K e TV ───────────────────────────────────────────
+   Em tela muito larga tudo ficaria miúdo para quem olha de longe.
+   A página é ampliada por igual (textos, botões e janelas). O mapa é
+   desfeito da ampliação para o arraste e o zoom dele continuarem certos. */
+@media (min-width: 2200px) { html { --tela-zoom: 1.25; } }
+@media (min-width: 3000px) { html { --tela-zoom: 1.6; } }
+@media (min-width: 2200px) {
+  body { zoom: var(--tela-zoom); }
+  .leaflet-container { zoom: calc(1 / var(--tela-zoom)); }
+}
+
+/* ── 8. Controle remoto da TV / sem mouse nem toque ──────────────────────── */
+@media (pointer: none) {
+  :focus-visible { outline: 3px solid var(--accent, #4da3ff) !important; outline-offset: 3px; }
+  button, [role="button"], a { min-height: 44px; }
+}
+
+/* ── v161: sobreposições e cortes ── */
+/* caixa vazia no destaque: o letreiro desligado aparecia mesmo com [hidden] */
+.nf-ticker[hidden] { display: none !important; }
+/* o aviso "Atenção" não cobre janela nem menu aberto (aparece só sobre o painel) */
+body:has(.modal-overlay.active) #warning-toast,
+body.app-menu-open #warning-toast { display: none; }
+@media (max-width: 640px) {
+  /* título à esquerda e botões na mesma linha, com o × no canto */
+  #nodes-modal .modal-header, #historico-modal .modal-header { flex-wrap: nowrap; align-items: center; }
+  #nodes-modal .modal-title, #historico-modal .modal-title { flex: 1 1 auto; min-width: 0; }
+  #nodes-modal .modal-tools, #historico-modal .modal-tools { flex: 0 0 auto; flex-wrap: nowrap; margin-left: auto; }
+}
+@media (max-width: 420px) {
+  #historico-modal .btn-historico-export { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+  .pg-modal-hd { position: relative; padding-right: 60px; }
+  .pg-modal-hd #pg-m-close { position: absolute; top: 10px; right: 10px; }
+}
+@media (max-width: 360px) {
+  /* telas estreitas: título da lista inteiro, abas rolando e login do SIR sem estourar */
+  #modal-overlay .modal-header .modal-title-group::before { display: none; }
+  #modal-overlay .modal-header .modal-title-group { min-width: 0; }
+  #modal-overlay .modal-title, #modal-overlay .modal-title .mt-sub { white-space: normal; overflow-wrap: anywhere; font-size: 13px; }
+  #modal-overlay .list-tabs { overflow-x: auto; max-width: 100%; }
+  #modal-overlay .list-tabs button { flex: 0 0 auto; padding-left: 8px; padding-right: 8px; font-size: 12px; }
+  .sv-login-wrap { grid-template-columns: minmax(0, 1fr); padding-left: 10px; padding-right: 10px; }
+  .sv-login-card { min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; padding-left: 14px; padding-right: 14px; }
+}
+@media (max-width: 360px) {
+  /* só o 📍: o texto empurrava o botão para fora do alinhamento do cartão */
+  #modal-overlay .btn-ev-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* ══ v162 — Card principal (Hero) compacto: ~25–30% menos altura, mesmas informações ══ */
+html.rec-netflix body.layout-v2 .nf-hero { padding: 12px 14px; gap: 8px; }
+html.rec-netflix body.layout-v2 .nf-hero-grid { gap: 8px 18px; }
+html.rec-netflix .nf-hero-main { gap: 6px; }
+html.rec-netflix .nf-eyebrow { gap: 5px 6px; font-size: 10.5px; letter-spacing: 1.2px; }
+html.rec-netflix .nf-n-mark { width: 16px; height: 16px; font-size: 12px; }
+html.rec-netflix .nf-live-pill { padding: 1px 6px; font-size: 10px; }
+html.rec-netflix .nf-clima-slot { margin-left: 0; }
+html.rec-netflix .nf-clima { min-height: 24px; padding: 1px 9px; font-size: 11.5px; }
+html.rec-netflix .nf-hero-title { font-size: clamp(21px, 2.1vw, 30px); line-height: 1.06; }
+html.rec-netflix .nf-hero-sub { font-size: 12px; line-height: 1.3; }
+/* RAL e REC lado a lado, juntos à esquerda, com divisória (v166: sem esticar pela largura do hero) */
+html.rec-netflix .nf-hero-sla { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 0; align-items: center; }
+html.rec-netflix .nf-hero-sla .nf-sla-item { min-width: 0; gap: 8px; padding: 0 16px; }
+html.rec-netflix .nf-hero-sla .nf-sla-item:first-child { padding-left: 0; }
+html.rec-netflix .nf-hero-sla .nf-sla-item + .nf-sla-item { border-left: 1px solid var(--line-strong); }
+html.rec-netflix .nf-sla-pct { font-size: 20px; line-height: 1; }
+html.rec-netflix .nf-sla-txt b { font-size: 11.5px; }
+html.rec-netflix .nf-sla-txt small { font-size: 10.5px; }
+/* indicadores e alertas: chips compactos (cores por criticidade mantidas) */
+html.rec-netflix .nf-hero-meta { gap: 5px 6px; font-size: 12px; }
+html.rec-netflix .nf-tag { padding: 1px 6px; font-size: 10.5px; border-radius: 999px; }
+html.rec-netflix .nf-hero-actions { gap: 6px; margin-top: 0; }
+html.rec-netflix .nf-hero-primary { gap: 8px; }
+html.rec-netflix .nf-hero-chips { gap: 6px; }
+html.rec-netflix .nf-btn-play, html.rec-netflix .nf-btn-info { min-height: 42px; }
+html.rec-netflix .nf-chip { min-height: 40px; }
+html.rec-netflix .nf-hero-top { padding: 8px 10px; gap: 5px; }
+html.rec-netflix .nf-top-list { gap: 6px; }
+html.rec-netflix .nf-top-item { padding: 4px 8px; gap: 8px; }
+html.rec-netflix .nf-top-rank { font-size: 19px; }
+html.rec-netflix .nf-ticker { min-height: 40px; }
+html.rec-netflix .nf-tk-label, html.rec-netflix .nf-tk-pause { min-height: 40px; }
+
+@media (max-width: 640px) {
+  html.rec-netflix body.layout-v2 .nf-hero { padding: 12px; gap: 8px; }
+  html.rec-netflix .nf-hero-main { gap: 6px; }
+  html.rec-netflix .nf-hero-title { font-size: 20px; }
+  html.rec-netflix .nf-hero-sub { font-size: 11.5px; }
+  html.rec-netflix .nf-hero-meta { gap: 5px; }
+  html.rec-netflix .nf-hero-actions { gap: 6px; margin-top: 0; }
+  html.rec-netflix .nf-btn-play, html.rec-netflix .nf-btn-info { min-height: 42px; font-size: 13px; padding: 0 8px; }
+  /* Minhas Áreas e Buscar: linha secundária, lado a lado */
+  html.rec-netflix .nf-hero-chips { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; margin: 0; padding: 0; gap: 6px; }
+  html.rec-netflix .nf-chip { min-height: 40px; padding: 0 10px; font-size: 12.5px; border-radius: 999px; }
+  html.rec-netflix .nf-hero-top { padding: 8px 8px 6px; gap: 4px; }
+  html.rec-netflix .nf-top-item { min-width: 150px; min-height: 40px; }
+  html.rec-netflix .nf-ticker { min-height: 40px; }
+  html.rec-netflix .nf-tk-label, html.rec-netflix .nf-tk-pause { min-height: 40px; }
+}
+@media (max-width: 360px) {
+  html.rec-netflix .nf-hero-title { font-size: 18.5px; }
+  html.rec-netflix .nf-sla-pct { font-size: 17px; }
+  html.rec-netflix .nf-hero-sla .nf-sla-item { padding: 0 6px; gap: 6px; }
+}
+
+/* v162 (2): clima junto dos chips; eyebrow numa linha só; bloco "em alta" sem moldura extra */
+html.rec-netflix .nf-eyebrow { flex-wrap: nowrap; }
+html.rec-netflix .nf-eyebrow > span:nth-child(2) { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.rec-netflix .nf-live-pill { flex: none; }
+html.rec-netflix .nf-hero-meta .nf-clima-slot { margin: 0; }
+html.rec-netflix .nf-hero-meta .nf-clima { min-height: 22px; padding: 1px 8px; font-size: 11px; max-width: 100%; }
+html.rec-netflix .nf-hero-meta .nf-clima-city { max-width: 120px; }
+@media (max-width: 640px) {
+  html.rec-netflix body.layout-v2 .nf-hero { gap: 6px; padding: 12px; }
+  html.rec-netflix body.layout-v2 .nf-hero-grid { gap: 6px; }
+  html.rec-netflix .nf-hero-main { gap: 5px; }
+  html.rec-netflix .nf-eyebrow { font-size: 9.5px; letter-spacing: .8px; }
+  html.rec-netflix .nf-hero-top { padding: 6px 0 0; background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; gap: 4px; }
+  html.rec-netflix .nf-top-hd { font-size: 10px; letter-spacing: 1px; }
+  html.rec-netflix .nf-top-item { min-height: 40px; padding: 3px 8px; }
+}
+
+/* v163: Usuários e acessos — as abas (Pendentes, Equipe, Convidar…) eram espremidas até sumir */
+.us-box > .modal-header { flex: none; }
+.us-box > .us-abas { flex: none; min-height: 44px; align-items: stretch; flex-wrap: nowrap; }
+.us-box > .us-abas button { flex: none; }
+.us-box > .us-corpo { flex: 1 1 auto; min-height: 0; }

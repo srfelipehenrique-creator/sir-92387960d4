@@ -1,0 +1,563 @@
+/* ══════════════════════════════════════════════════════════════
+   Visual Netflix (v93) — Hero Billboard ao vivo + atalhos rápidos
+   Só aparece com a chave "Visual Netflix" ligada (css/rec-netflix.css).
+   - Não altera nem substitui nenhuma função existente do painel:
+     apenas lê modalData / getUserSavedAreas / calcSla e chama os
+     próprios handlers reais (openModal, openTorpedos, openMascaras…).
+   - Atualiza a cada renderização do painel e troca de escopo.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  const ligado = () => typeof SirRecursos === 'undefined' || SirRecursos.ativo('netflix');
+
+  /* v154 — no computador o Hero ocupa a largura toda e o bloco da direita
+     (medidores + Novas Entradas, que o Hero já mostra) sai da tela.
+     A lista completa abre por cima, pelo "Ver todas" / "Novas entradas". */
+  const MQ_PC = window.matchMedia ? matchMedia('(min-width: 1101px)') : null;
+  const MQ_DOBRA = window.matchMedia ? matchMedia('(horizontal-viewport-segments: 2)') : null;   /* dobrável aberto: mantém a lista na 2ª tela */
+  let _voltaFoco = null;
+  function posicionarHero(el) {
+    const largo = !!(MQ_PC && MQ_PC.matches) && !(MQ_DOBRA && MQ_DOBRA.matches) && ligado() && !!el && !el.hidden;
+    document.body.classList.toggle('nf-hero-largo', largo);
+    if (!largo) fecharEntradas();
+    if (!el) return;
+    const shell = document.querySelector('.page-shell');
+    const col = document.querySelector('.v2-dash-col');
+    const grid = document.getElementById('main-grid');
+    if (largo && shell && el.parentNode !== shell) shell.insertBefore(el, shell.firstChild);
+    else if (!largo && col && grid && grid.parentNode === col && el.parentNode !== col) col.insertBefore(el, grid);
+    if (typeof sirFitTela === 'function') sirFitTela();
+  }
+  function _botaoFechar(sec) {
+    if (sec.querySelector('.nf-inbox-fechar')) return;
+    const alvo = sec.querySelector('.inbox-header > div:last-child') || sec;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'nf-inbox-fechar'; b.textContent = '×';
+    b.title = 'Fechar'; b.setAttribute('aria-label', 'Fechar novas entradas');
+    b.addEventListener('click', fecharEntradas);
+    alvo.appendChild(b);
+  }
+  function abrirEntradas(origem) {
+    const sec = document.getElementById('inbox-section');
+    if (!sec) return;
+    if (typeof setInboxBodyVisible === 'function') setInboxBodyVisible(true);
+    if (!document.body.classList.contains('nf-hero-largo')) {
+      sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (!document.body.classList.contains('nf-entradas-aberto')) _voltaFoco = origem || document.activeElement;
+    _botaoFechar(sec);
+    sec.setAttribute('role', 'dialog');
+    sec.setAttribute('aria-label', 'Novas entradas');
+    document.body.classList.add('nf-entradas-aberto');
+    const b = sec.querySelector('.nf-inbox-fechar');
+    if (b) b.focus({ preventScroll: true });
+  }
+  function fecharEntradas() {
+    if (!document.body.classList.contains('nf-entradas-aberto')) return;
+    document.body.classList.remove('nf-entradas-aberto');
+    const sec = document.getElementById('inbox-section');
+    if (sec) { sec.removeAttribute('role'); sec.removeAttribute('aria-label'); }
+    if (_voltaFoco && document.contains(_voltaFoco) && _voltaFoco.offsetParent) _voltaFoco.focus({ preventScroll: true });
+    _voltaFoco = null;
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !document.body.classList.contains('nf-entradas-aberto')) return;
+    /* com uma janela aberta por cima (ex.: ticket aberto pela lista), o Esc fecha só ela */
+    if (!document.querySelector('.modal-overlay.active')) fecharEntradas();
+  });
+  document.addEventListener('pointerdown', e => {
+    if (!document.body.classList.contains('nf-entradas-aberto')) return;
+    const sec = document.getElementById('inbox-section');
+    if (sec && !sec.contains(e.target) && !e.target.closest('[data-nf-act="inbox"], .modal-overlay, .nt-card')) fecharEntradas();
+  }, true);
+  [MQ_PC, MQ_DOBRA].forEach(mq => { if (mq && mq.addEventListener) mq.addEventListener('change', () => posicionarHero(document.getElementById('nf-hero'))); });
+
+  function esc(s) {
+    return typeof escapeHtml === 'function'
+      ? escapeHtml(s)
+      : String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  function calcularResumo() {
+    const areas = typeof getUserSavedAreas === 'function' ? getUserSavedAreas() : [];
+    const hasMine = Array.isArray(areas) && areas.length > 0;
+    const scope = hasMine && typeof getV2Scope === 'function' ? getV2Scope() : 'all';
+    const baseKey = scope === 'mine' ? 'MY_AREAS_V2' : 'ALL';
+
+    const ralList = ((typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral[baseKey]) || []).filter(it => !it.assoc && !it.ralMae);
+    const recList = (typeof modalData !== 'undefined' && modalData && modalData.rec && modalData.rec[baseKey]) || [];
+    const qualList = (typeof modalData !== 'undefined' && modalData && modalData.ral && modalData.ral['Q:' + baseKey]) || [];
+
+    let totalSla = 0, noPrazo = 0, vence30 = 0, fora = 0;
+    /* v150: "no prazo agora" separado por tipo (RAL 6h / REC 4h) para o descritivo do Hero */
+    const slaRal = { tot: 0, ok: 0 }, slaRec = { tot: 0, ok: 0 };
+    const contar = (list, isRal) => {
+      if (typeof calcSla !== 'function') return;
+      const acc = isRal ? slaRal : slaRec;
+      for (const it of list) {
+        const s = calcSla(it.abertura, isRal);
+        if (!s) continue;
+        totalSla++; acc.tot++;
+        if (s.remaining > 0) {
+          noPrazo++; acc.ok++;
+          if (s.remaining <= 30 * 60000) vence30++;
+        } else {
+          fora++;
+        }
+      }
+    };
+    contar(ralList, true);
+    contar(recList, false);
+
+    /* Ranking "Em alta agora": CFs com mais tickets abertos no escopo atual */
+    const porCf = [];
+    if (typeof REGIONS !== 'undefined' && typeof modalData !== 'undefined' && modalData) {
+      for (const cfs of Object.values(REGIONS)) {
+        for (const cf of Object.keys(cfs)) {
+          if (scope === 'mine' && !areas.includes(cf)) continue;
+          const r = ((modalData.ral && modalData.ral[cf]) || []).filter(it => !it.assoc && !it.ralMae).length;
+          const c = (modalData.rec && modalData.rec[cf] || []).length;
+          if (r + c > 0) {
+            porCf.push({
+              cf,
+              nome: (typeof CF_NAMES !== 'undefined' && CF_NAMES[cf]) || '',
+              ral: r,
+              rec: c,
+              total: r + c,
+              crit: r >= 10 || c >= 10
+            });
+          }
+        }
+      }
+    }
+    porCf.sort((a, b) => (b.crit - a.crit) || (b.ral - a.ral) || (b.total - a.total));
+
+    const novas = parseInt((document.getElementById('inbox-count') || {}).textContent, 10) || 0;
+    const pct = totalSla > 0 ? Math.round((noPrazo / totalSla) * 100) : 100;
+
+    /* v150: novas entradas (as mesmas de "Novas Entradas") para o letreiro do Hero */
+    const entradas = (typeof appState !== 'undefined' && Array.isArray(appState.inboxItems) ? appState.inboxItems : [])
+      .map(it => ({
+        tk: it.typeKey,
+        ticket: it.ticket || 'N/D',
+        sub: it.typeKey === 'ral'
+          ? (it.designacao && it.designacao !== 'N/D' ? it.designacao : (it.extra || ''))
+          : (it.extra && it.extra !== 'N/D' ? it.extra : (it.designacao || '')),
+        cf: it.cfOrigem || ''
+      }));
+
+    return {
+      scope, baseKey,
+      ral: ralList.length, rec: recList.length, qual: qualList.length,
+      totalSla, pct, vence30, fora, novas,
+      slaRal, slaRec, entradas,
+      top: porCf.slice(0, 3)
+    };
+  }
+
+  function garantirHero() {
+    let el = document.getElementById('nf-hero');
+    if (el) {   /* já existe: garante os dois filhos fixos (DOM antigo em cache) */
+      if (!document.getElementById('nf-hero-grid')) {
+        const g = document.createElement('div'); g.id = 'nf-hero-grid'; g.className = 'nf-hero-grid';
+        while (el.firstChild) g.appendChild(el.firstChild);
+        el.appendChild(g);
+      }
+      if (!document.getElementById('nf-ticker')) {
+        const t = document.createElement('div'); t.id = 'nf-ticker'; t.className = 'nf-ticker'; t.hidden = true;
+        el.appendChild(t);
+      }
+      return el;
+    }
+    const col = document.querySelector('.v2-dash-col');
+    const grid = document.getElementById('main-grid');
+    if (!col || !grid) return null;
+    el = document.createElement('section');
+    el.id = 'nf-hero';
+    el.className = 'nf-hero';
+    el.setAttribute('aria-label', 'Destaque operacional ao vivo');
+    col.insertBefore(el, grid);
+
+    /* v150: dois filhos fixos — a grade (refeita a cada atualização) e o letreiro
+       de novas entradas (atualizado à parte, para o movimento não reiniciar). */
+    const gridWrap = document.createElement('div');
+    gridWrap.id = 'nf-hero-grid';
+    gridWrap.className = 'nf-hero-grid';
+    const ticker = document.createElement('div');
+    ticker.id = 'nf-ticker';
+    ticker.className = 'nf-ticker';
+    ticker.hidden = true;
+    el.appendChild(gridWrap);
+    el.appendChild(ticker);
+
+    /* Delegação única de cliques no Hero (sem duplicar ouvintes a cada atualização) */
+    el.addEventListener('click', e => {
+      const btn = e.target.closest('[data-nf-act]');
+      if (!btn) return;
+      const act = btn.dataset.nfAct;
+      try {
+        if (act === 'open-modal') {
+          const key = btn.dataset.nfKey || 'ALL';
+          const isRal = btn.dataset.nfRal !== '0';
+          const title = btn.dataset.nfTitle || 'Chamados';
+          if (typeof openModal === 'function') openModal(key, isRal, title);
+        } else if (act === 'tk-onoff') {
+          const p = tkPref(); p.on = !p.on; tkSalvar(p);
+          if (!p.on) { const bx = document.getElementById('nf-ticker'); if (bx) bx.classList.remove('nf-tk-paused'); }
+          tkRedesenhar('tk-onoff');
+        } else if (act === 'tk-vel') {
+          const p = tkPref(); const i = TK_VEL.findIndex(v => v.k === p.vel);
+          p.vel = TK_VEL[(i + 1) % TK_VEL.length].k; tkSalvar(p); tkRedesenhar('tk-vel');
+        } else if (act === 'tk-toggle') {
+          const box = document.getElementById('nf-ticker');
+          if (box) {
+            const p = box.classList.toggle('nf-tk-paused');
+            btn.setAttribute('aria-pressed', p);
+            btn.textContent = p ? '▶' : '⏸';
+            const lbl = p ? 'Retomar o letreiro' : 'Pausar o letreiro';
+            btn.title = lbl; btn.setAttribute('aria-label', lbl);
+          }
+        }
+        else if (act === 'enderecos' && typeof openNodes === 'function') openNodes();
+        else if (act === 'torpedos' && typeof openTorpedos === 'function') openTorpedos();
+        else if (act === 'mascaras' && typeof openMascaras === 'function') openMascaras();
+        else if (act === 'scripts' && typeof openScripts === 'function') openScripts();
+        else if (act === 'siglas' && typeof openSiglas === 'function') openSiglas();
+        else if (act === 'areas' && typeof openSettings === 'function') openSettings();
+        else if (act === 'inbox') {
+          abrirEntradas(btn);
+        }
+        else if (act === 'buscar') {
+          const cmdBtn = document.getElementById('btn-cmd');
+          if (cmdBtn) cmdBtn.click();
+          else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+        }
+        else if (act === 'clima' && typeof SirClima !== 'undefined') {
+          SirClima.atualizar();
+        }
+      } catch (err) { console.warn('netflix act', err); }
+    });
+    return el;
+  }
+
+  function renderHero() {
+    const existing = document.getElementById('nf-hero');
+    if (typeof sirPreviaAplicar === 'function') sirPreviaAplicar();
+    if (!ligado()) {
+      if (existing) existing.hidden = true;
+      posicionarHero(existing);
+      return;
+    }
+    const el = garantirHero();
+    if (!el) return;
+    el.hidden = false;
+    posicionarHero(el);
+
+    const d = calcularResumo();
+    const critico = d.top[0] && d.top[0].crit;
+    el.classList.toggle('nf-hero-crit', !!(critico || d.fora > 0));
+
+    const escopoLbl = d.scope === 'mine' ? 'MINHAS ÁREAS' : 'TODAS AS ÁREAS';
+    const titulo = critico
+      ? `Destaque crítico: ${d.top[0].cf} · ${d.top[0].ral} RAL e ${d.top[0].rec} REC`
+      : (d.ral + d.rec > 0
+          ? `${d.ral} RAL · ${d.rec} REC em tela`
+          : 'Operação estável · nenhum chamado aberto');
+
+    const sub = critico
+      ? `${d.top[0].nome ? d.top[0].nome + ' — ' : ''}${d.ral} RAL e ${d.rec} REC no total (${escopoLbl.toLowerCase()}).`
+      : `Acompanhamento em tempo real do COP REDE Fibra RJ/ES (${escopoLbl.toLowerCase()}).`;
+
+    const matchCls = d.pct < 75 ? 'crit' : d.pct < 90 ? 'warn' : '';
+    const matchTxt = d.totalSla > 0 ? `${d.pct}% no prazo` : 'Sem prazo ativo';
+
+    /* v150: "no prazo agora" por tipo (igual aos medidores), dentro do descritivo */
+    const slaItem = (nome, prazo, c) => {
+      if (!c.tot) return '';
+      const pc = Math.round(c.ok / c.tot * 100);
+      const cls = pc >= 90 ? 'ok' : pc >= 60 ? 'warn' : 'crit';
+      return `<span class="nf-sla-item">
+        <span class="nf-sla-pct nf-sla-${cls}">${pc}%</span>
+        <span class="nf-sla-txt"><b>${nome} no prazo</b><small>${c.ok} de ${c.tot} · prazo ${prazo}</small></span>
+      </span>`;
+    };
+    const slaHTML = (d.slaRal.tot || d.slaRec.tot)
+      ? `<div class="nf-hero-sla" aria-label="Tickets no prazo agora">
+           ${slaItem('RAL', '6h', d.slaRal)}${slaItem('REC', '4h', d.slaRec)}
+         </div>`
+      : '';
+
+    /* Botão principal: abre a área crítica ou a lista principal do escopo */
+    const playKey = critico ? d.top[0].cf : d.baseKey;
+    const playIsRal = critico ? (d.top[0].ral >= d.top[0].rec) : (d.ral > 0 || d.rec === 0);
+    const playTitle = critico
+      ? (typeof listTitle === 'function' ? listTitle(playIsRal ? 'ral' : 'rec', playKey) : `${playIsRal ? 'RAL' : 'REC'} · ${playKey}`)
+      : (typeof listTitle === 'function' ? listTitle(playIsRal ? 'ral' : 'rec', playKey) : `${playIsRal ? 'RAL' : 'REC'} · ${escopoLbl}`);
+    const playLabel = critico ? `Abrir ${d.top[0].cf}` : `Ver ${playIsRal ? 'RAL' : 'REC'}`;
+
+    const topHTML = d.top.length
+      ? d.top.map((item, idx) => {
+          const isRal = item.ral >= item.rec;
+          const tit = typeof listTitle === 'function'
+            ? listTitle(isRal ? 'ral' : 'rec', item.cf)
+            : `${isRal ? 'RAL' : 'REC'} · ${item.cf}`;
+          return `<button type="button" class="nf-top-item" data-nf-act="open-modal" data-nf-key="${esc(item.cf)}" data-nf-ral="${isRal ? '1' : '0'}" data-nf-title="${esc(tit)}" title="Abrir tickets de ${esc(item.cf)}">
+            <span class="nf-top-rank" aria-hidden="true">${idx + 1}</span>
+            <span class="nf-top-info">
+              <span class="nf-top-cf">${esc(item.cf)}</span>
+              <span class="nf-top-name">${esc(item.nome || 'Centro de Fusão')}</span>
+            </span>
+            <span class="nf-top-nums"><span class="${item.ral >= 10 ? 'crit' : ''}">${item.ral}</span>/<span class="${item.rec >= 10 ? 'crit' : ''}">${item.rec}</span></span>
+          </button>`;
+        }).join('')
+      : '<div class="nf-top-empty">Nenhuma área com tickets no momento.</div>';
+
+    const climaHTML = typeof SirClima !== 'undefined' ? SirClima.renderPillHTML() : '';
+
+    const gridWrap = document.getElementById('nf-hero-grid') || el;
+    gridWrap.innerHTML = `
+      <div class="nf-hero-main">
+        <div class="nf-eyebrow">
+          <span class="nf-n-mark" aria-hidden="true">S</span>
+          <span>COP REDE FIBRA · ${esc(escopoLbl)}</span>
+          <span class="nf-live-pill">AO VIVO</span>
+        </div>
+        <h2 class="nf-hero-title">${esc(titulo)}</h2>
+        <p class="nf-hero-sub">${esc(sub)}</p>
+        ${slaHTML}
+        <div class="nf-hero-meta">
+          <span id="nf-clima-slot" class="nf-clima-slot">${climaHTML}</span>
+          <span class="nf-match ${matchCls}">${esc(matchTxt)}</span>
+          <span class="nf-tag">RAL 6H</span>
+          <span class="nf-tag">REC 4H</span>
+          ${d.qual > 0 ? `<span class="nf-tag">${d.qual} QUAL</span>` : ''}
+          ${d.vence30 > 0 ? `<span class="nf-tag warn">${d.vence30} vencem &lt; 30m</span>` : ''}
+          ${d.fora > 0 ? `<span class="nf-tag crit">${d.fora} fora do prazo</span>` : ''}
+          ${d.novas > 0 ? `<button type="button" class="nf-tag crit" data-nf-act="inbox" title="Abrir Novas Entradas">${d.novas} nova${d.novas > 1 ? 's' : ''}</button>` : ''}
+        </div>
+        <div class="nf-hero-actions">
+          <div class="nf-hero-primary">
+            <button type="button" class="nf-btn-play" data-nf-act="open-modal" data-nf-key="${esc(playKey)}" data-nf-ral="${playIsRal ? '1' : '0'}" data-nf-title="${esc(playTitle)}">
+              <span aria-hidden="true">▶</span> ${esc(playLabel)}
+            </button>
+            <button type="button" class="nf-btn-info" data-nf-act="enderecos" title="Endereços de node (o mesmo do menu)">
+              <span aria-hidden="true">📍</span> Endereços
+            </button>
+          </div>
+          <div class="nf-hero-chips" aria-label="Atalhos rápidos">
+            <button type="button" class="nf-chip" data-nf-act="areas">Minhas Áreas</button>
+            <button type="button" class="nf-chip" data-nf-act="buscar">Buscar</button>
+          </div>
+        </div>
+      </div>
+      <div class="nf-hero-top" aria-label="Áreas com mais chamados agora">
+        <div class="nf-top-hd"><span>Em alta agora</span><b>TOP ${Math.max(1, d.top.length)}</b></div>
+        <div class="nf-top-list">${topHTML}</div>
+      </div>`;
+
+    renderTicker(d.entradas);
+  }
+
+  /* ── v150: Letreiro das novas entradas (corre da direita para a esquerda) ──
+     Atualizado só quando a lista muda, para o movimento não reiniciar a cada
+     atualização do painel. Informa o nº da RAL/REC, a designação e o CF.
+     Botão "Ver todas" abre a seção Novas Entradas. */
+  let _tickSig = null, _tickLast = [];
+  /* v156: letreiro ligado/desligado e velocidade (salvos no aparelho) */
+  const LS_TK = 'sir_letreiro_v1';
+  const TK_VEL = [
+    { k: 'lento',   nome: 'Bem devagar', seg: 18 },
+    { k: 'devagar', nome: 'Devagar',     seg: 14 },
+    { k: 'mod',     nome: 'Moderado',    seg: 10 }
+  ];
+  const tkPrevia = () => typeof sirPrevia !== 'function' || sirPrevia();
+  function tkPref() {
+    if (!tkPrevia()) return { on: true, vel: 'mod', fixo: true };   /* fora da prévia: como na v155 */
+    let p = {};
+    try { p = JSON.parse(localStorage.getItem(LS_TK) || '{}') || {}; } catch (e) { p = {}; }
+    return { on: p.on !== false, vel: TK_VEL.some(v => v.k === p.vel) ? p.vel : 'mod' };
+  }
+  function tkSalvar(p) { try { localStorage.setItem(LS_TK, JSON.stringify(p)); } catch (e) { window._sirIgnora?.(e, 'netflix:380'); } }
+  function tkRedesenhar(focoAct) {
+    _tickSig = null;
+    renderTicker(_tickLast);
+    if (focoAct) { const b = document.querySelector(`#nf-ticker [data-nf-act="${focoAct}"]`); if (b) b.focus({ preventScroll: true }); }
+  }
+  function renderTicker(entradas) {
+    const box = document.getElementById('nf-ticker');
+    if (!box) return;
+    entradas = Array.isArray(entradas) ? entradas : [];
+    if (!entradas.length) { box.hidden = true; box.innerHTML = ''; _tickSig = null; _tickLast = []; return; }
+
+    _tickLast = entradas;
+    const pref = tkPref();
+    const vel = TK_VEL.find(v => v.k === pref.vel) || TK_VEL[2];
+    const sig = (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + '#' + entradas.map(e => e.tk + e.ticket).join('|');
+    if (sig === _tickSig && !box.hidden) return;   /* nada mudou: deixa correndo */
+    _tickSig = sig;
+    box.hidden = false;
+
+    const item = e => `<li class="nf-tk-item">
+        <span class="nf-tk-dot nf-tk-${e.tk}" aria-hidden="true"></span>
+        <b class="nf-tk-tipo">${e.tk === 'ral' ? 'RAL aberta' : 'REC nova'}</b>
+        <span class="nf-tk-num">${esc(e.ticket)}</span>
+        ${e.cf ? `<span class="nf-tk-cf">${esc(e.cf)}</span>` : ''}
+        ${e.sub ? `<span class="nf-tk-sub">${esc(e.sub)}</span>` : ''}
+      </li>`;
+    const seq = entradas.map(item).join('');
+    /* a faixa é duplicada para o laço ficar contínuo; velocidade acompanha a quantidade */
+    const dur = Math.min(vel.seg * 18, Math.max(Math.round(vel.seg * 3.4), entradas.length * vel.seg));
+    const n = entradas.length;
+
+    const paused = box.classList.contains('nf-tk-paused');
+    box.classList.toggle('nf-tk-off', !pref.on);
+    const iVel = TK_VEL.indexOf(vel);
+    const proxVel = TK_VEL[(iVel + 1) % TK_VEL.length];
+    const ctrl = pref.fixo ? '' : `
+      <button type="button" class="nf-tk-onoff" data-nf-act="tk-onoff" aria-pressed="${pref.on}"
+        title="${pref.on ? 'Desligar o letreiro' : 'Ligar o letreiro'}" aria-label="Letreiro ${pref.on ? 'ligado' : 'desligado'} — ${pref.on ? 'desligar' : 'ligar'}">
+        <span class="nf-tk-sw" aria-hidden="true"></span><span class="nf-tk-ctl-txt">Letreiro</span>
+      </button>
+      ${pref.on ? `<button type="button" class="nf-tk-vel" data-nf-act="tk-vel" data-vel="${iVel}"
+        title="Velocidade: ${vel.nome} (clique para ${proxVel.nome.toLowerCase()})" aria-label="Velocidade do letreiro: ${vel.nome}. Mudar para ${proxVel.nome}">
+        <span class="nf-tk-vel-ico" aria-hidden="true"><i></i><i></i><i></i></span><span class="nf-tk-ctl-txt">${vel.nome}</span>
+      </button>` : ''}`;
+    if (!pref.on) {
+      box.innerHTML = `
+      <button type="button" class="nf-tk-label" data-nf-act="inbox" title="Ver todas as novas entradas" aria-label="Novas entradas: ${n}. Ver todas">
+        <span class="nf-tk-live" aria-hidden="true"></span><span class="nf-tk-lbl-txt">Novas entradas</span>
+        <span class="nf-tk-count">${n}</span>
+      </button>
+      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">Letreiro desligado · ${n} ${n === 1 ? 'nova entrada' : 'novas entradas'}</span></div>
+      ${ctrl}
+      <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista completa de novas entradas">Ver todas</button>`;
+      return;
+    }
+    box.innerHTML = `
+      <button type="button" class="nf-tk-label" data-nf-act="inbox" title="Ver todas as novas entradas" aria-label="Novas entradas: ${n}. Ver todas">
+        <span class="nf-tk-live" aria-hidden="true"></span><span class="nf-tk-lbl-txt">Novas entradas</span>
+        <span class="nf-tk-count">${n}</span>
+      </button>
+      <button type="button" class="nf-tk-pause" data-nf-act="tk-toggle" aria-pressed="${paused}" title="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}" aria-label="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}">${paused ? '▶' : '⏸'}</button>
+      <div class="nf-tk-viewport" tabindex="0" role="region" aria-label="Novas entradas passando — ${n} no total; use Ver todas para a lista completa">
+        <div class="nf-tk-track" style="--nf-tk-dur:${dur}s">
+          <ul class="nf-tk-run" role="list" aria-label="Novas entradas">${seq}</ul>
+          <ul class="nf-tk-run" role="list" aria-hidden="true">${seq}</ul>
+        </div>
+      </div>
+      ${ctrl}
+      <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista completa de novas entradas">Ver todas</button>`;
+  }
+
+  /* ── Carrossel horizontal estilo Netflix no computador (v95) ── */
+  function atualizarSetas(body, tiles) {
+    const prev = body.querySelector(':scope > .nf-rail-prev');
+    const next = body.querySelector(':scope > .nf-rail-next');
+    if (!prev || !next) return;
+    if (!ligado() || window.innerWidth <= 640) {
+      prev.hidden = true; next.hidden = true;
+      return;
+    }
+    const max = tiles.scrollWidth - tiles.clientWidth;
+    prev.hidden = !(max > 4 && tiles.scrollLeft > 4);
+    next.hidden = !(max > 4 && tiles.scrollLeft < max - 4);
+  }
+
+  function setupRails() {
+    const bodies = document.querySelectorAll('#main-grid .v2-region-body');
+    bodies.forEach(body => {
+      const tiles = body.querySelector(':scope > .v2-tiles');
+      if (!tiles) return;
+      let prev = body.querySelector(':scope > .nf-rail-prev');
+      let next = body.querySelector(':scope > .nf-rail-next');
+      if (!prev) {
+        prev = document.createElement('button');
+        prev.type = 'button';
+        prev.className = 'nf-rail-btn nf-rail-prev';
+        prev.setAttribute('aria-label', 'Rolar áreas para a esquerda');
+        prev.textContent = '‹';
+        prev.addEventListener('click', () => {
+          const step = Math.max(244, Math.floor(tiles.clientWidth * 0.78));
+          tiles.scrollBy({ left: -step, behavior: 'smooth' });
+        });
+        body.appendChild(prev);
+      }
+      if (!next) {
+        next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'nf-rail-btn nf-rail-next';
+        next.setAttribute('aria-label', 'Rolar áreas para a direita');
+        next.textContent = '›';
+        next.addEventListener('click', () => {
+          const step = Math.max(244, Math.floor(tiles.clientWidth * 0.78));
+          tiles.scrollBy({ left: step, behavior: 'smooth' });
+        });
+        body.appendChild(next);
+      }
+      if (!tiles._nfRailBound) {
+        tiles._nfRailBound = true;
+        tiles.addEventListener('scroll', () => atualizarSetas(body, tiles), { passive: true });
+      }
+      atualizarSetas(body, tiles);
+    });
+  }
+
+  /* Transição da barra superior ao rolar (estilo Netflix) */
+  let _scrollTick = false;
+  window.addEventListener('scroll', () => {
+    if (_scrollTick) return;
+    _scrollTick = true;
+    requestAnimationFrame(() => {
+      _scrollTick = false;
+      document.body.classList.toggle('nf-scrolled', ligado() && window.scrollY > 12);
+    });
+  }, { passive: true });
+  let _resizeTick = false;
+  window.addEventListener('resize', () => {
+    if (_resizeTick) return;
+    _resizeTick = true;
+    requestAnimationFrame(() => {
+      _resizeTick = false;
+      try { setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:521'); }
+    });
+  }, { passive: true });
+
+  /* Engancha sem interferir na renderização original */
+  if (typeof renderDashboardV2 === 'function') {
+    const _orig = renderDashboardV2;
+    renderDashboardV2 = function () {
+      const r = _orig.apply(this, arguments);
+      try { renderHero(); setupRails(); requestAnimationFrame(() => { try { setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:530'); } }); } catch (e) { console.warn('netflix hero', e); }
+      return r;
+    };
+  }
+  if (typeof toggleV2Tile === 'function') {
+    const _tv = toggleV2Tile;
+    toggleV2Tile = function () {
+      const r = _tv.apply(this, arguments);
+      setTimeout(() => { try { setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:538'); } }, 40);
+      return r;
+    };
+  }
+  if (typeof renderInbox === 'function') {
+    const _ri = renderInbox;
+    renderInbox = function () {
+      const r = _ri.apply(this, arguments);
+      try { renderHero(); } catch (e) { window._sirIgnora?.(e, 'netflix:546'); }
+      return r;
+    };
+  }
+  document.addEventListener('sir-recursos', e => {
+    if (!e.detail || e.detail.id === 'netflix') {
+      document.body.classList.toggle('nf-scrolled', ligado() && window.scrollY > 12);
+      try { renderHero(); setupRails(); } catch (err) { window._sirIgnora?.(err, 'netflix:553'); }
+    }
+  });
+  document.addEventListener('DOMContentLoaded', () => {
+    try { renderHero(); setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:557'); }
+  });
+
+  /* API pública mínima (usada pelos ganchos acima e por verificações) */
+  window.SirNetflix = { renderHero, renderTicker, calcularResumo, abrirEntradas, fecharEntradas,
+    inboxOculta: () => document.body.classList.contains('nf-hero-largo') && !document.body.classList.contains('nf-entradas-aberto') };
+})();

@@ -1,11 +1,11 @@
-# Confere a versão backup a cada envio (sintaxe, versão, service worker, CSP, segredos).
+# Confere a fonte (src/) a cada envio (sintaxe, versão, service worker, CSP, segredos).
 # Não publica nada: só mostra ✓ ou ✗ na aba Actions do GitHub.
-name: Verificar SIR (backup)
+name: Verificar SIR (fonte)
 
 on:
   push:
     branches: [main]
-    paths: ['backup/**', 'scripts/**', '.github/workflows/verificar.yml']
+    paths: ['src/**', 'scripts/**', '.github/workflows/verificar.yml']
   pull_request:
   workflow_dispatch:
 
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Verificar backup
+      - name: Verificar fonte
         run: node scripts/verificar.mjs
       - name: Verificar principal (só informativo)
-        run: node scripts/verificar.mjs --raiz || echo "::warning::A principal tem pendências — somem quando a backup for publicada"
+        run: node scripts/verificar.mjs --raiz || echo "::warning::A principal tem pendências — somem quando a fonte for gerada e publicada"

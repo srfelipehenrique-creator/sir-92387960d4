@@ -1,0 +1,118 @@
+/* ══════════════════════════════════════════════════════════════
+   Modo CLARO SUAVE (v94) — ativo quando <html data-mode="light">
+   Paleta quente tipo linho/papel macio (#ECE8E1 / #F6F3EE), sem
+   branco puro ofuscante, com vermelho suave como destaque principal.
+   ══════════════════════════════════════════════════════════════ */
+
+:root[data-mode="light"] {
+  --bg-dark:    #ECE8E1;
+  --bg-panel:   #F6F3EE;
+  --bg-panel-2: #E9E4DC;
+  --bg-panel-3: #E1DBD1;
+  --bg-elevated:#FAF8F4;
+  --bg-float:   #FAF8F4;
+  --bg-hover:   rgba(54,46,38,0.06);
+
+  --text-main:  #242220;
+  --text-soft:  #46423E;
+  --text-muted: #66605A;
+  --text-dim:   rgba(36,34,32,0.46);
+  --line:        rgba(54,46,38,0.11);
+  --line-strong: rgba(54,46,38,0.22);
+
+  --accent:      #B8252E;
+  --accent-soft: rgba(184,37,46,0.10);
+  --accent-glow: rgba(184,37,46,0.22);
+
+  --sh-sm: 0 1px 2px rgba(45,38,30,0.06), 0 1px 3px rgba(45,38,30,0.05);
+  --sh:    0 4px 14px rgba(45,38,30,0.08), 0 1px 4px rgba(45,38,30,0.05);
+  --sh-lg: 0 12px 32px rgba(45,38,30,0.12), 0 4px 10px rgba(45,38,30,0.05);
+  --sh-xl: 0 22px 54px rgba(45,38,30,0.16), 0 8px 18px rgba(45,38,30,0.07);
+
+  /* Cores semânticas suaves com contraste >= 4,5:1 */
+  --v2-ok:   #1E6F43;
+  --v2-warn: #9A5B13;
+  --v2-crit: #B8252E;
+  --v2-ok-bg:   rgba(30,111,67,0.11);
+  --v2-warn-bg: rgba(154,91,19,0.13);
+  --v2-crit-bg: rgba(184,37,46,0.12);
+}
+
+/* Destaque vermelho também fora do modo Netflix (v94) */
+:root[data-theme="red"]:not([data-mode="light"]) {
+  --accent:      #E50914;
+  --accent-soft: rgba(229,9,20,0.15);
+  --accent-glow: rgba(229,9,20,0.32);
+}
+
+/* AMOLED é um tema escuro: no modo claro vale o fundo claro */
+:root[data-mode="light"][data-theme="amoled"] {
+  --bg-dark:#f3f4f6; --bg-panel:#ffffff; --bg-panel-2:#f5f6f8; --bg-panel-3:#eceef2;
+  --bg-elevated:#ffffff; --bg-float:#ffffff;
+}
+:root[data-mode="light"] body.high-contrast {
+  --text-main:#000; --text-soft:rgba(0,0,0,0.85); --text-muted:rgba(0,0,0,0.66);
+  --line:rgba(0,0,0,0.16); --line-strong:rgba(0,0,0,0.3); --bg-elevated:#fff; --bg-float:#fff;
+}
+
+[data-mode="light"] body {
+  background-image:
+    radial-gradient(ellipse 70% 50% at 15% 0%,  color-mix(in srgb, var(--accent) 6%, transparent) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 85% 100%, color-mix(in srgb, var(--accent) 4%, transparent) 0%, transparent 60%);
+}
+
+/* Barras de rolagem */
+[data-mode="light"] ::-webkit-scrollbar-thumb { background: rgba(15,23,42,0.18); }
+[data-mode="light"] ::-webkit-scrollbar-thumb:hover { background: rgba(15,23,42,0.32); }
+[data-mode="light"] * { scrollbar-color: rgba(15,23,42,0.2) transparent; }
+
+/* Cabeçalho (no iPhone instalado, mantém uma faixa escura atrás do relógio/bateria,
+   que o sistema desenha sempre em branco) */
+[data-mode="light"] header {
+  background-color: rgba(255,255,255,0.88);
+  background-image: linear-gradient(to bottom, #1d1f23 env(safe-area-inset-top, 0px), transparent env(safe-area-inset-top, 0px));
+}
+[data-mode="light"] .header-brand {
+  background: linear-gradient(135deg, #17191d 0%, rgba(23,25,29,0.6) 100%);
+  -webkit-background-clip: text; background-clip: text;
+}
+
+/* Janelas */
+[data-mode="light"] .modal-overlay { background: rgba(15,23,42,0.42); }
+
+/* Pequenos ajustes de cores fixas do original */
+[data-mode="light"] .inbox-section-count { background: rgba(15,23,42,0.07); }
+[data-mode="light"] .color-cycle-dot { border-color: rgba(15,23,42,0.22); }
+[data-mode="light"] .ev-none { background: rgba(15,23,42,0.12); }
+[data-mode="light"] .cpicker-sw[data-color="none"] { background: rgba(15,23,42,0.08) !important; border-color: rgba(15,23,42,0.35); }
+[data-mode="light"] .cpicker-sw[data-color="none"].active { border-color: rgba(15,23,42,0.8); }
+[data-mode="light"] .cpicker-sw.active { border-color: #17191d; box-shadow: 0 0 0 2px rgba(15,23,42,0.15); }
+[data-mode="light"] .obs-picker, [data-mode="light"] .cpicker { box-shadow: var(--sh-lg), 0 0 0 1px rgba(15,23,42,0.04); }
+[data-mode="light"] .timer-mode-tabs { background: rgba(15,23,42,0.06); }
+[data-mode="light"] .theme-swatch.theme-active { border-color: rgba(15,23,42,0.5) !important; background: rgba(15,23,42,0.04); box-shadow: 0 0 0 2px rgba(15,23,42,0.1); }
+[data-mode="light"] .theme-swatch-dot { border-color: rgba(15,23,42,0.15); }
+
+[data-mode="light"] .sla-ok     { color: #15803d; background: rgba(34,197,94,0.12); }
+[data-mode="light"] .sla-warn   { color: #b45309; background: rgba(245,158,11,0.15); }
+[data-mode="light"] .sla-urgent { color: #c2410c; background: rgba(249,115,22,0.13); }
+[data-mode="light"] .sla-lost   { color: #dc2626; background: rgba(239,68,68,0.12); }
+[data-mode="light"] .sla-calc-result.good { color: #15803d; text-shadow: none; }
+[data-mode="light"] .sla-calc-result.warn { color: #b45309; text-shadow: none; }
+[data-mode="light"] .sla-calc-result.bad  { color: #dc2626; text-shadow: none; }
+[data-mode="light"] .status-flash { color: #15803d; }
+
+[data-mode="light"] .mascaras-preview { color: #15803d; background: rgba(34,197,94,0.07); }
+[data-mode="light"] .mchip.mcopiado .mchip-text { color: #15803d; }
+[data-mode="light"] .action-toast.success { color: #15803d; }
+[data-mode="light"] .action-toast.error   { color: #dc2626; }
+
+[data-mode="light"] .btn-copy-ticket,
+[data-mode="light"] .btn-copy-all { color: #15803d !important; background: rgba(34,197,94,0.08); border-color: rgba(21,128,61,0.35) !important; }
+[data-mode="light"] .btn-copy-ticket.copied,
+[data-mode="light"] .btn-copy-all.copied { color: #fff !important; background: #16a34a; }
+
+[data-mode="light"] .v2-delta { color: #fff; }
+[data-mode="light"] .v2-cell:hover { filter: brightness(0.97); }
+
+/* Botão do tema no topo */
+#btn-theme-mode svg { width: 17px; height: 17px; }
