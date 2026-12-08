@@ -471,6 +471,52 @@
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Modo emblem (SGO e sistemas sem imagem enviada): emblema cinematográfico */
+.at-card-media.is-emblem .at-emblem-plaque {
+  position: relative;
+  z-index: 1;
+  width: 80%;
+  max-width: 264px;
+  height: 120px;
+  padding: 14px 20px;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 80% 20%, color-mix(in srgb, var(--card-accent) 42%, transparent), transparent 65%),
+    linear-gradient(145deg, #160c14 0%, #0b0e18 100%);
+  box-shadow:
+    0 16px 34px rgba(0, 0, 0, 0.55),
+    0 0 0 1px color-mix(in srgb, var(--card-accent) 55%, rgba(255, 255, 255, 0.16)),
+    0 0 32px color-mix(in srgb, var(--card-accent) 38%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.at-card.is-active .at-emblem-plaque {
+  transform: scale(1.04);
+}
+
+.at-emblem-title {
+  font-size: 2.15rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  color: #ffffff;
+  text-shadow: 0 0 22px color-mix(in srgb, var(--card-accent) 75%, transparent);
+}
+
+.at-emblem-sub {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--card-accent-2) 82%, #ffffff);
+  opacity: 0.92;
+}
+
 /* Modo cover full-bleed (Topologia de Rede) */
 .at-card-media.is-cover img {
   width: 100%;

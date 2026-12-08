@@ -81,6 +81,59 @@
         },
       ],
     },
+    {
+      id: 'rede2',
+      nome: 'REDE 2',
+      descricao: 'Acesso rápido ao SIR, GRB, Critel e SGO na Rede 2',
+      itens: [
+        {
+          id: 'sir-rede2',
+          titulo: 'SIR · Rede 2',
+          subtitulo: 'Sistema Integrado de Recuperação — acesso direto REDE 2 (finalizada)',
+          url: 'http://10.53.224.155/index.cfm?finalizada=sim',
+          img: 'assets/apoio/sir-rede1.png',
+          mode: 'dark-logo',
+          plaqueBg: '#000058',
+          accent: '#eab308',
+          accent2: '#2563eb',
+          tag: 'SIR 10.5.0',
+        },
+        {
+          id: 'grb-rede2',
+          titulo: 'GRB · Topologia de Rede',
+          subtitulo: 'Mapa dinâmico de topologia e backbone (acesso GRB Rede 2)',
+          url: 'http://200.255.253.12/grb/topologia_rede/www/index.php',
+          img: 'assets/apoio/topologia.jpg',
+          mode: 'cover',
+          accent: '#10b981',
+          accent2: '#06b6d4',
+          tag: 'Topologia GRB',
+        },
+        {
+          id: 'critel-rede2',
+          titulo: 'CRITEL · Rede 2',
+          subtitulo: 'Consulta de roteadores e switches pelo portal Critel (Rede 2)',
+          url: 'http://200.255.253.12/grb/critel/',
+          img: 'assets/apoio/critel.png',
+          mode: 'logo',
+          accent: '#e50914',
+          accent2: '#f59e0b',
+          tag: 'Roteadores / Switches',
+        },
+        {
+          id: 'sgo-rede2',
+          titulo: 'SGO · Outage Claro',
+          subtitulo: 'Lista de incidentes e gestão de falhas massivas (SGO Outage)',
+          url: 'https://outage.claro.com.br/inc/list',
+          mode: 'emblem',
+          emblemText: 'SGO',
+          emblemSub: 'OUTAGE · CLARO',
+          accent: '#e50914',
+          accent2: '#fb7185',
+          tag: 'Incidentes SGO',
+        },
+      ],
+    },
   ];
 
   const _state = {
@@ -369,11 +422,20 @@
              <span class="at-card-index">${num}</span>
              <div class="at-logo-plaque"${it.plaqueBg ? ` style="--plaque-bg:${_esc(it.plaqueBg)};"` : ''}><img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy"></div>
            </div>`
-        : `<div class="at-card-media is-cover">
-             <span class="at-card-badge">${_esc(g.nome)}</span>
-             <span class="at-card-index">${num}</span>
-             <img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy">
-           </div>`;
+        : it.mode === 'emblem'
+          ? `<div class="at-card-media is-emblem">
+               <span class="at-card-badge">${_esc(g.nome)}</span>
+               <span class="at-card-index">${num}</span>
+               <div class="at-emblem-plaque">
+                 <span class="at-emblem-title">${_esc(it.emblemText || it.titulo)}</span>
+                 ${it.emblemSub ? `<span class="at-emblem-sub">${_esc(it.emblemSub)}</span>` : ''}
+               </div>
+             </div>`
+          : `<div class="at-card-media is-cover">
+               <span class="at-card-badge">${_esc(g.nome)}</span>
+               <span class="at-card-index">${num}</span>
+               <img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy">
+             </div>`;
 
       return `
         <article class="at-card" tabindex="0" role="button"
