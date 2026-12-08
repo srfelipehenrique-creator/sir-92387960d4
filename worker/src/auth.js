@@ -563,9 +563,8 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
       podeRestringir: podeRestringir(eu, u), podeReativar: podeReativar(eu, u) }));
     const pre = [];
     { const r = await KV(env).list({ prefix: 'pre:' }); for (const k of r.keys) { const p = await KV(env).get(k.name, 'json'); if (p && vêPre(eu, p)) pre.push({ email: k.name.slice(4), ...p }); } }   /* v149: Gestor para cima */
-    let audit = ((await KV(env).get('audit', 'json')) || []);
-    if (!vêTodos(eu)) { const vis = new Set(todos.map(u => u.email)); audit = audit.filter(a => vis.has(a.quem) || vis.has(a.alvo)); }
-    return J({ ok: true, usuarios: lista, preAutorizados: pre, registro: audit.slice(0, 200), nivelMax: nivelMax(eu) });
+    const audit = eu.nivel === 'dev' ? ((await KV(env).get('audit', 'json')) || []).slice(0, 200) : [];
+    return J({ ok: true, usuarios: lista, preAutorizados: pre, registro: audit, nivelMax: nivelMax(eu) });
   }
 
   if (rota === 'aprovar' || rota === 'recusar') {
