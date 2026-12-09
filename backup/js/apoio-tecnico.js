@@ -257,13 +257,19 @@
     return typeof sirNivel === 'function' && sirNivel() === 'dev';
   }
 
-  /* ── Favoritos personalizados por usuário (localStorage por e-mail) ── */
-  function _favStorageKey() {
-    const email = (typeof sirUsuario === 'function' && sirUsuario() && sirUsuario().email)
+  /* ── Favoritos personalizados por usuário (localStorage + Worker por conta) ── */
+  let _favSyncTimer = null;
+
+  function _favEmail() {
+    return (typeof sirUsuario === 'function' && sirUsuario() && sirUsuario().email)
       ? String(sirUsuario().email).trim().toLowerCase()
       : 'local';
-    return 'sir_apoio_favs_v1:' + email;
   }
+
+  function _favStorageKey() { return 'sir_apoio_favs_v1:' + _favEmail(); }
+  function _favDirtyKey() { return 'sir_apoio_favs_dirty_v1:' + _favEmail(); }
+  function _pushUrlBase() { return (typeof SIR_PUSH_URL === 'string' && SIR_PUSH_URL) ? SIR_PUSH_URL.replace(/\/+$/, '') : ''; }
+  function _sessToken() { return (typeof sirSessao === 'function' && sirSessao() && sirSessao().token) ? sirSessao().token : ''; }
 
   function _allItemsMap() {
     const map = new Map();
@@ -273,25 +279,105 @@
     return map;
   }
 
-  function _loadFavs() {
+  function _sanitizeFavs(ids) {
     const map = _allItemsMap();
+    const seen = new Set();
+    return (Array.isArray(ids) ? ids : []).filter(
+      id => typeof id === 'string' && map.has(id) && !seen.has(id) && seen.add(id)
+    );
+  }
+
+  function _loadFavs() {
     try {
-      const raw = JSON.parse(localStorage.getItem(_favStorageKey()) || '[]');
-      if (!Array.isArray(raw)) return [];
-      const seen = new Set();
-      return raw.filter(id => typeof id === 'string' && map.has(id) && !seen.has(id) && seen.add(id));
+      const rawStr = localStorage.getItem(_favStorageKey());
+      if (rawStr === null) {
+        const u = typeof sirUsuario === 'function' ? sirUsuario() : null;
+        return Array.isArray(u && u.apoioFavs) ? _sanitizeFavs(u.apoioFavs) : [];
+      }
+      return _sanitizeFavs(JSON.parse(rawStr || '[]'));
     } catch (e) {
       return [];
     }
   }
 
-  function _saveFavs(ids) {
-    const map = _allItemsMap();
-    const seen = new Set();
-    const clean = (Array.isArray(ids) ? ids : []).filter(
-      id => typeof id === 'string' && map.has(id) && !seen.has(id) && seen.add(id)
-    );
+  function _updateSessFavs(clean) {
+    try {
+      const key = typeof LS_SESS === 'string' ? LS_SESS : 'sir_sess_v1';
+      const s = JSON.parse(localStorage.getItem(key) || 'null');
+      if (s && s.usuario && String(s.usuario.email || '').trim().toLowerCase() === _favEmail()) {
+        s.usuario.apoioFavs = clean;
+        localStorage.setItem(key, JSON.stringify(s));
+      }
+    } catch (e) { window._sirIgnora?.(e, 'apoio-tecnico:sess'); }
+  }
+
+  async function _enviarFavsServidor(ids) {
+    const token = _sessToken(), base = _pushUrlBase();
+    if (!token || !base || !navigator.onLine) return;
+    const clean = _sanitizeFavs(ids);
+    try {
+      const r = await fetch(base + '/auth/eu-apoio-favs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, favs: clean }),
+      });
+      if (r.ok) {
+        try { localStorage.removeItem(_favDirtyKey()); } catch (e) { window._sirIgnora?.(e, 'apoio-tecnico:dirty'); }
+        _updateSessFavs(clean);
+      }
+    } catch (e) { window._sirIgnora?.(e, 'apoio-tecnico:push'); }
+  }
+
+  function _syncFavsPush(ids, imediato) {
+    try { localStorage.setItem(_favDirtyKey(), '1'); } catch (e) { window._sirIgnora?.(e, 'apoio-tecnico:dirty'); }
+    clearTimeout(_favSyncTimer);
+    if (imediato) {
+      _enviarFavsServidor(ids);
+    } else {
+      _favSyncTimer = setTimeout(() => _enviarFavsServidor(_loadFavs()), 450);
+    }
+  }
+
+  async function _syncFavsPull() {
+    const token = _sessToken(), base = _pushUrlBase();
+    if (!token || !base || !navigator.onLine) return;
+    try {
+      if (localStorage.getItem(_favDirtyKey()) === '1') {
+        await _enviarFavsServidor(_loadFavs());
+        return;
+      }
+      const r = await fetch(base + '/auth/eu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      if (!r.ok) return;
+      const j = await r.json();
+      if (!j || !j.usuario) return;
+      if (j.usuario.apoioFavs === null) {
+        const temLocal = localStorage.getItem(_favStorageKey()) !== null;
+        const locais = _loadFavs();
+        if (temLocal && locais.length) await _enviarFavsServidor(locais);
+        return;
+      }
+      if (Array.isArray(j.usuario.apoioFavs)) {
+        const remoto = _sanitizeFavs(j.usuario.apoioFavs);
+        const atual = _loadFavs();
+        if (JSON.stringify(remoto) !== JSON.stringify(atual)) {
+          _saveFavs(remoto, { skipSync: true });
+          if (_state.aberto) _renderPreservandoScroll();
+        } else {
+          _updateSessFavs(remoto);
+        }
+      }
+    } catch (e) { window._sirIgnora?.(e, 'apoio-tecnico:pull'); }
+  }
+
+  function _saveFavs(ids, opts) {
+    const clean = _sanitizeFavs(ids);
     try { localStorage.setItem(_favStorageKey(), JSON.stringify(clean)); } catch (e) { window._sirIgnora?.(e, 'apoio-tecnico:fav'); }
+    _updateSessFavs(clean);
+    if (!opts || !opts.skipSync) _syncFavsPush(clean, false);
     return clean;
   }
 
@@ -775,7 +861,10 @@
     hub.classList.add('active');
     document.body.style.overflow = 'hidden';
     if (typeof pushModalHistory === 'function') pushModalHistory('apoio-tecnico');
+    _syncFavsPull();
   };
+
+  window.addEventListener('online', () => { _syncFavsPull(); });
 
   window.closeApoioTecnico = function () {
     const hub = document.getElementById('apoio-tecnico-hub');
