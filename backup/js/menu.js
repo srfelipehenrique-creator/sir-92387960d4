@@ -43,6 +43,24 @@ function toggleGestaoSubmenu(btn) {
   btn.classList.toggle('is-open', open);
 }
 
+function toggleAvancadoSubmenu(btn) {
+  const sub = document.getElementById('menu-avancado-sub');
+  if (!sub || !btn) return;
+  const open = sub.hidden;
+  sub.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  btn.classList.toggle('is-open', open);
+}
+
+function _moverOfflineParaAvancado() {
+  const off = document.getElementById('btn-offline-feed');
+  const sub = document.getElementById('menu-avancado-sub');
+  if (off && sub && off.parentNode !== sub) {
+    off.classList.add('menu-avancado-item');
+    sub.insertBefore(off, sub.firstChild);
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const body = document.querySelector('#app-menu .app-menu-body');
   /* Tocou numa ferramenta: ela abre e o menu fecha (exceto toggles de submenu) */
@@ -54,4 +72,5 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAppMenu(); });
   if (typeof lucide !== 'undefined')
     lucide.createIcons({ nodes: Array.from(document.querySelectorAll('header [data-lucide], #app-menu [data-lucide]')) });
+  setTimeout(_moverOfflineParaAvancado, 0);
 });

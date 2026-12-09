@@ -33,36 +33,83 @@ header {
 body.app-menu-open .app-menu-backdrop { opacity: 1; pointer-events: auto; }
 body.app-menu-open { overflow: hidden; }
 
-/* ── Gaveta ── */
+/* ── Gaveta HUD ── */
 .app-menu {
   position: fixed; top: 0; left: 0; bottom: 0; z-index: 9991;
-  width: min(300px, 84vw);
+  width: min(308px, 86vw);
   display: flex; flex-direction: column;
-  background: var(--bg-float, var(--bg-panel));
+  background: color-mix(in srgb, var(--bg-float, var(--bg-panel)) 94%, #060911);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
   border-right: 1px solid var(--line);
-  box-shadow: 0 0 40px rgba(0,0,0,.28);
+  box-shadow: 0 0 44px rgba(0,0,0,.38);
   padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
   transform: translateX(-102%); visibility: hidden;
   transition: transform .26s cubic-bezier(.2,.8,.2,1), visibility 0s linear .26s;
 }
+:root:not([data-mode="light"]) .app-menu::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(90% 35% at 15% 0%, color-mix(in srgb, var(--accent, #e50914) 14%, transparent), transparent 70%),
+    radial-gradient(80% 35% at 90% 100%, rgba(59, 130, 246, 0.08), transparent 70%);
+}
+.app-menu > * { position: relative; z-index: 1; }
 body.app-menu-open .app-menu {
   transform: none; visibility: visible;
   transition: transform .26s cubic-bezier(.2,.8,.2,1), visibility 0s;
 }
 .app-menu-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 10px 10px 20px; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line);
+  flex: none;
 }
-.app-menu-title { font-size: 12px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--text-muted); }
+.app-menu-title { font-size: 13px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: var(--text-main); }
+.app-menu-ver {
+  padding: 2px 7px; border-radius: 999px; font: 700 10px/1.3 var(--font-mono, monospace);
+  color: var(--text-muted); background: color-mix(in srgb, var(--text-main) 7%, transparent);
+  border: 1px solid var(--line);
+}
+.app-menu-ver:empty { display: none; }
+.app-menu-ver.is-backup { color: #fbbf24; border-color: rgba(251, 191, 36, .35); background: rgba(251, 191, 36, .1); }
 .app-menu-close {
-  width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent;
-  color: var(--text-muted); font-size: 26px; line-height: 1; cursor: pointer;
+  margin-left: auto;
+  width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent;
+  color: var(--text-muted); font-size: 24px; line-height: 1; cursor: pointer;
 }
 .app-menu-close:hover { background: var(--bg-hover); color: var(--text-main); }
-.app-menu-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 8px; }
 
-/* ── Itens: os botões antigos viram linhas da lista ── */
+/* ── Cartão de perfil no topo da gaveta ── */
+.menu-perfil {
+  display: flex; align-items: center; gap: 11px; flex: none;
+  margin: 10px 10px 4px; padding: 10px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--text-main) 5%, transparent);
+  border: 1px solid var(--line);
+}
+.menu-perfil[hidden] { display: none; }
+.menu-perfil-av {
+  flex: none; width: 36px; height: 36px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--accent, #e50914), color-mix(in srgb, var(--accent, #e50914) 55%, #000));
+  color: #fff; font-size: 12.5px; font-weight: 800; letter-spacing: .5px;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent, #e50914) 35%, transparent);
+}
+.menu-perfil-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.menu-perfil-nome { font-size: 13px; font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-perfil-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.app-menu-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 6px 10px 10px; }
+.app-menu-body::-webkit-scrollbar { width: 5px; }
+.app-menu-body::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-main) 18%, transparent); border-radius: 999px; }
+
+/* ── Rótulos de seção do menu ── */
+#app-menu .menu-sec-lbl {
+  padding: 12px 10px 4px;
+  font-size: 10.5px; font-weight: 800; letter-spacing: 1.25px;
+  text-transform: uppercase; color: var(--text-muted); opacity: .78;
+}
+#app-menu .menu-sec-lbl:first-child { padding-top: 6px; }
+
+/* ── Itens: os botões antigos viram linhas limpas e compactas ── */
 #app-menu .header-left,
 #app-menu .header-actions,
 #app-menu #header-action-btns {
@@ -74,52 +121,64 @@ body.app-menu-open .app-menu {
   height: auto !important; width: 100%;
   background: none !important; border: 0 !important; border-radius: 0; overflow: visible !important;
 }
-/* Separador entre grupos (Incidente / Consulta / Utilitários / Painel) */
-#app-menu #header-action-btns .tool-group-sep { display: block !important; }
-#app-menu #header-action-btns .tool-group-sep {
-  width: auto; height: 1px; margin: 6px 12px; padding: 0;
-  background: var(--line) !important; border: 0 !important;
-}
+#app-menu #header-action-btns .tool-group-sep { display: none !important; }
 #app-menu #header-action-btns .tool-group-btn,
-#app-menu .btn-offline-feed {
+#app-menu .btn-offline-feed,
+#app-menu .menu-layout-opt {
   position: relative;
   display: flex !important; flex-direction: row !important;
-  align-items: center !important; justify-content: flex-start !important; gap: 16px !important;
-  width: 100% !important; height: 46px !important; min-height: 46px; margin: 0 !important;
-  padding: 0 14px !important; border-radius: 10px !important;
-  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  align-items: center !important; justify-content: flex-start !important; gap: 12px !important;
+  width: 100% !important; height: 40px !important; min-height: 40px; margin: 0 !important;
+  padding: 0 10px !important; border-radius: 10px !important;
+  background: transparent !important; border: 1px solid transparent !important; box-shadow: none !important;
   color: var(--text-main) !important; opacity: 1 !important; transform: none !important;
-  font: 500 14px/1.2 var(--font-sans) !important; letter-spacing: .1px !important;
+  font: 500 13.5px/1.2 var(--font-sans) !important; letter-spacing: .1px !important;
   text-align: left; text-transform: none !important; white-space: nowrap; cursor: pointer;
   overflow: visible !important;
+  transition: background .15s ease, border-color .15s ease;
 }
-#app-menu #header-action-btns .tool-group-btn > span:not(.ql-tb-badge) {
+@media (pointer: coarse) {
+  #app-menu #header-action-btns .tool-group-btn,
+  #app-menu .btn-offline-feed,
+  #app-menu .menu-layout-opt { height: 44px !important; min-height: 44px; }
+}
+#app-menu #header-action-btns .tool-group-btn > span:not(.ql-tb-badge),
+#app-menu .menu-layout-opt > span {
   flex: 1; min-width: 0; max-width: none !important; overflow: hidden; text-overflow: ellipsis;
 }
 #app-menu #header-action-btns .tool-group-btn:hover,
-#app-menu .btn-offline-feed:hover { background: var(--bg-hover) !important; }
+#app-menu .btn-offline-feed:hover,
+#app-menu .menu-layout-opt:hover { background: var(--bg-hover) !important; }
 #app-menu #header-action-btns .tool-group-btn:active,
-#app-menu .btn-offline-feed:active { background: var(--accent-soft) !important; }
+#app-menu .btn-offline-feed:active,
+#app-menu .menu-layout-opt:active { background: var(--accent-soft) !important; }
 #app-menu #header-action-btns .tool-group-btn svg,
-#app-menu #header-action-btns .tool-group-btn i {
-  width: 20px !important; height: 20px !important; flex: none; color: var(--text-muted);
+#app-menu #header-action-btns .tool-group-btn i,
+#app-menu .menu-layout-opt svg,
+#app-menu .menu-layout-opt i {
+  width: 18px !important; height: 18px !important; flex: none; color: var(--text-muted);
 }
 #app-menu .tool-group-btn::before, #app-menu .tool-group-btn::after { display: none !important; }
 
-/* Minhas Áreas e Lixeira: grupo "Painel", sempre dentro da lista */
-#app-menu .tool-areas-btn { display: flex !important; }
-#app-menu .tool-areas-btn:not(.tool-trash-btn) { margin-top: 13px !important; }
-#app-menu .tool-areas-btn:not(.tool-trash-btn)::after {
-  content: '' !important; display: block !important; position: absolute; top: -7px; left: 12px; right: 12px;
-  height: 1px; background: var(--line);
+/* Destaque sutil para Apoio Técnico */
+#app-menu #header-action-btns .menu-item-destaque {
+  background: color-mix(in srgb, var(--accent, #e50914) 11%, transparent) !important;
+  border-color: color-mix(in srgb, var(--accent, #e50914) 26%, transparent) !important;
+  font-weight: 600 !important;
 }
+#app-menu #header-action-btns .menu-item-destaque svg { color: var(--accent, #e50914) !important; }
+#app-menu #header-action-btns .menu-item-destaque:hover {
+  background: color-mix(in srgb, var(--accent, #e50914) 18%, transparent) !important;
+}
+
+/* Minhas Áreas e Lixeira: seção Painel */
+#app-menu .tool-areas-btn { display: flex !important; }
 /* Os botões originais (repetidos) ficam escondidos */
 #app-menu .header-actions.has-tool-areas > .btn-settings-areas,
 #app-menu .header-actions.has-tool-areas > #btn-trash { display: none !important; }
 
-/* Alimentar off-line: último item */
-#app-menu .btn-offline-feed { margin-top: 2px !important; }
-#app-menu .btn-offline-feed span { width: 20px; text-align: center; font-size: 18px; color: var(--text-muted); margin: 0 !important; }
+/* Alimentar off-line (dentro de Avançado) */
+#app-menu .btn-offline-feed span { width: 18px; text-align: center; font-size: 16px; color: var(--text-muted); margin: 0 !important; flex: none; }
 
 /* Contadores (Qualidade, Lixeira) alinhados à direita */
 #app-menu .ql-tb-badge,
@@ -154,49 +213,101 @@ body.app-menu-open .app-menu {
 /* A antiga barra de controles fica vazia */
 #v2-bar:empty { display: none !important; }
 
-/* ── Layout (Painel / Grafana) dentro do menu ── */
-.menu-layout { position: relative; margin-top: 13px; padding-top: 6px; }
-.menu-layout::before { content: ''; position: absolute; top: -7px; left: 12px; right: 12px; height: 1px; background: var(--line); }
-.menu-layout-title {
-  padding: 8px 14px 4px; font-size: 11px; font-weight: 700; letter-spacing: 1.4px;
-  text-transform: uppercase; color: var(--text-muted);
+/* ── Layout (Painel | Grafana) em switch segmentado ── */
+.menu-layout { margin: 4px 0 2px; padding: 0 4px; }
+.menu-layout-seg-wrap {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 8px; border-radius: 10px;
+  background: color-mix(in srgb, var(--text-main) 4%, transparent);
+  border: 1px solid var(--line);
 }
-.menu-layout-opt {
-  display: flex; align-items: center; gap: 16px;
-  width: 100%; height: 46px; padding: 0 14px; border-radius: 10px;
-  background: transparent; border: 0; cursor: pointer;
-  color: var(--text-main); font: 500 14px/1.2 var(--font-sans); text-align: left;
+.menu-layout-seg-lbl { font-size: 12px; font-weight: 600; color: var(--text-muted); padding-left: 2px; }
+.menu-layout-seg {
+  display: inline-flex; padding: 2px; border-radius: 8px;
+  background: color-mix(in srgb, var(--text-main) 7%, transparent);
 }
-.menu-layout-opt:hover { background: var(--bg-hover); }
-.menu-layout-opt:active { background: var(--accent-soft); }
-.menu-layout-opt svg, .menu-layout-opt i { width: 20px; height: 20px; flex: none; color: var(--text-muted); }
-.menu-layout-opt span { flex: 1; }
-.menu-layout-opt.on { color: var(--accent); font-weight: 700; }
-.menu-layout-opt.on svg { color: var(--accent); }
+.menu-layout-seg-opt {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; padding: 0 10px; border-radius: 6px; border: 0;
+  background: transparent; color: var(--text-muted);
+  font: 600 12px/1 var(--font-sans); cursor: pointer;
+  transition: background .16s ease, color .16s ease;
+}
+.menu-layout-seg-opt svg { width: 13px; height: 13px; }
+.menu-layout-seg-opt.on {
+  background: var(--accent, #e50914); color: #fff;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent, #e50914) 35%, transparent);
+}
 
-/* ── Submenu Gestão (Relatórios, Fidere, Escala) ── */
-#app-menu .menu-gestao-wrap { display: flex; flex-direction: column; width: 100%; }
-#app-menu .menu-gestao-chev {
-  width: 16px !important; height: 16px !important;
-  color: var(--text-muted) !important;
+/* ── Submenus Gestão e Avançado ── */
+#app-menu .menu-gestao-wrap,
+#app-menu .menu-avancado-wrap { display: flex; flex-direction: column; width: 100%; }
+#app-menu .menu-sub-cnt {
+  padding: 1px 7px; border-radius: 999px; font: 700 10.5px/16px var(--font-mono, monospace);
+  color: var(--text-muted); background: color-mix(in srgb, var(--text-main) 9%, transparent);
   margin-left: auto;
+}
+#app-menu .menu-gestao-chev,
+#app-menu .menu-avancado-chev {
+  width: 15px !important; height: 15px !important;
+  color: var(--text-muted) !important;
+  margin-left: 4px;
   transition: transform .2s var(--ease), color .2s var(--ease);
 }
-#app-menu .menu-gestao-toggle.is-open .menu-gestao-chev {
+#app-menu .menu-avancado-chev { margin-left: auto; }
+#app-menu .menu-gestao-toggle.is-open .menu-gestao-chev,
+#app-menu .menu-avancado-toggle.is-open .menu-avancado-chev {
   transform: rotate(180deg);
   color: var(--accent) !important;
 }
-#app-menu .menu-gestao-sub {
+#app-menu .menu-gestao-sub,
+#app-menu .menu-avancado-sub {
   display: flex; flex-direction: column; gap: 2px;
-  margin: 2px 0 4px 18px; padding-left: 10px;
+  margin: 2px 0 4px 16px; padding-left: 10px;
   border-left: 2px solid var(--line);
 }
-#app-menu .menu-gestao-sub[hidden] { display: none !important; }
-#app-menu #header-action-btns .menu-gestao-item {
-  height: 42px !important;
-  padding: 0 12px !important;
-  font-size: 13.5px !important;
+#app-menu .menu-gestao-sub[hidden],
+#app-menu .menu-avancado-sub[hidden] { display: none !important; }
+#app-menu #header-action-btns .menu-gestao-item,
+#app-menu .menu-avancado-item {
+  height: 38px !important; min-height: 38px;
+  padding: 0 10px !important;
+  font-size: 13px !important;
 }
+#app-menu .menu-item-perigo { color: #fca5a5 !important; }
+#app-menu .menu-item-perigo svg { color: #f87171 !important; }
+
+/* ── Sistema & Conta + Rodapé fixo da gaveta ── */
+.menu-sec-sistema { display: flex; flex-direction: column; gap: 2px; }
+.menu-conta { display: flex; flex-direction: column; gap: 2px; }
+.menu-conta-id { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.menu-conta-nome { font-size: 13px; font-weight: 700; color: var(--text-main); }
+.menu-conta-ips { font-size: 11px; color: var(--text-muted); }
+.menu-conta-nivel {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 700;
+  background: color-mix(in srgb, var(--accent, #e50914) 18%, transparent);
+  color: var(--text-main); border: 1px solid color-mix(in srgb, var(--accent, #e50914) 40%, transparent);
+}
+.app-menu-foot {
+  flex: none; padding: 10px; border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-panel) 85%, transparent);
+}
+.app-menu-foot:empty { display: none; }
+.menu-foot-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; height: 40px; border-radius: 10px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--text-main) 5%, transparent);
+  color: var(--text-main); font: 600 13.5px/1 var(--font-sans); cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.menu-foot-btn svg { width: 16px; height: 16px; color: var(--text-muted); }
+.menu-foot-btn:hover { background: var(--bg-hover); border-color: rgba(248, 113, 113, .4); color: #fca5a5; }
+.menu-foot-btn:hover svg { color: #f87171; }
+.menu-foot-login { background: var(--accent, #e50914); border-color: transparent; color: #fff; }
+.menu-foot-login svg { color: #fff; }
+[data-mode="light"] .menu-item-perigo { color: #b91c1c !important; }
+[data-mode="light"] .menu-foot-btn:hover { color: #b91c1c; }
 
 /* ── Submenu Visualização SIR (REDE 1 / REDE 2) ── */
 .menu-sir-group { position: relative; margin-top: 13px; padding-top: 6px; }
