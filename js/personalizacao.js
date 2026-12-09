@@ -20,6 +20,7 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v157: escala dos técnicos (Gestor para cima) */
   { id: 'cfg-ops',        label: 'Tratamento OPS', icon: 'activity',   onclick: 'openTratamentoOps()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard OPS (Gestor para cima) */
   { id: 'cfg-bfm',        label: 'BFM · Fechamentos', icon: 'bar-chart-3', onclick: 'openBfmDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard BFM (Gestor para cima) */
+  { id: 'cfg-mapa-calor', label: 'Mapa de Calor', icon: 'flame',       onclick: 'openMapaCalorDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v205: dashboard interativo Mapa de Calor (Gestor para cima) */
   { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster', parent: 'gestao' },  /* v152: só Gestor Master para cima */
   { id: 'cfg-apoio-tecnico', label: 'Apoio Técnico', icon: 'headset', onclick: 'openApoioTecnico()', visible: true, group: 'consulta', minNivel: 'apoio' },  /* v202: Apoio Técnico para cima */
   { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util', oculto: true }  /* v172: fora do menu a pedido */,
@@ -107,36 +108,35 @@ function renderToolbarButtons() {
 
   if (!config.length) { container.innerHTML = ''; return; }
 
-  /* Constrói a barra segmentada agrupada */
-  const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-escala', 'cfg-ops', 'cfg-bfm'];
+  /* Constrói a barra segmentada agrupada (Minhas Áreas ocupa o lugar de Qualidade em Operação; Qualidade vai para Painel) */
+  const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-escala', 'cfg-ops', 'cfg-bfm', 'cfg-mapa-calor'];
   const gestaoBtns = config
     .filter(b => b.parent === 'gestao')
     .sort((a, b) => gestaoOrdem.indexOf(a.id) - gestaoOrdem.indexOf(b.id));
-  const opOrdem = ['cfg-apoio-tecnico', 'cfg-qualidade', 'cfg-nodes', 'cfg-historico'];
-  const mainBtns = config
-    .filter(b => b.parent !== 'gestao')
-    .sort((a, b) => {
-      const ia = opOrdem.indexOf(a.id), ib = opOrdem.indexOf(b.id);
-      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-    });
+  const qualBtn = config.find(b => b.id === 'cfg-qualidade');
+  const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-historico'];
+  const mainBtns = [
+    ...config.filter(b => b.parent !== 'gestao' && b.id !== 'cfg-qualidade'),
+    { id: 'cfg-areas', label: 'Minhas Áreas', icon: 'layers', onclick: 'openSettings()' }
+  ].sort((a, b) => {
+    const ia = opOrdem.indexOf(a.id), ib = opOrdem.indexOf(b.id);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+
+  const btnHtml = (btn, extraCls) => `<button class="tool-group-btn${extraCls || ''}" onclick="${btn.onclick}"
+               title="${btn.label}" aria-label="${btn.label}">
+               <i data-lucide="${btn.icon}"></i>
+               <span>${btn.label}</span>
+             </button>`;
 
   let html = '<div class="tool-bar-grouped" role="toolbar" aria-label="Ferramentas">';
   if (mainBtns.length) html += '<div class="menu-sec-lbl">Operação</div>';
   mainBtns.forEach(btn => {
     const dest = btn.id === 'cfg-apoio-tecnico' ? ' menu-item-destaque' : '';
-    html += `<button class="tool-group-btn${dest}" onclick="${btn.onclick}"
-               title="${btn.label}" aria-label="${btn.label}">
-               <i data-lucide="${btn.icon}"></i>
-               <span>${btn.label}</span>
-             </button>`;
+    html += btnHtml(btn, dest);
   });
   if (gestaoBtns.length) {
-    const subItems = gestaoBtns.map(btn => `
-      <button class="tool-group-btn menu-gestao-item" onclick="${btn.onclick}"
-              title="${btn.label}" aria-label="${btn.label}">
-        <i data-lucide="${btn.icon}"></i>
-        <span>${btn.label}</span>
-      </button>`).join('');
+    const subItems = gestaoBtns.map(btn => btnHtml(btn, ' menu-gestao-item')).join('');
     html += `
       <div class="menu-sec-lbl">Gestão</div>
       <div class="menu-gestao-wrap">
@@ -151,9 +151,14 @@ function renderToolbarButtons() {
         <div class="menu-gestao-sub" id="menu-gestao-sub" hidden>${subItems}</div>
       </div>`;
   }
+  if (qualBtn) {
+    html += '<div class="menu-sec-lbl">Painel</div>' + btnHtml(qualBtn, '');
+  }
   html += '</div>';
 
   container.innerHTML = html;
+  container.closest('.header-actions')?.classList.add('has-tool-areas');
+  if (typeof _updateQlIndicators === 'function') _updateQlIndicators();
   if (typeof lucide !== 'undefined')
     lucide.createIcons({ nodes: Array.from(container.querySelectorAll('[data-lucide]')) });
 }
