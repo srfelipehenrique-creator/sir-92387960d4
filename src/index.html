@@ -47,6 +47,7 @@
 <link rel="stylesheet" href="css/telas.css">
 <link rel="stylesheet" href="css/relatorios.css">
 <link rel="stylesheet" href="css/escala.css">
+<link rel="stylesheet" href="css/apoio-tecnico.css">
 <link rel="stylesheet" href="css/tema-natal.css">
 <script src="js/erros.js"></script>
 <script src="js/theme-mode.js"></script>
@@ -86,9 +87,11 @@
 <div class="app-menu-backdrop" id="app-menu-backdrop" data-acao-click="5" aria-hidden="true"></div>
 <nav class="app-menu" id="app-menu" aria-label="Menu" aria-hidden="true" inert>
   <div class="app-menu-head">
-    <span class="app-menu-title">Menu</span>
+    <span class="app-menu-title">SIR</span>
+    <span class="app-menu-ver" id="app-menu-ver"></span>
     <button type="button" class="app-menu-close" data-acao-click="6" aria-label="Fechar menu">&times;</button>
   </div>
+  <div class="menu-perfil" id="menu-perfil" hidden></div>
   <div class="app-menu-body">
       <div class="header-left">
         <div class="header-actions">
@@ -125,12 +128,14 @@
       </div>
       <!-- Layout do painel (Painel / Grafana) — preenchido por layout-v2.js -->
       <div class="menu-layout" id="menu-layout"></div>
-      <div class="menu-layout">
+      <div class="menu-sec-sistema" id="menu-sistema">
+        <div class="menu-sec-lbl">Sistema &amp; Conta</div>
         <button type="button" class="menu-layout-opt" data-acao-click="12">
           <i data-lucide="settings"></i><span>Configurações</span>
         </button>
       </div>
   </div>
+  <div class="app-menu-foot" id="menu-rodape"></div>
 </nav>
 
 <div class="warning-toast" id="warning-toast">
@@ -870,6 +875,7 @@
 <script src="js/personalizacao.js"></script>
 <script src="js/relatorios.js"></script>
 <script src="js/escala.js"></script>
+<script src="js/apoio-tecnico.js"></script>
 <script src="js/pinned.js"></script>
 <script src="js/qualidade.js"></script>
 <script src="js/events.js"></script>

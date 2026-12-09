@@ -28,12 +28,16 @@
     { c: 'ANJ', nome: 'Aus. injustificada', curto: 'ANJ', trab: false }
   ];
   /* turnos de trabalho regular (usado para badge e agrupamento) */
-  const TURNOS_BADGE = ['M', 'T', 'N'];
-  /* helpers de turno por técnico (localStorage) */
+  const TURNOS_BADGE = ['M', 'T', 'N', 'P'];
+  /* helpers de turno por técnico (servidor + fallback localStorage) */
   const lsTurnoKey = 'sir_turno_tec';
   const lsTurno = () => { try { return JSON.parse(localStorage.getItem(lsTurnoKey) || '{}'); } catch { return {}; } };
-  const getTurnoTec = id => lsTurno()[id] || '';
-  const setTurnoTec = (id, c) => { const s = lsTurno(); if (c) s[id] = c; else delete s[id]; try { localStorage.setItem(lsTurnoKey, JSON.stringify(s)); } catch (_e) { window._sirIgnora?.(_e, 'escala:36'); } };
+  const getTurnoTec = id => (E.tec[id] && E.tec[id].turno) || lsTurno()[id] || '';
+  const setTurnoTec = (id, c) => {
+    if (E.tec[id]) E.tec[id].turno = c || '';
+    const s = lsTurno(); if (c) s[id] = c; else delete s[id];
+    try { localStorage.setItem(lsTurnoKey, JSON.stringify(s)); } catch (_e) { window._sirIgnora?.(_e, 'escala:36'); }
+  };
   const TIPO = Object.fromEntries(TIPOS.map(t => [t.c, t]));
   /* horário padrão de cada turno (usado quando o dia não tem horário próprio) */
   const TURNO_PADRAO = {
@@ -79,7 +83,8 @@
   const hoje = new Date();
   const E = {
     vista: 'mes', ano: hoje.getFullYear(), mes: hoje.getMonth(), dia: hoje.getDate(),
-    filtro: 'todas', busca: '', pincel: null,
+    filtro: 'todas', busca: '', pincel: null, pincelAberto: false, legendaAberta: false,
+    agrupar: (() => { try { return localStorage.getItem('sir_esc_agrupar') === 'cf' ? 'cf' : 'turno'; } catch { return 'turno'; } })(),
     tec: {}, cache: {}, just: [], rev: 0, carregando: false, erro: '',
     pend: new Map(), tPend: 0, tAuto: 0, seq: 0, salvando: false
   };
@@ -99,7 +104,7 @@
 
   /* ── Quem pode o quê ── */
   function usuario() { return typeof sirUsuario === 'function' ? (sirUsuario() || null) : null; }
-  function podeVer() { const u = usuario(); return !!u && NIVEIS_VER.includes(u.nivel) && (typeof sirPrevia !== 'function' || sirPrevia()); }
+  function podeVer() { const u = usuario(); return !!u && NIVEIS_VER.includes(u.nivel); }
   function podeEditar(cf) {
     const u = usuario(); if (!u) return false;
     if (u.nivel === 'dev' || u.nivel === 'gerencia') return true;
@@ -208,13 +213,193 @@
     if (t === 'Salvo') setTimeout(() => { if (el.textContent === 'Salvo') el.textContent = ''; }, 2500);
   }
 
+  /* ── Favoritos de técnicos por usuário (localStorage + Worker) ── */
+  let _escFavTimer = null;
+  const favEmail = () => { const u = usuario(); return u && u.email ? String(u.email).trim().toLowerCase() : 'local'; };
+  const favKey = () => 'sir_escala_favs_v1:' + favEmail();
+  const favDirtyKey = () => 'sir_escala_favs_dirty_v1:' + favEmail();
+  const pushUrlBase = () => (typeof SIR_PUSH_URL === 'string' && SIR_PUSH_URL) ? SIR_PUSH_URL.replace(/\/+$/, '') : '';
+  const sessToken = () => { const s = typeof sirSessao === 'function' ? sirSessao() : null; return (s && s.token) || ''; };
+  const sanitizeFavs = ids => {
+    const seen = new Set();
+    return (Array.isArray(ids) ? ids : [])
+      .map(x => String(x || '').trim())
+      .filter(x => /^[a-z0-9_-]{1,48}$/i.test(x) && !seen.has(x) && seen.add(x))
+      .slice(0, 120);
+  };
+  function escFavLoad() {
+    try {
+      const raw = localStorage.getItem(favKey());
+      if (raw === null) {
+        const u = usuario();
+        return Array.isArray(u && u.escalaFavs) ? sanitizeFavs(u.escalaFavs) : [];
+      }
+      return sanitizeFavs(JSON.parse(raw || '[]'));
+    } catch (e) { return []; }
+  }
+  function updateSessEscFavs(clean) {
+    try {
+      const k = typeof LS_SESS === 'string' ? LS_SESS : 'sir_sess_v1';
+      const s = JSON.parse(localStorage.getItem(k) || 'null');
+      if (s && s.usuario && String(s.usuario.email || '').trim().toLowerCase() === favEmail()) {
+        s.usuario.escalaFavs = clean;
+        localStorage.setItem(k, JSON.stringify(s));
+      }
+    } catch (e) { window._sirIgnora?.(e, 'escala:sessFav'); }
+  }
+  async function enviarEscFavsServidor(ids) {
+    const token = sessToken(), base = pushUrlBase();
+    if (!token || !base || !navigator.onLine) return;
+    const clean = sanitizeFavs(ids);
+    try {
+      const r = await fetch(base + '/auth/eu-escala-favs', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, favs: clean })
+      });
+      if (r.ok) {
+        try { localStorage.removeItem(favDirtyKey()); } catch (e) {}
+        updateSessEscFavs(clean);
+      }
+    } catch (e) { window._sirIgnora?.(e, 'escala:favPush'); }
+  }
+  function escFavSave(ids, opts) {
+    const clean = sanitizeFavs(ids);
+    try { localStorage.setItem(favKey(), JSON.stringify(clean)); } catch (e) {}
+    updateSessEscFavs(clean);
+    if (!opts || !opts.skipSync) {
+      try { localStorage.setItem(favDirtyKey(), '1'); } catch (e) {}
+      clearTimeout(_escFavTimer);
+      _escFavTimer = setTimeout(() => enviarEscFavsServidor(escFavLoad()), 450);
+    }
+    return clean;
+  }
+  function escFavToggle(id) {
+    const list = escFavLoad(), i = list.indexOf(id);
+    if (i === -1) list.push(id); else list.splice(i, 1);
+    escFavSave(list);
+    if (E.filtro === 'favs' && !list.length) E.filtro = 'todas';
+    desenhar();
+  }
+  async function escFavPull() {
+    const token = sessToken(), base = pushUrlBase();
+    if (!token || !base || !navigator.onLine) return;
+    try {
+      if (localStorage.getItem(favDirtyKey()) === '1') { await enviarEscFavsServidor(escFavLoad()); return; }
+      const r = await fetch(base + '/auth/eu', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token })
+      });
+      if (!r.ok) return;
+      const j = await r.json();
+      if (!j || !j.usuario) return;
+      if (j.usuario.escalaFavs === null) {
+        const temLocal = localStorage.getItem(favKey()) !== null;
+        const locais = escFavLoad();
+        if (temLocal && locais.length) await enviarEscFavsServidor(locais);
+        return;
+      }
+      if (Array.isArray(j.usuario.escalaFavs)) {
+        const rem = sanitizeFavs(j.usuario.escalaFavs), cur = escFavLoad();
+        if (JSON.stringify(rem) !== JSON.stringify(cur)) {
+          escFavSave(rem, { skipSync: true });
+          const ov = document.getElementById('escala-modal');
+          if (ov && ov.classList.contains('active')) desenhar();
+        } else updateSessEscFavs(rem);
+      }
+    } catch (e) { window._sirIgnora?.(e, 'escala:favPull'); }
+  }
+
+  /* ── Utilidades: cópia, WhatsApp, iniciais e status ao vivo ── */
+  function copiarTexto(texto) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(texto).catch(() => copiarFallback(texto));
+    }
+    return copiarFallback(texto);
+  }
+  function copiarFallback(texto) {
+    return new Promise((resolve, reject) => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = texto; ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.opacity = '0'; ta.style.left = '-9999px';
+        document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, texto.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        ok ? resolve() : reject(new Error('copy_failed'));
+      } catch (e) { reject(e); }
+    });
+  }
+  const telLimpo = tel => String(tel || '').replace(/\D/g, '');
+  function waUrl(tel) {
+    const d = telLimpo(tel);
+    if (d.length < 8) return '';
+    return 'https://wa.me/' + (d.length <= 11 && !d.startsWith('55') ? '55' + d : d);
+  }
+  function iniciais(nome) {
+    const p = String(nome || '').trim().split(/\s+/).filter(Boolean);
+    if (!p.length) return '?';
+    return ((p[0][0] || '') + (p.length > 1 ? p[p.length - 1][0] || '' : '')).toUpperCase();
+  }
+  function statusAoVivo(h, agoraMin) {
+    if (!h) return { k: 'entra', prio: 2, cls: 'is-entra', txt: 'ESCALADO' };
+    const a = min(h.hi), b = min(h.hf);
+    if (a === null || b === null) return { k: 'entra', prio: 2, cls: 'is-entra', txt: 'ESCALADO' };
+    const vira = b <= a, fim = vira ? 1440 : b;
+    const al = h.ai && h.af ? [min(h.ai), min(h.af)] : null;
+    if (al && al[0] !== null && al[1] !== null && al[1] > al[0] && agoraMin >= al[0] && agoraMin < al[1]) {
+      return { k: 'almoco', prio: 1, cls: 'is-almoco', txt: 'ALMOÇO' };
+    }
+    if (agoraMin >= a && agoraMin < fim) return { k: 'campo', prio: 0, cls: 'is-campo', txt: 'EM CAMPO' };
+    if (agoraMin < a) return { k: 'entra', prio: 2, cls: 'is-entra', txt: 'ENTRA ' + h.hi };
+    return { k: 'fim', prio: 3, cls: 'is-fim', txt: 'ENCERRADO' };
+  }
+  function copiarEscalaDia() {
+    const lista = tecnicosVisiveis();
+    if (!lista.length) { toast('Nenhum técnico neste filtro para copiar', 'info'); return; }
+    const dt = new Date(E.ano, E.mes, E.dia);
+    const dataFmt = `${pad(E.dia)}/${pad(E.mes + 1)}/${E.ano} (${SEM_LONGO[dt.getDay()]})`;
+    const trabPorTipo = new Map();
+    const aus = [];
+    lista.forEach(t => {
+      const cel = celEm(t.id, E.ano, E.mes, E.dia), tp = cel && TIPO[cel.c];
+      if (!tp) return;
+      if (tp.trab) {
+        if (!trabPorTipo.has(tp.c)) trabPorTipo.set(tp.c, []);
+        trabPorTipo.get(tp.c).push({ t, cel, h: horario(cel) });
+      } else aus.push({ t, cel, tp });
+    });
+    const linhas = [`*ESCALA SIR · ${dataFmt}*`];
+    if (E.filtro !== 'todas') linhas.push(`Filtro: ${E.filtro.replace(/^g:|^cf:/, '')}`);
+    TIPOS.filter(tp => tp.trab && trabPorTipo.has(tp.c)).forEach(tp => {
+      const grp = trabPorTipo.get(tp.c);
+      linhas.push('', `*${tp.nome.toUpperCase()} (${grp.length})*`);
+      grp.forEach(({ t, cel, h }) => {
+        const ax = cel.ax || t.aux, jn = cel.j ? justNome(cel.j) : '';
+        linhas.push(`• ${t.nome} [${t.cf}]${h ? ` · ${h.hi}–${h.hf}` : ''}${ax ? ` (aux: ${ax})` : ''}${jn ? ` · ${jn}` : ''}`);
+      });
+    });
+    if (aus.length) {
+      linhas.push('', `*FOLGA / AUSÊNCIAS (${aus.length})*`);
+      aus.forEach(({ t, cel, tp }) => {
+        const jn = cel.j ? justNome(cel.j) : '';
+        linhas.push(`• ${t.nome} [${t.cf}] · ${tp.nome}${jn ? ` (${jn})` : ''}`);
+      });
+    }
+    if (linhas.length <= 2) { toast('Ninguém marcado neste dia para copiar', 'info'); return; }
+    copiarTexto(linhas.join('\n'))
+      .then(() => toast('Escala do dia copiada para o WhatsApp!', 'success'))
+      .catch(() => toast('Não foi possível copiar a escala', 'error'));
+  }
+
   /* ── Listas ── */
   function tecnicosVisiveis() {
     const b = E.busca.trim().toLowerCase();
     const reg = typeof REGIONS === 'object' ? REGIONS : {};
+    const favSet = E.filtro === 'favs' ? new Set(escFavLoad()) : null;
     return Object.values(E.tec).filter(t => {
       if (!t.ativo) return false;
-      if (E.filtro === 'minhas') { if (!podeEditar(t.cf)) return false; }
+      if (favSet) { if (!favSet.has(t.id)) return false; }
+      else if (E.filtro === 'minhas') { if (!podeEditar(t.cf)) return false; }
       else if (E.filtro.startsWith('g:')) { const g = reg[E.filtro.slice(2)] || {}; if (!(t.cf in g)) return false; }
       else if (E.filtro.startsWith('cf:')) { if (t.cf !== E.filtro.slice(3)) return false; }
       if (b && !(`${t.nome} ${t.aux} ${t.cf} ${t.mat}`.toLowerCase().includes(b))) return false;
@@ -231,7 +416,9 @@
   /* ── Desenho ── */
   function opcoesFiltro() {
     const reg = typeof REGIONS === 'object' ? REGIONS : {};
+    const favs = escFavLoad();
     let h = `<option value="todas">Todas as áreas</option>`;
+    if (favs.length || E.filtro === 'favs') h += `<option value="favs">★ Fixados (${favs.length})</option>`;
     if (areasEditaveis().length) h += `<option value="minhas">Minhas áreas</option>`;
     Object.keys(reg).forEach(g => {
       h += `<optgroup label="${esc(g)}"><option value="g:${esc(g)}">${esc(g)} — todas</option>`;
@@ -239,6 +426,19 @@
       h += `</optgroup>`;
     });
     return h;
+  }
+
+  function pílulasFiltro() {
+    const reg = typeof REGIONS === 'object' ? REGIONS : {};
+    const favs = escFavLoad();
+    const lista = [{ f: 'todas', t: 'Todas' }];
+    if (favs.length || E.filtro === 'favs') lista.push({ f: 'favs', t: `★ Fixados (${favs.length})`, fav: true });
+    if (areasEditaveis().length) lista.push({ f: 'minhas', t: 'Minhas áreas' });
+    Object.keys(reg).forEach(g => lista.push({ f: 'g:' + g, t: g }));
+    return `<div class="esc-pills" role="group" aria-label="Filtro rápido de áreas">${lista.map(x => {
+      const on = E.filtro === x.f;
+      return `<button type="button" class="esc-pill${x.fav ? ' esc-pill-fav' : ''}${on ? ' on' : ''}" data-esc="filtro-pill" data-f="${esc(x.f)}" aria-pressed="${on}">${esc(x.t)}</button>`;
+    }).join('')}</div>`;
   }
 
   function cabecalho() {
@@ -249,6 +449,10 @@
       : `${MESES[E.mes]} ${E.ano}`;
     const vis = (v, t, ic) => `<button type="button" role="tab" class="esc-vis${E.vista === v ? ' on' : ''}" aria-selected="${E.vista === v}" data-esc="vista" data-v="${v}"><i data-lucide="${ic}"></i>${t}</button>`;
     const edita = areasEditaveis().length > 0;
+    const pintandoOn = !!(E.pincelAberto || E.pincel);
+    const grpSeg = (E.vista === 'mes' || E.vista === 'dia')
+      ? `<div class="esc-grp-seg" role="group" aria-label="Agrupar por"><button type="button" class="esc-grp-opt${E.agrupar === 'turno' ? ' on' : ''}" data-esc="agrupar" data-g="turno" aria-pressed="${E.agrupar === 'turno'}">Turno</button><button type="button" class="esc-grp-opt${E.agrupar === 'cf' ? ' on' : ''}" data-esc="agrupar" data-g="cf" aria-pressed="${E.agrupar === 'cf'}">Área</button></div>`
+      : '';
     return `
       <div class="esc-barra">
         <div class="esc-nav">
@@ -258,23 +462,27 @@
           <button type="button" class="esc-hoje" data-esc="hoje">Hoje</button>
         </div>
         <div class="esc-vistas" role="tablist" aria-label="Visão">${vis('dia', 'Dia', 'clock')}${vis('semana', 'Semana', 'calendar-range')}${vis('mes', 'Mês', 'calendar-days')}${vis('ano', 'Ano', 'calendar')}</div>
+        ${pílulasFiltro()}
         <div class="esc-filtros">
+          ${grpSeg}
           <select class="esc-sel" data-esc="filtro" aria-label="Área">${opcoesFiltro()}</select>
           <input class="esc-busca" type="search" data-esc="busca" placeholder="Buscar técnico ou auxiliar" value="${esc(E.busca)}" aria-label="Buscar técnico ou auxiliar">
+          ${E.vista === 'dia' ? `<button type="button" class="esc-link esc-btn-wpp" data-esc="copiar-dia" title="Copiar resumo da escala do dia para colar no WhatsApp"><i data-lucide="copy"></i>Copiar escala</button>` : ''}
+          ${E.vista === 'mes' && edita ? `<button type="button" class="esc-btn-pintar${pintandoOn ? ' on' : ''}" data-esc="toggle-pincel" aria-pressed="${pintandoOn}"><i data-lucide="paintbrush"></i>Pintar</button>` : ''}
           ${edita ? `<button type="button" class="esc-btn-novo" data-esc="novo"><i data-lucide="user-plus"></i>Novo técnico</button>` : ''}
         </div>
       </div>`;
   }
 
   function paleta() {
-    if (E.vista !== 'mes' || !areasEditaveis().length) return '';
+    if (E.vista !== 'mes' || !areasEditaveis().length || !(E.pincelAberto || E.pincel)) return '';
     const chip = t => `<button type="button" class="esc-chip esc-c-${t.c}${E.pincel === t.c ? ' on' : ''}" data-esc="pincel" data-c="${t.c}" aria-pressed="${E.pincel === t.c}" title="${t.nome}"><b aria-hidden="true">${t.curto}</b><span class="esc-chip-n">${t.nome}</span></button>`;
     return `
       <div class="esc-paleta" role="toolbar" aria-label="Pincel da escala">
         <span class="esc-pal-rot">${E.pincel ? 'Clique ou arraste nos dias para marcar:' : 'Escolha um tipo e clique nos dias. Sem tipo, clique num dia para ver detalhes.'}</span>
         ${TIPOS.map(chip).join('')}
         <button type="button" class="esc-chip esc-c-X${E.pincel === 'X' ? ' on' : ''}" data-esc="pincel" data-c="X" aria-pressed="${E.pincel === 'X'}" title="Apagar"><b aria-hidden="true">⌫</b><span class="esc-chip-n">Apagar</span></button>
-        ${E.pincel ? `<button type="button" class="esc-chip esc-sair" data-esc="pincel" data-c="">✓ Concluir</button>` : ''}
+        <button type="button" class="esc-chip esc-sair" data-esc="pincel" data-c="">✓ Concluir</button>
         <span class="esc-pal-esp"></span>
         <button type="button" class="esc-link" data-esc="preencher" title="Preenche os dias ainda vazios do mês com um turno e horário que você escolhe"><i data-lucide="paint-bucket"></i><span class="esc-chip-n">Preencher mês</span><span class="esc-curto" aria-hidden="true">Preencher</span></button>
         <button type="button" class="esc-link" data-esc="copiar" title="Preenche os dias vazios repetindo as últimas 4 semanas do mês anterior (só nas suas áreas)"><i data-lucide="copy"></i><span class="esc-chip-n">Repetir mês</span><span class="esc-curto" aria-hidden="true">Repetir</span></button>
@@ -283,6 +491,74 @@
 
   function legenda(marcas) {
     return `<div class="esc-legenda" aria-label="Legenda">${TIPOS.map(t => `<span class="esc-leg"><i class="esc-c-${t.c}">${t.curto}</i>${t.nome}</span>`).join('')}${marcas === false ? '' : `<span class="esc-leg"><i class="esc-leg-ax">•</i>Auxiliar trocado no dia</span><span class="esc-leg"><i class="esc-leg-jm"></i>Com justificativa</span><span class="esc-leg"><i class="esc-leg-hm"></i>Horário diferente do turno</span>`}</div>`;
+  }
+
+  function legendaCompleta() {
+    if (E.vista === 'ano') {
+      return `<div class="esc-leg-pop-tit">Legenda · Visão do ano</div><div class="esc-legenda"><span class="esc-leg"><i class="esc-bt"></i>Trabalho</span><span class="esc-leg"><i class="esc-bf"></i>Folga</span><span class="esc-leg"><i class="esc-bfe"></i>Férias</span><span class="esc-leg"><i class="esc-ba"></i>Atestado</span><span class="esc-leg">Clique no mês para abrir</span></div>`;
+    }
+    const extraDia = E.vista === 'dia'
+      ? `<div class="esc-leg-pop-sep"></div><div class="esc-legenda"><span class="esc-leg"><i class="esc-leg-almoco"></i>Almoço (já descontado)</span><span class="esc-leg"><i class="esc-leg-agora"></i>Agora</span><span class="esc-leg">⁺¹ termina no dia seguinte</span><span class="esc-leg">Clique na barra para editar</span></div>`
+      : '';
+    return `<div class="esc-leg-pop-tit">Legenda da escala</div>${legenda(E.vista !== 'semana')}${extraDia}`;
+  }
+
+  function resumoCoberturaMes(lista, nd) {
+    const espera = { M: false, T: false, N: false };
+    lista.forEach(t => {
+      const tr = getTurnoTec(t.id);
+      if (tr in espera) espera[tr] = true;
+      const row = E.dias[t.id] || {};
+      for (let d = 1; d <= nd; d++) {
+        const c = row[d] && row[d].c;
+        if (c in espera) espera[c] = true;
+      }
+    });
+    const turnosReq = ['M', 'T', 'N'].filter(c => espera[c]);
+    const dias = [];
+    let ok = 0, alerta = 0, zero = 0, primeiroFuro = 0;
+    for (let d = 1; d <= nd; d++) {
+      const por = { M: 0, T: 0, N: 0, P: 0, TR: 0, BP: 0 };
+      let total = 0;
+      lista.forEach(t => {
+        const cel = (E.dias[t.id] || {})[d], tp = cel && TIPO[cel.c];
+        if (tp && tp.trab) {
+          total++;
+          por[tp.c] = (por[tp.c] || 0) + 1;
+        }
+      });
+      const faltando = turnosReq.filter(c => !por[c]);
+      const st = total === 0 ? 'zero' : (faltando.length ? 'alerta' : 'ok');
+      if (st === 'zero') { zero++; if (!primeiroFuro) primeiroFuro = d; }
+      else if (st === 'alerta') { alerta++; if (!primeiroFuro) primeiroFuro = d; }
+      else ok++;
+      const detalhe = `Dia ${d}: ${total} trabalhando · M:${por.M} · T:${por.T} · N:${por.N}${por.P ? ` · P:${por.P}` : ''}${faltando.length ? ` · sem ${faltando.map(c => TIPO[c].nome).join(', ')}` : ''}`;
+      dias.push({ d, total, por, faltando, st, detalhe });
+    }
+    return { dias, ok, alerta, zero, primeiroFuro };
+  }
+
+  function coberturaBarraHtml(cov) {
+    const temFuro = cov.primeiroFuro > 0;
+    return `<div class="esc-cov-bar" id="esc-cov-bar">
+      <span class="esc-cov-pill is-ok"><b>${cov.ok}</b> dia(s) completos</span>
+      ${cov.alerta ? `<span class="esc-cov-pill is-alerta"><b>${cov.alerta}</b> com turno descoberto</span>` : ''}
+      ${cov.zero ? `<span class="esc-cov-pill is-zero"><b>${cov.zero}</b> sem escala</span>` : ''}
+      ${temFuro ? `<button type="button" class="esc-cov-jump" data-esc="ir-furo" data-d="${cov.primeiroFuro}" title="Ir para o dia ${cov.primeiroFuro}"><i data-lucide="alert-triangle"></i>Ir ao dia ${cov.primeiroFuro}</button>` : ''}
+    </div>`;
+  }
+
+  function coberturaFootHtml(cov, ehHoje, semana) {
+    const tds = cov.dias.map(x => {
+      const w = semana(x.d);
+      const tot = x.total || 1;
+      const bar = x.total
+        ? `<span class="esc-cov-mini" aria-hidden="true">${x.por.M ? `<i class="esc-c-M" style="flex:${x.por.M}"></i>` : ''}${x.por.T ? `<i class="esc-c-T" style="flex:${x.por.T}"></i>` : ''}${x.por.N ? `<i class="esc-c-N" style="flex:${x.por.N}"></i>` : ''}${(x.por.P + x.por.TR + x.por.BP) ? `<i class="esc-c-P" style="flex:${x.por.P + x.por.TR + x.por.BP}"></i>` : ''}</span>`
+        : '';
+      return `<td class="esc-cov-cel is-${x.st}${w === 0 || w === 6 ? ' esc-fds' : ''}${ehHoje(x.d) ? ' esc-hoje-col' : ''}" data-cov-d="${x.d}" title="${esc(x.detalhe)}"><b>${x.total}</b>${bar}</td>`;
+    }).join('');
+    const media = Math.round(cov.dias.reduce((a, x) => a + x.total, 0) / Math.max(1, cov.dias.length));
+    return `<tfoot><tr class="esc-cov-row"><th scope="row" class="esc-nome esc-cov-lbl"><span>Cobertura do dia</span><small>M / T / N</small></th>${tds}<td class="esc-tot esc-cov-avg" title="Média diária de técnicos trabalhando">~${media}<small class="esc-tot-h">/dia</small></td></tr></tfoot>`;
   }
 
   function vistaMes() {
@@ -297,19 +573,30 @@
     }
     th += `<th scope="col" class="esc-th-tot" title="Dias de trabalho e horas trabalhadas no mês">Dias<small>horas</small></th>`;
     if (!lista.length) return vazio();
-    /* agrupa por turno (M/T/N) usando localStorage; fallback: sem turno */
-    const TURNO_LABEL = { M: 'Manhã', T: 'Tarde', N: 'Noite', '': 'Sem turno' };
-    const gruposTurno = new Map([['M', []], ['T', []], ['N', []], ['', []]]);
-    lista.forEach(t => gruposTurno.get(getTurnoTec(t.id) || '').push(t));
-    const renderBadgeTurno = (id) => {
+    const TURNO_LABEL = { M: 'Manhã', T: 'Tarde', N: 'Noite', P: 'Plantão', '': 'Sem turno' };
+    const grupos = new Map();
+    if (E.agrupar === 'cf') {
+      porCf(lista).forEach((ts, cf) => grupos.set(cf, { key: cf, tipo: 'cf', titulo: `${cf} · ${nomeCf(cf)}`, ts }));
+    } else {
+      ['M', 'T', 'N', 'P', ''].forEach(k => grupos.set(k, { key: k, tipo: 'turno', titulo: TURNO_LABEL[k], ts: [] }));
+      lista.forEach(t => {
+        const k = getTurnoTec(t.id);
+        (grupos.get(k) || grupos.get('')).ts.push(t);
+      });
+    }
+    const renderBadgeTurno = (id, ed) => {
       const c = getTurnoTec(id);
-      return `<button type="button" class="esc-badge-turno${c ? ' esc-c-' + c : ''}" data-esc="set-turno" data-id="${esc(id)}" title="Clique para definir turno (M/T/N)">${c || '+'}</button>`;
+      return `<button type="button" class="esc-badge-turno${c ? ' esc-c-' + c : ''}" data-esc="set-turno" data-id="${esc(id)}" ${ed ? '' : 'disabled'} title="${ed ? 'Clique para definir turno (M/T/N/P)' : 'Turno do técnico'}">${c || '+'}</button>`;
     };
+    const favSet = new Set(escFavLoad());
+    const btnFav = id => `<button type="button" class="esc-fav-btn${favSet.has(id) ? ' on' : ''}" data-esc="fav-tec" data-id="${esc(id)}" aria-pressed="${favSet.has(id)}" title="${favSet.has(id) ? 'Desafixar técnico' : 'Fixar técnico'}">★</button>`;
     let corpo = '';
-    gruposTurno.forEach((ts, turno) => {
+    grupos.forEach(grp => {
+      const ts = grp.ts;
       if (!ts.length) return;
-      const rot = TURNO_LABEL[turno] || 'Sem turno';
-      corpo += `<tr class="esc-grupo esc-grupo-turno"><th colspan="${nd + 2}" scope="rowgroup"><span class="esc-grupo-rot${turno ? ' esc-grupo-' + turno : ''}">${turno ? `<b class="esc-badge-turno-hd esc-c-${turno}">${turno}</b>` : ''}<b>${rot}</b> <span>${ts.length} técnico${ts.length > 1 ? 's' : ''}</span></span></th></tr>`;
+      const badgeHd = grp.tipo === 'turno' && grp.key ? `<b class="esc-badge-turno-hd esc-c-${grp.key}">${grp.key}</b>` : '';
+      const rotCls = grp.tipo === 'turno' && grp.key ? ` esc-grupo-${grp.key}` : '';
+      corpo += `<tr class="esc-grupo esc-grupo-turno"><th colspan="${nd + 2}" scope="rowgroup"><span class="esc-grupo-rot${rotCls}">${badgeHd}<b>${esc(grp.titulo)}</b> <span>${ts.length} técnico${ts.length > 1 ? 's' : ''}</span></span></th></tr>`;
       ts.forEach(t => {
         const ed = podeEditar(t.cf), row = E.dias[t.id] || {};
         let tds = '', trab = 0, minTot = 0;
@@ -324,16 +611,18 @@
         corpo += `<tr>
           <th scope="row" class="esc-nome">
             <div class="esc-nome-row">
-              ${renderBadgeTurno(t.id)}
+              ${btnFav(t.id)}
+              ${renderBadgeTurno(t.id, ed)}
               <button type="button" class="esc-tec" data-esc="tec" data-id="${esc(t.id)}" title="${ed ? 'Editar técnico' : 'Ver técnico'}">
                 <span class="esc-tec-n">${esc(t.nome)}</span>
-                <span class="esc-tec-a">${t.aux ? '↳ ' + esc(t.aux) : '<i>sem auxiliar</i>'}</span>
+                <span class="esc-tec-a">${E.agrupar === 'turno' ? `<em>${esc(t.cf)}</em> · ` : ''}${t.aux ? '↳ ' + esc(t.aux) : '<i>sem auxiliar</i>'}</span>
               </button>
             </div>
           </th>${tds}<td class="esc-tot">${trab}<small class="esc-tot-h">${fmtH(minTot)}</small></td></tr>`;
       });
     });
-    return `<div class="esc-tabela-wrap${E.pincel ? ' esc-pintando' : ''}"><table class="esc-tabela" aria-label="Escala de ${MESES[E.mes]} ${E.ano}"><thead><tr>${th}</tr></thead><tbody>${corpo}</tbody></table></div>${legenda()}`;
+    const cov = resumoCoberturaMes(lista, nd);
+    return `${coberturaBarraHtml(cov)}<div class="esc-tabela-wrap${E.pincel ? ' esc-pintando' : ''}"><table class="esc-tabela" aria-label="Escala de ${MESES[E.mes]} ${E.ano}"><thead><tr>${th}</tr></thead><tbody>${corpo}</tbody>${coberturaFootHtml(cov, ehHoje, semana)}</table></div>`;
   }
 
   /* ── Dia: linha do tempo (00h–24h) com início, almoço e fim de cada técnico ── */
@@ -349,6 +638,45 @@
     const totMin = trab.reduce((a, x) => a + x.h.min, 0);
     const ehHoje = E.ano === hoje.getFullYear() && E.mes === hoje.getMonth() && E.dia === hoje.getDate();
     const agora = new Date(), agoraMin = agora.getHours() * 60 + agora.getMinutes();
+    const favSet = new Set(escFavLoad());
+    const btnFav = id => `<button type="button" class="esc-fav-btn${favSet.has(id) ? ' on' : ''}" data-esc="fav-tec" data-id="${esc(id)}" aria-pressed="${favSet.has(id)}" title="${favSet.has(id) ? 'Desafixar técnico' : 'Fixar técnico'}">★</button>`;
+    const aoVivo = ehHoje
+      ? trab.map(x => ({ ...x, st: statusAoVivo(x.h, agoraMin), fav: favSet.has(x.t.id) }))
+            .sort((a, b) => a.st.prio - b.st.prio || (b.fav - a.fav) || ((min(a.h.hi) ?? 0) - (min(b.h.hi) ?? 0)) || a.t.nome.localeCompare(b.t.nome, 'pt-BR'))
+      : [];
+    const emCampo = aoVivo.filter(x => x.st.k === 'campo').length;
+    const liveCard = ({ t, cel, h, st, fav }) => {
+      const ed = podeEditar(t.cf), tp = TIPO[cel.c], ax = cel.ax || t.aux, wa = waUrl(t.tel);
+      const edAttrs = ed ? `role="button" tabindex="0" data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${E.ano}" data-m="${E.mes}" data-d="${E.dia}"` : '';
+      return `<div class="esc-live-card esc-c-${cel.c}${fav ? ' is-fav' : ''}" ${edAttrs}>
+        <div class="esc-live-top">
+          <span class="esc-avatar" aria-hidden="true">${esc(iniciais(t.nome))}</span>
+          <span class="esc-live-st ${st.cls}">${st.k === 'campo' ? '<i></i>' : ''}${esc(st.txt)}</span>
+          ${btnFav(t.id)}
+        </div>
+        <div class="esc-live-mid">
+          <b title="${esc(t.nome)}">${esc(t.nome)}</b>
+          <span class="esc-live-meta"><em>${esc(t.cf)}</em> · ${esc(tp.nome)}</span>
+          <small>${h ? `${h.hi}–${h.hf} (${fmtH(h.min)})` : ''}${ax ? ` · ↳ ${esc(ax)}` : ''}</small>
+        </div>
+        ${wa ? `<div class="esc-live-acts">
+          <a class="esc-wa-btn" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" title="Abrir conversa no WhatsApp com ${esc(t.nome)}"><i data-lucide="message-circle"></i>WhatsApp</a>
+          <button type="button" class="esc-tel-btn" data-esc="copiar-tel" data-tel="${esc(t.tel)}" data-nome="${esc(t.nome)}" title="Copiar telefone: ${esc(t.tel)}"><i data-lucide="phone"></i></button>
+        </div>` : ''}
+      </div>`;
+    };
+    const liveHtml = ehHoje && aoVivo.length ? `
+      <section class="esc-live-sec" aria-label="Em Campo Agora">
+        <div class="esc-live-head">
+          <div class="esc-live-title"><span class="esc-live-dot" aria-hidden="true"></span>Em Campo Agora<b>${emCampo}/${aoVivo.length}</b></div>
+          <span class="esc-live-sub">Atualizado às ${pad(agora.getHours())}:${pad(agora.getMinutes())} · ★ fixados aparecem primeiro</span>
+        </div>
+        <div class="esc-live-stage">
+          <button type="button" class="esc-live-nav prev" data-esc="live-nav" data-dir="-1" aria-label="Anterior">‹</button>
+          <div class="esc-live-track">${aoVivo.map(liveCard).join('')}</div>
+          <button type="button" class="esc-live-nav next" data-esc="live-nav" data-dir="1" aria-label="Próximo">›</button>
+        </div>
+      </section>` : '';
     const pct = m => (m / 1440 * 100).toFixed(3) + '%';
     let eixo = '';
     for (let h = 0; h <= 24; h += 2) eixo += `<span style="left:${pct(h * 60)}">${pad(h)}h</span>`;
@@ -362,7 +690,7 @@
       const txt = `<span class="esc-tl-txt" aria-hidden="true">${h.hi}–${h.hf}${vira ? '⁺¹' : ''} · ${fmtH(h.min)}</span>`;
       const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${fmtH(h.min)} trabalhadas${jn ? ', ' + jn : ''}${ax ? ', auxiliar ' + ax : ''}`;
       return `<div class="esc-tl-linha" role="listitem">
-        <div class="esc-tl-quem"><b>${esc(t.nome)}</b><small><span class="esc-cf">${esc(t.cf)}</span>${ax ? ' ↳ ' + esc(ax) : ''}${cel.ax ? ' <em>(troca)</em>' : ''}</small></div>
+        <div class="esc-tl-quem"><div class="esc-tl-quem-top">${btnFav(t.id)}<b>${esc(t.nome)}</b></div><small><span class="esc-cf">${esc(t.cf)}</span>${ax ? ' ↳ ' + esc(ax) : ''}${cel.ax ? ' <em>(troca)</em>' : ''}</small></div>
         <div class="esc-tl-trilha">
           <${ed ? 'button type="button"' : 'div'} class="esc-tl-barra esc-c-${cel.c}${vira ? ' esc-tl-vira' : ''}" style="left:${pct(a)};width:${pct(fim - a)}"
             ${ed ? `data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${E.ano}" data-m="${E.mes}" data-d="${E.dia}"` : ''} title="${esc(desc)}" aria-label="${esc(desc)}${ed ? '. Editar' : ''}">
@@ -377,10 +705,19 @@
       </div>`;
     };
     let linhas = '';
-    porCf(trab.map(x => x.t)).forEach((ts, cf) => {
-      linhas += `<div class="esc-tl-grupo"><span class="esc-grupo-rot"><b>${esc(cf)}</b> ${esc(nomeCf(cf))}</span></div>`;
-      ts.forEach(t => { linhas += barra(trab.find(x => x.t === t)); });
-    });
+    if (E.agrupar === 'turno') {
+      TIPOS.filter(tp => tp.trab).forEach(tp => {
+        const itens = trab.filter(x => x.cel.c === tp.c);
+        if (!itens.length) return;
+        linhas += `<div class="esc-tl-grupo"><span class="esc-grupo-rot"><b class="esc-badge-turno-hd esc-c-${tp.c}">${esc(tp.curto)}</b><b>${esc(tp.nome)}</b> <span>${itens.length} técnico${itens.length > 1 ? 's' : ''}</span></span></div>`;
+        itens.forEach(x => { linhas += barra(x); });
+      });
+    } else {
+      porCf(trab.map(x => x.t)).forEach((ts, cf) => {
+        linhas += `<div class="esc-tl-grupo"><span class="esc-grupo-rot"><b>${esc(cf)}</b> ${esc(nomeCf(cf))}</span></div>`;
+        ts.forEach(t => { linhas += barra(trab.find(x => x.t === t)); });
+      });
+    }
     const chipAus = ({ t, cel }) => {
       const ed = podeEditar(t.cf), jn = cel.j ? justNome(cel.j) : '';
       return `<${ed ? 'button type="button"' : 'span'} class="esc-aus esc-c-${cel.c}" ${ed ? `data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${E.ano}" data-m="${E.mes}" data-d="${E.dia}"` : ''}>
@@ -388,19 +725,20 @@
     };
     return `
       <div class="esc-dia-resumo">
+        ${ehHoje ? `<div class="esc-kpi-live"><b><i></i>${emCampo}</b><span>em campo agora</span></div>` : ''}
         <div><b>${trab.length}</b><span>trabalhando</span></div>
         <div><b>${fmtH(totMin)}</b><span>horas previstas</span></div>
         <div><b>${aus.length}</b><span>folga / ausentes</span></div>
         <div><b>${sem.length}</b><span>sem marcação</span></div>
       </div>
+      ${liveHtml}
       ${trab.length ? `<section class="esc-tl" aria-label="Linha do tempo do dia">
         <div class="esc-tl-cab"><div class="esc-tl-quem"></div><div class="esc-tl-eixo" aria-hidden="true">${eixo}</div></div>
         <div class="esc-tl-corpo" role="list">
           ${ehHoje ? `<i class="esc-tl-agora" style="--agora:${(agoraMin / 1440).toFixed(4)}" title="Agora ${pad(agora.getHours())}:${pad(agora.getMinutes())}" aria-hidden="true"></i>` : ''}
           ${linhas}
         </div>
-      </section>
-      <div class="esc-legenda"><span class="esc-leg"><i class="esc-leg-almoco"></i>Almoço (as horas já descontam o almoço)</span><span class="esc-leg"><i class="esc-leg-agora"></i>Agora</span><span class="esc-leg">⁺¹ termina no dia seguinte</span><span class="esc-leg esc-tl-dica">Arraste a linha do tempo para ver o dia todo</span><span class="esc-leg">Clique na barra para editar</span></div>` : '<p class="esc-nada">Ninguém escalado para trabalhar neste dia.</p>'}
+      </section>` : '<p class="esc-nada">Ninguém escalado para trabalhar neste dia.</p>'}
       ${aus.length ? `<h4 class="esc-sub">Folgas e ausências</h4><div class="esc-aus-lista">${aus.map(chipAus).join('')}</div>` : ''}
       ${sem.length ? `<h4 class="esc-sub">Sem marcação</h4><p class="esc-sem">${sem.map(t => `<span>${esc(t.nome)} <small>${esc(t.cf)}</small></span>`).join('')}</p>` : ''}`;
   }
@@ -434,7 +772,7 @@
         <div class="esc-ag-lista">${trab.map(card).join('') || '<p class="esc-nada">—</p>'}${aus.length ? `<div class="esc-ag-sep">Folga / ausência</div>${aus.map(card).join('')}` : ''}</div>
       </section>`;
     }).join('');
-    return `<div class="esc-agenda">${cols}</div>${legenda(false)}`;
+    return `<div class="esc-agenda">${cols}</div>`;
   }
 
   function vistaAno() {
@@ -458,8 +796,7 @@
         corpo += `<tr><th scope="row" class="esc-nome"><button type="button" class="esc-tec" data-esc="tec" data-id="${esc(t.id)}"><span class="esc-tec-n">${esc(t.nome)}</span><span class="esc-tec-a">${t.aux ? '↳ ' + esc(t.aux) : ''}</span></button></th>${cels}<td class="esc-tot"><b>${totT}</b> trab.<br><small>${totF} F · ${totFE} FÉ</small></td></tr>`;
       });
     });
-    return `<div class="esc-tabela-wrap"><table class="esc-tabela esc-tabela-ano" aria-label="Resumo do ano ${E.ano}"><thead><tr>${th}</tr></thead><tbody>${corpo}</tbody></table></div>
-      <div class="esc-legenda"><span class="esc-leg"><i class="esc-bt"></i>Trabalho</span><span class="esc-leg"><i class="esc-bf"></i>Folga</span><span class="esc-leg"><i class="esc-bfe"></i>Férias</span><span class="esc-leg"><i class="esc-ba"></i>Atestado</span><span class="esc-leg">Clique no mês para abrir</span></div>`;
+    return `<div class="esc-tabela-wrap"><table class="esc-tabela esc-tabela-ano" aria-label="Resumo do ano ${E.ano}"><thead><tr>${th}</tr></thead><tbody>${corpo}</tbody></table></div>`;
   }
 
   function vazio() {
@@ -484,6 +821,10 @@
     else conteudo = E.vista === 'ano' ? vistaAno() : E.vista === 'dia' ? vistaDia() : E.vista === 'semana' ? vistaSemana() : vistaMes();
     corpo.innerHTML = cabecalho() + (E.carregando || E.erro ? '' : paleta()) + `<div class="esc-conteudo">${conteudo}</div>`;
     const sel = corpo.querySelector('[data-esc="filtro"]'); if (sel) sel.value = E.filtro;
+    if (E.legendaAberta) {
+      const pop = ov.querySelector('#esc-leg-pop');
+      if (pop) pop.innerHTML = legendaCompleta();
+    }
     const nx = corpo.querySelector('.esc-tabela-wrap');
     if (nx && scrollX !== null) { nx.scrollLeft = scrollX; nx.scrollTop = scrollY; }
     else if (nx && E.vista === 'mes' && !E.ultCel) {                /* abre com o dia de hoje à vista */
@@ -531,12 +872,18 @@
     dlg.className = 'esc-dlg-fundo';
     const cfOpt = (t && !cfs.includes(t.cf) ? [t.cf] : []).concat(cfs)
       .map(cf => `<option value="${esc(cf)}"${t && t.cf === cf ? ' selected' : ''}>${esc(cf)} · ${esc(nomeCf(cf))}</option>`).join('');
+    const turnoAtual = t ? getTurnoTec(t.id) : '';
+    const turnoOpt = [['', 'Sem turno'], ['M', 'Manhã (M)'], ['T', 'Tarde (T)'], ['N', 'Noite (N)'], ['P', 'Plantão (P)']]
+      .map(([v, rot]) => `<option value="${v}"${turnoAtual === v ? ' selected' : ''}>${rot}</option>`).join('');
     const campo = (rot, nome, val, extra) => `<label class="esc-campo"><span>${rot}</span><input name="${nome}" value="${esc(val || '')}" ${ed ? '' : 'disabled'} ${extra || ''}></label>`;
     dlg.innerHTML = `<form class="esc-dlg" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
       <h3 id="esc-dlg-t">${t ? (ed ? 'Editar técnico' : 'Técnico') : 'Novo técnico'}</h3>
       <fieldset class="esc-fs"><legend>Técnico</legend>
         ${campo('Nome', 'nome', t && t.nome, 'required maxlength="60" autocomplete="off"')}
-        <label class="esc-campo"><span>Área (CF)</span><select name="cf" ${ed ? '' : 'disabled'}>${cfOpt}</select></label>
+        <div class="esc-2col">
+          <label class="esc-campo"><span>Área (CF)</span><select name="cf" ${ed ? '' : 'disabled'}>${cfOpt}</select></label>
+          <label class="esc-campo"><span>Turno padrão</span><select name="turno" ${ed ? '' : 'disabled'}>${turnoOpt}</select></label>
+        </div>
         <div class="esc-2col">${campo('Matrícula', 'mat', t && t.mat, 'maxlength="20"')}${campo('Telefone', 'tel', t && t.tel, 'maxlength="20" inputmode="tel"')}</div>
       </fieldset>
       <fieldset class="esc-fs"><legend>Auxiliar imediato</legend>
@@ -559,7 +906,7 @@
       }
       const f = new FormData(form);
       const dados = { id: t ? t.id : '', ativo: true };
-      ['nome', 'cf', 'mat', 'tel', 'aux', 'auxTel'].forEach(k => dados[k] = String(f.get(k) || '').trim());
+      ['nome', 'cf', 'turno', 'mat', 'tel', 'aux', 'auxTel'].forEach(k => dados[k] = String(f.get(k) || '').trim());
       if (!dados.nome) {
         form.nome.setAttribute('aria-invalid', 'true');
         let m = form.querySelector('.esc-erro-msg');
@@ -703,14 +1050,21 @@
     if (primeiro) primeiro.focus();
   }
 
-  /* ── Repetir o mês anterior (dias vazios, mesmos dias da semana: 4 semanas antes) ── */
+  /* ── Preencher mês (turno fixo + presets de ciclo 5×2, 6×1, 12×36) ── */
   function preencherMes() {
     const nd = diasNoMes(E.ano, E.mes);
     const alvo = tecnicosVisiveis().filter(t => podeEditar(t.cf));
     if (!alvo.length) { toast('Nenhum técnico editável neste filtro', 'info'); return; }
     const nomeMes = `${MESES[E.mes]} ${E.ano}`;
+    const CICLOS = [
+      { id: 'todos',       nome: 'Todos os dias vazios',     desc: 'Preenche todos os dias sem marcação' },
+      { id: '5x2',         nome: '5×2 (Seg–Sex)',            desc: 'Sábado e domingo como descanso' },
+      { id: '6x1',         nome: '6×1 (Seg–Sáb)',            desc: 'Domingo como descanso' },
+      { id: '12x36-par',   nome: '12×36 (Dias pares)',       desc: 'Trabalha nos dias pares · folga ímpares' },
+      { id: '12x36-impar', nome: '12×36 (Dias ímpares)',     desc: 'Trabalha nos dias ímpares · folga pares' }
+    ];
 
-    let turnoSel = null;
+    let turnoSel = null, cicloSel = 'todos';
     const ov = document.createElement('div');
     ov.className = 'modal-overlay active esc-preencher-ov';
     ov.setAttribute('role', 'dialog');
@@ -719,12 +1073,19 @@
     ov.innerHTML = `
       <div class="modal-content esc-preencher-dlg" onclick="event.stopPropagation()">
         <h3 id="esc-pm-tit" class="esc-dlg-h">Preencher mês — ${escapeHtml(nomeMes)}</h3>
-        <p class="esc-dlg-sub">Preenche os dias <strong>ainda vazios</strong> dos técnicos das suas áreas com o turno escolhido.</p>
+        <p class="esc-dlg-sub">Preenche os dias <strong>ainda vazios</strong> de ${alvo.length} técnico(s) editável(is) neste filtro.</p>
         <div class="esc-campo">
           <span class="esc-label" id="esc-pm-grupo-lbl">Turno</span>
           <div class="esc-pm-chips" role="group" aria-labelledby="esc-pm-grupo-lbl">
             ${TIPOS.map(t => `<button type="button" class="esc-chip esc-c-${t.c}" data-pm="tipo" data-c="${t.c}" aria-pressed="false"><b aria-hidden="true">${t.curto}</b> ${escapeHtml(t.nome)}</button>`).join('')}
           </div>
+        </div>
+        <div class="esc-campo esc-pm-ciclo-box" hidden>
+          <span class="esc-label">Modelo de escala</span>
+          <div class="esc-pm-ciclos" role="radiogroup" aria-label="Modelo de escala">
+            ${CICLOS.map(c => `<button type="button" class="esc-pill${c.id === 'todos' ? ' on' : ''}" data-pm="ciclo" data-cid="${c.id}" aria-pressed="${c.id === 'todos'}" title="${escapeHtml(c.desc)}">${escapeHtml(c.nome)}</button>`).join('')}
+          </div>
+          <label class="esc-pm-folga-chk" hidden><input type="checkbox" id="pm-folga" checked><span>Marcar os dias de descanso do ciclo como <b>Folga (F)</b></span></label>
         </div>
         <div class="esc-horarios-pm" hidden aria-hidden="true">
           <div class="esc-turno-h">
@@ -734,6 +1095,7 @@
             <label>Fim<input id="pm-hf" type="time" class="esc-h"></label>
           </div>
         </div>
+        <p id="esc-pm-previa" class="esc-pm-previa" aria-live="polite" hidden></p>
         <p id="esc-pm-err" class="esc-pm-err" role="alert" aria-live="polite" hidden></p>
         <div class="esc-acoes">
           <button type="button" class="btn-sec" data-pm="cancel">Cancelar</button>
@@ -742,7 +1104,41 @@
       </div>`;
 
     const hDiv = ov.querySelector('.esc-horarios-pm');
+    const cBox = ov.querySelector('.esc-pm-ciclo-box');
+    const fChkWrap = ov.querySelector('.esc-pm-folga-chk');
+    const fChk = ov.querySelector('#pm-folga');
+    const prevEl = ov.querySelector('#esc-pm-previa');
     const btnOk = ov.querySelector('[data-pm="ok"]');
+
+    function ehDiaTrabalho(d) {
+      const w = new Date(E.ano, E.mes, d).getDay();
+      if (cicloSel === '5x2') return w >= 1 && w <= 5;
+      if (cicloSel === '6x1') return w >= 1 && w <= 6;
+      if (cicloSel === '12x36-par') return d % 2 === 0;
+      if (cicloSel === '12x36-impar') return d % 2 === 1;
+      return true;
+    }
+
+    function atualizarPrevia() {
+      if (!turnoSel) { prevEl.hidden = true; return; }
+      const trab = !!(TIPO[turnoSel] && TIPO[turnoSel].trab);
+      const comCiclo = trab && cicloSel !== 'todos';
+      cBox.hidden = !trab;
+      fChkWrap.hidden = !comCiclo;
+      let nTrab = 0, nFolga = 0;
+      alvo.forEach(t => {
+        const dias = E.dias[t.id] || {};
+        for (let d = 1; d <= nd; d++) {
+          if (dias[d]) continue;
+          if (!trab || ehDiaTrabalho(d)) nTrab++;
+          else if (comCiclo && fChk && fChk.checked) nFolga++;
+        }
+      });
+      prevEl.hidden = false;
+      prevEl.textContent = (nTrab + nFolga)
+        ? `Prévia: marcar ${nTrab} dia(s) como ${TIPO[turnoSel].nome}${nFolga ? ` + ${nFolga} folga(s)` : ''} (dias já marcados não mudam).`
+        : 'Todos os dias elegíveis já estão preenchidos.';
+    }
 
     function selecionarTurno(c) {
       turnoSel = c;
@@ -755,16 +1151,28 @@
         ['hi', 'ai', 'af', 'hf'].forEach(f => { const el = ov.querySelector(`#pm-${f}`); if (el) el.value = p[f] || ''; });
       }
       btnOk.disabled = false;
+      atualizarPrevia();
     }
 
+    ov.addEventListener('change', e => { if (e.target === fChk) atualizarPrevia(); });
     ov.addEventListener('click', e => {
       const b = e.target.closest('[data-pm]');
       if (b && b.dataset.pm === 'tipo') { selecionarTurno(b.dataset.c); return; }
+      if (b && b.dataset.pm === 'ciclo') {
+        cicloSel = b.dataset.cid;
+        ov.querySelectorAll('[data-pm="ciclo"]').forEach(x => {
+          const on = x.dataset.cid === cicloSel;
+          x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on));
+        });
+        atualizarPrevia();
+        return;
+      }
       if (b && b.dataset.pm === 'cancel') { ov.remove(); return; }
       if (b && b.dataset.pm === 'ok') {
         if (!turnoSel) return;
+        const trab = !!(TIPO[turnoSel] && TIPO[turnoSel].trab);
         const campos = { c: turnoSel };
-        if (TIPO[turnoSel] && TIPO[turnoSel].trab) {
+        if (trab) {
           const v = {};
           ['hi', 'ai', 'af', 'hf'].forEach(f => { const el = ov.querySelector(`#pm-${f}`); v[f] = el ? el.value : ''; });
           const temHorario = v.hi || v.hf || v.ai || v.af;
@@ -777,15 +1185,21 @@
           if (v.ai) campos.ai = v.ai;
           if (v.af) campos.af = v.af;
         }
-        let marcados = 0;
+        const comCiclo = trab && cicloSel !== 'todos';
+        const marcarFolga = comCiclo && fChk && fChk.checked;
+        let marcados = 0, folgas = 0;
         alvo.forEach(t => {
           const dias = E.dias[t.id] || {};
-          for (let d = 1; d <= nd; d++) { if (!dias[d]) { marcarEm(E.ano, E.mes, t.id, d, campos); marcados++; } }
+          for (let d = 1; d <= nd; d++) {
+            if (dias[d]) continue;
+            if (!trab || ehDiaTrabalho(d)) { marcarEm(E.ano, E.mes, t.id, d, campos); marcados++; }
+            else if (marcarFolga) { marcarEm(E.ano, E.mes, t.id, d, { c: 'F' }); folgas++; }
+          }
         });
         ov.remove();
         desenhar();
         clearTimeout(E.tPend); enviarPendentes();
-        toast(`${marcados} dia(s) preenchidos como ${TIPO[turnoSel].nome}`, 'ok');
+        toast(`${marcados} dia(s) preenchidos como ${TIPO[turnoSel].nome}${folgas ? ` + ${folgas} folga(s)` : ''}`, 'ok');
       }
       if (!e.target.closest('.esc-preencher-dlg')) ov.remove();
     });
@@ -833,12 +1247,26 @@
     const cel = (E.dias[id] || {})[d];
     td.innerHTML = (c ? TIPO[c].curto : '') + (cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : '');
   }
+  function sincronizarLegenda(ov) {
+    const pop = ov.querySelector('#esc-leg-pop');
+    const btn = ov.querySelector('[data-esc="legenda"]');
+    if (!pop || !btn) return;
+    if (E.legendaAberta) pop.innerHTML = legendaCompleta();
+    pop.hidden = !E.legendaAberta;
+    btn.setAttribute('aria-expanded', String(E.legendaAberta));
+    btn.classList.toggle('on', E.legendaAberta);
+  }
   function ligarEventos(ov) {
     ov.addEventListener('click', e => {
+      if (E.legendaAberta && !e.target.closest('#esc-leg-pop') && !e.target.closest('[data-esc="legenda"]')) {
+        E.legendaAberta = false;
+        sincronizarLegenda(ov);
+      }
+      if (e.target.closest('.esc-wa-btn')) return;
       const b = e.target.closest('[data-esc]');
       if (b) {
         const a = b.dataset.esc;
-        if (a === 'vista') { E.vista = b.dataset.v; E.pincel = null; carregar(); }
+        if (a === 'vista') { E.vista = b.dataset.v; E.pincel = null; E.pincelAberto = false; carregar(); }
         else if (a === 'ant' || a === 'prox') {
           const s = a === 'ant' ? -1 : 1;
           if (E.vista === 'ano') E.ano += s;
@@ -853,7 +1281,20 @@
         }
         else if (a === 'hoje') { E.ano = hoje.getFullYear(); E.mes = hoje.getMonth(); E.dia = hoje.getDate(); carregar(); }
         else if (a === 'recarregar') carregar();
-        else if (a === 'pincel') { E.pincel = b.dataset.c || null; desenhar(); }
+        else if (a === 'filtro-pill') { E.filtro = b.dataset.f; desenhar(); }
+        else if (a === 'toggle-pincel') { E.pincelAberto = !(E.pincelAberto || E.pincel); if (!E.pincelAberto) E.pincel = null; desenhar(); }
+        else if (a === 'pincel') { E.pincel = b.dataset.c || null; if (!E.pincel) E.pincelAberto = false; else E.pincelAberto = true; desenhar(); }
+        else if (a === 'legenda') { E.legendaAberta = !E.legendaAberta; sincronizarLegenda(ov); }
+        else if (a === 'fav-tec') { e.stopPropagation(); escFavToggle(b.dataset.id); }
+        else if (a === 'copiar-dia') copiarEscalaDia();
+        else if (a === 'copiar-tel') {
+          e.stopPropagation();
+          copiarTexto(b.dataset.tel || '').then(() => toast(`Telefone de ${b.dataset.nome || 'técnico'} copiado!`, 'success')).catch(() => {});
+        }
+        else if (a === 'live-nav') {
+          const track = ov.querySelector('.esc-live-track');
+          if (track) track.scrollBy({ left: (Number(b.dataset.dir) || 1) * Math.max(260, track.clientWidth * 0.65), behavior: 'smooth' });
+        }
         else if (a === 'novo') editorTecnico(null);
         else if (a === 'tec') editorTecnico(b.dataset.id);
         else if (a === 'irmes') { E.mes = +b.dataset.m; E.vista = 'mes'; carregar(); }
@@ -861,12 +1302,24 @@
         else if (a === 'copiar') repetirMesAnterior();
         else if (a === 'dia-ed') editorDia(b.dataset.id, +b.dataset.a, +b.dataset.m, +b.dataset.d);
         else if (a === 'irdia') { E.ano = +b.dataset.a; E.mes = +b.dataset.m; E.dia = +b.dataset.d; E.vista = 'dia'; carregar(); }
+        else if (a === 'agrupar') {
+          E.agrupar = b.dataset.g === 'cf' ? 'cf' : 'turno';
+          try { localStorage.setItem('sir_esc_agrupar', E.agrupar); } catch (err) {}
+          desenhar();
+        }
+        else if (a === 'ir-furo') {
+          const d = +b.dataset.d, wrap = ov.querySelector('.esc-tabela-wrap');
+          const cel = wrap && wrap.querySelector(`tfoot td[data-cov-d="${d}"]`);
+          if (cel) wrap.scrollTo({ left: Math.max(0, cel.offsetLeft - 260), behavior: 'smooth' });
+        }
         else if (a === 'set-turno') {
-          const id = b.dataset.id;
+          const id = b.dataset.id, t = E.tec[id];
+          if (!t || !podeEditar(t.cf)) return;
           const atual = getTurnoTec(id);
-          const prox = { '': 'M', 'M': 'T', 'T': 'N', 'N': '' }[atual];
+          const prox = { '': 'M', 'M': 'T', 'T': 'N', 'N': 'P', 'P': '' }[atual] || '';
           setTurnoTec(id, prox);
-          desenhar(); /* reagrupa por turno */
+          desenhar();
+          salvarTec({ ...t, turno: prox });
         }
         return;
       }
@@ -897,7 +1350,11 @@
     ov.addEventListener('keydown', e => {
       const td = e.target.closest && e.target.closest('td.esc-cel');
       if (!td) {
-        if (e.key === 'Escape' && !ov.querySelector('.esc-dlg-fundo')) { if (E.pincel) { E.pincel = null; desenhar(); } else fecharEscala(); }
+        if (e.key === 'Escape' && !ov.querySelector('.esc-dlg-fundo')) {
+          if (E.legendaAberta) { E.legendaAberta = false; sincronizarLegenda(ov); }
+          else if (E.pincel || E.pincelAberto) { E.pincel = null; E.pincelAberto = false; desenhar(); }
+          else fecharEscala();
+        }
         return;
       }
       const mov = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
@@ -912,7 +1369,9 @@
         if (!td.classList.contains('esc-ed')) return;
         if (E.pincel) { ultimaCel = null; pintar(td); desenharTotais(); } else editorDia(td.dataset.id, E.ano, E.mes, +td.dataset.d);
       } else if (e.key === 'Escape' && !ov.querySelector('.esc-dlg-fundo')) {
-        if (E.pincel) { E.pincel = null; desenhar(); } else fecharEscala();
+        if (E.legendaAberta) { E.legendaAberta = false; sincronizarLegenda(ov); }
+        else if (E.pincel || E.pincelAberto) { E.pincel = null; E.pincelAberto = false; desenhar(); }
+        else fecharEscala();
       }
     });
   }
@@ -924,6 +1383,21 @@
       const mins = vals.reduce((acc, c) => acc + ((horario(c) || {}).min || 0), 0);
       tot.innerHTML = `${n}<small class="esc-tot-h">${fmtH(mins)}</small>`;
     });
+    const ov = document.getElementById('escala-modal');
+    if (!ov || E.vista !== 'mes') return;
+    const lista = tecnicosVisiveis(), nd = diasNoMes(E.ano, E.mes);
+    const cov = resumoCoberturaMes(lista, nd);
+    const barEl = ov.querySelector('#esc-cov-bar');
+    if (barEl) {
+      barEl.outerHTML = coberturaBarraHtml(cov);
+      if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(ov.querySelectorAll('#esc-cov-bar [data-lucide]')) });
+    }
+    const tfoot = ov.querySelector('.esc-tabela tfoot');
+    if (tfoot) {
+      const ehHoje = d => E.ano === hoje.getFullYear() && E.mes === hoje.getMonth() && d === hoje.getDate();
+      const semana = d => new Date(E.ano, E.mes, d).getDay();
+      tfoot.outerHTML = coberturaFootHtml(cov, ehHoje, semana);
+    }
   }
 
   /* ── Abrir / fechar ── */
@@ -936,9 +1410,14 @@
       ov = document.createElement('div');
       ov.id = 'escala-modal'; ov.className = 'modal-overlay esc-overlay';
       ov.innerHTML = `<div class="modal-content esc-janela" role="dialog" aria-modal="true" aria-labelledby="esc-t">
-        <div class="modal-header"><div class="modal-title" id="esc-t"><i data-lucide="calendar-clock"></i> Escala dos técnicos</div>
+        <div class="esc-hud-bg" aria-hidden="true"></div>
+        <div class="modal-header">
+          <button type="button" class="esc-back-btn" data-esc-fechar aria-label="Voltar ao SIR"><i data-lucide="arrow-left"></i><span>Voltar</span></button>
+          <div class="modal-title" id="esc-t"><i data-lucide="calendar-clock"></i><span>Escala</span></div>
           <span class="esc-status" id="esc-status" aria-live="polite"></span>
-          <button class="modal-close-btn" type="button" aria-label="Fechar a escala" data-esc-fechar>&times;</button></div>
+          <button type="button" class="esc-hud-btn" data-esc="legenda" aria-expanded="false" aria-controls="esc-leg-pop" title="Mostrar legenda"><i data-lucide="help-circle"></i><span>Legenda</span></button>
+        </div>
+        <div class="esc-leg-pop" id="esc-leg-pop" role="region" aria-label="Legenda da escala" hidden></div>
         <div class="esc-corpo"></div></div>`;
       ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-esc-fechar]')) fecharEscala(); });
       ligarEventos(ov);
@@ -947,14 +1426,16 @@
     }
     if (E.filtro === 'todas' && areasEditaveis().length && !['dev', 'gerencia'].includes((usuario() || {}).nivel)) E.filtro = 'minhas';
     /* sempre abre na linha do tempo de hoje: prévia de quem está escalado */
-    E.vista = 'dia'; E.pincel = null;
+    E.vista = 'dia'; E.pincel = null; E.pincelAberto = false; E.legendaAberta = false;
+    sincronizarLegenda(ov);
     { const n = new Date(); hoje.setTime(n.getTime()); E.ano = n.getFullYear(); E.mes = n.getMonth(); E.dia = n.getDate(); }
     ov.classList.add('active');
     document.body.classList.add('esc-aberta');
     carregar();
+    escFavPull();
     clearInterval(E.tAuto);
     E.tAuto = setInterval(() => { if (!document.hidden && !pintando && !ov.querySelector('.esc-dlg-fundo')) carregar(true); }, 60000);
-    setTimeout(() => { const f = ov.querySelector('.modal-close-btn'); if (f) f.focus(); }, 50);
+    setTimeout(() => { const f = ov.querySelector('.esc-back-btn'); if (f) f.focus(); }, 50);
   }
   function fecharEscala() {
     const ov = document.getElementById('escala-modal'); if (!ov) return;
@@ -962,9 +1443,11 @@
     ov.classList.remove('active');
     document.body.classList.remove('esc-aberta');
     clearInterval(E.tAuto);
-    E.pincel = null;
+    E.pincel = null; E.pincelAberto = false; E.legendaAberta = false;
+    sincronizarLegenda(ov);
     if (_voltaAbrir && document.contains(_voltaAbrir) && _voltaAbrir.offsetParent) _voltaAbrir.focus({ preventScroll: true });
   }
   window.openEscala = openEscala;
+  window.addEventListener('online', () => escFavPull());
   window.SirEscala = { abrir: openEscala, fechar: fecharEscala, TIPOS };
 })();

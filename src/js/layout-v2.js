@@ -322,13 +322,19 @@ function renderV2Bar() {
 
   const ml = document.getElementById('menu-layout');
   if (ml) {
-    const opt = (val, lbl, icon) => `<button type="button" class="menu-layout-opt${layout === val ? ' on' : ''}"
+    const opt = (val, lbl, icon) => `<button type="button" class="menu-layout-seg-opt${layout === val ? ' on' : ''}"
         aria-pressed="${layout === val}" onclick="setLayout('${val}')">
-        <i data-lucide="${icon}"></i><span>${lbl}</span>${layout === val ? '<i data-lucide="check" class="menu-layout-check"></i>' : ''}</button>`;
-    ml.innerHTML = `<div class="menu-layout-title">Layout</div>
+        <i data-lucide="${icon}"></i><span>${lbl}</span></button>`;
+    ml.innerHTML = `<div class="menu-layout-seg-wrap"><span class="menu-layout-seg-lbl">Layout</span><div class="menu-layout-seg" role="group" aria-label="Layout do painel">
       ${opt('v2', 'Painel', 'layout-dashboard')}
-      ${opt('classic', 'Grafana', 'bar-chart-3')}`;
+      ${opt('classic', 'Grafana', 'bar-chart-3')}
+    </div></div>`;
     if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(ml.querySelectorAll('[data-lucide]')) });
+  }
+  const mv = document.getElementById('app-menu-ver');
+  if (mv) {
+    mv.textContent = SIR_APP_VERSION + (SIR_IS_BACKUP ? ' · BACKUP' : '');
+    mv.classList.toggle('is-backup', SIR_IS_BACKUP);
   }
 }
 
@@ -390,7 +396,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v185';
+const SIR_APP_VERSION = 'v202';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -399,6 +405,10 @@ const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 function _addAreasToToolGrid() {
   const bar = document.querySelector('#header-action-btns .tool-bar-grouped');
   if (!bar || bar.querySelector('.tool-areas-btn')) return;
+  const lbl = document.createElement('div');
+  lbl.className = 'menu-sec-lbl';
+  lbl.textContent = 'Painel';
+  bar.appendChild(lbl);
   const b = document.createElement('button');
   b.className = 'tool-group-btn tool-areas-btn';
   b.type = 'button';

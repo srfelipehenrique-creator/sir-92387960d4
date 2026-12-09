@@ -109,8 +109,8 @@ function _usChipsAreas(marcadas, nome) {
     `<div class="us-areas-grupo" role="group" aria-label="${escapeHtml(rn)}"><span class="us-areas-rn">${escapeHtml(rn)}</span>${lst.map(a =>
       `<label class="us-area"><input type="checkbox" value="${a.cf}"${(marcadas || []).includes(a.cf) ? ' checked' : ''}>${a.cf}</label>`).join('')}</div>`).join('')}</div>`;
 }
-/* Quem enxerga a aba Gerenciar: Gestor Master para cima */
-const _usGerencia = () => ['gmaster', 'gerencia', 'dev'].includes((sirUsuario() || {}).nivel);
+/* Quem enxerga Gerenciar, Pré-autorizados e Registro: Gerência para cima */
+const _usGerencia = () => ['gerencia', 'dev'].includes((sirUsuario() || {}).nivel);
 const _usSemAreas = n => n === 'gerencia' || n === 'dev';
 const _usAreasMarcadas = el => [...el.querySelectorAll('input:checked')].map(i => i.value);
 
@@ -122,11 +122,11 @@ function _usRender() {
   const vêTudo = eu.nivel === 'dev' || eu.nivel === 'gerencia';
   ov.querySelector('#us-sub').textContent = `Você: ${eu.nome || ''} · ${SIR_NIVEIS[eu.nivel] || ''}${(eu.nivel === 'gestor' || eu.nivel === 'gmaster') && (eu.areas || []).length ? ' · áreas ' + eu.areas.join(', ') : ''}`;
   const pend = d ? d.usuarios.filter(u => u.status === 'pendente') : [];
-  const ehDev = eu.nivel === 'dev';
-  if (_us.aba === 'registro' && !ehDev) _us.aba = 'pend';
+  const ehGerencia = _usGerencia();
+  if (['gerenciar', 'pre', 'registro'].includes(_us.aba) && !ehGerencia) _us.aba = 'pend';
   const abas = [['pend', `Pendentes${pend.length ? ' (' + pend.length + ')' : ''}`], ['equipe', vêTudo ? 'Todos' : 'Minha equipe'],
-    ...(_usGerencia() ? [['gerenciar', 'Gerenciar']] : []), ['convidar', 'Convidar'],
-    ['pre', 'Pré-autorizados'], ...(ehDev ? [['registro', 'Registro']] : [])];   /* Registro: somente Desenvolvedor */
+    ...(ehGerencia ? [['gerenciar', 'Gerenciar']] : []), ['convidar', 'Convidar'],
+    ...(ehGerencia ? [['pre', 'Pré-autorizados'], ['registro', 'Registro']] : [])];   /* Gerenciar, Pré-autorizados e Registro: Gerência para cima */
   ov.querySelector('.us-abas').innerHTML = abas.map(([k, t]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${_us.aba === k}">${t}</button>`).join('');
   const c = ov.querySelector('.us-corpo');
   if (_us.carregando) { c.innerHTML = '<div class="mpe-dica">Carregando…</div>'; return; }
@@ -167,7 +167,7 @@ function _usRender() {
       </div>`).join('') || '<div class="mpe-dica">Ninguém por aqui ainda.</div>';
     return;
   }
-  if (_us.aba === 'gerenciar') {
+  if (_us.aba === 'gerenciar' && ehGerencia) {
     const ordem = _US_NIVEIS.slice().reverse();
     const lista = d.usuarios.filter(u => u.status !== 'pendente');
     const areasEmUso = [...new Set(lista.flatMap(u => u.areas || []))].sort();
@@ -205,7 +205,7 @@ function _usRender() {
       <div id="us-conv-link"></div></div>`;
     return;
   }
-  if (_us.aba === 'pre') {
+  if (_us.aba === 'pre' && ehGerencia) {
     c.innerHTML = `<div class="us-item">
       <div class="mpe-dica">E-mails pré-autorizados como Apoio técnico, Cop Rede ou Gestor entram direto, já com o nível e as áreas reservados aqui, assim que a pessoa se cadastra e ativa o autenticador (não passam por Pendentes). Quem já estava em Pendentes com um e-mail desta lista é liberado na hora. Gestor Master, Gerência e Desenvolvedor reservados ainda passam por Pendentes, por segurança.</div>
       <div class="mt-grid"><label class="mt-campo"><span>E-mail</span><input id="us-pre-email" class="mpe-input" type="email" autocomplete="off"></label>
@@ -216,7 +216,7 @@ function _usRender() {
         <span class="us-meta">${escapeHtml((p.areas || []).join(', '))} · por ${escapeHtml(p.por)}</span><span class="mpe-esp"></span><button type="button" class="mpe-btn mpe-del" data-act="remover-pre">Remover</button></div></div>`).join('')}`;
     return;
   }
-  if (_us.aba === 'registro' && ehDev) {
+  if (_us.aba === 'registro' && ehGerencia) {
     c.innerHTML = (d.registro || []).length ? `<table class="us-reg"><thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Alvo</th></tr></thead><tbody>${d.registro.map(r => `<tr><td>${_usQuando(r.at)}</td><td>${escapeHtml(r.quem)}</td><td>${escapeHtml(r.acao)}${r.extra ? ' · ' + escapeHtml(r.extra) : ''}</td><td>${escapeHtml(r.alvo)}</td></tr>`).join('')}</tbody></table>` : '<div class="mpe-dica">Sem registros ainda.</div>';
   }
 }

@@ -16,10 +16,10 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-historico',  label: 'Histórico',  icon: 'archive',      onclick: 'openHistorico()',    visible: true, group: 'consulta'  },
   { id: 'cfg-siglas',     label: 'Siglas',     icon: 'book-open',    onclick: 'openSiglas()',       visible: true, group: 'consulta', oculto: true },  /* v65: fora do menu — as siglas seguem na busca de ENDEREÇOS */
   { id: 'cfg-nodes',      label: 'Endereços', icon: 'map-pinned', onclick: 'openNodes()',   visible: true, group: 'consulta'  },
-  { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta', parent: 'gestao' },
-  { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', previa: true, parent: 'gestao' },  /* v157: escala dos técnicos (Gestor para cima) */
+  { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },
+  { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v157: escala dos técnicos (Gestor para cima) */
   { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster', parent: 'gestao' },  /* v152: só Gestor Master para cima */
-  { id: 'cfg-apoio-tecnico', label: 'Apoio Técnico', icon: 'headset', onclick: 'openApoioTecnico()', visible: true, group: 'consulta', minNivel: 'dev' },  /* v186: somente Desenvolvedor por enquanto */
+  { id: 'cfg-apoio-tecnico', label: 'Apoio Técnico', icon: 'headset', onclick: 'openApoioTecnico()', visible: true, group: 'consulta', minNivel: 'apoio' },  /* v202: Apoio Técnico para cima */
   { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util', oculto: true }  /* v172: fora do menu a pedido */,
 ];
 const TOOLBAR_DEFS = TOOLBAR_DEFS_TODOS.filter(d => !d.oculto);
@@ -39,9 +39,9 @@ const TOOL_GROUPS = {
 };
 
 const THEMES = [
+  { id: 'natal', label: 'Natal',       color: '#D7263D', bg: '#0F211A', dark: true  },
   { id: 'dark',  label: 'Escuro',      color: '#E50914', bg: '#141414', dark: true  },
   { id: 'light', label: 'Claro suave', color: '#B8252E', bg: '#ECE8E1', dark: false },
-  { id: 'natal', label: 'Natal',       color: '#D7263D', bg: '#0F211A', dark: true  },
 ];
 
 const VIEW_MODES = [

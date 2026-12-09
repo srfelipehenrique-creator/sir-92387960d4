@@ -177,34 +177,69 @@ function sirAplicarNivel() {
   if (typeof renderHdrUser === 'function') renderHdrUser();
 }
 
+function _sirIniciais(nome) {
+  const p = String(nome || '').trim().split(/\s+/).filter(Boolean);
+  return ((p[0]?.[0] || '') + (p.length > 1 ? p[p.length - 1][0] || '' : '')).toUpperCase() || '?';
+}
+
 function _sirMenuConta() {
   const body = document.querySelector('#app-menu .app-menu-body');
   if (!body) return;
   let box = document.getElementById('menu-conta');
   if (!box) {
     box = document.createElement('div');
-    box.id = 'menu-conta'; box.className = 'menu-layout menu-conta';
+    box.id = 'menu-conta'; box.className = 'menu-conta';
     body.appendChild(box);
   }
+  const perfil = document.getElementById('menu-perfil');
+  const rodape = document.getElementById('menu-rodape');
   const u = sirUsuario();
   if (!u) {
+    if (perfil) { perfil.hidden = true; perfil.innerHTML = ''; }
     box.innerHTML = `<div class="menu-conta-id"><span class="menu-conta-nome">Acesso pela chave antiga</span>
-      <span class="menu-conta-ips">Por um tempo. Crie sua conta (convite ou cadastro) para entrar com e-mail, senha e autenticador.</span></div>
-      <button type="button" class="menu-layout-opt" onclick="location.href='pages/login.html'"><i data-lucide="log-in"></i><span>Entrar com conta</span></button>`;
-    if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(box.querySelectorAll('[data-lucide]')) });
+      <span class="menu-conta-ips">Por um tempo. Crie sua conta (convite ou cadastro) para entrar com e-mail, senha e autenticador.</span></div>`;
+    if (rodape) {
+      rodape.innerHTML = `<button type="button" class="menu-foot-btn menu-foot-login" onclick="location.href='pages/login.html'"><i data-lucide="log-in"></i><span>Entrar com conta</span></button>`;
+      if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(rodape.querySelectorAll('[data-lucide]')) });
+    }
     return;
   }
+  const nomeExib = sirNomeExibicao() || u.nome || '';
+  if (perfil) {
+    perfil.hidden = false;
+    perfil.innerHTML = `
+      <span class="menu-perfil-av" aria-hidden="true">${escapeHtml(_sirIniciais(nomeExib))}</span>
+      <div class="menu-perfil-info" title="${escapeHtml(u.email)}">
+        <span class="menu-perfil-nome">${escapeHtml(nomeExib)}</span>
+        <div class="menu-perfil-meta">
+          <span class="menu-conta-nivel nivel-${escapeHtml(u.nivel)}">${escapeHtml(SIR_NIVEIS[u.nivel] || u.nivel)}</span>
+          ${Array.isArray(u.ipsAtivos) ? `<span class="menu-conta-ips" title="Você pode ficar conectado em até 2 redes (IPs) ao mesmo tempo">${u.ipsAtivos.length || 1}/2 redes</span>` : ''}
+        </div>
+      </div>`;
+  }
+  const ehDev = typeof sirNivel === 'function' && sirNivel() === 'dev' && typeof abrirErros === 'function';
+  /* Preserva #btn-offline-feed caso já tenha sido movido para dentro do Avançado */
+  const offBtn = document.getElementById('btn-offline-feed');
+  if (offBtn && box.contains(offBtn)) body.appendChild(offBtn);
   box.innerHTML = `
-    <div class="menu-conta-id" title="${escapeHtml(u.email)}">
-      <span class="menu-conta-nome">${escapeHtml(sirNomeExibicao() || u.nome)}</span>
-      <span class="menu-conta-nivel nivel-${escapeHtml(u.nivel)}">${escapeHtml(SIR_NIVEIS[u.nivel] || u.nivel)}</span>
-      ${Array.isArray(u.ipsAtivos) ? `<span class="menu-conta-ips" title="Você pode ficar conectado em até 2 redes (IPs) ao mesmo tempo">Conectado em ${u.ipsAtivos.length || 1} de 2 redes</span>` : ''}
-    </div>
     ${sirPode('usuarios') ? `<button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirUsuarios(_sirPend ? 'pend' : '');"><i data-lucide="users"></i><span>Usuários e acessos</span>${_sirPend ? `<b class="menu-pend" aria-label="${_sirPend} cadastro(s) aguardando aprovação">${_sirPend}</b>` : ''}</button>` : ''}
     <button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirMeusDados();"><i data-lucide="user-cog"></i><span>Minha conta</span></button>
-    ${typeof sirNivel === 'function' && sirNivel() === 'dev' && typeof abrirErros === 'function' ? `<button type="button" class="menu-layout-opt" onclick="closeAppMenu(); abrirErros();"><i data-lucide="bug"></i><span>Erros deste aparelho</span></button>` : ''}
-    <button type="button" class="menu-layout-opt" onclick="sirSair()"><i data-lucide="log-out"></i><span>Sair</span></button>
-    <button type="button" class="menu-layout-opt" onclick="sirSairLimpar()" title="Para computador compartilhado: sai e apaga tudo o que o SIR guardou neste aparelho"><i data-lucide="eraser"></i><span>Sair e apagar dados deste aparelho</span></button>`;
+    <div class="menu-avancado-wrap">
+      <button type="button" class="menu-layout-opt menu-avancado-toggle" id="btn-menu-avancado"
+              data-menu-keep-open="true" aria-expanded="false" aria-controls="menu-avancado-sub"
+              onclick="typeof toggleAvancadoSubmenu === 'function' && toggleAvancadoSubmenu(this)">
+        <i data-lucide="sliders-horizontal"></i><span>Avançado</span><i data-lucide="chevron-down" class="menu-avancado-chev"></i>
+      </button>
+      <div class="menu-avancado-sub" id="menu-avancado-sub" hidden>
+        ${ehDev ? `<button type="button" class="menu-layout-opt menu-avancado-item" onclick="closeAppMenu(); abrirErros();"><i data-lucide="bug"></i><span>Erros deste aparelho</span></button>` : ''}
+        <button type="button" class="menu-layout-opt menu-avancado-item menu-item-perigo" onclick="sirSairLimpar()" title="Para computador compartilhado: sai e apaga tudo o que o SIR guardou neste aparelho"><i data-lucide="eraser"></i><span>Sair e apagar dados deste aparelho</span></button>
+      </div>
+    </div>`;
+  if (typeof _moverOfflineParaAvancado === 'function') _moverOfflineParaAvancado();
+  if (rodape) {
+    rodape.innerHTML = `<button type="button" class="menu-foot-btn" onclick="sirSair()"><i data-lucide="log-out"></i><span>Sair</span></button>`;
+    if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(rodape.querySelectorAll('[data-lucide]')) });
+  }
   if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(box.querySelectorAll('[data-lucide]')) });
 }
 

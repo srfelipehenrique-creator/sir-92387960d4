@@ -18,27 +18,25 @@
     try { var s = JSON.parse(localStorage.getItem('sir_sess_v1') || 'null'); return !!(s && s.usuario && s.usuario.nivel === 'dev'); }
     catch (e) { return false; }
   }
-  /* Antes da data, só o Desenvolvedor vê o Natal (para testar); os demais veem 2 temas */
-  function natalLiberado() { return Date.now() >= NATAL_DE.getTime() || ehDev(); }
-  function ordem() { return natalLiberado() ? ['dark', 'light', 'natal'] : ['dark', 'light']; }
-  /* Na data, o Natal vira o tema padrão uma vez por ano; depois vale a escolha da pessoa */
+  /* Tema Natalino liberado como padrão para todos; demais temas seguem ativos */
+  function natalLiberado() { return true; }
+  function ordem() { return ['natal', 'dark', 'light']; }
   function natalPadrao() {
-    if (Date.now() < NATAL_DE.getTime()) return;
-    var ano = String(NATAL_DE.getFullYear());
+    var marcador = '2026-on';
     try {
-      if (localStorage.getItem(KEY_AUTO) === ano) return;
-      localStorage.setItem(KEY_AUTO, ano);
+      if (localStorage.getItem(KEY_AUTO) === marcador) return;
+      localStorage.setItem(KEY_AUTO, marcador);
       localStorage.setItem(KEY, 'natal');
     } catch (e) { window._sirIgnora?.(e, 'theme-mode:32'); }
   }
 
   function normalize(v) {
-    if (v === 'natal') return natalLiberado() ? 'natal' : 'dark';   /* v164/v165: terceiro tema (base escura + data-skin) */
+    if (!v || v === 'natal') return 'natal';
     return LIGHT_LEGACY[v] ? 'light' : 'dark';
   }
   function getPref() {
     try { return normalize(localStorage.getItem(KEY)); }
-    catch (e) { return 'dark'; }
+    catch (e) { return 'natal'; }
   }
 
   function updateButton() {

@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '185';
+const CACHE_NAME = CACHE_PREFIX + '202';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
@@ -40,7 +40,12 @@ const SHELL_ASSETS = [
   'css/sir-visao.css',
   'css/painel-geral.css',
   'css/telas.css',
-  'css/relatorios.css', 'css/escala.css', 'css/tema-natal.css', 'assets/natal-treno.svg',
+  'css/relatorios.css', 'css/escala.css', 'css/apoio-tecnico.css', 'css/tema-natal.css', 'assets/natal-treno.svg',
+  'assets/apoio/centreon.png', 'assets/apoio/critel.png', 'assets/apoio/topologia.jpg',
+  'assets/apoio/datacom.png', 'assets/apoio/grafana.png', 'assets/apoio/sir-rede1.png',
+  'assets/apoio/gestao360.png', 'assets/apoio/find-sites.png', 'assets/apoio/wfep.png', 'assets/apoio/scam.png',
+  'assets/apoio/visium.png', 'assets/apoio/xpertrak.png',
+  'assets/apoio/bfm.png', 'assets/apoio/construcao.png', 'assets/apoio/imaster-nce.png',
   'assets/reconnect.mp4',
   'js/theme-mode.js',
   'assets/icon.svg',
@@ -122,7 +127,7 @@ const SHELL_ASSETS = [
   'js/nodes.js',
   'js/coletor-ui.js',
   'js/personalizacao.js',
-  'js/relatorios.js', 'js/escala.js',
+  'js/relatorios.js', 'js/escala.js', 'js/apoio-tecnico.js',
   'js/pinned.js',
   'js/qualidade.js',
   'js/backup.js',

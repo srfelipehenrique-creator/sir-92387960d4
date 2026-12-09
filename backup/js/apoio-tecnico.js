@@ -288,7 +288,7 @@
   };
 
   function _podeAbrir() {
-    return typeof sirNivel === 'function' && sirNivel() === 'dev';
+    return typeof sirNivel === 'function' && ['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'].includes(sirNivel());
   }
 
   /* ── Favoritos personalizados por usuário (localStorage + Worker por conta) ── */
@@ -529,7 +529,7 @@
           </button>
           <div class="at-title-wrap">
             <h1 class="at-title">Apoio Técnico</h1>
-            <span class="at-dev-pill">Dev</span>
+            ${typeof sirNivel === 'function' && sirNivel() === 'dev' ? '<span class="at-dev-pill">Dev</span>' : ''}
           </div>
         </div>
         <nav class="at-header-mid" id="at-group-pills" aria-label="Atalhos dos grupos"></nav>

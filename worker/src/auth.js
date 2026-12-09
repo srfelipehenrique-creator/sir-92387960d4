@@ -207,9 +207,9 @@ function podeVer(quem, alvo) {
 }
 function nivelMax(quem) { return quem.nivel === 'dev' ? 'dev' : (NIVEL_ABAIXO[quem.nivel] || null); }
 function podeDarNivel(quem, nivel) { const m = nivelMax(quem); return !!m && !!RANK[nivel] && RANK[nivel] <= RANK[m]; }
-/* Promover / rebaixar / trocar áreas: Gestor Master para cima, sobre quem está abaixo */
+/* Promover / rebaixar / trocar áreas: Gerência para cima, sobre quem está abaixo */
 function podeGerir(quem, alvo) {
-  if (alvo.email === quem.email || RANK[quem.nivel] < RANK.gmaster) return false;
+  if (alvo.email === quem.email || RANK[quem.nivel] < RANK.gerencia) return false;
   return acima(quem, alvo) && podeVer(quem, alvo);
 }
 /* Suspender / banir: o superior imediato (ou qualquer nível acima, na mesma área) */
@@ -592,8 +592,8 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     const lista = todos.map(u => ({ ...publico(u), podeGerir: podeGerir(eu, u), podeAprovar: podeAprovar(eu, u),
       podeRestringir: podeRestringir(eu, u), podeReativar: podeReativar(eu, u) }));
     const pre = [];
-    { const r = await KV(env).list({ prefix: 'pre:' }); for (const k of r.keys) { const p = await KV(env).get(k.name, 'json'); if (p && vêPre(eu, p)) pre.push({ email: k.name.slice(4), ...p }); } }   /* v149: Gestor para cima */
-    const audit = eu.nivel === 'dev' ? ((await KV(env).get('audit', 'json')) || []).slice(0, 200) : [];
+    if (vêTodos(eu)) { const r = await KV(env).list({ prefix: 'pre:' }); for (const k of r.keys) { const p = await KV(env).get(k.name, 'json'); if (p && vêPre(eu, p)) pre.push({ email: k.name.slice(4), ...p }); } }   /* v202: Gerência para cima */
+    const audit = vêTodos(eu) ? ((await KV(env).get('audit', 'json')) || []).slice(0, 200) : [];
     return J({ ok: true, usuarios: lista, preAutorizados: pre, registro: audit, nivelMax: nivelMax(eu) });
   }
 
@@ -659,7 +659,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
   }
 
   if (rota === 'pre-autorizar' || rota === 'remover-pre') {
-    if (RANK[eu.nivel] < RANK.gestor) return J({ error: 'permissao' }, 403);   /* v149: do Gestor para cima insere usuários */
+    if (RANK[eu.nivel] < RANK.gerencia) return J({ error: 'permissao' }, 403);   /* v202: Gerência para cima */
     const email = normEmail(b.email);
     if (rota !== 'remover-pre' && !emailOk(email)) return J({ error: ERRO_DOMINIO }, 400);
     if (rota === 'remover-pre') {

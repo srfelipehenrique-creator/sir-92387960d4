@@ -15,10 +15,11 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-scripts',    label: 'Textos',     icon: 'pen-line',     onclick: 'openScripts()',      visible: true, group: 'consulta', oculto: true }  /* v172: fora do menu a pedido */,
   { id: 'cfg-historico',  label: 'Histórico',  icon: 'archive',      onclick: 'openHistorico()',    visible: true, group: 'consulta'  },
   { id: 'cfg-siglas',     label: 'Siglas',     icon: 'book-open',    onclick: 'openSiglas()',       visible: true, group: 'consulta', oculto: true },  /* v65: fora do menu — as siglas seguem na busca de ENDEREÇOS */
-  { id: 'cfg-nodes',      label: 'ENDEREÇOS', icon: 'map-pinned', onclick: 'openNodes()',   visible: true, group: 'consulta'  },
-  { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta' },
-  { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', previa: true },  /* v157: escala dos técnicos (Gestor para cima) */
-  { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster' },  /* v152: só Gestor Master para cima */
+  { id: 'cfg-nodes',      label: 'Endereços', icon: 'map-pinned', onclick: 'openNodes()',   visible: true, group: 'consulta'  },
+  { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },
+  { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v157: escala dos técnicos (Gestor para cima) */
+  { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster', parent: 'gestao' },  /* v152: só Gestor Master para cima */
+  { id: 'cfg-apoio-tecnico', label: 'Apoio Técnico', icon: 'headset', onclick: 'openApoioTecnico()', visible: true, group: 'consulta', minNivel: 'apoio' },  /* v202: Apoio Técnico para cima */
   { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util', oculto: true }  /* v172: fora do menu a pedido */,
 ];
 const TOOLBAR_DEFS = TOOLBAR_DEFS_TODOS.filter(d => !d.oculto);
@@ -38,9 +39,9 @@ const TOOL_GROUPS = {
 };
 
 const THEMES = [
+  { id: 'natal', label: 'Natal',       color: '#D7263D', bg: '#0F211A', dark: true  },
   { id: 'dark',  label: 'Escuro',      color: '#E50914', bg: '#141414', dark: true  },
   { id: 'light', label: 'Claro suave', color: '#B8252E', bg: '#ECE8E1', dark: false },
-  { id: 'natal', label: 'Natal',       color: '#D7263D', bg: '#0F211A', dark: true  },
 ];
 
 const VIEW_MODES = [
@@ -105,19 +106,49 @@ function renderToolbarButtons() {
   if (!config.length) { container.innerHTML = ''; return; }
 
   /* Constrói a barra segmentada agrupada */
+  const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-escala'];
+  const gestaoBtns = config
+    .filter(b => b.parent === 'gestao')
+    .sort((a, b) => gestaoOrdem.indexOf(a.id) - gestaoOrdem.indexOf(b.id));
+  const opOrdem = ['cfg-apoio-tecnico', 'cfg-qualidade', 'cfg-nodes', 'cfg-historico'];
+  const mainBtns = config
+    .filter(b => b.parent !== 'gestao')
+    .sort((a, b) => {
+      const ia = opOrdem.indexOf(a.id), ib = opOrdem.indexOf(b.id);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+
   let html = '<div class="tool-bar-grouped" role="toolbar" aria-label="Ferramentas">';
-  let lastGroup = null;
-  config.forEach(btn => {
-    const g = btn.group || 'util';
-    if (lastGroup !== null && g !== lastGroup)
-      html += '<div class="tool-group-sep" aria-hidden="true"></div>';
-    html += `<button class="tool-group-btn" onclick="${btn.onclick}"
+  if (mainBtns.length) html += '<div class="menu-sec-lbl">Operação</div>';
+  mainBtns.forEach(btn => {
+    const dest = btn.id === 'cfg-apoio-tecnico' ? ' menu-item-destaque' : '';
+    html += `<button class="tool-group-btn${dest}" onclick="${btn.onclick}"
                title="${btn.label}" aria-label="${btn.label}">
                <i data-lucide="${btn.icon}"></i>
                <span>${btn.label}</span>
              </button>`;
-    lastGroup = g;
   });
+  if (gestaoBtns.length) {
+    const subItems = gestaoBtns.map(btn => `
+      <button class="tool-group-btn menu-gestao-item" onclick="${btn.onclick}"
+              title="${btn.label}" aria-label="${btn.label}">
+        <i data-lucide="${btn.icon}"></i>
+        <span>${btn.label}</span>
+      </button>`).join('');
+    html += `
+      <div class="menu-sec-lbl">Gestão</div>
+      <div class="menu-gestao-wrap">
+        <button type="button" class="tool-group-btn menu-gestao-toggle" id="btn-menu-gestao"
+                data-menu-keep-open="true" aria-expanded="false" aria-controls="menu-gestao-sub"
+                onclick="toggleGestaoSubmenu(this)" title="Gestão" aria-label="Gestão">
+          <i data-lucide="briefcase"></i>
+          <span>Gestão</span>
+          <b class="menu-sub-cnt">${gestaoBtns.length}</b>
+          <i data-lucide="chevron-down" class="menu-gestao-chev"></i>
+        </button>
+        <div class="menu-gestao-sub" id="menu-gestao-sub" hidden>${subItems}</div>
+      </div>`;
+  }
   html += '</div>';
 
   container.innerHTML = html;
