@@ -85,7 +85,7 @@
     {
       id: 'rede2',
       nome: 'REDE 2',
-      descricao: 'Acesso rápido ao SIR, GRB, Critel e SGO na Rede 2',
+      descricao: 'Acesso rápido ao SIR, GRB e Critel na Rede 2',
       itens: [
         {
           id: 'sir-rede2',
@@ -121,8 +121,15 @@
           accent2: '#f59e0b',
           tag: 'Roteadores / Switches',
         },
+      ],
+    },
+    {
+      id: 'residencial',
+      nome: 'RESIDENCIAL',
+      descricao: 'SGO Outage, Visium FTTH/HFC e diagnóstico VIAVI XPERTrak',
+      itens: [
         {
-          id: 'sgo-rede2',
+          id: 'sgo-residencial',
           titulo: 'SGO · Outage Claro',
           subtitulo: 'Lista de incidentes e gestão de falhas massivas (SGO Outage)',
           url: 'https://outage.claro.com.br/inc/list',
@@ -132,6 +139,58 @@
           accent: '#e50914',
           accent2: '#fb7185',
           tag: 'Incidentes SGO',
+        },
+        {
+          id: 'visium-ftth',
+          titulo: 'VISIUM - FTTH',
+          subtitulo: 'Mapa GPON e diagnóstico de rede óptica residencial (Visium FTTH)',
+          url: 'http://201.55.234.76:8080/Maps_/VisiumMapsGPON',
+          img: 'assets/apoio/visium.png',
+          mode: 'logo',
+          stamp: 'FTTH',
+          accent: '#10b981',
+          accent2: '#06b6d4',
+          tag: 'Visium FTTH',
+        },
+        {
+          id: 'visium-hfc',
+          titulo: 'VISIUM - HFC',
+          subtitulo: 'Acesso Visium Live para monitoramento e diagnóstico da planta HFC',
+          url: 'http://201.55.234.76/Login',
+          img: 'assets/apoio/visium.png',
+          mode: 'logo',
+          stamp: 'HFC',
+          accent: '#2563eb',
+          accent2: '#f59e0b',
+          tag: 'Visium HFC',
+        },
+        {
+          id: 'xpertrak-1',
+          titulo: 'XPERTRAK-1',
+          subtitulo: 'Monitoramento de espectro e retorno HFC — servidor XPERTrak 1 (RJO)',
+          url: 'http://xpertrak-1.rjo.virtua.com.br/',
+          img: 'assets/apoio/xpertrak.png',
+          mode: 'logo',
+          plaqueBg: '#f5f6f8',
+          stamp: '1',
+          stampNum: true,
+          accent: '#7c3aed',
+          accent2: '#a855f7',
+          tag: 'XPERTrak 1',
+        },
+        {
+          id: 'xpertrak-2',
+          titulo: 'XPERTRAK-2',
+          subtitulo: 'PathTrak / XPERTrak 2 — análise de retorno e ruído na planta (RJO)',
+          url: 'http://xpertrak-2.rjo.virtua.com.br/pathtrak/login/view.html#/login',
+          img: 'assets/apoio/xpertrak.png',
+          mode: 'logo',
+          plaqueBg: '#f5f6f8',
+          stamp: '2',
+          stampNum: true,
+          accent: '#c026d3',
+          accent2: '#ec4899',
+          tag: 'XPERTrak 2',
         },
       ],
     },
@@ -320,11 +379,14 @@
 
   function _cardHtml(g, it, i) {
     const num = String(i + 1).padStart(2, '0');
+    const stampHtml = it.stamp
+      ? `<span class="at-plaque-stamp${it.stampNum ? ' is-num' : ''}">${_esc(it.stamp)}</span>`
+      : '';
     const mediaHtml = (it.mode === 'logo' || it.mode === 'dark-logo')
       ? `<div class="at-card-media ${it.mode === 'dark-logo' ? 'is-dark-logo' : 'is-logo'}">
            <span class="at-card-badge">${_esc(g.nome)}</span>
            <span class="at-card-index">${num}</span>
-           <div class="at-logo-plaque"${it.plaqueBg ? ` style="--plaque-bg:${_esc(it.plaqueBg)};"` : ''}><img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy"></div>
+           <div class="at-logo-plaque"${it.plaqueBg ? ` style="--plaque-bg:${_esc(it.plaqueBg)};"` : ''}><img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy">${stampHtml}</div>
          </div>`
       : it.mode === 'emblem'
         ? `<div class="at-card-media is-emblem">
