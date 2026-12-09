@@ -390,8 +390,9 @@ export class NotesStore {
         if (Object.keys(tecs).length >= 1500) return err('limite');
         id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       }
+      const turnoVal = t.turno !== undefined ? (['M', 'T', 'N', 'P'].includes(String(t.turno).toUpperCase()) ? String(t.turno).toUpperCase() : '') : ((tecs[id] && tecs[id].turno) || '');
       tecs[id] = { id, nome, cf, mat: txt(t.mat, 20), tel: txt(t.tel, 20), aux: txt(t.aux, 60), auxTel: txt(t.auxTel, 20),
-                   ativo: t.ativo !== false, at: Date.now(), by: txt(u.nome, 60) };
+                   turno: turnoVal, ativo: t.ativo !== false, at: Date.now(), by: txt(u.nome, 60) };
       await st.put('esc:tec', tecs);
       return jsonPlain({ ok: true, id, tec: tecs[id], rev: await novaRev() }, 200);
     }

@@ -592,3 +592,119 @@ button.esc-ag-item:hover {
 @media (prefers-reduced-motion: reduce) {
   .esc-kpi-live b i, .esc-live-dot, .esc-live-st.is-campo i { animation: none; }
 }
+
+/* ── Etapa 3 (v200): Agrupamento Turno/CF, Cobertura Diária e Ciclos ── */
+.esc-grp-seg {
+  display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden;
+  background: color-mix(in srgb, var(--bg-panel) 80%, transparent);
+}
+.esc-grp-opt {
+  min-height: 35px; padding: 0 11px; border: 0; background: transparent; cursor: pointer;
+  color: var(--text-muted); font: 700 12px/1 var(--font-sans); transition: background .16s, color .16s;
+}
+.esc-grp-opt + .esc-grp-opt { border-left: 1px solid var(--line); }
+.esc-grp-opt:hover { color: var(--text-main); background: color-mix(in srgb, var(--text-main) 6%, transparent); }
+.esc-grp-opt.on {
+  color: #fff;
+  background: color-mix(in srgb, var(--accent, #e50914) 32%, var(--bg-panel));
+}
+.esc-tec-a em { font-style: normal; font-weight: 700; color: var(--text-main); opacity: .88; }
+.esc-badge-turno:disabled { cursor: default; opacity: .75; }
+
+/* Barra de resumo da cobertura do mês */
+.esc-cov-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 6px 10px; border-radius: 10px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  font-size: 12px; flex: none;
+}
+.esc-cov-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+  border-radius: 999px; font-weight: 600; border: 1px solid transparent;
+}
+.esc-cov-pill.is-ok { background: rgba(34, 197, 94, 0.14); color: #4ade80; border-color: rgba(34, 197, 94, 0.35); }
+.esc-cov-pill.is-alerta { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border-color: rgba(245, 158, 11, 0.42); }
+.esc-cov-pill.is-zero { background: rgba(239, 68, 68, 0.16); color: #f87171; border-color: rgba(239, 68, 68, 0.45); }
+[data-mode="light"] .esc-cov-pill.is-ok { color: #15803d; }
+[data-mode="light"] .esc-cov-pill.is-alerta { color: #b45309; }
+[data-mode="light"] .esc-cov-pill.is-zero { color: #b91c1c; }
+
+.esc-cov-jump {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 28px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14); color: #fcd34d;
+  font: 700 11.5px/1 var(--font-sans); cursor: pointer;
+  transition: background .16s, transform .16s;
+}
+.esc-cov-jump svg { width: 13px; height: 13px; }
+.esc-cov-jump:hover { background: rgba(245, 158, 11, 0.26); transform: translateY(-1px); }
+[data-mode="light"] .esc-cov-jump { color: #92400e; }
+
+/* Rodapé sticky de cobertura diária na grade do mês */
+.esc-tabela tfoot { position: sticky; bottom: 0; z-index: 4; }
+.esc-cov-row > * {
+  background: color-mix(in srgb, var(--bg-panel) 94%, #000);
+  border-top: 2px solid var(--line); height: 38px;
+}
+[data-mode="light"] .esc-cov-row > * { background: var(--bg-elevated, var(--bg-panel)); }
+.esc-cov-lbl { padding: 4px 12px; }
+.esc-cov-lbl span { display: block; font-size: 11.5px; font-weight: 800; color: var(--text-main); }
+.esc-cov-lbl small { display: block; font-size: 10px; color: var(--text-muted); }
+.esc-cov-cel {
+  text-align: center; vertical-align: middle; padding: 3px 2px;
+  font-variant-numeric: tabular-nums; cursor: help;
+}
+.esc-cov-cel b { display: block; font-size: 11.5px; line-height: 1.1; }
+.esc-cov-cel.is-ok b { color: #4ade80; }
+.esc-cov-cel.is-alerta { background: color-mix(in srgb, rgba(245, 158, 11, 0.14) 70%, var(--bg-panel)); }
+.esc-cov-cel.is-alerta b { color: #fbbf24; }
+.esc-cov-cel.is-zero { background: color-mix(in srgb, rgba(239, 68, 68, 0.18) 75%, var(--bg-panel)); }
+.esc-cov-cel.is-zero b { color: #f87171; }
+[data-mode="light"] .esc-cov-cel.is-ok b { color: #15803d; }
+[data-mode="light"] .esc-cov-cel.is-alerta b { color: #b45309; }
+[data-mode="light"] .esc-cov-cel.is-zero b { color: #b91c1c; }
+
+.esc-cov-mini {
+  display: flex; width: 22px; height: 3px; margin: 3px auto 0;
+  border-radius: 2px; overflow: hidden; gap: 1px;
+}
+.esc-cov-mini i { display: block; height: 100%; background: var(--e, var(--text-muted)); }
+.esc-cov-avg { font-size: 11.5px; color: var(--text-main); }
+
+/* Modal Preencher mês — visual HUD e ciclos */
+.esc-preencher-dlg { width: min(580px, 94vw) !important; padding: 20px !important; display: flex; flex-direction: column; gap: 14px; }
+.esc-dlg-h { margin: 0; font-size: 17px; font-weight: 800; color: var(--text-main); }
+.esc-dlg-sub { margin: -6px 0 0; font-size: 13px; color: var(--text-muted); }
+.esc-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); }
+.esc-pm-ciclos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.esc-pm-folga-chk {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 8px;
+  font-size: 12.5px; color: var(--text-main); cursor: pointer;
+}
+.esc-pm-folga-chk input { width: 16px; height: 16px; accent-color: var(--accent, #e50914); }
+.esc-turno-h { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.esc-turno-h label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.esc-h {
+  min-height: 36px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg-elevated, var(--bg-panel)); color: var(--text-main); padding: 0 8px;
+  font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.esc-pm-previa {
+  margin: 0; padding: 8px 12px; border-radius: 9px;
+  background: color-mix(in srgb, var(--accent, #e50914) 10%, var(--bg-panel));
+  border: 1px solid color-mix(in srgb, var(--accent, #e50914) 30%, var(--line));
+  font-size: 12.5px; color: var(--text-main);
+}
+.esc-acoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.esc-acoes .btn-sec, .esc-acoes .btn-pri {
+  min-height: 38px; padding: 0 16px; border-radius: 9px; font: 700 13px/1 var(--font-sans); cursor: pointer;
+}
+.esc-acoes .btn-sec { border: 1px solid var(--line); background: transparent; color: var(--text-main); }
+.esc-acoes .btn-pri { border: 0; background: var(--accent, #e50914); color: #fff; }
+.esc-acoes .btn-pri:disabled { opacity: .4; cursor: not-allowed; }
+@media (max-width: 760px) {
+  .esc-turno-h { grid-template-columns: 1fr 1fr; }
+  .esc-cov-jump { margin-left: 0; }
+}
