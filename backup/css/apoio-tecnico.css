@@ -628,16 +628,138 @@
 
 .at-card-index {
   position: absolute;
-  top: 9px;
-  right: 9px;
+  bottom: 8px;
+  left: 9px;
   z-index: 2;
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: 700;
   color: rgba(255, 255, 255, 0.78);
   background: rgba(7, 10, 18, 0.6);
   padding: 2px 7px;
   border-radius: 999px;
   backdrop-filter: blur(6px);
+}
+
+/* ── Favoritos e reordenação nos cards ── */
+.at-card-fav-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.at-fav-btn,
+.at-reorder-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(7, 10, 18, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(248, 250, 252, 0.8);
+  cursor: pointer;
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.2s ease;
+}
+
+.at-fav-btn svg,
+.at-reorder-btn svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.at-fav-btn:hover,
+.at-reorder-btn:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.92);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+  transform: scale(1.08);
+}
+
+.at-fav-btn.is-fav {
+  color: #facc15;
+  border-color: rgba(250, 204, 21, 0.65);
+  background: rgba(250, 204, 21, 0.16);
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.36);
+}
+
+.at-fav-btn.is-fav svg {
+  fill: currentColor;
+}
+
+.at-reorder-btn {
+  width: 24px;
+  height: 28px;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.at-reorder-btn:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+/* ── Linha principal de Favoritos ── */
+.at-row-fav .at-row-title {
+  color: #fde68a;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.at-row-fav .at-row-badge {
+  color: #fde68a;
+  background: rgba(250, 204, 21, 0.14);
+  border-color: rgba(250, 204, 21, 0.38);
+}
+
+.at-group-pill.is-fav-pill {
+  border-color: rgba(250, 204, 21, 0.35);
+  color: #fde68a;
+}
+
+.at-group-pill.is-fav-pill.is-active,
+.at-group-pill.is-fav-pill:hover {
+  background: rgba(250, 204, 21, 0.18);
+  border-color: rgba(250, 204, 21, 0.7);
+  color: #fef08a;
+}
+
+.at-fav-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(250, 204, 21, 0.06);
+  border: 1px dashed rgba(250, 204, 21, 0.28);
+  color: #cbd5e1;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.at-fav-empty strong {
+  color: #fde68a;
+}
+
+.at-card.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.97);
+}
+
+.at-card.is-drag-over {
+  border-color: #facc15 !important;
+  box-shadow:
+    0 0 0 2px rgba(250, 204, 21, 0.8),
+    0 18px 36px rgba(250, 204, 21, 0.25) !important;
 }
 
 /* ── Corpo do cartão ── */

@@ -257,6 +257,88 @@
     return typeof sirNivel === 'function' && sirNivel() === 'dev';
   }
 
+  /* ── Favoritos personalizados por usuário (localStorage por e-mail) ── */
+  function _favStorageKey() {
+    const email = (typeof sirUsuario === 'function' && sirUsuario() && sirUsuario().email)
+      ? String(sirUsuario().email).trim().toLowerCase()
+      : 'local';
+    return 'sir_apoio_favs_v1:' + email;
+  }
+
+  function _allItemsMap() {
+    const map = new Map();
+    AT_GRUPOS.forEach(g => {
+      g.itens.forEach(it => map.set(it.id, { item: it, grupo: g }));
+    });
+    return map;
+  }
+
+  function _loadFavs() {
+    const map = _allItemsMap();
+    try {
+      const raw = JSON.parse(localStorage.getItem(_favStorageKey()) || '[]');
+      if (!Array.isArray(raw)) return [];
+      const seen = new Set();
+      return raw.filter(id => typeof id === 'string' && map.has(id) && !seen.has(id) && seen.add(id));
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function _saveFavs(ids) {
+    const map = _allItemsMap();
+    const seen = new Set();
+    const clean = (Array.isArray(ids) ? ids : []).filter(
+      id => typeof id === 'string' && map.has(id) && !seen.has(id) && seen.add(id)
+    );
+    try { localStorage.setItem(_favStorageKey(), JSON.stringify(clean)); } catch (e) { window._sirIgnora?.(e, 'apoio-tecnico:fav'); }
+    return clean;
+  }
+
+  function _renderPreservandoScroll() {
+    const mainEl = document.getElementById('at-main');
+    const favTrack = document.querySelector('#at-row-favoritos .at-track');
+    const top = mainEl ? mainEl.scrollTop : 0;
+    const left = favTrack ? favTrack.scrollLeft : 0;
+    _render();
+    const m2 = document.getElementById('at-main');
+    const ft2 = document.querySelector('#at-row-favoritos .at-track');
+    if (m2) m2.scrollTop = top;
+    if (ft2) ft2.scrollLeft = left;
+  }
+
+  function _toggleFav(id) {
+    const list = _loadFavs();
+    const idx = list.indexOf(id);
+    if (idx === -1) list.push(id);
+    else list.splice(idx, 1);
+    _saveFavs(list);
+    _renderPreservandoScroll();
+  }
+
+  function _moveFav(id, delta) {
+    const list = _loadFavs();
+    const idx = list.indexOf(id);
+    const next = idx + delta;
+    if (idx === -1 || next < 0 || next >= list.length) return;
+    const [item] = list.splice(idx, 1);
+    list.splice(next, 0, item);
+    _saveFavs(list);
+    _renderPreservandoScroll();
+  }
+
+  function _reorderFav(fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return;
+    const list = _loadFavs();
+    const fromIdx = list.indexOf(fromId);
+    const toIdx = list.indexOf(toId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    _saveFavs(list);
+    _renderPreservandoScroll();
+  }
+
   function _esc(s) {
     return typeof escapeHtml === 'function'
       ? escapeHtml(s)
@@ -377,8 +459,29 @@
     });
   }
 
-  function _cardHtml(g, it, i) {
+  function _cardHtml(g, it, i, opts) {
+    const o = opts || {};
+    const isFav = !!o.isFav;
+    const inFavRow = !!o.inFavRow;
     const num = String(i + 1).padStart(2, '0');
+    const reorderBtns = inFavRow
+      ? `<button type="button" class="at-reorder-btn" data-move-id="${_esc(it.id)}" data-move-dir="-1"
+                 title="Mover para a esquerda" aria-label="Mover ${_esc(it.titulo)} para a esquerda"
+                 ${o.favIdx <= 0 ? 'disabled' : ''}>◀</button>
+         <button type="button" class="at-reorder-btn" data-move-id="${_esc(it.id)}" data-move-dir="1"
+                 title="Mover para a direita" aria-label="Mover ${_esc(it.titulo)} para a direita"
+                 ${o.favIdx >= o.favTotal - 1 ? 'disabled' : ''}>▶</button>`
+      : '';
+    const favActionsHtml = `
+      <div class="at-card-fav-actions">
+        ${reorderBtns}
+        <button type="button" class="at-fav-btn${isFav ? ' is-fav' : ''}" data-fav-id="${_esc(it.id)}"
+                title="${isFav ? 'Remover dos favoritos' : 'Favoritar card'}"
+                aria-label="${isFav ? 'Remover dos favoritos' : 'Favoritar card'} ${_esc(it.titulo)}"
+                aria-pressed="${isFav ? 'true' : 'false'}">
+          <i data-lucide="star"></i>
+        </button>
+      </div>`;
     const stampHtml = it.stamp
       ? `<span class="at-plaque-stamp${it.stampNum ? ' is-num' : ''}">${_esc(it.stamp)}</span>`
       : '';
@@ -386,12 +489,14 @@
       ? `<div class="at-card-media ${it.mode === 'dark-logo' ? 'is-dark-logo' : 'is-logo'}">
            <span class="at-card-badge">${_esc(g.nome)}</span>
            <span class="at-card-index">${num}</span>
+           ${favActionsHtml}
            <div class="at-logo-plaque"${it.plaqueBg ? ` style="--plaque-bg:${_esc(it.plaqueBg)};"` : ''}><img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy">${stampHtml}</div>
          </div>`
       : it.mode === 'emblem'
         ? `<div class="at-card-media is-emblem">
              <span class="at-card-badge">${_esc(g.nome)}</span>
              <span class="at-card-index">${num}</span>
+             ${favActionsHtml}
              <div class="at-emblem-plaque">
                <span class="at-emblem-title">${_esc(it.emblemText || it.titulo)}</span>
                ${it.emblemSub ? `<span class="at-emblem-sub">${_esc(it.emblemSub)}</span>` : ''}
@@ -400,11 +505,13 @@
         : `<div class="at-card-media is-cover">
              <span class="at-card-badge">${_esc(g.nome)}</span>
              <span class="at-card-index">${num}</span>
+             ${favActionsHtml}
              <img src="${_esc(it.img)}" alt="${_esc(it.titulo)}" loading="lazy">
            </div>`;
 
     return `
       <article class="at-card" tabindex="0" role="button"
+               ${inFavRow ? `draggable="true" data-fav-card-id="${_esc(it.id)}"` : ''}
                aria-label="${_esc(it.titulo)} — ${_esc(it.subtitulo)}"
                data-url="${_esc(it.url)}"
                data-accent="${_esc(it.accent || '#2563eb')}"
@@ -429,6 +536,19 @@
     const hub = document.getElementById('apoio-tecnico-hub');
     if (!hub) return;
     const q = _state.busca.trim().toLowerCase();
+    const favIds = _loadFavs();
+    const favSet = new Set(favIds);
+    const itemsMap = _allItemsMap();
+
+    const favItens = favIds
+      .map(id => itemsMap.get(id))
+      .filter(Boolean)
+      .filter(({ item, grupo }) => {
+        if (!q) return true;
+        return ('favoritos ' + grupo.nome + ' ' + item.titulo + ' ' + item.subtitulo + ' ' + item.tag + ' ' + item.url)
+          .toLowerCase()
+          .includes(q);
+      });
 
     const gruposFiltrados = AT_GRUPOS.map(g => {
       const itens = !q
@@ -443,8 +563,14 @@
 
     /* Atalhos de grupo no cabeçalho (rolam até a fileira) */
     const pillsEl = hub.querySelector('#at-group-pills');
-    pillsEl.innerHTML = gruposFiltrados.map((g, idx) => `
-      <button type="button" class="at-group-pill ${idx === 0 ? 'is-active' : ''}" data-jump="${_esc(g.id)}">
+    const favPillHtml = favItens.length
+      ? `<button type="button" class="at-group-pill is-fav-pill is-active" data-jump="favoritos">
+           <span>★ Favoritos</span>
+           <span class="at-group-count">${favItens.length}</span>
+         </button>`
+      : '';
+    pillsEl.innerHTML = favPillHtml + gruposFiltrados.map((g, idx) => `
+      <button type="button" class="at-group-pill ${!favItens.length && idx === 0 ? 'is-active' : ''}" data-jump="${_esc(g.id)}">
         <span>${_esc(g.nome)}</span>
         <span class="at-group-count">${g.itens.length}</span>
       </button>`).join('');
@@ -458,12 +584,45 @@
     });
 
     const mainEl = hub.querySelector('#at-main');
-    if (!gruposFiltrados.length) {
+    if (!gruposFiltrados.length && !favItens.length) {
       mainEl.innerHTML = '<div class="at-empty">Nenhum link corresponde ao filtro digitado.</div>';
       return;
     }
 
-    mainEl.innerHTML = gruposFiltrados.map(g => `
+    const favRowHtml = favItens.length
+      ? `<section class="at-row at-row-fav" id="at-row-favoritos" aria-label="Favoritos">
+           <div class="at-row-head">
+             <div class="at-row-title-wrap">
+               <h2 class="at-row-title">★ Favoritos</h2>
+               <span class="at-row-badge">${favItens.length}</span>
+             </div>
+             <span class="at-row-desc">Sua linha principal personalizada — arraste ou use ◀ ▶ para reordenar</span>
+           </div>
+           <div class="at-stage">
+             <button type="button" class="at-nav-btn at-nav-prev" data-dir="-1" aria-label="Anterior em Favoritos">
+               <i data-lucide="chevron-left"></i>
+             </button>
+             <div class="at-track" role="region" aria-label="Carrossel Favoritos">
+               ${favItens.map((entry, i) => _cardHtml(entry.grupo, entry.item, i, {
+                 isFav: true,
+                 inFavRow: true,
+                 favIdx: i,
+                 favTotal: favItens.length,
+               })).join('')}
+             </div>
+             <button type="button" class="at-nav-btn at-nav-next" data-dir="1" aria-label="Próximo em Favoritos">
+               <i data-lucide="chevron-right"></i>
+             </button>
+           </div>
+         </section>`
+      : (!q
+          ? `<div class="at-fav-empty" id="at-row-favoritos">
+               <span>★</span>
+               <span><b>Sua linha principal de Favoritos está vazia:</b> clique na estrela em qualquer card abaixo para fixá-lo aqui e reordenar como preferir.</span>
+             </div>`
+          : '');
+
+    mainEl.innerHTML = favRowHtml + gruposFiltrados.map(g => `
       <section class="at-row" id="at-row-${_esc(g.id)}" aria-label="${_esc(g.nome)}">
         <div class="at-row-head">
           <div class="at-row-title-wrap">
@@ -477,7 +636,7 @@
             <i data-lucide="chevron-left"></i>
           </button>
           <div class="at-track" role="region" aria-label="Carrossel ${_esc(g.nome)}">
-            ${g.itens.map((it, i) => _cardHtml(g, it, i)).join('')}
+            ${g.itens.map((it, i) => _cardHtml(g, it, i, { isFav: favSet.has(it.id) })).join('')}
           </div>
           <button type="button" class="at-nav-btn at-nav-next" data-dir="1" aria-label="Próximo em ${_esc(g.nome)}">
             <i data-lucide="chevron-right"></i>
@@ -492,6 +651,62 @@
         btn.addEventListener('click', () => {
           const dir = Number(btn.dataset.dir) || 1;
           track.scrollBy({ left: dir * Math.max(300, track.clientWidth * 0.65), behavior: 'smooth' });
+        });
+      });
+    });
+
+    /* Botões de favoritar (★) e reordenar (◀ ▶) */
+    mainEl.querySelectorAll('.at-fav-btn').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const id = btn.dataset.favId;
+        if (id) _toggleFav(id);
+      });
+    });
+
+    mainEl.querySelectorAll('.at-reorder-btn').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const id = btn.dataset.moveId;
+        const dir = Number(btn.dataset.moveDir) || 0;
+        if (id && dir) _moveFav(id, dir);
+      });
+    });
+
+    /* Drag & Drop na linha Favoritos */
+    let draggingFavId = null;
+    mainEl.querySelectorAll('#at-row-favoritos .at-card[data-fav-card-id]').forEach(card => {
+      card.addEventListener('dragstart', e => {
+        draggingFavId = card.dataset.favCardId;
+        card.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', draggingFavId);
+        }
+      });
+      card.addEventListener('dragover', e => {
+        if (!draggingFavId || draggingFavId === card.dataset.favCardId) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        card.classList.add('is-drag-over');
+      });
+      card.addEventListener('dragleave', () => {
+        card.classList.remove('is-drag-over');
+      });
+      card.addEventListener('drop', e => {
+        e.preventDefault();
+        card.classList.remove('is-drag-over');
+        const fromId = draggingFavId || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+        const toId = card.dataset.favCardId;
+        draggingFavId = null;
+        if (fromId && toId && fromId !== toId) _reorderFav(fromId, toId);
+      });
+      card.addEventListener('dragend', () => {
+        draggingFavId = null;
+        mainEl.querySelectorAll('#at-row-favoritos .at-card').forEach(c => {
+          c.classList.remove('is-dragging', 'is-drag-over');
         });
       });
     });
@@ -531,13 +746,13 @@
       }
 
       card.addEventListener('click', e => {
-        if (e.target.closest('.at-card-copy')) return;
+        if (e.target.closest('.at-card-copy, .at-fav-btn, .at-reorder-btn')) return;
         const url = card.dataset.url;
         if (url) _abrirLink(url);
       });
 
       card.addEventListener('keydown', e => {
-        if (e.target.closest('.at-card-copy')) return;
+        if (e.target.closest('.at-card-copy, .at-fav-btn, .at-reorder-btn')) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           const url = card.dataset.url;
