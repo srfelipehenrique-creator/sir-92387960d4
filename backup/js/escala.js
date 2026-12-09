@@ -208,13 +208,193 @@
     if (t === 'Salvo') setTimeout(() => { if (el.textContent === 'Salvo') el.textContent = ''; }, 2500);
   }
 
+  /* ── Favoritos de técnicos por usuário (localStorage + Worker) ── */
+  let _escFavTimer = null;
+  const favEmail = () => { const u = usuario(); return u && u.email ? String(u.email).trim().toLowerCase() : 'local'; };
+  const favKey = () => 'sir_escala_favs_v1:' + favEmail();
+  const favDirtyKey = () => 'sir_escala_favs_dirty_v1:' + favEmail();
+  const pushUrlBase = () => (typeof SIR_PUSH_URL === 'string' && SIR_PUSH_URL) ? SIR_PUSH_URL.replace(/\/+$/, '') : '';
+  const sessToken = () => { const s = typeof sirSessao === 'function' ? sirSessao() : null; return (s && s.token) || ''; };
+  const sanitizeFavs = ids => {
+    const seen = new Set();
+    return (Array.isArray(ids) ? ids : [])
+      .map(x => String(x || '').trim())
+      .filter(x => /^[a-z0-9_-]{1,48}$/i.test(x) && !seen.has(x) && seen.add(x))
+      .slice(0, 120);
+  };
+  function escFavLoad() {
+    try {
+      const raw = localStorage.getItem(favKey());
+      if (raw === null) {
+        const u = usuario();
+        return Array.isArray(u && u.escalaFavs) ? sanitizeFavs(u.escalaFavs) : [];
+      }
+      return sanitizeFavs(JSON.parse(raw || '[]'));
+    } catch (e) { return []; }
+  }
+  function updateSessEscFavs(clean) {
+    try {
+      const k = typeof LS_SESS === 'string' ? LS_SESS : 'sir_sess_v1';
+      const s = JSON.parse(localStorage.getItem(k) || 'null');
+      if (s && s.usuario && String(s.usuario.email || '').trim().toLowerCase() === favEmail()) {
+        s.usuario.escalaFavs = clean;
+        localStorage.setItem(k, JSON.stringify(s));
+      }
+    } catch (e) { window._sirIgnora?.(e, 'escala:sessFav'); }
+  }
+  async function enviarEscFavsServidor(ids) {
+    const token = sessToken(), base = pushUrlBase();
+    if (!token || !base || !navigator.onLine) return;
+    const clean = sanitizeFavs(ids);
+    try {
+      const r = await fetch(base + '/auth/eu-escala-favs', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, favs: clean })
+      });
+      if (r.ok) {
+        try { localStorage.removeItem(favDirtyKey()); } catch (e) {}
+        updateSessEscFavs(clean);
+      }
+    } catch (e) { window._sirIgnora?.(e, 'escala:favPush'); }
+  }
+  function escFavSave(ids, opts) {
+    const clean = sanitizeFavs(ids);
+    try { localStorage.setItem(favKey(), JSON.stringify(clean)); } catch (e) {}
+    updateSessEscFavs(clean);
+    if (!opts || !opts.skipSync) {
+      try { localStorage.setItem(favDirtyKey(), '1'); } catch (e) {}
+      clearTimeout(_escFavTimer);
+      _escFavTimer = setTimeout(() => enviarEscFavsServidor(escFavLoad()), 450);
+    }
+    return clean;
+  }
+  function escFavToggle(id) {
+    const list = escFavLoad(), i = list.indexOf(id);
+    if (i === -1) list.push(id); else list.splice(i, 1);
+    escFavSave(list);
+    if (E.filtro === 'favs' && !list.length) E.filtro = 'todas';
+    desenhar();
+  }
+  async function escFavPull() {
+    const token = sessToken(), base = pushUrlBase();
+    if (!token || !base || !navigator.onLine) return;
+    try {
+      if (localStorage.getItem(favDirtyKey()) === '1') { await enviarEscFavsServidor(escFavLoad()); return; }
+      const r = await fetch(base + '/auth/eu', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token })
+      });
+      if (!r.ok) return;
+      const j = await r.json();
+      if (!j || !j.usuario) return;
+      if (j.usuario.escalaFavs === null) {
+        const temLocal = localStorage.getItem(favKey()) !== null;
+        const locais = escFavLoad();
+        if (temLocal && locais.length) await enviarEscFavsServidor(locais);
+        return;
+      }
+      if (Array.isArray(j.usuario.escalaFavs)) {
+        const rem = sanitizeFavs(j.usuario.escalaFavs), cur = escFavLoad();
+        if (JSON.stringify(rem) !== JSON.stringify(cur)) {
+          escFavSave(rem, { skipSync: true });
+          const ov = document.getElementById('escala-modal');
+          if (ov && ov.classList.contains('active')) desenhar();
+        } else updateSessEscFavs(rem);
+      }
+    } catch (e) { window._sirIgnora?.(e, 'escala:favPull'); }
+  }
+
+  /* ── Utilidades: cópia, WhatsApp, iniciais e status ao vivo ── */
+  function copiarTexto(texto) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(texto).catch(() => copiarFallback(texto));
+    }
+    return copiarFallback(texto);
+  }
+  function copiarFallback(texto) {
+    return new Promise((resolve, reject) => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = texto; ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.opacity = '0'; ta.style.left = '-9999px';
+        document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, texto.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        ok ? resolve() : reject(new Error('copy_failed'));
+      } catch (e) { reject(e); }
+    });
+  }
+  const telLimpo = tel => String(tel || '').replace(/\D/g, '');
+  function waUrl(tel) {
+    const d = telLimpo(tel);
+    if (d.length < 8) return '';
+    return 'https://wa.me/' + (d.length <= 11 && !d.startsWith('55') ? '55' + d : d);
+  }
+  function iniciais(nome) {
+    const p = String(nome || '').trim().split(/\s+/).filter(Boolean);
+    if (!p.length) return '?';
+    return ((p[0][0] || '') + (p.length > 1 ? p[p.length - 1][0] || '' : '')).toUpperCase();
+  }
+  function statusAoVivo(h, agoraMin) {
+    if (!h) return { k: 'entra', prio: 2, cls: 'is-entra', txt: 'ESCALADO' };
+    const a = min(h.hi), b = min(h.hf);
+    if (a === null || b === null) return { k: 'entra', prio: 2, cls: 'is-entra', txt: 'ESCALADO' };
+    const vira = b <= a, fim = vira ? 1440 : b;
+    const al = h.ai && h.af ? [min(h.ai), min(h.af)] : null;
+    if (al && al[0] !== null && al[1] !== null && al[1] > al[0] && agoraMin >= al[0] && agoraMin < al[1]) {
+      return { k: 'almoco', prio: 1, cls: 'is-almoco', txt: 'ALMOÇO' };
+    }
+    if (agoraMin >= a && agoraMin < fim) return { k: 'campo', prio: 0, cls: 'is-campo', txt: 'EM CAMPO' };
+    if (agoraMin < a) return { k: 'entra', prio: 2, cls: 'is-entra', txt: 'ENTRA ' + h.hi };
+    return { k: 'fim', prio: 3, cls: 'is-fim', txt: 'ENCERRADO' };
+  }
+  function copiarEscalaDia() {
+    const lista = tecnicosVisiveis();
+    if (!lista.length) { toast('Nenhum técnico neste filtro para copiar', 'info'); return; }
+    const dt = new Date(E.ano, E.mes, E.dia);
+    const dataFmt = `${pad(E.dia)}/${pad(E.mes + 1)}/${E.ano} (${SEM_LONGO[dt.getDay()]})`;
+    const trabPorTipo = new Map();
+    const aus = [];
+    lista.forEach(t => {
+      const cel = celEm(t.id, E.ano, E.mes, E.dia), tp = cel && TIPO[cel.c];
+      if (!tp) return;
+      if (tp.trab) {
+        if (!trabPorTipo.has(tp.c)) trabPorTipo.set(tp.c, []);
+        trabPorTipo.get(tp.c).push({ t, cel, h: horario(cel) });
+      } else aus.push({ t, cel, tp });
+    });
+    const linhas = [`*ESCALA SIR · ${dataFmt}*`];
+    if (E.filtro !== 'todas') linhas.push(`Filtro: ${E.filtro.replace(/^g:|^cf:/, '')}`);
+    TIPOS.filter(tp => tp.trab && trabPorTipo.has(tp.c)).forEach(tp => {
+      const grp = trabPorTipo.get(tp.c);
+      linhas.push('', `*${tp.nome.toUpperCase()} (${grp.length})*`);
+      grp.forEach(({ t, cel, h }) => {
+        const ax = cel.ax || t.aux, jn = cel.j ? justNome(cel.j) : '';
+        linhas.push(`• ${t.nome} [${t.cf}]${h ? ` · ${h.hi}–${h.hf}` : ''}${ax ? ` (aux: ${ax})` : ''}${jn ? ` · ${jn}` : ''}`);
+      });
+    });
+    if (aus.length) {
+      linhas.push('', `*FOLGA / AUSÊNCIAS (${aus.length})*`);
+      aus.forEach(({ t, cel, tp }) => {
+        const jn = cel.j ? justNome(cel.j) : '';
+        linhas.push(`• ${t.nome} [${t.cf}] · ${tp.nome}${jn ? ` (${jn})` : ''}`);
+      });
+    }
+    if (linhas.length <= 2) { toast('Ninguém marcado neste dia para copiar', 'info'); return; }
+    copiarTexto(linhas.join('\n'))
+      .then(() => toast('Escala do dia copiada para o WhatsApp!', 'success'))
+      .catch(() => toast('Não foi possível copiar a escala', 'error'));
+  }
+
   /* ── Listas ── */
   function tecnicosVisiveis() {
     const b = E.busca.trim().toLowerCase();
     const reg = typeof REGIONS === 'object' ? REGIONS : {};
+    const favSet = E.filtro === 'favs' ? new Set(escFavLoad()) : null;
     return Object.values(E.tec).filter(t => {
       if (!t.ativo) return false;
-      if (E.filtro === 'minhas') { if (!podeEditar(t.cf)) return false; }
+      if (favSet) { if (!favSet.has(t.id)) return false; }
+      else if (E.filtro === 'minhas') { if (!podeEditar(t.cf)) return false; }
       else if (E.filtro.startsWith('g:')) { const g = reg[E.filtro.slice(2)] || {}; if (!(t.cf in g)) return false; }
       else if (E.filtro.startsWith('cf:')) { if (t.cf !== E.filtro.slice(3)) return false; }
       if (b && !(`${t.nome} ${t.aux} ${t.cf} ${t.mat}`.toLowerCase().includes(b))) return false;
@@ -231,7 +411,9 @@
   /* ── Desenho ── */
   function opcoesFiltro() {
     const reg = typeof REGIONS === 'object' ? REGIONS : {};
+    const favs = escFavLoad();
     let h = `<option value="todas">Todas as áreas</option>`;
+    if (favs.length || E.filtro === 'favs') h += `<option value="favs">★ Fixados (${favs.length})</option>`;
     if (areasEditaveis().length) h += `<option value="minhas">Minhas áreas</option>`;
     Object.keys(reg).forEach(g => {
       h += `<optgroup label="${esc(g)}"><option value="g:${esc(g)}">${esc(g)} — todas</option>`;
@@ -243,12 +425,14 @@
 
   function pílulasFiltro() {
     const reg = typeof REGIONS === 'object' ? REGIONS : {};
+    const favs = escFavLoad();
     const lista = [{ f: 'todas', t: 'Todas' }];
+    if (favs.length || E.filtro === 'favs') lista.push({ f: 'favs', t: `★ Fixados (${favs.length})`, fav: true });
     if (areasEditaveis().length) lista.push({ f: 'minhas', t: 'Minhas áreas' });
     Object.keys(reg).forEach(g => lista.push({ f: 'g:' + g, t: g }));
     return `<div class="esc-pills" role="group" aria-label="Filtro rápido de áreas">${lista.map(x => {
       const on = E.filtro === x.f;
-      return `<button type="button" class="esc-pill${on ? ' on' : ''}" data-esc="filtro-pill" data-f="${esc(x.f)}" aria-pressed="${on}">${esc(x.t)}</button>`;
+      return `<button type="button" class="esc-pill${x.fav ? ' esc-pill-fav' : ''}${on ? ' on' : ''}" data-esc="filtro-pill" data-f="${esc(x.f)}" aria-pressed="${on}">${esc(x.t)}</button>`;
     }).join('')}</div>`;
   }
 
@@ -274,6 +458,7 @@
         <div class="esc-filtros">
           <select class="esc-sel" data-esc="filtro" aria-label="Área">${opcoesFiltro()}</select>
           <input class="esc-busca" type="search" data-esc="busca" placeholder="Buscar técnico ou auxiliar" value="${esc(E.busca)}" aria-label="Buscar técnico ou auxiliar">
+          ${E.vista === 'dia' ? `<button type="button" class="esc-link esc-btn-wpp" data-esc="copiar-dia" title="Copiar resumo da escala do dia para colar no WhatsApp"><i data-lucide="copy"></i>Copiar escala</button>` : ''}
           ${E.vista === 'mes' && edita ? `<button type="button" class="esc-btn-pintar${pintandoOn ? ' on' : ''}" data-esc="toggle-pincel" aria-pressed="${pintandoOn}"><i data-lucide="paintbrush"></i>Pintar</button>` : ''}
           ${edita ? `<button type="button" class="esc-btn-novo" data-esc="novo"><i data-lucide="user-plus"></i>Novo técnico</button>` : ''}
         </div>
@@ -329,6 +514,8 @@
       const c = getTurnoTec(id);
       return `<button type="button" class="esc-badge-turno${c ? ' esc-c-' + c : ''}" data-esc="set-turno" data-id="${esc(id)}" title="Clique para definir turno (M/T/N)">${c || '+'}</button>`;
     };
+    const favSet = new Set(escFavLoad());
+    const btnFav = id => `<button type="button" class="esc-fav-btn${favSet.has(id) ? ' on' : ''}" data-esc="fav-tec" data-id="${esc(id)}" aria-pressed="${favSet.has(id)}" title="${favSet.has(id) ? 'Desafixar técnico' : 'Fixar técnico'}">★</button>`;
     let corpo = '';
     gruposTurno.forEach((ts, turno) => {
       if (!ts.length) return;
@@ -348,6 +535,7 @@
         corpo += `<tr>
           <th scope="row" class="esc-nome">
             <div class="esc-nome-row">
+              ${btnFav(t.id)}
               ${renderBadgeTurno(t.id)}
               <button type="button" class="esc-tec" data-esc="tec" data-id="${esc(t.id)}" title="${ed ? 'Editar técnico' : 'Ver técnico'}">
                 <span class="esc-tec-n">${esc(t.nome)}</span>
@@ -373,6 +561,45 @@
     const totMin = trab.reduce((a, x) => a + x.h.min, 0);
     const ehHoje = E.ano === hoje.getFullYear() && E.mes === hoje.getMonth() && E.dia === hoje.getDate();
     const agora = new Date(), agoraMin = agora.getHours() * 60 + agora.getMinutes();
+    const favSet = new Set(escFavLoad());
+    const btnFav = id => `<button type="button" class="esc-fav-btn${favSet.has(id) ? ' on' : ''}" data-esc="fav-tec" data-id="${esc(id)}" aria-pressed="${favSet.has(id)}" title="${favSet.has(id) ? 'Desafixar técnico' : 'Fixar técnico'}">★</button>`;
+    const aoVivo = ehHoje
+      ? trab.map(x => ({ ...x, st: statusAoVivo(x.h, agoraMin), fav: favSet.has(x.t.id) }))
+            .sort((a, b) => a.st.prio - b.st.prio || (b.fav - a.fav) || ((min(a.h.hi) ?? 0) - (min(b.h.hi) ?? 0)) || a.t.nome.localeCompare(b.t.nome, 'pt-BR'))
+      : [];
+    const emCampo = aoVivo.filter(x => x.st.k === 'campo').length;
+    const liveCard = ({ t, cel, h, st, fav }) => {
+      const ed = podeEditar(t.cf), tp = TIPO[cel.c], ax = cel.ax || t.aux, wa = waUrl(t.tel);
+      const edAttrs = ed ? `role="button" tabindex="0" data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${E.ano}" data-m="${E.mes}" data-d="${E.dia}"` : '';
+      return `<div class="esc-live-card esc-c-${cel.c}${fav ? ' is-fav' : ''}" ${edAttrs}>
+        <div class="esc-live-top">
+          <span class="esc-avatar" aria-hidden="true">${esc(iniciais(t.nome))}</span>
+          <span class="esc-live-st ${st.cls}">${st.k === 'campo' ? '<i></i>' : ''}${esc(st.txt)}</span>
+          ${btnFav(t.id)}
+        </div>
+        <div class="esc-live-mid">
+          <b title="${esc(t.nome)}">${esc(t.nome)}</b>
+          <span class="esc-live-meta"><em>${esc(t.cf)}</em> · ${esc(tp.nome)}</span>
+          <small>${h ? `${h.hi}–${h.hf} (${fmtH(h.min)})` : ''}${ax ? ` · ↳ ${esc(ax)}` : ''}</small>
+        </div>
+        ${wa ? `<div class="esc-live-acts">
+          <a class="esc-wa-btn" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" title="Abrir conversa no WhatsApp com ${esc(t.nome)}"><i data-lucide="message-circle"></i>WhatsApp</a>
+          <button type="button" class="esc-tel-btn" data-esc="copiar-tel" data-tel="${esc(t.tel)}" data-nome="${esc(t.nome)}" title="Copiar telefone: ${esc(t.tel)}"><i data-lucide="phone"></i></button>
+        </div>` : ''}
+      </div>`;
+    };
+    const liveHtml = ehHoje && aoVivo.length ? `
+      <section class="esc-live-sec" aria-label="Em Campo Agora">
+        <div class="esc-live-head">
+          <div class="esc-live-title"><span class="esc-live-dot" aria-hidden="true"></span>Em Campo Agora<b>${emCampo}/${aoVivo.length}</b></div>
+          <span class="esc-live-sub">Atualizado às ${pad(agora.getHours())}:${pad(agora.getMinutes())} · ★ fixados aparecem primeiro</span>
+        </div>
+        <div class="esc-live-stage">
+          <button type="button" class="esc-live-nav prev" data-esc="live-nav" data-dir="-1" aria-label="Anterior">‹</button>
+          <div class="esc-live-track">${aoVivo.map(liveCard).join('')}</div>
+          <button type="button" class="esc-live-nav next" data-esc="live-nav" data-dir="1" aria-label="Próximo">›</button>
+        </div>
+      </section>` : '';
     const pct = m => (m / 1440 * 100).toFixed(3) + '%';
     let eixo = '';
     for (let h = 0; h <= 24; h += 2) eixo += `<span style="left:${pct(h * 60)}">${pad(h)}h</span>`;
@@ -386,7 +613,7 @@
       const txt = `<span class="esc-tl-txt" aria-hidden="true">${h.hi}–${h.hf}${vira ? '⁺¹' : ''} · ${fmtH(h.min)}</span>`;
       const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${fmtH(h.min)} trabalhadas${jn ? ', ' + jn : ''}${ax ? ', auxiliar ' + ax : ''}`;
       return `<div class="esc-tl-linha" role="listitem">
-        <div class="esc-tl-quem"><b>${esc(t.nome)}</b><small><span class="esc-cf">${esc(t.cf)}</span>${ax ? ' ↳ ' + esc(ax) : ''}${cel.ax ? ' <em>(troca)</em>' : ''}</small></div>
+        <div class="esc-tl-quem"><div class="esc-tl-quem-top">${btnFav(t.id)}<b>${esc(t.nome)}</b></div><small><span class="esc-cf">${esc(t.cf)}</span>${ax ? ' ↳ ' + esc(ax) : ''}${cel.ax ? ' <em>(troca)</em>' : ''}</small></div>
         <div class="esc-tl-trilha">
           <${ed ? 'button type="button"' : 'div'} class="esc-tl-barra esc-c-${cel.c}${vira ? ' esc-tl-vira' : ''}" style="left:${pct(a)};width:${pct(fim - a)}"
             ${ed ? `data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${E.ano}" data-m="${E.mes}" data-d="${E.dia}"` : ''} title="${esc(desc)}" aria-label="${esc(desc)}${ed ? '. Editar' : ''}">
@@ -412,11 +639,13 @@
     };
     return `
       <div class="esc-dia-resumo">
+        ${ehHoje ? `<div class="esc-kpi-live"><b><i></i>${emCampo}</b><span>em campo agora</span></div>` : ''}
         <div><b>${trab.length}</b><span>trabalhando</span></div>
         <div><b>${fmtH(totMin)}</b><span>horas previstas</span></div>
         <div><b>${aus.length}</b><span>folga / ausentes</span></div>
         <div><b>${sem.length}</b><span>sem marcação</span></div>
       </div>
+      ${liveHtml}
       ${trab.length ? `<section class="esc-tl" aria-label="Linha do tempo do dia">
         <div class="esc-tl-cab"><div class="esc-tl-quem"></div><div class="esc-tl-eixo" aria-hidden="true">${eixo}</div></div>
         <div class="esc-tl-corpo" role="list">
@@ -874,6 +1103,7 @@
         E.legendaAberta = false;
         sincronizarLegenda(ov);
       }
+      if (e.target.closest('.esc-wa-btn')) return;
       const b = e.target.closest('[data-esc]');
       if (b) {
         const a = b.dataset.esc;
@@ -896,6 +1126,16 @@
         else if (a === 'toggle-pincel') { E.pincelAberto = !(E.pincelAberto || E.pincel); if (!E.pincelAberto) E.pincel = null; desenhar(); }
         else if (a === 'pincel') { E.pincel = b.dataset.c || null; if (!E.pincel) E.pincelAberto = false; else E.pincelAberto = true; desenhar(); }
         else if (a === 'legenda') { E.legendaAberta = !E.legendaAberta; sincronizarLegenda(ov); }
+        else if (a === 'fav-tec') { e.stopPropagation(); escFavToggle(b.dataset.id); }
+        else if (a === 'copiar-dia') copiarEscalaDia();
+        else if (a === 'copiar-tel') {
+          e.stopPropagation();
+          copiarTexto(b.dataset.tel || '').then(() => toast(`Telefone de ${b.dataset.nome || 'técnico'} copiado!`, 'success')).catch(() => {});
+        }
+        else if (a === 'live-nav') {
+          const track = ov.querySelector('.esc-live-track');
+          if (track) track.scrollBy({ left: (Number(b.dataset.dir) || 1) * Math.max(260, track.clientWidth * 0.65), behavior: 'smooth' });
+        }
         else if (a === 'novo') editorTecnico(null);
         else if (a === 'tec') editorTecnico(b.dataset.id);
         else if (a === 'irmes') { E.mes = +b.dataset.m; E.vista = 'mes'; carregar(); }
@@ -1006,6 +1246,7 @@
     ov.classList.add('active');
     document.body.classList.add('esc-aberta');
     carregar();
+    escFavPull();
     clearInterval(E.tAuto);
     E.tAuto = setInterval(() => { if (!document.hidden && !pintando && !ov.querySelector('.esc-dlg-fundo')) carregar(true); }, 60000);
     setTimeout(() => { const f = ov.querySelector('.esc-back-btn'); if (f) f.focus(); }, 50);
@@ -1021,5 +1262,6 @@
     if (_voltaAbrir && document.contains(_voltaAbrir) && _voltaAbrir.offsetParent) _voltaAbrir.focus({ preventScroll: true });
   }
   window.openEscala = openEscala;
+  window.addEventListener('online', () => escFavPull());
   window.SirEscala = { abrir: openEscala, fechar: fecharEscala, TIPOS };
 })();

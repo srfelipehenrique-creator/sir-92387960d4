@@ -148,7 +148,8 @@ const publico = u => ({ email: u.email, nome: u.nome, chamado: u.chamado || '', 
   status: statusDe(u), criado: u.criado, aprovadoPor: u.aprovadoPor || '', ultimoAcesso: u.ultimoAcesso || 0, totpAtivo: !!u.totpAtivo,
   ipsAtivos: ipsAtivos(u).map(mascaraIp), restricao: u.restricao || null, termos: u.termos || null,
   termosAtualizar: !u.termos || u.termos.v !== TERMOS_VERSAO,
-  apoioFavs: Array.isArray(u.apoioFavs) ? u.apoioFavs : null });
+  apoioFavs: Array.isArray(u.apoioFavs) ? u.apoioFavs : null,
+  escalaFavs: Array.isArray(u.escalaFavs) ? u.escalaFavs : null });
 
 /* ── Sessão ── */
 /* Cria a sessão e mantém a pessoa em até MAX_IPS IPs: entrando de um 3º IP,
@@ -524,6 +525,20 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
       await putU(env, eu);
     }
     return J({ ok: true, apoioFavs: eu.apoioFavs });
+  }
+  if (rota === 'eu-escala-favs') {
+    const raw = Array.isArray(b.favs) ? b.favs : null;
+    if (!raw) return J({ error: 'favs' }, 400);
+    const seen = new Set();
+    const clean = raw
+      .map(x => String(x || '').trim())
+      .filter(x => /^[a-z0-9_-]{1,48}$/i.test(x) && !seen.has(x) && seen.add(x))
+      .slice(0, 120);
+    if (JSON.stringify(eu.escalaFavs || null) !== JSON.stringify(clean)) {
+      eu.escalaFavs = clean;
+      await putU(env, eu);
+    }
+    return J({ ok: true, escalaFavs: eu.escalaFavs });
   }
   if (rota === 'eu-excluir') {
     if (eu.nivel === 'dev') {
