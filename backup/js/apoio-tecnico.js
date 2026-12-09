@@ -26,7 +26,7 @@
           id: 'critel',
           titulo: 'Critel · Roteadores/Switches',
           subtitulo: 'Acesso e consulta de roteadores e switches Claro/Embratel',
-          url: 'http://www-grbs.embratel.net.br/grb/critel_claro/index.php',
+          url: 'http://www-critel.embratel.net.br/critel/',
           img: 'assets/apoio/critel.png',
           mode: 'logo',
           accent: '#e50914',
