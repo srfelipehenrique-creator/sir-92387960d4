@@ -447,6 +447,45 @@ export class NotesStore {
     }
     return err('op');
   }
+  /* v203: Dashboards de Gestão (Tratamento OPS e BFM Fechamentos) com chunking <=60k chars */
+  async gestaoDash(request) {
+    const b = await request.json();
+    const mod = b.modulo === 'bfm' ? 'bfm' : (b.modulo === 'ops' ? 'ops' : '');
+    if (!mod) return err('modulo');
+    const st = this.state.storage, prefix = 'gd:' + mod;
+    if (b.op === 'get') {
+      const meta = await st.get(prefix + ':meta');
+      if (!meta || !meta.chunks) return jsonPlain({ ok: true, found: false }, 200);
+      const keys = [];
+      for (let i = 0; i < meta.chunks; i++) keys.push(prefix + ':c' + i);
+      const got = await st.get(keys);
+      let raw = '';
+      for (let i = 0; i < meta.chunks; i++) raw += (got.get(prefix + ':c' + i) || '');
+      let data = null;
+      try { data = JSON.parse(raw); } catch (e) { return err('corrupt'); }
+      return jsonPlain({ ok: true, found: true, data, rev: meta.rev || 1, updatedAt: meta.updatedAt || '', updatedBy: meta.updatedBy || '' }, 200);
+    }
+    if (b.op === 'save') {
+      const prev = (await st.get(prefix + ':meta')) || { rev: 0, chunks: 0 };
+      const rev = (Number(prev.rev) || 0) + 1;
+      const updatedAt = new Date().toISOString();
+      const updatedBy = String(b.by || '');
+      const raw = JSON.stringify(b.data ?? null);
+      const CHUNK = 60000;
+      const n = Math.max(1, Math.ceil(raw.length / CHUNK));
+      const putMap = {};
+      for (let i = 0; i < n; i++) putMap[prefix + ':c' + i] = raw.slice(i * CHUNK, (i + 1) * CHUNK);
+      putMap[prefix + ':meta'] = { rev, updatedAt, updatedBy, chunks: n };
+      await st.put(putMap);
+      if (prev.chunks > n) {
+        const delKeys = [];
+        for (let i = n; i < prev.chunks; i++) delKeys.push(prefix + ':c' + i);
+        await st.delete(delKeys);
+      }
+      return jsonPlain({ ok: true, rev, updatedAt, updatedBy }, 200);
+    }
+    return err('op');
+  }
   async load() {
     let notes = await this.state.storage.get('notesmap');
     if (!notes) {
@@ -461,6 +500,7 @@ export class NotesStore {
     if (path === '/hfc') return this.hfc(request);   /* v178 */
     if (path === '/presenca') return this.presenca(request);
     if (path === '/escala') return this.escala(request);   /* v157 */
+    if (path === '/gestao-dados') return this.gestaoDash(request);   /* v203 */
     if (path === '/kv') {   /* v124: armazenamento das contas/sessões (ver auth.js) */
       const b = await request.json(), K = 'kv:' + b.k, agora = Date.now(), st = this.state.storage;
       if (b.op === 'put') { await st.put(K, { s: b.s, exp: b.ttl ? agora + b.ttl * 1000 : 0 }); return jsonPlain({ ok: true }, 200); }
@@ -1408,6 +1448,17 @@ export default {
       const pl = { op: body.op, mes: body.mes, ano: body.ano, tec: body.tec, itens: body.itens, nome: body.nome, apagar: body.apagar,
         _u: { tudo: sess.nivel === 'dev' || sess.nivel === 'gerencia', areas: (sess.areas || []).map(String), nome: sess.chamado || sess.nome } };
       const r = await env.NOTES.get(env.NOTES.idFromName('escala')).fetch('https://notes/escala', { method: 'POST', body: JSON.stringify(pl) });
+      return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+    }
+
+    /* ── v203: Dashboards de Gestão (Tratamento OPS e BFM Fechamentos) — Gestor para cima ── */
+    if (req.method === 'POST' && url.pathname === '/gestao-dados') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      const sess = await usuarioDaSessao(env, String(body.key || '').trim());
+      if (!sess) return json({ error: 'sessao' }, 401, h);
+      if (!['gestor', 'gmaster', 'gerencia', 'dev'].includes(sess.nivel)) return json({ error: 'nivel' }, 403, h);
+      const pl = { op: body.op, modulo: body.modulo, data: body.data, by: sess.chamado || sess.nome || sess.email || '' };
+      const r = await env.NOTES.get(env.NOTES.idFromName('gestao-dados')).fetch('https://notes/gestao-dados', { method: 'POST', body: JSON.stringify(pl) });
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }
 
