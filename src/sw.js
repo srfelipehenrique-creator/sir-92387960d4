@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '206';
+const CACHE_NAME = CACHE_PREFIX + '207';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
@@ -40,13 +40,7 @@ const SHELL_ASSETS = [
   'css/sir-visao.css',
   'css/painel-geral.css',
   'css/telas.css',
-  'css/relatorios.css', 'css/escala.css', 'css/apoio-tecnico.css', 'css/gestao-dash.css', 'css/tema-natal.css', 'assets/natal-treno.svg',
-  'assets/apoio/centreon.png', 'assets/apoio/critel.png', 'assets/apoio/topologia.jpg',
-  'assets/apoio/datacom.png', 'assets/apoio/grafana.png', 'assets/apoio/sir-rede1.png',
-  'assets/apoio/gestao360.png', 'assets/apoio/find-sites.png', 'assets/apoio/wfep.png', 'assets/apoio/scam.png',
-  'assets/apoio/visium.png', 'assets/apoio/xpertrak.png',
-  'assets/apoio/bfm.png', 'assets/apoio/construcao.png', 'assets/apoio/imaster-nce.png',
-  'assets/reconnect.mp4',
+  'css/tema-natal.css', 'assets/natal-treno.svg',
   'js/theme-mode.js',
   'assets/icon.svg',
   'assets/icon-backup.svg',
@@ -127,8 +121,7 @@ const SHELL_ASSETS = [
   'js/nodes.js',
   'js/coletor-ui.js',
   'js/personalizacao.js',
-  'js/relatorios.js', 'js/escala.js', 'js/apoio-tecnico.js', 'js/gestao-shared.js', 'js/tratamento-ops.js', 'js/bfm-dash.js', 'js/mapa-calor-dash.js',
-  'data/ops-seed.json', 'data/bfm-seed.json',
+  'js/lazy-modulos.js',
   'js/pinned.js',
   'js/qualidade.js',
   'js/backup.js',
@@ -182,21 +175,16 @@ self.addEventListener('fetch', e => {
 
   const sameOrigin = new URL(url).origin === self.location.origin;
 
-  /* v177: arquivos estáticos do próprio app (js, css, ícones, bibliotecas) → CACHE PRIMEIRO.
-     É seguro porque cada versão nova troca o CACHE_NAME e o install baixa tudo de novo.
-     Antes (rede primeiro com no-cache) cada abertura reconferia ~100 arquivos no GitHub → lento. */
+  /* v207: Cache-First puro para estáticos (cada versão já troca CACHE_NAME, evitando ~120 revalidações por abertura). */
   const path = new URL(url).pathname;
   if (sameOrigin && req.mode !== 'navigate' && !path.includes('/data/') && /\.(js|css|svg|png|jpg|webp|woff2?|mp4|json)$/.test(path) && !/manifest[^/]*\.json$/.test(path)) {
     e.respondWith(
-      /* v180: responde do cache e confere com a rede em segundo plano (stale-while-revalidate):
-         se o GitHub ainda estava com o arquivo antigo quando a versão foi instalada, a cópia se corrige sozinha */
       caches.match(req, { ignoreSearch: true }).then(cached => {
-        const rede = fetch(req, { cache: 'no-cache' }).then(resp => {
+        if (cached) return cached;
+        return fetch(req, { cache: 'no-cache' }).then(resp => {
           if (resp && resp.ok) { const clone = resp.clone(); caches.open(CACHE_NAME).then(c => c.put(req, clone)); }
           return resp;
         });
-        if (cached) { e.waitUntil(rede.catch(() => null)); return cached; }
-        return rede;
       })
     );
     return;

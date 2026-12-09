@@ -1,0 +1,87 @@
+/* ══════════════════════════════════════════════════════════════
+   Carregamento sob demanda (Lazy-Load) de módulos pesados (v207)
+   Evita baixar/parsear CSS e JS de dashboards auxiliares no boot
+   inicial do painel. Cada módulo é carregado 1 única vez no 1º clique.
+   ══════════════════════════════════════════════════════════════ */
+(function (global) {
+  'use strict';
+
+  const cssPromises = new Map();
+  const jsPromises = new Map();
+
+  function loadCss(href) {
+    if (cssPromises.has(href)) return cssPromises.get(href);
+    const p = new Promise((resolve, reject) => {
+      if (document.querySelector(`link[rel="stylesheet"][href="${href}"]`)) {
+        resolve();
+        return;
+      }
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.onload = () => resolve();
+      link.onerror = () => {
+        cssPromises.delete(href);
+        link.remove();
+        reject(new Error('css:' + href));
+      };
+      document.head.appendChild(link);
+    });
+    cssPromises.set(href, p);
+    return p;
+  }
+
+  function loadJs(src) {
+    if (jsPromises.has(src)) return jsPromises.get(src);
+    const p = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = false;
+      s.onload = () => resolve();
+      s.onerror = () => {
+        jsPromises.delete(src);
+        s.remove();
+        reject(new Error('js:' + src));
+      };
+      document.head.appendChild(s);
+    });
+    jsPromises.set(src, p);
+    return p;
+  }
+
+  async function loadBundle(cssList, jsList) {
+    const cssTask = Promise.all((cssList || []).map(loadCss));
+    for (const src of (jsList || [])) {
+      await loadJs(src);
+    }
+    await cssTask;
+  }
+
+  function registerLazy(fnName, cssList, jsList) {
+    if (typeof global[fnName] === 'function') return;
+    const stub = async function () {
+      const args = arguments;
+      try {
+        await loadBundle(cssList, jsList);
+        if (typeof global[fnName] === 'function' && global[fnName] !== stub) {
+          return global[fnName].apply(this, args);
+        }
+        throw new Error('fn-missing:' + fnName);
+      } catch (e) {
+        if (typeof global.showActionToast === 'function') {
+          global.showActionToast('Não foi possível abrir o módulo agora (verifique sua conexão)', 'error');
+        }
+      }
+    };
+    global[fnName] = stub;
+  }
+
+  registerLazy('openEscala', ['css/escala.css'], ['js/escala.js']);
+  registerLazy('openApoioTecnico', ['css/apoio-tecnico.css'], ['js/apoio-tecnico.js']);
+  registerLazy('openRelatorios', ['css/relatorios.css'], ['js/relatorios.js']);
+  registerLazy('openTratamentoOps', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/tratamento-ops.js']);
+  registerLazy('openBfmDash', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/bfm-dash.js']);
+  registerLazy('openMapaCalorDash', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/mapa-calor-dash.js']);
+
+  global.SirLazy = { loadCss, loadJs, loadBundle };
+})(window);

@@ -11,17 +11,21 @@
    ══════════════════════════════════════════════════════════════ */
 (function () {
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  try { if (sessionStorage.getItem('sir_intro_skip') === '1') { sessionStorage.removeItem('sir_intro_skip'); return; } } catch (e) { window._sirIgnora?.(e, 'intro-fx:14'); }
+  try {
+    if (sessionStorage.getItem('sir_intro_skip') === '1') { sessionStorage.removeItem('sir_intro_skip'); sessionStorage.setItem('sir_intro_done', '1'); return; }
+    if (sessionStorage.getItem('sir_intro_done') === '1') return;
+    sessionStorage.setItem('sir_intro_done', '1');
+  } catch (e) { window._sirIgnora?.(e, 'intro-fx:14'); }
 
   const claro = document.documentElement.getAttribute('data-mode') === 'light';
   const FUNDO = claro ? '#ECE8E1' : '#141414';
   const CORES = claro ? ['184,37,46', '120,104,90'] : ['229,9,20', '255,107,114'];
   const ANEL = claro ? '54,46,38' : '255,255,255';
-  const DUR = 2000;
+  const DUR = 550;
 
   const st = document.createElement('style');
   st.textContent =
-    '#sir-intro{position:fixed;inset:0;z-index:2147483000;background:' + FUNDO + ';transition:opacity .6s cubic-bezier(.16,1,.3,1)}' +
+    '#sir-intro{position:fixed;inset:0;z-index:2147483000;background:' + FUNDO + ';transition:opacity .22s cubic-bezier(.16,1,.3,1)}' +
     '#sir-intro.sai{opacity:0;pointer-events:none}' +
     '#sir-intro canvas{position:absolute;inset:0;width:100%;height:100%}' +
     '#sir-intro .nome{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.92);opacity:0;' +
@@ -66,7 +70,7 @@
     cx.beginPath();
     for (let k = 0; k <= 12; k++) { const p = ponto(f, ini + (fimS - ini) * k / 12); k ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]); }
     cx.strokeStyle = g; cx.lineWidth = 2; cx.lineCap = 'round';
-    cx.shadowColor = 'rgba(' + c + ',.9)'; cx.shadowBlur = 12; cx.stroke(); cx.shadowBlur = 0;
+    cx.stroke();
   }
 
   function quadro(now) {
@@ -100,15 +104,21 @@
     if (fim) return; fim = true;
     ['pointerdown', 'keydown'].forEach(ev => removeEventListener(ev, pular, true));
     removeEventListener('resize', medir);
+    removeEventListener('sir:data-ready', aoDados);
     ov.classList.add('sai');
-    setTimeout(() => { cancelAnimationFrame(raf); ov.remove(); st.remove(); }, 650);
+    setTimeout(() => { cancelAnimationFrame(raf); ov.remove(); st.remove(); }, 240);
+  }
+  function aoDados() {
+    const falta = Math.max(0, 180 - (performance.now() - t0));
+    setTimeout(encerrar, falta);
   }
   function pular(e) { if (e.type === 'keydown' && e.key === 'Tab') return; encerrar(); }
 
   addEventListener('resize', medir);
+  addEventListener('sir:data-ready', aoDados, { once: true });
   ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, pular, true));
   ov.querySelector('button').addEventListener('click', encerrar);
-  setTimeout(encerrar, DUR + 1500);   /* rede de segurança: aba em 2º plano não deixa a cortina presa */
+  setTimeout(encerrar, DUR + 600);   /* rede de segurança: aba em 2º plano não deixa a cortina presa */
   t0 = performance.now();
   raf = requestAnimationFrame(quadro);
 })();

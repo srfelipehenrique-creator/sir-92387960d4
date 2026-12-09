@@ -663,10 +663,13 @@ document.addEventListener('keydown', e => {
 /* Tema claro/escuro: escurece ou clareia o fundo do mapa */
 new MutationObserver(_mpAplicarTema).observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode'] });
 
-/* Início: painel + dados; atualiza a cada 2 min e ao voltar para o app */
+/* Início (v207): cria o card e só baixa Leaflet/tiles após os tickets principais ou 900ms */
 document.addEventListener('DOMContentLoaded', () => {
   _mpPainel();
-  mapaCarregar();
-  setInterval(() => { if (!document.hidden) mapaCarregar(); }, MAPA_POLL_MS);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) mapaCarregar(); });
+  let _mpIniciado = false;
+  const arrancar = () => { if (_mpIniciado) return; _mpIniciado = true; mapaCarregar(); };
+  window.addEventListener('sir:data-ready', arrancar, { once: true });
+  setTimeout(arrancar, 900);
+  setInterval(() => { if (!document.hidden && _mpIniciado) mapaCarregar(); }, MAPA_POLL_MS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && _mpIniciado) mapaCarregar(); });
 });

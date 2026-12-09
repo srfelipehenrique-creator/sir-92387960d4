@@ -70,11 +70,19 @@
     if (cv) { ctx.clearRect(0, 0, W, H); cv.hidden = true; }
   }
 
+  let _natalBootAdiado = true;
+  function ligarNeveAgendado() {
+    if (!_natalBootAdiado) { ligarNeve(); return; }
+    _natalBootAdiado = false;
+    const go = () => { if (ativo()) ligarNeve(); };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 900 });
+    else setTimeout(go, 600);
+  }
   function sincronizar() {
     if (!document.body) return;
     if (ativo() && document.body.classList.contains('high-contrast')) desligarNeve();
-    if (ativo()) { ligarNeve(); luzes(); }
-    else { desligarNeve(); document.querySelectorAll('.natal-luzes').forEach(e => e.remove()); }
+    if (ativo()) { ligarNeveAgendado(); luzes(); }
+    else { _natalBootAdiado = false; desligarNeve(); document.querySelectorAll('.natal-luzes').forEach(e => e.remove()); }
   }
 
   new MutationObserver(sincronizar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] });

@@ -432,7 +432,7 @@ function renderDashboard(ralRes, ralR, recRes, recR, userSavedAreas) {
 
   document.querySelectorAll('.animate-num').forEach(el => {
     const v = parseInt(el.getAttribute('data-val'), 10);
-    isFirstLoad ? animateValue(el, 0, v, 800) : (el.innerHTML = v);
+    isFirstLoad ? animateValue(el, 0, v, 320) : (el.innerHTML = v);
   });
 }
 
@@ -580,18 +580,36 @@ async function loadAll(userSavedAreas) {
   document.getElementById('status-dot').style.background = '#d49800';
   if (countdownTimer) clearInterval(countdownTimer);
 
+  let mostrouSnap = false;
+  let snapTs = 0;
+
   if (isFirstLoad) {
-    document.getElementById('main-grid').innerHTML =
-      `<div class="dashboard-col">
-        <div class="skeleton-card" style="height:68px;margin-bottom:18px;"></div>
-        <div class="skeleton-card" style="height:104px;margin-bottom:16px;"></div>
-        <div class="skeleton-card" style="height:104px;margin-bottom:16px;"></div>
-      </div>
-      <div class="dashboard-col">
-        <div class="skeleton-card" style="height:68px;margin-bottom:18px;"></div>
-        <div class="skeleton-card" style="height:104px;margin-bottom:16px;"></div>
-        <div class="skeleton-card" style="height:104px;margin-bottom:16px;"></div>
-      </div>`;
+    try {
+      const snap = await dbGetSnapshot().catch(() => null);
+      if (snap && snap.ralText && snap.recText) {
+        const ralRes = parseRawInline(snap.ralText, true);
+        const recRes = parseRawInline(snap.recText, false);
+        onDataReady(ralRes, recRes, null, null, userSavedAreas);
+        mostrouSnap = true;
+        snapTs = snap.ts || Date.now();
+        document.getElementById('status-dot').style.background = '#d49800';
+        document.getElementById('last-update').textContent = `Atualizando… (último: ${new Date(snapTs).toLocaleTimeString('pt-BR')})`;
+      }
+    } catch (e) { window._sirIgnora?.(e, 'data-loader:snap'); }
+
+    if (!mostrouSnap) {
+      document.getElementById('main-grid').innerHTML =
+        `<div class="dashboard-col">
+          <div class="skeleton-card" style="height:68px;margin-bottom:18px;"></div>
+          <div class="skeleton-card" style="height:104px;margin-bottom:16px;"></div>
+          <div class="skeleton-card" style="height:104px;margin-bottom:16px;"></div>
+        </div>
+        <div class="dashboard-col">
+          <div class="skeleton-card" style="height:68px;margin-bottom:18px;"></div>
+          <div class="skeleton-card" style="height:104px;margin-bottom:16px;"></div>
+          <div class="skeleton-card" style="height:104px;margin-bottom:16px;"></div>
+        </div>`;
+    }
   }
 
   try {
@@ -604,13 +622,19 @@ async function loadAll(userSavedAreas) {
   } catch(err) {
     document.getElementById('status-dot').style.background = '#c62828';
     document.getElementById('data-source')?.classList.add('ds-off');
-    let fallback = false;
-    try { fallback = await loadFromSnapshot(userSavedAreas); } catch (e) { window._sirIgnora?.(e, 'data-loader:608'); }
-    if (!fallback) {
-      document.getElementById('main-grid').innerHTML =
-        `<div style="text-align:center;grid-column:1/-1;color:#c62828;font-size:22px;padding-top:40px;">
-          Falha de comunicação: ${escapeHtml(String(err.message || err))}
-        </div>`;
+    if (mostrouSnap) {
+      appState.isOffline = true;
+      setOfflineBanner(true);
+      document.getElementById('last-update').textContent = `Offline — snapshot de ${new Date(snapTs).toLocaleTimeString('pt-BR')}`;
+    } else {
+      let fallback = false;
+      try { fallback = await loadFromSnapshot(userSavedAreas); } catch (e) { window._sirIgnora?.(e, 'data-loader:608'); }
+      if (!fallback) {
+        document.getElementById('main-grid').innerHTML =
+          `<div style="text-align:center;grid-column:1/-1;color:#c62828;font-size:22px;padding-top:40px;">
+            Falha de comunicação: ${escapeHtml(String(err.message || err))}
+          </div>`;
+      }
     }
   }
 
