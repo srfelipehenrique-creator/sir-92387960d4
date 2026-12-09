@@ -130,12 +130,12 @@ function _mpAtualizarBotoes() {
 let _mpAtual = null;   /* { id, tk, item, escolhido:{lat,lon,achado} } */
 function abrirEnderecoEvento(btn) {
   const id = btn.dataset.mapaId, tk = _mpTkDoId(id);   /* v150: hfc/qual além de ral/rec */
+  const salvo = _mp.itens[id];
   const row = btn.closest('tr.ticket-row');
   const lista = (typeof _waCurrentList === 'function' ? _waCurrentList().list : []) || [];
   const item = (row && lista.find(i => makeIdentity(tk, i) === row.dataset.identity))
             || lista.find(i => _mpId(tk, i.ticket) === id)
-            || { ticket: id.slice(id.indexOf(':') + 1), designacao: '', cfOrigem: '', abertura: '' };
-  const salvo = _mp.itens[id];
+            || { ticket: (salvo && salvo.ticket) || id.slice(id.indexOf(':') + 1), designacao: (salvo && salvo.desig) || '', cfOrigem: (salvo && salvo.cf) || '', abertura: '' };
   _mpAtual = { id, tk, item, escolhido: salvo ? { lat: salvo.lat, lon: salvo.lon, achado: salvo.achado } : null };
 
   const ov = _mpJanela();
@@ -363,7 +363,7 @@ async function _mpSalvarAtual() {
       ticket: a.item.ticket, desig: a.item.designacao || '', cf: a.item.cfOrigem || '',
       end: ov.querySelector('#mpe-q').value.trim(), achado: a.escolhido.achado || '',
       lat: a.escolhido.lat, lon: a.escolhido.lon, classe: ov.querySelector('#mpe-classe').value || '',
-      dt: (typeof parseAbertura === 'function' && parseAbertura(a.item.abertura || '')) || Date.now(),
+      dt: (typeof parseAbertura === 'function' && parseAbertura(a.item.abertura || '')) || (_mp.itens[a.id] && _mp.itens[a.id].dt) || Date.now(),
     });
     fecharEnderecoEvento();
     if (typeof showActionToast === 'function') showActionToast(`${a.tk.toUpperCase()} ${a.item.ticket} no mapa de calor`, 'success');
@@ -627,7 +627,7 @@ function _mpPopupHTML(g) {
     </div>`).join('')}</div>
   </div>`;
 }
-function _mpAtualizarTela() { _mpAtualizarBotoes(); _mpDesenhar(false); }
+function _mpAtualizarTela() { _mpAtualizarBotoes(); _mpDesenhar(false); if (typeof window._mcDashRefresh === 'function') window._mcDashRefresh(); }
 
 /* Depois de salvar: mostra o pino no mapa */
 function mapaFocar(id) {
