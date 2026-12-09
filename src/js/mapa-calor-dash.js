@@ -676,46 +676,46 @@
     return { c, g, w, h };
   }
 
-  function pdfMapaImg(list, grupos) {
-    const { c, g, w, h } = mkCanvas(540, 270);
-    g.fillStyle = '#0f172a';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(148,163,184,0.12)';
-    g.lineWidth = 1;
-    for (let x = 24; x < w; x += 36) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h - 24); g.stroke(); }
-    for (let y = 20; y < h - 24; y += 36) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  function lon2wx(lon, z) { return ((lon + 180) / 360) * Math.pow(2, z) * 256; }
+  function lat2wy(lat, z) {
+    const r = Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI / 180;
+    return (0.5 - Math.log(Math.tan(Math.PI / 4 + r / 2)) / (2 * Math.PI)) * Math.pow(2, z) * 256;
+  }
 
-    if (!list.length) {
-      g.fillStyle = '#94a3b8';
-      g.font = '11px sans-serif';
-      g.fillText('Sem eventos geolocalizados nos filtros aplicados.', 16, 30);
-      return c.toDataURL('image/png');
-    }
-
-    let laMin = Infinity, laMax = -Infinity, loMin = Infinity, loMax = -Infinity;
-    list.forEach(e => {
-      laMin = Math.min(laMin, e.lat); laMax = Math.max(laMax, e.lat);
-      loMin = Math.min(loMin, e.lon); loMax = Math.max(loMax, e.lon);
+  function loadCorsTile(url, timeoutMs) {
+    return new Promise(resolve => {
+      const img = new Image();
+      let done = false;
+      const fin = res => { if (!done) { done = true; clearTimeout(tm); resolve(res); } };
+      const tm = setTimeout(() => fin(null), timeoutMs || 4500);
+      img.crossOrigin = 'anonymous';
+      img.referrerPolicy = 'origin';
+      img.onload = () => fin(img);
+      img.onerror = () => fin(null);
+      img.src = url;
     });
-    const latC = (laMin + laMax) / 2;
-    const kx = Math.cos(latC * Math.PI / 180) || 1;
-    const dLa = (laMax - laMin) || 0.02;
-    const dLo = ((loMax - loMin) * kx) || 0.02;
-    const legH = 26, pad = 26;
-    const scale = Math.min((h - legH - pad * 2) / dLa, (w - pad * 2) / dLo);
-    const ox = (w - dLo * scale) / 2;
-    const oy = pad + ((h - legH - pad * 2) - dLa * scale) / 2;
-    const X = lo => ox + (lo - loMin) * kx * scale;
-    const Y = la => oy + (laMax - la) * scale;
+  }
 
+  async function fetchTileBest(z, tx, ty) {
+    const n = Math.pow(2, z);
+    const x = ((tx % n) + n) % n;
+    if (ty < 0 || ty >= n) return null;
+    const osm = `https://tile.openstreetmap.org/${z}/${x}/${ty}.png`;
+    const im1 = await loadCorsTile(osm, 4200);
+    if (im1) return im1;
+    const carto = `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${ty}.png`;
+    return loadCorsTile(carto, 4200);
+  }
+
+  function drawPdfOverlayAndLegend(g, w, h, legH, mapH, grupos, X, Y, hasTiles) {
     /* Mancha de calor radial proporcional ao cluster */
     grupos.forEach(gr => {
       const px = X(gr.lon), py = Y(gr.lat);
       const n = gr.itens.length;
-      const rad = Math.min(44, 14 + n * 5);
+      const rad = Math.min(44, 15 + n * 5);
       const grad = g.createRadialGradient(px, py, 1, px, py, rad);
-      grad.addColorStop(0, n >= 3 ? 'rgba(239,68,68,0.62)' : 'rgba(249,115,22,0.50)');
-      grad.addColorStop(0.55, 'rgba(245,158,11,0.22)');
+      grad.addColorStop(0, n >= 3 ? 'rgba(239,68,68,0.68)' : 'rgba(249,115,22,0.56)');
+      grad.addColorStop(0.55, 'rgba(245,158,11,0.26)');
       grad.addColorStop(1, 'rgba(245,158,11,0)');
       g.fillStyle = grad;
       g.beginPath(); g.arc(px, py, rad, 0, Math.PI * 2); g.fill();
@@ -730,10 +730,11 @@
       const hasEnerg = !hasRisco && gr.itens.some(x => x.classe === energLbl);
       const tk0 = gr.itens[0].tk;
       const fill = hasRisco ? '#facc15' : hasEnerg ? '#f59e0b' : (TK_META[tk0]?.cor || '#ef4444');
-      const r = gr.itens.length > 1 ? 7 : 5;
+      const r = gr.itens.length > 1 ? 7.5 : 5.2;
       g.beginPath(); g.arc(px, py, r, 0, Math.PI * 2);
       g.fillStyle = fill; g.fill();
-      g.lineWidth = 1.4; g.strokeStyle = '#ffffff'; g.stroke();
+      g.lineWidth = 1.6; g.strokeStyle = '#ffffff'; g.stroke();
+      g.lineWidth = 0.6; g.strokeStyle = 'rgba(15,23,42,0.45)'; g.stroke();
       if (gr.itens.length > 1) {
         g.fillStyle = hasRisco ? '#111827' : '#ffffff';
         g.font = 'bold 8px sans-serif';
@@ -742,8 +743,17 @@
       }
     });
 
+    if (hasTiles) {
+      g.fillStyle = 'rgba(255,255,255,0.80)';
+      g.fillRect(w - 110, mapH - 14, 108, 12);
+      g.fillStyle = '#334155';
+      g.font = '7.5px sans-serif';
+      g.textAlign = 'right';
+      g.fillText('© OpenStreetMap / CARTO', w - 5, mapH - 5);
+    }
+
     /* Legenda */
-    g.fillStyle = 'rgba(7,10,18,0.88)';
+    g.fillStyle = 'rgba(15,23,42,0.94)';
     g.fillRect(0, h - legH, w, legH);
     const legItems = [
       ['#ef4444', 'RAL'], ['#3b82f6', 'REC'], ['#14b8a6', 'HFC'],
@@ -758,7 +768,107 @@
       g.fillText(lbl, lx + 11, h - 10);
       lx += 16 + g.measureText(lbl).width + 10;
     });
-    return c.toDataURL('image/png');
+  }
+
+  async function pdfMapaImg(list, grupos) {
+    const w = 540, h = 280, legH = 26, mapH = h - legH;
+
+    const renderFallback = () => {
+      const { c, g } = mkCanvas(w, h);
+      g.fillStyle = '#0f172a';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(148,163,184,0.12)';
+      g.lineWidth = 1;
+      for (let x = 24; x < w; x += 36) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, mapH); g.stroke(); }
+      for (let y = 20; y < mapH; y += 36) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+      if (!list.length) {
+        g.fillStyle = '#94a3b8';
+        g.font = '11px sans-serif';
+        g.fillText('Sem eventos geolocalizados nos filtros aplicados.', 16, 30);
+        return c.toDataURL('image/png');
+      }
+      let laMin = Infinity, laMax = -Infinity, loMin = Infinity, loMax = -Infinity;
+      list.forEach(e => {
+        laMin = Math.min(laMin, e.lat); laMax = Math.max(laMax, e.lat);
+        loMin = Math.min(loMin, e.lon); loMax = Math.max(loMax, e.lon);
+      });
+      const latC = (laMin + laMax) / 2;
+      const kx = Math.cos(latC * Math.PI / 180) || 1;
+      const dLa = (laMax - laMin) || 0.02;
+      const dLo = ((loMax - loMin) * kx) || 0.02;
+      const pad = 26;
+      const scale = Math.min((mapH - pad * 2) / dLa, (w - pad * 2) / dLo);
+      const ox = (w - dLo * scale) / 2;
+      const oy = pad + ((mapH - pad * 2) - dLa * scale) / 2;
+      const X = lo => ox + (lo - loMin) * kx * scale;
+      const Y = la => oy + (laMax - la) * scale;
+      drawPdfOverlayAndLegend(g, w, h, legH, mapH, grupos, X, Y, false);
+      return c.toDataURL('image/png');
+    };
+
+    if (!list.length) return renderFallback();
+
+    let laMin = Infinity, laMax = -Infinity, loMin = Infinity, loMax = -Infinity;
+    list.forEach(e => {
+      laMin = Math.min(laMin, e.lat); laMax = Math.max(laMax, e.lat);
+      loMin = Math.min(loMin, e.lon); loMax = Math.max(loMax, e.lon);
+    });
+
+    /* Escolhe o maior zoom Web Mercator (8..16) que enquadra todos os pontos */
+    let z = 15;
+    if (laMax - laMin > 0.0005 || loMax - loMin > 0.0005) {
+      z = 8;
+      for (let cand = 16; cand >= 8; cand--) {
+        const dx = lon2wx(loMax, cand) - lon2wx(loMin, cand);
+        const dy = lat2wy(laMin, cand) - lat2wy(laMax, cand);
+        if (dx <= w - 72 && dy <= mapH - 64) { z = cand; break; }
+      }
+    }
+
+    const cx = (lon2wx(loMin, z) + lon2wx(loMax, z)) / 2;
+    const cy = (lat2wy(laMin, z) + lat2wy(laMax, z)) / 2;
+    const viewX0 = cx - w / 2;
+    const viewY0 = cy - mapH / 2;
+    const X = lo => lon2wx(lo, z) - viewX0;
+    const Y = la => lat2wy(la, z) - viewY0;
+
+    const txMin = Math.floor(viewX0 / 256);
+    const txMax = Math.floor((viewX0 + w) / 256);
+    const tyMin = Math.floor(viewY0 / 256);
+    const tyMax = Math.floor((viewY0 + mapH) / 256);
+
+    const jobs = [];
+    for (let tx = txMin; tx <= txMax; tx++) {
+      for (let ty = tyMin; ty <= tyMax; ty++) {
+        jobs.push(fetchTileBest(z, tx, ty).then(img => ({ tx, ty, img })));
+      }
+    }
+    const tiles = await Promise.all(jobs);
+    const okTiles = tiles.filter(t => t.img);
+    if (!okTiles.length) return renderFallback();
+
+    try {
+      const { c, g } = mkCanvas(w, h);
+      g.fillStyle = '#e2e8f0';
+      g.fillRect(0, 0, w, mapH);
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, w, mapH);
+      g.clip();
+      okTiles.forEach(t => {
+        const dx = t.tx * 256 - viewX0;
+        const dy = t.ty * 256 - viewY0;
+        g.drawImage(t.img, dx, dy, 256, 256);
+      });
+      /* Leve véu para destacar calor e pinos sobre as ruas */
+      g.fillStyle = 'rgba(255,255,255,0.08)';
+      g.fillRect(0, 0, w, mapH);
+      drawPdfOverlayAndLegend(g, w, h, legH, mapH, grupos, X, Y, true);
+      g.restore();
+      return c.toDataURL('image/png');
+    } catch (e) {
+      return renderFallback();
+    }
   }
 
   function pdfChartsImg(list) {
@@ -905,12 +1015,13 @@
       });
       y += 62;
 
-      /* Mapa geográfico renderizado */
+      /* Mapa geográfico renderizado com ruas */
       doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(15, 23, 42);
       doc.text('Distribuição Geográfica e Mancha de Calor', M, y);
       y += 8;
-      const mw = W - 2 * M, mh = mw * 270 / 540;
-      doc.addImage(pdfMapaImg(list, grupos), 'PNG', M, y, mw, mh);
+      const mw = W - 2 * M, mh = mw * 280 / 540;
+      const mapaPng = await pdfMapaImg(list, grupos);
+      doc.addImage(mapaPng, 'PNG', M, y, mw, mh);
       y += mh + 14;
 
       /* Gráficos analíticos */

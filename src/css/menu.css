@@ -277,8 +277,13 @@ body.app-menu-open .app-menu {
 #app-menu .menu-item-perigo { color: #fca5a5 !important; }
 #app-menu .menu-item-perigo svg { color: #f87171 !important; }
 
-/* ── Sistema & Conta + Rodapé fixo da gaveta ── */
+/* ── Sistema & Conta + Lixeira (última função) + Rodapé fixo da gaveta ── */
 .menu-sec-sistema { display: flex; flex-direction: column; gap: 2px; }
+.menu-lixeira-wrap {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
 .menu-conta { display: flex; flex-direction: column; gap: 2px; }
 .menu-conta-id { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
 .menu-conta-nome { font-size: 13px; font-weight: 700; color: var(--text-main); }

@@ -396,38 +396,33 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v205';
+const SIR_APP_VERSION = 'v206';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
-/* Botão "Minhas Áreas" dentro da grade de ferramentas (usado no celular/tablet).
-   Assim todos os botões ficam na mesma grade, sem depender de truques de CSS. */
+/* Garante os botões originais ocultos e mantém a Lixeira como última função da lista do menu. */
 function _addAreasToToolGrid() {
-  const bar = document.querySelector('#header-action-btns .tool-bar-grouped');
-  if (!bar || bar.querySelector('.tool-areas-btn')) return;
-  const lbl = document.createElement('div');
-  lbl.className = 'menu-sec-lbl';
-  lbl.textContent = 'Painel';
-  bar.appendChild(lbl);
-  const b = document.createElement('button');
-  b.className = 'tool-group-btn tool-areas-btn';
-  b.type = 'button';
-  b.title = 'Minhas Áreas';
-  b.setAttribute('aria-label', 'Minhas Áreas');
-  b.addEventListener('click', () => openSettings());   /* v176: sem onclick escrito */
-  b.innerHTML = '<i data-lucide="layers"></i><span>Minhas Áreas</span>';
-  bar.appendChild(b);
-  /* Lixeira ao lado de Minhas Áreas */
-  const t = document.createElement('button');
-  t.className = 'tool-group-btn tool-areas-btn tool-trash-btn';
-  t.type = 'button';
-  t.title = 'Lixeira — tickets que saíram da tela';
-  t.setAttribute('aria-label', 'Lixeira');
-  t.addEventListener('click', () => openTrash());
-  t.innerHTML = '<i data-lucide="trash-2"></i><span>Lixeira</span><b class="trash-count" hidden></b>';
-  bar.appendChild(t);
-  bar.closest('.header-actions')?.classList.add('has-tool-areas');
-  if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [b.querySelector('[data-lucide]'), t.querySelector('[data-lucide]')] });
+  document.querySelector('#header-action-btns')?.closest('.header-actions')?.classList.add('has-tool-areas');
+  const menuBody = document.querySelector('#app-menu .app-menu-body');
+  if (!menuBody) return;
+  let wrap = document.getElementById('menu-lixeira-wrap');
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.id = 'menu-lixeira-wrap';
+    wrap.className = 'menu-lixeira-wrap';
+    const t = document.createElement('button');
+    t.className = 'menu-layout-opt tool-trash-btn';
+    t.type = 'button';
+    t.title = 'Lixeira — tickets que saíram da tela';
+    t.setAttribute('aria-label', 'Lixeira');
+    t.addEventListener('click', () => openTrash());
+    t.innerHTML = '<i data-lucide="trash-2"></i><span>Lixeira</span><b class="trash-count" hidden></b>';
+    wrap.appendChild(t);
+    menuBody.appendChild(wrap);
+    if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [t.querySelector('[data-lucide]')] });
+  } else if (menuBody.lastElementChild !== wrap) {
+    menuBody.appendChild(wrap);
+  }
   if (typeof updateTrashBadge === 'function') updateTrashBadge();
 }
 
@@ -452,6 +447,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const _rtbOrig = renderToolbarButtons;
     renderToolbarButtons = function () { const r = _rtbOrig.apply(this, arguments); _addAreasToToolGrid(); return r; };
   }
+  _addAreasToToolGrid();
 
   const footer = document.querySelector('.page-footer');
   if (footer && !document.getElementById('app-version')) {
