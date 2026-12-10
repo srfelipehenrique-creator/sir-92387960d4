@@ -21,6 +21,7 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-ops',        label: 'Tratamento OPS', icon: 'activity',   onclick: 'openTratamentoOps()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard OPS (Gestor para cima) */
   { id: 'cfg-bfm',        label: 'BFM · Fechamentos', icon: 'bar-chart-3', onclick: 'openBfmDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard BFM (Gestor para cima) */
   { id: 'cfg-mapa-calor', label: 'Mapa de Calor', icon: 'flame',       onclick: 'openMapaCalorDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v205: dashboard interativo Mapa de Calor (Gestor para cima) */
+  { id: 'cfg-rede-externa', label: 'Gestão Rede Externa', icon: 'external-link', onclick: 'openGestaoRedeExterna()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v208: link externo Gestão Rede Externa (Gestor para cima) */
   { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster', parent: 'gestao' },  /* v152: só Gestor Master para cima */
   { id: 'cfg-apoio-tecnico', label: 'Apoio Técnico', icon: 'headset', onclick: 'openApoioTecnico()', visible: true, group: 'consulta', minNivel: 'apoio' },  /* v202: Apoio Técnico para cima */
   { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util', oculto: true }  /* v172: fora do menu a pedido */,
@@ -109,7 +110,7 @@ function renderToolbarButtons() {
   if (!config.length) { container.innerHTML = ''; return; }
 
   /* Constrói a barra segmentada agrupada (Minhas Áreas ocupa o lugar de Qualidade em Operação; Qualidade vai para Painel) */
-  const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-escala', 'cfg-ops', 'cfg-bfm', 'cfg-mapa-calor'];
+  const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-escala', 'cfg-ops', 'cfg-bfm', 'cfg-mapa-calor', 'cfg-rede-externa'];
   const gestaoBtns = config
     .filter(b => b.parent === 'gestao')
     .sort((a, b) => gestaoOrdem.indexOf(a.id) - gestaoOrdem.indexOf(b.id));
@@ -169,6 +170,14 @@ function openOtsFidere() {
   const w = window.open(OTS_FIDERE_URL, '_blank');
   if (w) w.opener = null;
   else location.href = OTS_FIDERE_URL; /* bloqueador de pop-up: abre na mesma aba */
+}
+
+/* ── Link externo: Gestão Rede Externa ── */
+const GESTAO_REDE_EXTERNA_URL = 'https://gestaoredeexterna.shardweb.app/grafana';
+function openGestaoRedeExterna() {
+  const w = window.open(GESTAO_REDE_EXTERNA_URL, '_blank', 'noopener,noreferrer');
+  if (w) w.opener = null;
+  else location.href = GESTAO_REDE_EXTERNA_URL; /* bloqueador de pop-up: abre na mesma aba */
 }
 
 /* ── Tema (v94: apenas Escuro com vermelho principal e Claro suave) ── */
