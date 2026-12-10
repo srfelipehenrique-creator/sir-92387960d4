@@ -1,5 +1,27 @@
 /* v176 — Saiu do <head> do index.html (código escrito na página impede a CSP sem unsafe-inline).
    Carregado de forma síncrona no <head>: roda antes de a página aparecer. */
+/* v209: Domain Lock + Anti-Framing contra cópias em domínios não autorizados. */
+(function () {
+  var host = (location.hostname || '').toLowerCase();
+  var permitido = location.protocol === 'file:' ||
+    host === 'srfelipehenrique-creator.github.io' ||
+    host === 'localhost' ||
+    host === '127.0.0.1';
+  var iframeExterno = false;
+  if (window.top !== window.self) {
+    try { iframeExterno = window.top.location.origin !== location.origin; }
+    catch (e) { iframeExterno = true; }
+  }
+  if (!permitido || iframeExterno) {
+    try { if (typeof window.stop === 'function') window.stop(); } catch (e) {}
+    document.documentElement.innerHTML =
+      '<head><meta charset="UTF-8"><title>SIR · Origem não autorizada</title></head>' +
+      '<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0f17;color:#e2e8f0;font-family:system-ui,sans-serif;text-align:center;padding:24px">' +
+      '<div><h1 style="margin:0 0 8px;font-size:20px">SIR · Origem não autorizada</h1>' +
+      '<p style="margin:0;color:#94a3b8;font-size:14px">Este sistema só pode ser executado no endereço oficial autorizado.</p></div></body>';
+    throw new Error('SIR_ORIGIN_BLOCKED');
+  }
+})();
 /* v144: ícone verde na versão backup (mesmo código nas duas; decide pelo endereço) */
 (function () { if (!/\/backup\//.test(location.pathname)) return;
   var novo = { icon: 'icon-backup.svg', 'apple-touch-icon': 'apple-touch-icon-backup.png', manifest: 'manifest-backup.json' };
