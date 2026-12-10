@@ -16,6 +16,7 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-historico',  label: 'Histórico',  icon: 'archive',      onclick: 'openHistorico()',    visible: true, group: 'consulta'  },
   { id: 'cfg-siglas',     label: 'Siglas',     icon: 'book-open',    onclick: 'openSiglas()',       visible: true, group: 'consulta', oculto: true },  /* v65: fora do menu — as siglas seguem na busca de ENDEREÇOS */
   { id: 'cfg-nodes',      label: 'Endereços', icon: 'map-pinned', onclick: 'openNodes()',   visible: true, group: 'consulta'  },
+  { id: 'cfg-buscador-dev', label: 'Buscador dev', icon: 'search', onclick: 'openBuscadorDev()', visible: true, group: 'consulta', minNivel: 'dev' },  /* v209: réplica do Buscador da Gestão Rede Externa (base importada) — só Desenvolvedor por enquanto */
   { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },
   { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v157: escala dos técnicos (Gestor para cima) */
   { id: 'cfg-ops',        label: 'Tratamento OPS', icon: 'activity',   onclick: 'openTratamentoOps()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard OPS (Gestor para cima) */
@@ -115,7 +116,7 @@ function renderToolbarButtons() {
     .filter(b => b.parent === 'gestao')
     .sort((a, b) => gestaoOrdem.indexOf(a.id) - gestaoOrdem.indexOf(b.id));
   const qualBtn = config.find(b => b.id === 'cfg-qualidade');
-  const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-historico'];
+  const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-historico'];
   const mainBtns = [
     ...config.filter(b => b.parent !== 'gestao' && b.id !== 'cfg-qualidade'),
     { id: 'cfg-areas', label: 'Minhas Áreas', icon: 'layers', onclick: 'openSettings()' }

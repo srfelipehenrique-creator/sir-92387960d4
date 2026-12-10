@@ -81,6 +81,7 @@
   registerLazy('openRelatorios', ['css/relatorios.css'], ['js/relatorios.js']);
   registerLazy('openTratamentoOps', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/tratamento-ops.js']);
   registerLazy('openBfmDash', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/bfm-dash.js']);
+  registerLazy('openBuscadorDev', ['css/buscador-dev.css'], ['js/buscador-dev.js']);
   registerLazy('openMapaCalorDash', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/mapa-calor-dash.js']);
 
   global.SirLazy = { loadCss, loadJs, loadBundle };

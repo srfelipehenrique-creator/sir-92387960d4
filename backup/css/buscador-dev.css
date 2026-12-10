@@ -1,0 +1,47 @@
+/* Buscador dev (v209) — réplica do Buscador da Gestão Rede Externa */
+.bdev-content { width: min(1280px, 97vw); max-width: none; height: 90dvh; max-height: 90dvh; display: flex; flex-direction: column; }
+.bdev-hd { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bdev-sub { font-size: 11px; color: var(--text-muted); }
+.bdev-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.bdev-tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--bg-panel-2, var(--bg-elevated)); border: 1px solid var(--line); }
+.bdev-tab {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px; border-radius: 999px;
+  border: 0; background: transparent; color: var(--text-soft, var(--text-main)); cursor: pointer;
+  font-size: 12px; font-weight: 800; letter-spacing: .6px;
+}
+.bdev-tab b { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; color: var(--text-dim); }
+.bdev-tab b:empty { display: none; }
+.bdev-tab:hover { background: var(--bg-hover); }
+.bdev-tab.on { background: var(--accent); color: #fff; }
+.bdev-tab.on b { color: rgba(255,255,255,.85); }
+.bdev-tab:focus-visible, .bdev-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bdev-q {
+  flex: 1 1 280px; min-height: 40px; padding: 0 14px; border-radius: var(--r-sm);
+  background: var(--bg-panel-2, var(--bg-elevated)); border: 1px solid var(--line-strong); color: var(--text-main); font-size: 14px;
+}
+.bdev-q:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.bdev-meta { padding: 6px 16px; font-size: 11.5px; color: var(--text-muted); min-height: 26px; border-bottom: 1px solid var(--line); }
+.bdev-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.bdev-table { width: 100%; font-size: 12px; }
+.bdev-table thead th { position: sticky; top: 0; z-index: 1; background: var(--bg-elevated); white-space: nowrap; text-transform: uppercase; font-size: 10.5px; letter-spacing: .6px; }
+.bdev-table td { vertical-align: top; word-break: break-word; }
+.bdev-table td:first-child { font-family: var(--font-mono); font-weight: 600; }
+.bdev-table mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
+.bdev-empty { text-align: center; color: var(--text-muted); font-size: 13px; line-height: 1.7; padding: 40px 16px; }
+.bdev-empty span { font-size: 12px; color: var(--text-dim); }
+.bdev-foot { padding: 10px 16px 14px; font-size: 11px; color: var(--text-dim); }
+.bdev-link { background: none; border: 0; padding: 4px 2px; color: var(--accent); cursor: pointer; font-size: 11px; text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .bdev-content { width: 100% !important; height: 100dvh; max-height: 100dvh; }
+  .bdev-q { font-size: 16px; flex-basis: 100%; }
+  .bdev-tabs { width: 100%; justify-content: space-between; }
+  .bdev-tab { flex: 1; justify-content: center; padding: 0 8px; min-height: 40px; }
+  /* tabela vira cartões no celular */
+  .bdev-table thead { display: none; }
+  .bdev-table, .bdev-table tbody, .bdev-table tr, .bdev-table td { display: block; width: 100%; }
+  .bdev-table tr { margin: 8px 10px; width: auto; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r); padding: 6px 10px; background: var(--bg-panel-2, var(--bg-elevated)); }
+  .bdev-table td { border: 0; padding: 3px 0; }
+  .bdev-table td::before { content: attr(data-col); display: block; font-size: 9.5px; font-weight: 700; letter-spacing: 1px; color: var(--text-dim); text-transform: uppercase; font-family: var(--font-sans); }
+  .bdev-table td:empty { display: none; }
+}
