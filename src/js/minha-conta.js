@@ -212,6 +212,7 @@ function _mcRender() {
     </div>
   </div>`;
   ov.querySelector('#md-nome')?.addEventListener('keydown', e => { if (e.key === 'Enter') salvarMeuNome(); });
+  if (typeof _mc2Ligar === 'function') _mc2Ligar();
   const fs = ov.querySelector('#md-chamado');
   if (fs) {
     const apl = fs.querySelector('#md-apelido');
@@ -397,32 +398,32 @@ function _mcAutenticadorHTML(u, quando) {
     <input id="md-2fa-senha" class="md-inp" type="password" autocomplete="current-password" maxlength="200">
     <label class="md-lbl" for="md-2fa-cod">Código do app atual</label>
     <div class="md-inline"><input id="md-2fa-cod" class="md-inp md-cod" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
-      <button type="button" class="md-btn md-pri" onclick="trocarAutenticadorPasso1()">Continuar</button>
-      <button type="button" class="md-btn" onclick="_mc2Cancelar()">Cancelar</button></div>`;
+      <button type="button" class="md-btn md-pri" data-md2fa="trocarAutenticadorPasso1">Continuar</button>
+      <button type="button" class="md-btn" data-md2fa="_mc2Cancelar">Cancelar</button></div>`;
   else if (_mc2.etapa === 'qr') corpo = `
     <p class="md-nota">No celular <b>novo</b>, abra o Google ou Microsoft Authenticator, toque em <b>+</b> e leia o QR (ou digite a chave). Vale por 10 minutos.</p>
     <div class="md-qr" id="md-2fa-qr" role="img" aria-label="Código QR para o app autenticador"></div>
     <p class="md-nota md-chave">${_mcEsc(_mc2.segredo.replace(/(.{4})/g, '$1 ').trim())}</p>
     <label class="md-lbl" for="md-2fa-novo">Código que aparece no celular novo</label>
     <div class="md-inline"><input id="md-2fa-novo" class="md-inp md-cod" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
-      <button type="button" class="md-btn md-pri" onclick="trocarAutenticadorPasso2()">Confirmar troca</button>
-      <button type="button" class="md-btn" onclick="_mc2Cancelar()">Cancelar</button></div>`;
+      <button type="button" class="md-btn md-pri" data-md2fa="trocarAutenticadorPasso2">Confirmar troca</button>
+      <button type="button" class="md-btn" data-md2fa="_mc2Cancelar">Cancelar</button></div>`;
   else if (_mc2.etapa === 'gerar') corpo = `
     <p class="md-nota">Gerar códigos novos invalida os anteriores. Confirme com um código do app.</p>
     <label class="md-lbl" for="md-2fa-gcod">Código do app</label>
     <div class="md-inline"><input id="md-2fa-gcod" class="md-inp md-cod" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
-      <button type="button" class="md-btn md-pri" onclick="gerarCodigosRecupPasso()">Gerar</button>
-      <button type="button" class="md-btn" onclick="_mc2Cancelar()">Cancelar</button></div>`;
+      <button type="button" class="md-btn md-pri" data-md2fa="gerarCodigosRecupPasso">Gerar</button>
+      <button type="button" class="md-btn" data-md2fa="_mc2Cancelar">Cancelar</button></div>`;
   else if (_mc2.codigos) corpo = `
     <p class="md-nota"><b>Guarde agora</b> — eles não aparecem de novo. Cada um vale uma vez.</p>
     <ol class="md-codigos">${_mc2.codigos.map(c => `<li>${_mcEsc(c)}</li>`).join('')}</ol>
-    <div class="md-inline"><button type="button" class="md-btn" onclick="copiarCodigosRecup()">Copiar</button>
-      <button type="button" class="md-btn md-pri" onclick="_mc2Cancelar()">Já guardei</button></div>`;
+    <div class="md-inline"><button type="button" class="md-btn" data-md2fa="copiarCodigosRecup">Copiar</button>
+      <button type="button" class="md-btn md-pri" data-md2fa="_mc2Cancelar">Já guardei</button></div>`;
   else corpo = `
     <p class="md-nota">Trocou de celular? Cadastre o autenticador no aparelho novo com o antigo ainda em mãos. Sem o antigo, use um código de recuperação na tela de entrada.</p>
     <div class="md-inline">
-      <button type="button" class="md-btn md-pri" onclick="_mc2Ir('conferir')">Trocar o aparelho do autenticador</button>
-      <button type="button" class="md-btn" onclick="_mc2Ir('gerar')">${n ? 'Gerar novos códigos de recuperação' : 'Gerar códigos de recuperação'}</button>
+      <button type="button" class="md-btn md-pri" data-md2fa="_mc2Ir" data-arg="conferir">Trocar o aparelho do autenticador</button>
+      <button type="button" class="md-btn" data-md2fa="_mc2Ir" data-arg="gerar">${n ? 'Gerar novos códigos de recuperação' : 'Gerar códigos de recuperação'}</button>
     </div>`;
   return `<section class="md-sec" id="md-2fa">
         <h3 class="md-h">Autenticador</h3>
@@ -432,6 +433,16 @@ function _mcAutenticadorHTML(u, quando) {
           ${u.restrito2fa ? `<div class="md-row"><dt>Administração</dt><dd>bloqueada até ${quando(u.restrito2fa)} (troca liberada pelo gestor)</dd></div>` : ''}
         </dl>${msg}${corpo}
       </section>`;
+}
+/* Botões da seção: um ouvinte só (sem onclick no HTML) */
+const _MC2_ACOES = { trocarAutenticadorPasso1: () => trocarAutenticadorPasso1(), trocarAutenticadorPasso2: () => trocarAutenticadorPasso2(),
+  gerarCodigosRecupPasso: () => gerarCodigosRecupPasso(), copiarCodigosRecup: () => copiarCodigosRecup(),
+  _mc2Cancelar: () => _mc2Cancelar(), _mc2Ir: a => _mc2Ir(a) };
+function _mc2Ligar() {
+  const sec = document.getElementById('md-2fa');
+  if (!sec || sec._ligado) return;
+  sec._ligado = true;
+  sec.addEventListener('click', e => { const b = e.target.closest('[data-md2fa]'); if (b && _MC2_ACOES[b.dataset.md2fa]) _MC2_ACOES[b.dataset.md2fa](b.dataset.arg); });
 }
 function _mc2Atualizar(foco) {
   _mcRender();
