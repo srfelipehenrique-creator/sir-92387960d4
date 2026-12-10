@@ -156,7 +156,7 @@
     try {
       const r = await fetch(SEED_URL, { cache: 'no-cache' });
       seed = await r.json();
-    } catch (e) { return; }
+    } catch (e) { window._sirIgnora?.(e, 'ops-seed'); return; }
     const sm = seed && seed.meta ? seed.meta : {};
     if (!sm.data || S.meta.planilhaAplicada === sm.data) return;
     const idx = new Map(S.rows.map(r => [chaveTrecho(r.designacao), r]));
@@ -682,7 +682,7 @@
         S.loaded = true;
         renderBody();
       }
-    }).then(aplicarPlanilha).catch(() => {});
+    }).then(aplicarPlanilha).catch(e => window._sirIgnora?.(e, 'ops-planilha'));
   }
 
   function closeTratamentoOps() {
