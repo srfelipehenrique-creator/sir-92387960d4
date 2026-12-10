@@ -277,7 +277,7 @@ self.onmessage = async function(e) {
           }, 12000);
           if (r.ok) {
             const d = await r.json();
-            if (d && d.ral && d.rec) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; }
+            if (d && d.ral && d.rec && !(d.at && Date.now() - d.at > 15 * 60000)) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; }
           }
         } catch (err) { /* cai para a reserva */ }
       }

@@ -167,6 +167,9 @@ function parseRawInline(text, isRal) {
   return { counts, details, total, qualidadeDetails, dpDetails };
 }
 
+/* v216: cópia do servidor parada há mais de 15 min (coletor fora) → usa a fonte pública direto */
+const OWN_STALE_MS = 15 * 60000;
+
 /* ── Fonte dos dados ──
    1º o seu servidor (SIR_PUSH_URL + chave de acesso); se não responder,
    a fonte pública entra como reserva. O rodapé mostra qual está em uso. */
@@ -344,7 +347,7 @@ async function fetchAndParseInline(userSavedAreas) {
     if (own) {
       try {
         const r = await _fetchLimite(own.url + '/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: own.key }), cache: 'no-store' }, 12000);
-        if (r.ok) { const d = await r.json(); if (d && d.ral && d.rec) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; } }
+        if (r.ok) { const d = await r.json(); if (d && d.ral && d.rec && !(d.at && Date.now() - d.at > OWN_STALE_MS)) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; } }
       } catch (e) { window._sirIgnora?.(e, 'data-loader:348'); }
     }
   }
