@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   Dashboard Interativo — Tratamento OPS (v203)
+   Dashboard Interativo — Tratamento OPS (v203 · rodapé/confronto v213)
    Análise de atenuação óptica (Dif A / Dif B), status CAPEX/OPE/NOC,
    dispersão interativa e CRUD completo com sync no Worker.
    Visível no submenu Gestão (Gestor para cima).
@@ -135,13 +135,67 @@
     }
   }
 
-  function persist() {
+  function persist(carimbar) {
+    if (carimbar !== false) S.meta = Object.assign({}, S.meta, { atualizadoEm: new Date().toISOString() });
     G().syncSave({
       lsKey: LS_KEY,
       modulo: MODULO,
       data: { meta: S.meta, rows: S.rows },
       onState: setSync
     });
+  }
+
+  /* v213: confronta a cópia do painel com a planilha-base (data/ops-seed.json).
+     Roda uma vez por planilha nova: acrescenta trechos que faltam (pela designação)
+     e preenche campos vazios ou "-". Não sobrescreve o que a equipe editou. */
+  function chaveTrecho(v) { return String(v || '').toUpperCase().replace(/\s+/g, ' ').trim(); }
+  function vazio(v) { const t = String(v === null || v === undefined ? '' : v).trim(); return t === '' || t === '-'; }
+
+  async function aplicarPlanilha() {
+    let seed;
+    try {
+      const r = await fetch(SEED_URL, { cache: 'no-cache' });
+      seed = await r.json();
+    } catch (e) { return; }
+    const sm = seed && seed.meta ? seed.meta : {};
+    if (!sm.data || S.meta.planilhaAplicada === sm.data) return;
+    const idx = new Map(S.rows.map(r => [chaveTrecho(r.designacao), r]));
+    const ids = new Set(S.rows.map(r => String(r.id)));
+    let novos = 0, completados = 0;
+    (seed.rows || []).forEach(sr => {
+      if (!chaveTrecho(sr.designacao)) return;
+      const atual = idx.get(chaveTrecho(sr.designacao));
+      if (!atual) {
+        let id = sr.id, n = S.rows.length + 1;
+        while (!id || ids.has(String(id))) id = 'ops_' + (n++);
+        ids.add(String(id));
+        S.rows.push(Object.assign({}, sr, { id }));
+        novos++;
+        return;
+      }
+      let mudou = false;
+      FIELDS.forEach(f => {
+        if (vazio(atual[f.key]) && !vazio(sr[f.key])) { atual[f.key] = sr[f.key]; mudou = true; }
+      });
+      if (mudou) completados++;
+    });
+    S.meta = Object.assign({}, S.meta, { data: sm.data, planilhaAplicada: sm.data });
+    if (novos || completados) {
+      persist();
+      G().notify(`Planilha de ${sm.data}: ${novos} trecho(s) acrescentado(s), ${completados} completado(s)`, 'success');
+    } else {
+      persist(false);
+    }
+    if (S.open) renderBody();
+  }
+
+  function fmtAtualizacao() {
+    const iso = S.meta && S.meta.atualizadoEm;
+    if (iso) {
+      const d = new Date(iso);
+      if (!isNaN(d)) return d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }
+    return (S.meta && S.meta.data) || '—';
   }
 
   function toggleFilter(key, val) {
@@ -441,8 +495,13 @@
           </div>
         </div>
       </section>
+      <footer class="gd-foot-note" role="contentinfo">
+        Última atualização: <strong>${esc(fmtAtualizacao())}</strong> · Base da planilha: ${esc((S.meta && S.meta.data) || '—')}
+      </footer>
       ${renderModal()}
     `;
+    const sub = document.querySelector('#' + HUB_ID + ' .gd-sub');
+    if (sub && S.meta && S.meta.data) sub.textContent = 'Base: ' + S.meta.data + ' · Atenuação óptica A/B, carteira CAPEX/OPE/NOC e edição interativa';
     G().lucideRefresh(body);
   }
 
@@ -623,7 +682,7 @@
         S.loaded = true;
         renderBody();
       }
-    });
+    }).then(aplicarPlanilha).catch(() => {});
   }
 
   function closeTratamentoOps() {

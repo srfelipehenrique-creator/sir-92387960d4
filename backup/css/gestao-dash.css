@@ -719,6 +719,15 @@ html[data-mode="light"] .gd-pill--bad { color: #b91c1c; }
 .gd-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.74rem; }
 .gd-num { font-variant-numeric: tabular-nums; font-weight: 700; }
 .gd-muted { color: var(--gd-muted); }
+.gd-foot-note {
+  margin: 14px 0 4px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--gd-border);
+  font-size: 0.75rem;
+  color: var(--gd-muted);
+  text-align: center;
+}
+.gd-foot-note strong { color: inherit; font-weight: 600; }
 .gd-ellipsis { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 720px) {
