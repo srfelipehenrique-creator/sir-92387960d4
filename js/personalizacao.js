@@ -144,7 +144,7 @@ function renderToolbarButtons() {
       <div class="menu-gestao-wrap">
         <button type="button" class="tool-group-btn menu-gestao-toggle" id="btn-menu-gestao"
                 data-menu-keep-open="true" aria-expanded="false" aria-controls="menu-gestao-sub"
-                onclick="toggleGestaoSubmenu(this)" title="Gestão" aria-label="Gestão">
+                title="Gestão" aria-label="Gestão">
           <i data-lucide="briefcase"></i>
           <span>Gestão</span>
           <b class="menu-sub-cnt">${gestaoBtns.length}</b>
@@ -159,6 +159,7 @@ function renderToolbarButtons() {
   html += '</div>';
 
   container.innerHTML = html;
+  container.querySelector('#btn-menu-gestao')?.addEventListener('click', function () { toggleGestaoSubmenu(this); });
   container.closest('.header-actions')?.classList.add('has-tool-areas');
   if (typeof _updateQlIndicators === 'function') _updateQlIndicators();
   if (typeof lucide !== 'undefined')

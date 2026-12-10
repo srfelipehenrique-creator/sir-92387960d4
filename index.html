@@ -4,7 +4,9 @@
 <meta charset="UTF-8">
 <!-- v170: política de segurança (CSP) — só deixa carregar código e dados dos endereços listados -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.sheetjs.com https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://servicodados.ibge.gov.br https://sir-push.srfelipehenrique.workers.dev https://raw.githubusercontent.com https://api.github.com https://nominatim.openstreetmap.org https://api.open-meteo.com https://api.bigdatacloud.net https://cdn.jsdelivr.net https://cdn.sheetjs.com data: blob:; frame-src 'self' http://10.53.224.155; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="tdm-reservation" content="1">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
@@ -52,6 +54,7 @@
 <script src="js/recursos.js"></script>
 <script defer src="assets/vendor/lucide-1.81.0.min.js"></script>
 <script defer src="assets/vendor/jszip-3.10.1.min.js"></script>
+<script defer src="js/protecao.js"></script>
 <title>SIR · Dashboard</title>
 </head>
 <body>
