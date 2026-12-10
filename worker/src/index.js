@@ -40,16 +40,29 @@ const concat = (...arrs) => { const n = arrs.reduce((a, x) => a + x.length, 0); 
 async function sha256Hex(str) { const d = await crypto.subtle.digest('SHA-256', enc.encode(str)); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join(''); }
 const normalize = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
 
+const BOT_UA_RE = /\b(GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-Web|anthropic-ai|Google-Extended|PerplexityBot|Perplexity-User|CCBot|Bytespider|Applebot-Extended|Meta-ExternalAgent|FacebookBot|Amazonbot|Diffbot|cohere-ai|YouBot|Scrapy|HTTrack|WebCopier)\b/i;
+
+function origemPermitida(env, origin) {
+  if (!origin) return false;
+  const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+  return allowed.includes(origin) ||
+    /^https:\/\/([a-z0-9-]+\.)?ots-fidere(-[a-z0-9]+)?\.pages\.dev$/.test(origin) ||
+    /^https:\/\/([a-z0-9-]+\.)?sir-coprede\.pages\.dev$/.test(origin);
+}
+
 function cors(env, req) {
   const origin = req.headers.get('Origin') || '';
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
-  /* Página OTS também publicada no Cloudflare Pages (endereço sem nome pessoal) */
-  const ok = allowed.includes(origin) || /^https:\/\/([a-z0-9-]+\.)?ots-fidere(-[a-z0-9]+)?\.pages\.dev$/.test(origin);
+  const ok = origemPermitida(env, origin);
   return {
     'Access-Control-Allow-Origin': ok ? origin : (allowed[0] || 'null'),
     'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Vary': 'Origin',
+    'X-Robots-Tag': 'noindex, nofollow, noarchive, noai, noimageai',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
   };
 }
 const json = (obj, status, headers) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', ...headers } });
@@ -278,8 +291,22 @@ async function check(env) {
 }
 
 
-/* ─────────────── Base de nodes criptografada no GitHub ─────────────── */
-const NODES_ENC_URL = 'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-92387960d4/main/data/nodes.enc.json';
+/* ─────────────── Base de nodes criptografada (GitHub + fallback Cloudflare Pages) ─────────────── */
+const NODES_ENC_URLS = [
+  'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-92387960d4/main/data/nodes.enc.json',
+  'https://sir-coprede.pages.dev/data/nodes.enc.json',
+];
+async function fetchEncPkg(urls) {
+  let lastStatus = 0;
+  for (const base of urls) {
+    try {
+      const res = await fetch(base + '?_=' + Date.now(), { cf: { cacheTtl: 0 } });
+      if (res.ok) return { ok: true, pkg: await res.json() };
+      lastStatus = res.status;
+    } catch (e) {}
+  }
+  return { ok: false, status: lastStatus };
+}
 async function getNodesKeypair(env) {
   let kp = await env.SIR_KV.get('nodes_kp', 'json');
   if (!kp) {
@@ -293,10 +320,12 @@ let _nodesCheckedAt = 0;
 async function importNodesFromGithub(env, force) {
   if (!force && Date.now() - _nodesCheckedAt < 10 * 60000) return { verificado: false };
   _nodesCheckedAt = Date.now();
-  const res = await fetch(NODES_ENC_URL + '?_=' + Date.now(), { cf: { cacheTtl: 0 } });
-  if (res.status === 404) return { arquivo: false };
-  if (!res.ok) throw new Error('github ' + res.status);
-  const pkg = await res.json();
+  const got = await fetchEncPkg(NODES_ENC_URLS);
+  if (!got.ok) {
+    if (got.status === 404) return { arquivo: false };
+    throw new Error('enc ' + (got.status || 'fetch'));
+  }
+  const pkg = got.pkg;
   const meta = await env.SIR_KV.get('nodes_meta', 'json');
   /* Só importa se o arquivo do GitHub for mais novo que a base atual (inclusive a enviada pelo botão) */
   if (!force && meta && meta.at >= pkg.createdAt) return { importado: false, motivo: 'base atual é mais nova' };
@@ -709,7 +738,10 @@ const otsClean = (k, v) => {
 };
 const otsName = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
 const randHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
-const OTS_ENC_URL = 'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-92387960d4/main/data/ots.enc.json';
+const OTS_ENC_URLS = [
+  'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-92387960d4/main/data/ots.enc.json',
+  'https://sir-coprede.pages.dev/data/ots.enc.json',
+];
 /* ══ v141 — Lixeira no servidor (2 anos, por conta) ══════════════
    Um Durable Object (SQLite) por pessoa: os tickets que saíram da tela,
    com as notas, classificação e status de quando saíram. Cada aparelho
@@ -784,9 +816,9 @@ export class OtsStore {
     if (Object.keys(cur).length || Date.now() - this.seedTry < 60000) return;
     this.seedTry = Date.now();
     try {
-      const res = await fetch(OTS_ENC_URL + '?_=' + Date.now(), { cf: { cacheTtl: 0 } });
-      if (!res.ok) throw new Error('github ' + res.status);
-      const pkg = await res.json();
+      const got = await fetchEncPkg(OTS_ENC_URLS);
+      if (!got.ok) throw new Error('enc ' + (got.status || 'fetch'));
+      const pkg = got.pkg;
       const kp = await getNodesKeypair(this.env);
       const priv = await crypto.subtle.importKey('jwk', kp.privateJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
       const epk = await crypto.subtle.importKey('raw', unb64u(pkg.epk), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
@@ -1174,6 +1206,10 @@ export default {
 
   async fetch(req, env, ctx) {
     const h = cors(env, req);
+    const ua = req.headers.get('User-Agent') || '';
+    if (BOT_UA_RE.test(ua)) return json({ error: 'bloqueado' }, 403, h);
+    const origin = req.headers.get('Origin') || '';
+    if (origin && !origemPermitida(env, origin)) return json({ error: 'origem' }, 403, h);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
     const url = new URL(req.url);
 

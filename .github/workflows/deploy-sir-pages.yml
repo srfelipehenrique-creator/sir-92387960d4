@@ -1,0 +1,47 @@
+# Publica o SIR Dashboard (Principal + /backup/) com build minificado e
+# cabeçalhos anti-IA no Cloudflare Pages: https://sir-coprede.pages.dev
+# Usa os mesmos segredos do Worker (CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID).
+name: Publicar SIR (Cloudflare Pages)
+
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'scripts/build-protegido.mjs', '.github/workflows/deploy-sir-pages.yml']
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Conferir segredos
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Faltam os segredos CLOUDFLARE_API_TOKEN e/ou CLOUDFLARE_ACCOUNT_ID"; exit 1
+          fi
+
+      - name: Instalar esbuild e wrangler
+        run: npm install --no-save esbuild wrangler@3
+
+      - name: Gerar build protegido (dist/)
+        run: node scripts/build-protegido.mjs
+
+      - name: Criar projeto Pages (se ainda não existir)
+        run: npx wrangler pages project create sir-coprede --production-branch main || true
+
+      - name: Publicar no Cloudflare Pages
+        shell: bash
+        run: set -o pipefail; npx wrangler pages deploy dist --project-name sir-coprede --branch main --commit-dirty=true 2>&1 | tee deploy.log
+
+      - name: Endereço
+        run: |
+          for u in $(grep -oE 'https://[a-zA-Z0-9.-]+\.pages\.dev' deploy.log | sort -u); do echo "::notice title=SIR Pages::$u"; done
+          echo "### SIR Cloudflare Pages: https://sir-coprede.pages.dev" >> $GITHUB_STEP_SUMMARY

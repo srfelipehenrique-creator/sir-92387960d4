@@ -306,7 +306,7 @@
         </td>
         <td class="gd-mono">
           <div>${esc(r.DT_TERMINO || r.DT_INICIO)}</div>
-          <div class="gd-muted">${fmtDur(dur)}${mapUrl ? ` · <a href="${mapUrl}" target="_blank" rel="noopener" style="color:var(--gd-accent)" onclick="event.stopPropagation()">Mapa</a>` : ''}</div>
+          <div class="gd-muted">${fmtDur(dur)}${mapUrl ? ` · <a href="${mapUrl}" target="_blank" rel="noopener" style="color:var(--gd-accent)">Mapa</a>` : ''}</div>
         </td>
         <td>
           <div class="gd-row-actions">

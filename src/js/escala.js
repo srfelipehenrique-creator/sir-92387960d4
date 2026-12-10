@@ -1071,7 +1071,7 @@
     ov.setAttribute('aria-modal', 'true');
     ov.setAttribute('aria-labelledby', 'esc-pm-tit');
     ov.innerHTML = `
-      <div class="modal-content esc-preencher-dlg" onclick="event.stopPropagation()">
+      <div class="modal-content esc-preencher-dlg">
         <h3 id="esc-pm-tit" class="esc-dlg-h">Preencher mês — ${escapeHtml(nomeMes)}</h3>
         <p class="esc-dlg-sub">Preenche os dias <strong>ainda vazios</strong> de ${alvo.length} técnico(s) editável(is) neste filtro.</p>
         <div class="esc-campo">
@@ -1103,6 +1103,7 @@
         </div>
       </div>`;
 
+    ov.querySelector('.esc-preencher-dlg')?.addEventListener('click', e => e.stopPropagation());
     const hDiv = ov.querySelector('.esc-horarios-pm');
     const cBox = ov.querySelector('.esc-pm-ciclo-box');
     const fChkWrap = ov.querySelector('.esc-pm-folga-chk');

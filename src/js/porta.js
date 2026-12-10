@@ -5,6 +5,8 @@
   var host = (location.hostname || '').toLowerCase();
   var permitido = location.protocol === 'file:' ||
     host === 'srfelipehenrique-creator.github.io' ||
+    host === 'sir-coprede.pages.dev' ||
+    /^[a-z0-9-]+\.sir-coprede\.pages\.dev$/.test(host) ||
     host === 'localhost' ||
     host === '127.0.0.1';
   var iframeExterno = false;
