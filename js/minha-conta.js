@@ -200,6 +200,8 @@ function _mcRender() {
         <p class="md-nota">Permissões do navegador (notificações, área de transferência) podem ser retiradas também no cadeado ao lado do endereço do site.</p>
       </section>
 
+      ${u ? _mcAutenticadorHTML(u, quando) : ''}
+
       <section class="md-sec md-perigo">
         <h3 class="md-h">Excluir</h3>
         <button type="button" class="md-btn md-del" onclick="apagarDadosAparelho()">Apagar dados deste aparelho</button>
@@ -379,3 +381,120 @@ document.addEventListener('DOMContentLoaded', () => {
 window.addEventListener('storage', e => { if (e.key === 'sir_sess_v1') setTimeout(_mcConferirTermos, 300); });
 /* Nome mudou em outra aba/versão (principal ↔ backup) */
 window.addEventListener('storage', e => { if (e.key === 'sir_user_name' || e.key === 'sir_sess_v1') renderHdrUser(); });
+
+
+/* ══ v214 — Autenticador: trocar de aparelho e códigos de recuperação ══
+   Trocar: senha + código do app atual → QR novo → código do app NOVO.
+   O antigo deixa de valer na hora e os outros aparelhos são desconectados. */
+const _mc2 = { etapa: '', otpauth: '', segredo: '', codigos: null, msg: '' };
+function _mcAutenticadorHTML(u, quando) {
+  const n = typeof u.codigosRecup === 'number' ? u.codigosRecup : null;
+  const msg = _mc2.msg ? `<p class="md-nota md-2fa-msg" role="alert">${_mcEsc(_mc2.msg)}</p>` : '';
+  let corpo = '';
+  if (_mc2.etapa === 'conferir') corpo = `
+    <p class="md-nota">Para trocar, confirme sua senha e um código do app <b>atual</b>.</p>
+    <label class="md-lbl" for="md-2fa-senha">Senha</label>
+    <input id="md-2fa-senha" class="md-inp" type="password" autocomplete="current-password" maxlength="200">
+    <label class="md-lbl" for="md-2fa-cod">Código do app atual</label>
+    <div class="md-inline"><input id="md-2fa-cod" class="md-inp md-cod" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+      <button type="button" class="md-btn md-pri" onclick="trocarAutenticadorPasso1()">Continuar</button>
+      <button type="button" class="md-btn" onclick="_mc2Cancelar()">Cancelar</button></div>`;
+  else if (_mc2.etapa === 'qr') corpo = `
+    <p class="md-nota">No celular <b>novo</b>, abra o Google ou Microsoft Authenticator, toque em <b>+</b> e leia o QR (ou digite a chave). Vale por 10 minutos.</p>
+    <div class="md-qr" id="md-2fa-qr" role="img" aria-label="Código QR para o app autenticador"></div>
+    <p class="md-nota md-chave">${_mcEsc(_mc2.segredo.replace(/(.{4})/g, '$1 ').trim())}</p>
+    <label class="md-lbl" for="md-2fa-novo">Código que aparece no celular novo</label>
+    <div class="md-inline"><input id="md-2fa-novo" class="md-inp md-cod" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+      <button type="button" class="md-btn md-pri" onclick="trocarAutenticadorPasso2()">Confirmar troca</button>
+      <button type="button" class="md-btn" onclick="_mc2Cancelar()">Cancelar</button></div>`;
+  else if (_mc2.etapa === 'gerar') corpo = `
+    <p class="md-nota">Gerar códigos novos invalida os anteriores. Confirme com um código do app.</p>
+    <label class="md-lbl" for="md-2fa-gcod">Código do app</label>
+    <div class="md-inline"><input id="md-2fa-gcod" class="md-inp md-cod" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+      <button type="button" class="md-btn md-pri" onclick="gerarCodigosRecupPasso()">Gerar</button>
+      <button type="button" class="md-btn" onclick="_mc2Cancelar()">Cancelar</button></div>`;
+  else if (_mc2.codigos) corpo = `
+    <p class="md-nota"><b>Guarde agora</b> — eles não aparecem de novo. Cada um vale uma vez.</p>
+    <ol class="md-codigos">${_mc2.codigos.map(c => `<li>${_mcEsc(c)}</li>`).join('')}</ol>
+    <div class="md-inline"><button type="button" class="md-btn" onclick="copiarCodigosRecup()">Copiar</button>
+      <button type="button" class="md-btn md-pri" onclick="_mc2Cancelar()">Já guardei</button></div>`;
+  else corpo = `
+    <p class="md-nota">Trocou de celular? Cadastre o autenticador no aparelho novo com o antigo ainda em mãos. Sem o antigo, use um código de recuperação na tela de entrada.</p>
+    <div class="md-inline">
+      <button type="button" class="md-btn md-pri" onclick="_mc2Ir('conferir')">Trocar o aparelho do autenticador</button>
+      <button type="button" class="md-btn" onclick="_mc2Ir('gerar')">${n ? 'Gerar novos códigos de recuperação' : 'Gerar códigos de recuperação'}</button>
+    </div>`;
+  return `<section class="md-sec" id="md-2fa">
+        <h3 class="md-h">Autenticador</h3>
+        <dl class="md-dl">
+          <div class="md-row"><dt>Códigos de recuperação</dt><dd>${n === null ? '—' : n ? `${n} disponíveis` : '<b>nenhum</b> — gere agora'}</dd></div>
+          ${u.totpTrocado ? `<div class="md-row"><dt>Última troca</dt><dd>${quando(u.totpTrocado)}</dd></div>` : ''}
+          ${u.restrito2fa ? `<div class="md-row"><dt>Administração</dt><dd>bloqueada até ${quando(u.restrito2fa)} (troca liberada pelo gestor)</dd></div>` : ''}
+        </dl>${msg}${corpo}
+      </section>`;
+}
+function _mc2Atualizar(foco) {
+  _mcRender();
+  const sec = document.getElementById('md-2fa');
+  if (_mc2.etapa === 'qr') _mcQR(_mc2.otpauth);
+  const el = foco && document.getElementById(foco);
+  if (el) el.focus(); else sec?.querySelector('button')?.focus();
+  sec?.scrollIntoView({ block: 'nearest' });
+}
+function _mc2Ir(etapa) { _mc2.etapa = etapa; _mc2.msg = ''; _mc2.codigos = null; _mc2Atualizar(etapa === 'conferir' ? 'md-2fa-senha' : 'md-2fa-gcod'); }
+function _mc2Cancelar() { Object.assign(_mc2, { etapa: '', otpauth: '', segredo: '', codigos: null, msg: '' }); _mc2Atualizar(); }
+function _mcSalvarUsuario(usuario) {
+  const s = typeof sirSessao === 'function' ? sirSessao() : null;
+  if (s && usuario) { s.usuario = usuario; try { localStorage.setItem('sir_sess_v1', JSON.stringify(s)); } catch (e) { window._sirIgnora?.(e, 'minha-conta:2fa'); } }
+}
+/* Biblioteca do QR só quando precisa (não pesa o painel) */
+function _mcQR(otpauth) {
+  const desenhar = () => {
+    const box = document.getElementById('md-2fa-qr'); if (!box) return;
+    try { const q = qrcode(0, 'M'); q.addData(otpauth); q.make(); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
+    catch (e) { box.textContent = 'QR indisponível — use a chave abaixo'; }
+  };
+  if (typeof qrcode === 'function') return desenhar();
+  const sc = document.createElement('script'); sc.src = 'js/qrcode.js'; sc.onload = desenhar;
+  sc.onerror = () => { const box = document.getElementById('md-2fa-qr'); if (box) box.textContent = 'QR indisponível — use a chave abaixo'; };
+  document.head.appendChild(sc);
+}
+async function trocarAutenticadorPasso1() {
+  const senha = document.getElementById('md-2fa-senha')?.value || '', codigo = document.getElementById('md-2fa-cod')?.value || '';
+  if (!senha || !/^\d{6}$/.test(codigo.trim())) { _mc2.msg = 'Informe a senha e o código de 6 dígitos do app atual.'; return _mc2Atualizar('md-2fa-senha'); }
+  try {
+    const j = await _mcApi('eu-2fa-trocar', { senha, codigo: codigo.trim() });
+    Object.assign(_mc2, { etapa: 'qr', otpauth: j.otpauth, segredo: j.segredo, msg: '' });
+    _mc2Atualizar('md-2fa-novo');
+  } catch (e) { _mc2.msg = e.message; _mc2Atualizar('md-2fa-senha'); }
+}
+async function trocarAutenticadorPasso2() {
+  const codigo = (document.getElementById('md-2fa-novo')?.value || '').trim();
+  if (!/^\d{6}$/.test(codigo)) { _mc2.msg = 'Digite o código de 6 dígitos do celular novo.'; return _mc2Atualizar('md-2fa-novo'); }
+  try {
+    const j = await _mcApi('eu-2fa-confirmar', { codigo });
+    _mcSalvarUsuario(j.usuario);
+    Object.assign(_mc2, { etapa: '', otpauth: '', segredo: '', msg: '' });
+    _mcToast('Autenticador trocado. Os outros aparelhos foram desconectados.');
+    _mc2Atualizar(); _mcCarregarServidor();
+  } catch (e) {
+    _mc2.msg = e.message;
+    if (/venceu/.test(e.message)) _mc2.etapa = 'conferir';
+    _mc2Atualizar(_mc2.etapa === 'qr' ? 'md-2fa-novo' : 'md-2fa-senha');
+  }
+}
+async function gerarCodigosRecupPasso() {
+  const codigo = (document.getElementById('md-2fa-gcod')?.value || '').trim();
+  if (!/^\d{6}$/.test(codigo)) { _mc2.msg = 'Digite o código de 6 dígitos do app.'; return _mc2Atualizar('md-2fa-gcod'); }
+  try {
+    const j = await _mcApi('eu-2fa-codigos', { codigo });
+    _mcSalvarUsuario(j.usuario);
+    Object.assign(_mc2, { etapa: '', codigos: j.codigos, msg: '' });
+    _mc2Atualizar();
+  } catch (e) { _mc2.msg = e.message; _mc2Atualizar('md-2fa-gcod'); }
+}
+async function copiarCodigosRecup() {
+  if (!_mc2.codigos) return;
+  try { await navigator.clipboard.writeText('SIR — códigos de recuperação do autenticador\n' + _mc2.codigos.join('\n')); _mcToast('Códigos copiados — guarde num lugar seguro'); }
+  catch (e) { _mcToast('Selecione a lista e copie', 'error'); }
+}

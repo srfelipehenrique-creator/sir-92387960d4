@@ -15,7 +15,8 @@
    - O 1º Desenvolvedor se cadastra com a chave de acesso atual do SIR
      (só enquanto não existir nenhum Desenvolvedor).
    - Sessão: 12 h. O token da sessão também vale como chave nas rotas atuais.
-   KV: user:<email> · inv:<hash> · pre:<email> · sess:<hash> · tent:<email> · audit · auth:dev
+   v214: troca de aparelho do autenticador (códigos de recuperação e liberação pelo gestor).
+   KV: user:<email> · r2fa:<hash> · inv:<hash> · pre:<email> · sess:<hash> · tent:<email> · audit · auth:dev
    ══════════════════════════════════════════════════════════════ */
 
 const enc = new TextEncoder();
@@ -147,6 +148,7 @@ async function auditar(env, quem, acao, alvo, extra) {
 const publico = u => ({ email: u.email, nome: u.nome, chamado: u.chamado || '', nomesAnt: u.nomesAnt || [], nivel: u.nivel, nomeNivel: NOME_NIVEL[u.nivel], areas: u.areas || [],
   status: statusDe(u), criado: u.criado, aprovadoPor: u.aprovadoPor || '', ultimoAcesso: u.ultimoAcesso || 0, totpAtivo: !!u.totpAtivo,
   ipsAtivos: ipsAtivos(u).map(mascaraIp), restricao: u.restricao || null, termos: u.termos || null,
+  codigosRecup: (u.recup || []).length, totpTrocado: u.totpTrocado || 0, restrito2fa: restrito2fa(u) ? u.restrito2fa + RESTRITO_MS : 0,
   termosAtualizar: !u.termos || u.termos.v !== TERMOS_VERSAO,
   apoioFavs: Array.isArray(u.apoioFavs) ? u.apoioFavs : null,
   escalaFavs: Array.isArray(u.escalaFavs) ? u.escalaFavs : null });
@@ -239,6 +241,38 @@ function mesclarAreas(quem, atuais, novas) {
 async function encerrarSessoes(env, u, manterHash) {
   for (const x of u.sessoes || []) { if (x.h !== manterHash) { try { await KV(env).delete('sess:' + x.h); } catch (e) {} } }
   u.sessoes = (u.sessoes || []).filter(x => x.h === manterHash);
+}
+
+/* ══ v214 — Troca de aparelho do autenticador ══════════════════════
+   - Com o aparelho antigo: logado, confirma senha + código atual, lê o QR novo e
+     confirma um código do aparelho novo. O antigo deixa de valer na mesma hora.
+   - Sem o aparelho antigo: código de recuperação (8, uso único, gerados na conta)
+     ou código de troca liberado por Gestor Master, Gerência ou Desenvolvedor
+     (uso único, 30 min). Depois da troca pelo gestor, 24 h sem ações de administração.
+   - Toda troca encerra as outras sessões, fica no registro e avisa a pessoa. */
+const TROCA_TTL = 10 * 60000;           /* QR novo vale 10 min para ser confirmado */
+const R2FA_TTL = 30 * 60;               /* código de troca do gestor: 30 min */
+const RESTRITO_MS = 24 * 3600000;       /* 24 h sem administração após troca liberada pelo gestor */
+const N_RECUP = 8;
+const _b32Grupo = (tam, g) => b32enc(rand(10)).slice(0, tam).replace(new RegExp(`(.{${g}})(?=.)`, 'g'), '$1-');
+const _normCod = c => String(c || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+const hashCod = async c => sha256Hex('cod2fa:' + _normCod(c));
+const otpauthDe = (email, s) => `otpauth://totp/SIR:${encodeURIComponent(email)}?secret=${s}&issuer=SIR&digits=6&period=30`;
+async function novosCodigosRecup(u) {
+  const cods = Array.from({ length: N_RECUP }, () => _b32Grupo(10, 5));
+  u.recup = await Promise.all(cods.map(hashCod));
+  u.recupAt = now();
+  return cods;
+}
+/* Gestor Master, Gerência ou Desenvolvedor acima da pessoa, com conta ativa */
+function podeResetar2fa(quem, alvo) {
+  return statusDe(alvo) === 'ativo' && !!alvo.totpAtivo && RANK[quem.nivel] >= RANK.gmaster && podeRestringir(quem, alvo);
+}
+const restrito2fa = u => !!u.restrito2fa && now() - u.restrito2fa < RESTRITO_MS;
+/* Aplica o autenticador novo: segredo trocado, códigos antigos sem valor, outras sessões encerradas */
+async function aplicarTroca(env, u, manterHash, ult) {
+  u.totp = u.totpNovo.s; u.totpUlt = ult || 0;   /* o código usado na confirmação não vale de novo */ u.totpNovo = null; u.totpTrocado = now();
+  await encerrarSessoes(env, u, manterHash || null);
 }
 
 /* ── Respostas ── */
@@ -402,6 +436,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     if (!u || u.totpAtivo || !igual(hs, u.senha)) { await tentativa(env, email, false, ip); return J({ error: 'Dados não conferem' }, 403); }
     if (!(await totpOk(u, b.codigo))) { await tentativa(env, email, false, ip); return J({ error: 'Código incorreto. Confira o horário do celular e tente o código novo.' }, 403); }
     u.totpAtivo = true;
+    const codigos = await novosCodigosRecup(u);   /* v214: códigos de recuperação (troca de aparelho) */
     if (u.status === 'pendente') await liberarPre(env, u);   /* v149: pré-autorizado depois de começar o cadastro */
     await putU(env, u); await tentativa(env, email, true, ip);
     if (u.origem === 'pre-autorizado') await KV(env).delete('pre:' + email);   /* usada: sai da lista */
@@ -410,11 +445,11 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     if (u.status !== 'ativo') {
       /* v132: avisa quem pode aprovar (notificação no celular/PC) — falha aqui não atrapalha o cadastro */
       if (typeof aoPendente === 'function') { try { await aoPendente(u); } catch (e) {} }
-      return J({ ok: true, pendente: true, ...(u.status === 'pendente' ? { acompanhar: await novoAcompanhamento(env, u) } : {}) });
+      return J({ ok: true, pendente: true, codigos, ...(u.status === 'pendente' ? { acompanhar: await novoAcompanhamento(env, u) } : {}) });
     }
     u.ultimoAcesso = now();
     const ss = await criarSessao(env, u, ip);
-    return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + SESS_TTL * 1000 });
+    return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + SESS_TTL * 1000, codigos });
   }
 
   /* ── Entrar ── */
@@ -479,9 +514,132 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     return generico();
   }
 
+  /* v214 — Perdi o aparelho do autenticador (passo 1): e-mail + senha + código de recuperação
+     ou código de troca liberado pelo gestor → QR novo (ainda não vale). Nada é gasto aqui. */
+  if (rota === 'trocar-2fa-sem') {
+    const email = normEmail(b.email), cod = _normCod(b.codigoTroca);
+    if (await bloqueado(env, email, ip)) return J({ error: 'Muitas tentativas. Aguarde 15 minutos.' }, 429);
+    if (String(b.senha || '').length > 200) return J({ error: 'Dados não conferem' }, 403);
+    const u = await getU(env, email);
+    const hs = await pbkdf2(String(b.senha || ''), u ? u.sal : SAL_FALSO);
+    const falha = async () => { await tentativa(env, email, false, ip); return J({ error: 'E-mail, senha ou código não conferem' }, 403); };
+    if (!u || !igual(hs, u.senha) || !u.totpAtivo || cod.length < 10) return falha();
+    const h = await hashCod(cod);
+    let via = '';
+    if ((u.recup || []).some(x => igual(x, h))) via = 'recuperacao';
+    else { const r = await KV(env).get('r2fa:' + h, 'json'); if (r && r.email === email && u.reset2fa && igual(u.reset2fa, h)) via = 'gestor'; }
+    if (!via) return falha();
+    if (statusDe(u) !== 'ativo') return J({ error: u.status === 'banido' ? 'Acesso banido. Fale com seu gestor.' : u.status === 'pendente' ? 'Cadastro ainda pendente de aprovação.' : 'Acesso suspenso. Fale com seu gestor.' }, 403);
+    const tok = b64u(rand(18));
+    u.totpNovo = { s: b32enc(rand(20)), at: now(), tok: await sha256Hex(tok), via, cod: h };
+    await putU(env, u);
+    return J({ ok: true, trocaTok: tok, segredo: u.totpNovo.s, otpauth: otpauthDe(email, u.totpNovo.s), via });
+  }
+  /* Passo 2: confirma o código do aparelho novo; o código usado é gasto e a pessoa entra */
+  if (rota === 'trocar-2fa-sem-confirmar') {
+    const email = normEmail(b.email);
+    if (await bloqueado(env, email, ip)) return J({ error: 'Muitas tentativas. Aguarde 15 minutos.' }, 429);
+    const u = await getU(env, email);
+    const n = u && u.totpNovo;
+    if (!n || !['recuperacao', 'gestor'].includes(n.via) || now() - n.at > TROCA_TTL || !igual(await sha256Hex(String(b.trocaTok || '')), n.tok)) { await tentativa(env, email, false, ip); return J({ error: 'A troca venceu. Comece de novo.' }, 403); }
+    const novo = { totp: n.s };
+    if (!(await totpOk(novo, b.codigo))) { await tentativa(env, email, false, ip); return J({ error: 'Código incorreto. Use o código do app no aparelho NOVO.' }, 403); }
+    /* gasta o código (confere de novo: pode ter sido usado em outra aba) */
+    if (n.via === 'recuperacao') {
+      if (!(u.recup || []).some(x => igual(x, n.cod))) return J({ error: 'Este código de recuperação já foi usado' }, 403);
+      u.recup = u.recup.filter(x => !igual(x, n.cod));
+    } else {
+      if (!u.reset2fa || !igual(u.reset2fa, n.cod) || !(await KV(env).get('r2fa:' + n.cod))) return J({ error: 'O código de troca venceu. Peça outro ao seu gestor.' }, 403);
+      await KV(env).delete('r2fa:' + n.cod); u.reset2fa = null; u.restrito2fa = now();
+      u.recup = [];   /* o aparelho perdido pode ter os códigos guardados: deixam de valer */
+    }
+    if (statusDe(u) !== 'ativo') return J({ error: 'Acesso suspenso. Fale com seu gestor.' }, 403);
+    const via = n.via;
+    await aplicarTroca(env, u, null, novo.totpUlt);
+    await tentativa(env, email, true, ip);
+    u.ultimoAcesso = now();
+    await auditar(env, email, via === 'gestor' ? 'trocou o autenticador (liberado pelo gestor)' : 'trocou o autenticador (código de recuperação)', email, `restam ${(u.recup || []).length} códigos`);
+    if (typeof aoDecidir === 'function') { try { await aoDecidir(u, 'autenticador'); } catch (e) {} }
+    const ss = await criarSessao(env, u, ip);
+    return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + SESS_TTL * 1000, restamCodigos: (u.recup || []).length, restrito: via === 'gestor' });
+  }
+
+  /* v214 — quem ainda está pendente (sem acesso a Minha conta) gera códigos novos:
+     e-mail + senha + código do app. Os anteriores deixam de valer. */
+  if (rota === 'codigos-pendente') {
+    const email = normEmail(b.email);
+    if (await bloqueado(env, email, ip)) return J({ error: 'Muitas tentativas. Aguarde 15 minutos.' }, 429);
+    if (String(b.senha || '').length > 200) return J({ error: 'Dados não conferem' }, 403);
+    const u = await getU(env, email);
+    const hs = await pbkdf2(String(b.senha || ''), u ? u.sal : SAL_FALSO);
+    if (!u || !igual(hs, u.senha) || !u.totpAtivo || !(await totpOk(u, b.codigo))) { await tentativa(env, email, false, ip); return J({ error: 'E-mail, senha ou código não conferem' }, 403); }
+    await tentativa(env, email, true, ip);
+    if (statusDe(u) !== 'pendente') { await putU(env, u); return J({ error: 'Seu acesso já está liberado: gere os códigos em Minha conta → Autenticador.' }, 409); }
+    const codigos = await novosCodigosRecup(u);
+    await putU(env, u);
+    await auditar(env, email, 'gerou códigos de recuperação (pendente)', email);
+    return J({ ok: true, codigos });
+  }
+
   /* Daqui para baixo: precisa de sessão */
   const eu = await usuarioDaSessao(env, b.token);
   if (!eu) return J({ error: 'sessao' }, 401);
+
+  /* v214 — 24 h depois de uma troca liberada pelo gestor: sem ações de administração */
+  if (restrito2fa(eu) && ['aprovar', 'recusar', 'alterar', 'situacao', 'convidar', 'pre-autorizar', 'remover-pre', 'reset-2fa'].includes(rota))
+    return J({ error: 'Por segurança, ações de administração ficam bloqueadas por 24 h depois que o autenticador é trocado com ajuda do gestor. Liberado em ' + new Date(eu.restrito2fa + RESTRITO_MS).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) + '.' }, 403);
+
+  /* v214 — Trocar o autenticador com o aparelho antigo em mãos (passo 1): senha + código atual → QR novo */
+  if (rota === 'eu-2fa-trocar') {
+    if (await bloqueado(env, eu.email, ip)) return J({ error: 'Muitas tentativas. Aguarde 15 minutos.' }, 429);
+    const hs = await pbkdf2(String(b.senha || '').slice(0, 200), eu.sal);
+    if (!igual(hs, eu.senha) || !(await totpOk(eu, b.codigo))) { await tentativa(env, eu.email, false, ip); return J({ error: 'Senha ou código do autenticador atual não conferem' }, 403); }
+    await tentativa(env, eu.email, true, ip);
+    eu.totpNovo = { s: b32enc(rand(20)), at: now(), via: 'logado' };
+    await putU(env, eu);
+    return J({ ok: true, segredo: eu.totpNovo.s, otpauth: otpauthDe(eu.email, eu.totpNovo.s) });
+  }
+  /* Passo 2: código do aparelho novo → troca feita; outras sessões encerradas */
+  if (rota === 'eu-2fa-confirmar') {
+    if (await bloqueado(env, eu.email, ip)) return J({ error: 'Muitas tentativas. Aguarde 15 minutos.' }, 429);
+    const n = eu.totpNovo;
+    if (!n || n.via !== 'logado' || now() - n.at > TROCA_TTL) return J({ error: 'A troca venceu (10 min). Comece de novo.' }, 403);
+    const novo = { totp: n.s };
+    if (!(await totpOk(novo, b.codigo))) { await tentativa(env, eu.email, false, ip); return J({ error: 'Código incorreto. Use o código do app no aparelho NOVO.' }, 403); }
+    await tentativa(env, eu.email, true, ip);
+    await aplicarTroca(env, eu, await sha256Hex(b.token), novo.totpUlt);
+    await putU(env, eu);
+    await auditar(env, eu.email, 'trocou o autenticador (aparelho antigo)', eu.email);
+    if (typeof aoDecidir === 'function') { try { await aoDecidir(eu, 'autenticador'); } catch (e) {} }
+    return J({ ok: true, usuario: publico(eu) });
+  }
+  /* Códigos de recuperação: gerar de novo invalida os anteriores (pede o código atual) */
+  if (rota === 'eu-2fa-codigos') {
+    if (await bloqueado(env, eu.email, ip)) return J({ error: 'Muitas tentativas. Aguarde 15 minutos.' }, 429);
+    if (!(await totpOk(eu, b.codigo))) { await tentativa(env, eu.email, false, ip); return J({ error: 'Código do autenticador incorreto' }, 403); }
+    await tentativa(env, eu.email, true, ip);
+    const codigos = await novosCodigosRecup(eu);
+    await putU(env, eu);
+    await auditar(env, eu.email, 'gerou códigos de recuperação', eu.email);
+    return J({ ok: true, codigos, usuario: publico(eu) });
+  }
+  /* Gestor Master, Gerência ou Desenvolvedor libera a troca para quem perdeu o aparelho */
+  if (rota === 'reset-2fa') {
+    const alvo = await getU(env, normEmail(b.email));
+    if (!alvo || !podeResetar2fa(eu, alvo)) return J({ error: 'permissao' }, 403);
+    /* sessão roubada não basta: quem libera confirma com o próprio autenticador */
+    if (await bloqueado(env, eu.email, ip)) return J({ error: 'Muitas tentativas. Aguarde 15 minutos.' }, 429);
+    if (!(await totpOk(eu, b.codigo))) { await tentativa(env, eu.email, false, ip); return J({ error: 'Código do seu autenticador incorreto' }, 403); }
+    await tentativa(env, eu.email, true, ip);
+    if (alvo.reset2fa) await KV(env).delete('r2fa:' + alvo.reset2fa);   /* só 1 código valendo */
+    const codigo = _b32Grupo(12, 4);
+    const h = await hashCod(codigo);
+    await KV(env).put('r2fa:' + h, JSON.stringify({ email: alvo.email, por: eu.email, at: now() }), { expirationTtl: R2FA_TTL });
+    alvo.reset2fa = h; await putU(env, alvo);
+    const motivo = String(b.motivo || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+    await auditar(env, eu.email, 'liberou troca do autenticador', alvo.email, motivo);
+    return J({ ok: true, codigo, validade: now() + R2FA_TTL * 1000 });
+  }
 
   if (rota === 'eu') return J({ ok: true, usuario: publico(eu), pendentes: await contarPendentes(env, eu) });
 
@@ -563,7 +721,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
       sessoes: (eu.sessoes || []).filter(s => s.at > now() - SESS_TTL * 1000).map(s => ({ id: s.h.slice(0, 12), rede: mascaraIp(s.ip), inicio: s.at, esta: s.h === hTok })),
       registro: reg,
       guardadoNoServidor: ['nome', 'e-mail', 'nível de acesso', 'área de origem', 'situação da conta', 'quem aprovou',
-        'senha (só cifrada, irreversível)', 'segredo do autenticador (só no servidor)', 'sessões abertas (rede/IP parcial e horário, por até 12 h)',
+        'senha (só cifrada, irreversível)', 'segredo do autenticador (só no servidor)', 'códigos de recuperação do autenticador (só cifrados)', 'sessões abertas (rede/IP parcial e horário, por até 12 h)',
         'último acesso', 'aceite dos termos (versão e data)', 'registro de ações de acesso (últimas 500 da equipe)',
         'sua lixeira: tickets que saíram da tela, com as notas e o status de quando saíram (2 anos)']
     } });
@@ -590,7 +748,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     for (const u of await listarUsuarios(env)) if (u.totpAtivo && statusDe(u) === 'pendente' && await liberarPre(env, u)) { await putU(env, u); await KV(env).delete('pre:' + u.email); if (typeof aoDecidir === 'function') { try { await aoDecidir(u, 'aprovado', eu); } catch (e) {} } }
     const todos = (await listarUsuarios(env)).filter(u => u.totpAtivo && podeVer(eu, u));
     const lista = todos.map(u => ({ ...publico(u), podeGerir: podeGerir(eu, u), podeAprovar: podeAprovar(eu, u),
-      podeRestringir: podeRestringir(eu, u), podeReativar: podeReativar(eu, u) }));
+      podeRestringir: podeRestringir(eu, u), podeReativar: podeReativar(eu, u), podeReset2fa: podeResetar2fa(eu, u) }));
     const pre = [];
     if (vêTodos(eu)) { const r = await KV(env).list({ prefix: 'pre:' }); for (const k of r.keys) { const p = await KV(env).get(k.name, 'json'); if (p && vêPre(eu, p)) pre.push({ email: k.name.slice(4), ...p }); } }   /* v202: Gerência para cima */
     const audit = vêTodos(eu) ? ((await KV(env).get('audit', 'json')) || []).slice(0, 200) : [];

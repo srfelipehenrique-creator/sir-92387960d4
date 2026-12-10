@@ -264,6 +264,11 @@ document.addEventListener('DOMContentLoaded', () => {
       sessionStorage.removeItem('sir_aviso_ip');
       setTimeout(() => typeof showActionToast === 'function' && showActionToast('Você pode ficar conectado em até 2 redes (IPs) ao mesmo tempo: a sessão mais antiga foi encerrada.', 'info'), 1500);
     }
+    /* v214: autenticador trocado pelo gestor → códigos de recuperação antigos sem valor */
+    if (sessionStorage.getItem('sir_aviso_recup')) {
+      sessionStorage.removeItem('sir_aviso_recup');
+      setTimeout(() => typeof showActionToast === 'function' && showActionToast('Autenticador trocado. Gere novos códigos de recuperação em Minha conta → Autenticador.', 'info'), 2500);
+    }
   } catch (e) { window._sirIgnora?.(e, 'sessao:232'); }
   /* Coletor, servidor e chaves: só o Desenvolvedor */
   if (typeof openColetor === 'function') {

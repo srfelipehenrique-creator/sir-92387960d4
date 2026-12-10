@@ -1160,7 +1160,9 @@ async function avisarDecisao(env, alvo, decisao) {
   const list = await env.SIR_KV.list({ prefix: 'sub:' });
   if (!list.keys.length) return 0;
   const vapid = await getVapid(env);
-  const payload = decisao === 'aprovado'
+  const payload = decisao === 'autenticador'
+    ? { title: 'Seu autenticador do SIR foi trocado', body: 'Os outros aparelhos foram desconectados. Não foi você? Fale com seu gestor agora.', data: { acesso: 'autenticador' } }
+    : decisao === 'aprovado'
     ? { title: 'Seu acesso ao SIR foi aprovado', body: 'Entre com e-mail, senha e o código do autenticador.', data: { acesso: 'aprovado' } }
     : { title: 'Seu cadastro no SIR não foi aprovado', body: 'Fale com o seu gestor para saber o motivo.', data: { acesso: 'recusado' } };
   let n = 0;
@@ -1170,7 +1172,7 @@ async function avisarDecisao(env, alvo, decisao) {
     try {
       const st = await sendPush(env, vapid, rec.subscription, payload);
       if (st === 404 || st === 410) await env.SIR_KV.delete(k.name); else if (st < 300) n++;
-      if (rec.soAcompanhar) await env.SIR_KV.delete(k.name);   /* inscrição só para esse aviso: sai depois dele */
+      if (rec.soAcompanhar && decisao !== 'autenticador') await env.SIR_KV.delete(k.name);   /* inscrição só para esse aviso: sai depois dele */
     } catch (e) {}
   }
   return n;

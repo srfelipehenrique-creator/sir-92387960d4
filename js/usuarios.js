@@ -155,7 +155,7 @@ function _usRender() {
           <span class="us-mail">${escapeHtml(u.email)}</span></div>
         <div class="us-linha us-meta">Áreas: ${escapeHtml((u.areas || []).join(', ') || (u.nivel === 'dev' || u.nivel === 'gerencia' ? 'todas' : '—'))} · último acesso ${_usQuando(u.ultimoAcesso)}${(u.ipsAtivos || []).length ? ' · conectado em ' + escapeHtml(u.ipsAtivos.join(', ')) : ''}${u.aprovadoPor ? ' · aprovado por ' + escapeHtml(u.aprovadoPor) : ''}</div>
         ${u.restricao ? `<div class="us-linha us-meta">${u.restricao.tipo === 'banido' ? 'Banido' : 'Suspenso'} por ${escapeHtml(u.restricao.por)} em ${_usQuando(u.restricao.at)}${u.restricao.motivo ? ' · motivo: ' + escapeHtml(u.restricao.motivo) : ''}</div>` : ''}
-        ${u.podeGerir || u.podeRestringir || u.podeReativar ? `<details class="us-gerir"><summary>Alterar</summary>
+        ${u.podeGerir || u.podeRestringir || u.podeReativar || u.podeReset2fa ? `<details class="us-gerir"><summary>Alterar</summary>
           ${u.podeGerir ? `<div class="mpe-acoes"><button type="button" class="mpe-btn" data-act="ir-gerenciar">Alterar nível e áreas</button><span class="mpe-esp"></span></div>` : ''}
           ${u.podeRestringir && !restrito(u) ? `<label class="us-rot">Motivo (fica no registro)<input class="mpe-input us-motivo" data-campo="motivo" maxlength="200" autocomplete="off"></label>
           <div class="mpe-acoes"><button type="button" class="mpe-btn mpe-del" data-act="suspender">Suspender</button>
@@ -163,6 +163,9 @@ function _usRender() {
           ${u.podeRestringir && u.status === 'suspenso' ? `<div class="mpe-acoes"><button type="button" class="mpe-btn mpe-del" data-act="banir">Banir</button><span class="mpe-esp"></span></div>` : ''}
           ${u.podeReativar ? `<div class="mpe-acoes"><span class="mpe-esp"></span><button type="button" class="mpe-btn mpe-btn-pri" data-act="reativar">Reativar acesso</button></div>`
             : restrito(u) ? '<div class="mpe-dica">Reativar depende do Gestor Master, da Gerência ou do Desenvolvedor.</div>' : ''}
+          ${u.podeReset2fa ? `<div class="mpe-dica">Perdeu o celular do autenticador e não tem códigos de recuperação? Confirme a identidade da pessoa (pessoalmente ou por ligação) antes de liberar.</div>
+          <div class="mpe-acoes"><button type="button" class="mpe-btn" data-act="reset-2fa">Liberar troca do autenticador</button><span class="mpe-esp"></span></div>
+          <div class="us-r2fa" aria-live="polite"></div>` : ''}
         </details>` : ''}
       </div>`).join('') || '<div class="mpe-dica">Ninguém por aqui ainda.</div>';
     return;
@@ -267,6 +270,22 @@ async function _usAcao(e) {
       const motivo = ((box.querySelector('[data-campo="motivo"]') || {}).value || '').trim();
       await _usApi('situacao', { email, acao: act, motivo });
       _usToast({ suspender: 'Acesso suspenso', banir: 'Acesso banido', reativar: 'Acesso reativado' }[act]);
+    }
+    else if (act === 'reset-2fa') {   /* v214: código de troca de uso único (30 min) */
+      if (!confirm(`Liberar a troca do autenticador de ${email}?\n\nSó faça isso depois de confirmar que é a própria pessoa. Ela vai precisar da senha dela e do código que vai aparecer aqui. Por 24 h depois da troca ela fica sem ações de administração, e os códigos de recuperação antigos dela deixam de valer.`)) return;
+      const codigo = (prompt('Para liberar, digite o código de 6 dígitos do SEU app autenticador:') || '').replace(/\D/g, '');
+      if (codigo.length !== 6) { _usToast('Liberação cancelada: informe o código de 6 dígitos', false); return; }
+      const motivo = ((box.querySelector('[data-campo="motivo"]') || {}).value || '').trim();
+      const j = await _usApi('reset-2fa', { email, motivo, codigo });
+      box.querySelector('.us-r2fa').innerHTML = `<div class="us-link"><input class="mpe-input" readonly value="${escapeHtml(j.codigo)}" aria-label="Código de troca do autenticador"><button type="button" class="mpe-btn mpe-btn-pri" data-act="copiar-r2fa">Copiar</button></div>
+        <div class="mpe-dica">Entregue só à própria pessoa. Na tela de entrada ela usa "Troquei ou perdi o celular do autenticador". Vale até ${_usQuando(j.validade)}, uma vez só.</div>`;
+      _usToast('Troca liberada — código gerado');
+      return;
+    }
+    else if (act === 'copiar-r2fa') {
+      const inp = box.querySelector('.us-r2fa input');
+      try { await navigator.clipboard.writeText(inp.value); _usToast('Código copiado'); } catch (err) { inp.select(); }
+      return;
     }
     else if (act === 'convidar') {
       const j = await _usApi('convidar', { nivel: document.getElementById('us-conv-nivel').value, email: document.getElementById('us-conv-email').value.trim() || undefined, areas: areas() });

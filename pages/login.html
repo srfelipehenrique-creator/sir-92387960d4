@@ -63,6 +63,10 @@
   details[open] summary { margin-bottom: 10px; }
   .qr { background: #fff; border-radius: 12px; padding: 14px; width: 220px; height: 220px; margin: 4px auto 0; }
   .qr svg { width: 100%; height: 100%; display: block; }
+  #tela-codigos:not([hidden]) { display: flex; flex-direction: column; gap: 12px; }
+  #tela-codigos .btn { width: 100%; }
+  .codigos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 18px; margin: 10px 0 14px; padding-left: 22px; font: 700 15px/1.6 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .04em; user-select: all; }
+  @media (max-width: 360px) { .codigos { grid-template-columns: 1fr; } }
   .segredo { font: 700 13px/1.4 'JetBrains Mono', ui-monospace, monospace; word-break: break-all; text-align: center; color: var(--soft); user-select: all; }
   ol { padding-left: 20px; font-size: 13.5px; color: var(--soft); display: flex; flex-direction: column; gap: 4px; }
   .rodape { margin-top: 18px; font-size: 11.5px; color: var(--muted); text-align: center; }
@@ -92,6 +96,7 @@
       <div class="msg" id="en-msg" role="alert" aria-live="polite"></div>
       <button class="btn" type="submit">Entrar</button>
       <button type="button" class="link-esqueci" id="btn-esqueci">Esqueci minha senha</button>
+      <button type="button" class="link-esqueci" id="btn-sem-2fa">Troquei ou perdi o celular do autenticador</button>
     </form>
 
     <!-- v124: recuperar senha com o app autenticador -->
@@ -105,7 +110,20 @@
       <div class="msg" id="rec-msg" role="alert" aria-live="polite"></div>
       <button class="btn" type="submit">Salvar senha nova</button>
       <button class="btn sec" type="button" id="rec-voltar">Voltar para Entrar</button>
-      <p class="sub" style="margin:4px 0 0">Perdeu o celular com o autenticador? Fale com seu gestor.</p>
+      <button type="button" class="link-esqueci" id="btn-sem-2fa-rec">Perdi o celular do autenticador</button>
+    </form>
+
+    <!-- v214: trocar o autenticador sem o aparelho antigo -->
+    <form id="form-sem" hidden autocomplete="on">
+      <h1>Novo aparelho do autenticador</h1>
+      <p class="sub">Sem o celular antigo, use um dos seus <b>códigos de recuperação</b> ou o <b>código de troca</b> que um Gestor Master, a Gerência ou o Desenvolvedor gerou para você. Cada código vale uma vez.</p>
+      <label>E-mail<input type="email" id="sem-email" autocomplete="username" required inputmode="email"></label>
+      <label>Senha<input type="password" id="sem-senha" autocomplete="current-password" required></label>
+      <label>Código de recuperação ou de troca<input id="sem-cod" autocomplete="off" autocapitalize="characters" spellcheck="false" required placeholder="XXXXX-XXXXX"></label>
+      <div class="msg" id="sem-msg" role="alert" aria-live="polite"></div>
+      <button class="btn" type="submit">Continuar</button>
+      <button class="btn sec" type="button" id="sem-voltar">Voltar para Entrar</button>
+      <p class="sub" style="margin:4px 0 0">Sem códigos? Peça a um Gestor Master, à Gerência ou ao Desenvolvedor para liberar a troca. Ao concluir, os outros aparelhos são desconectados.</p>
     </form>
 
     <form id="form-cad" hidden autocomplete="on">
@@ -137,7 +155,7 @@
 
   <!-- ── Ativar o autenticador ── -->
   <section id="tela-2fa" hidden>
-    <h1>Ative o segundo fator</h1>
+    <h1 id="fa-tit">Ative o segundo fator</h1>
     <p class="sub">Use o Google Authenticator ou o Microsoft Authenticator no celular.</p>
     <ol>
       <li>No app, toque em <b>+</b> e escolha <b>ler código QR</b>.</li>
@@ -149,8 +167,18 @@
     <form id="form-2fa" style="margin-top:12px">
       <label>Código do autenticador<input class="codigo" id="fa-codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="000000"></label>
       <div class="msg" id="fa-msg" role="alert" aria-live="polite"></div>
-      <button class="btn" type="submit">Ativar e concluir</button>
+      <button class="btn" type="submit" id="fa-btn">Ativar e concluir</button>
     </form>
+  </section>
+
+  <!-- ── v214: códigos de recuperação ── -->
+  <section id="tela-codigos" hidden>
+    <h1 id="cod-tit" tabindex="-1">Guarde seus códigos de recuperação</h1>
+    <p class="sub">Se trocar ou perder o celular, um destes códigos permite cadastrar o autenticador no aparelho novo. <b>Cada um vale uma vez.</b> Anote ou salve num lugar seguro: eles não aparecem de novo.</p>
+    <ol class="codigos" id="cod-lista"></ol>
+    <button class="btn sec" type="button" id="cod-copiar">Copiar códigos</button>
+    <label class="termos"><input type="checkbox" id="cod-ok"><span>Guardei os códigos em um lugar seguro.</span></label>
+    <button class="btn" type="button" id="cod-seguir" disabled>Continuar</button>
   </section>
 
   <!-- ── Aguardando aprovação ── -->
@@ -160,6 +188,15 @@
     <p class="sub" id="pend-situacao" role="status" aria-live="polite"></p>
     <button class="btn" type="button" id="pend-avisar" hidden>Me avisar neste aparelho quando aprovarem</button>
     <button class="btn sec" type="button" id="pend-consultar">Consultar agora</button>
+    <button type="button" class="link-esqueci" id="pend-codigos">Não guardei meus códigos de recuperação</button>
+    <form id="form-pcod" hidden autocomplete="on">
+      <p class="sub">Gere códigos novos (os anteriores deixam de valer). Confirme com e-mail, senha e o código do app.</p>
+      <label>E-mail<input type="email" id="pc-email" autocomplete="username" required inputmode="email"></label>
+      <label>Senha<input type="password" id="pc-senha" autocomplete="current-password" required></label>
+      <label>Código do autenticador<input class="codigo" id="pc-codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="000000"></label>
+      <div class="msg" id="pc-msg" role="alert" aria-live="polite"></div>
+      <button class="btn" type="submit">Gerar códigos novos</button>
+    </form>
     <button class="btn sec" type="button" id="volta-entrar">Voltar para Entrar</button>
   </section>
 
@@ -208,11 +245,27 @@
     } catch (e) {}
     location.replace(DESTINO);
   }
-  function mostrar(tela) { ['tela-inicio', 'tela-2fa', 'tela-pendente'].forEach(t => { $(t).hidden = t !== tela; }); }
+  function mostrar(tela) { ['tela-inicio', 'tela-2fa', 'tela-codigos', 'tela-pendente'].forEach(t => { $(t).hidden = t !== tela; }); }
+  let troca = null;   /* v214: { email, trocaTok } entre os 2 passos da troca sem o aparelho antigo */
+  function mostrarQR(otpauth, segredo) {
+    try { const q = qrcode(0, 'M'); q.addData(otpauth); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
+    catch (err) { $('qr').textContent = 'QR indisponível — use a chave abaixo'; }
+    $('segredo').textContent = segredo.replace(/(.{4})/g, '$1 ').trim();
+  }
+  /* v214: mostra os códigos de recuperação e só segue depois do "guardei" */
+  function mostrarCodigos(codigos, depois) {
+    $('cod-lista').innerHTML = '';
+    codigos.forEach(c => { const li = document.createElement('li'); li.textContent = c; $('cod-lista').appendChild(li); });
+    $('cod-ok').checked = false; $('cod-seguir').disabled = true;
+    $('cod-ok').onchange = () => { $('cod-seguir').disabled = !$('cod-ok').checked; };
+    $('cod-copiar').onclick = async () => { try { await navigator.clipboard.writeText('SIR — códigos de recuperação do autenticador\n' + codigos.join('\n')); $('cod-copiar').textContent = 'Copiado'; } catch (e) { $('cod-copiar').textContent = 'Selecione e copie a lista'; } };
+    $('cod-seguir').onclick = depois;
+    mostrar('tela-codigos'); $('cod-tit').focus();   /* leitor de tela lê o título e o aviso antes */
+  }
   function aba(qual) {
     const cad = qual === 'cad';
     $('aba-entrar').setAttribute('aria-selected', String(!cad)); $('aba-cad').setAttribute('aria-selected', String(cad));
-    $('form-entrar').hidden = cad; $('form-cad').hidden = !cad; $('form-rec').hidden = true;
+    $('form-entrar').hidden = cad; $('form-cad').hidden = !cad; $('form-rec').hidden = true; $('form-sem').hidden = true;
     (cad ? $('cad-nome') : $('en-email')).focus();
   }
   $('aba-entrar').onclick = () => aba('entrar');
@@ -242,6 +295,29 @@
     ($('rec-email').value ? $('rec-codigo') : $('rec-email')).focus();
   };
   $('rec-voltar').onclick = () => aba('entrar');
+
+  /* ── v214: trocar o autenticador sem o aparelho antigo ── */
+  const abrirSem = () => {
+    $('form-entrar').hidden = true; $('form-rec').hidden = true; $('form-sem').hidden = false;
+    const em = $('en-email').value || $('rec-email').value; if (em) $('sem-email').value = em;
+    ($('sem-email').value ? $('sem-senha') : $('sem-email')).focus();
+  };
+  $('btn-sem-2fa').onclick = abrirSem; $('btn-sem-2fa-rec').onclick = abrirSem;
+  $('sem-voltar').onclick = () => aba('entrar');
+  $('form-sem').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.currentTarget; ocupado(f, true); msg($('sem-msg'), '');
+    try {
+      const j = await api('trocar-2fa-sem', { email: $('sem-email').value, senha: $('sem-senha').value, codigoTroca: $('sem-cod').value });
+      troca = { email: $('sem-email').value, trocaTok: j.trocaTok };
+      $('sem-senha').value = ''; $('sem-cod').value = '';
+      mostrarQR(j.otpauth, j.segredo);
+      $('fa-tit').textContent = 'Cadastre o autenticador no aparelho novo';
+      $('fa-btn').textContent = 'Confirmar aparelho novo';
+      mostrar('tela-2fa'); $('fa-codigo').value = ''; $('fa-codigo').focus();
+    } catch (err) { msg($('sem-msg'), err.message); }
+    finally { ocupado(f, false); }
+  });
   $('form-rec').addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.currentTarget; msg($('rec-msg'), '');
@@ -282,9 +358,8 @@
       const j = await api('cadastro', { nome: $('cad-nome').value, email: $('cad-email').value, senha: $('cad-senha').value, area: area || undefined, perfil: convite ? undefined : ((document.querySelector('input[name=cad-perfil]:checked') || {}).value || 'apoio'), termos: SIR_TERMOS_VERSAO, convite: convite || undefined, regToken: regToken || undefined });
       regToken = j.regToken || '';
       pend = { email: $('cad-email').value, senha: $('cad-senha').value };
-      try { const q = qrcode(0, 'M'); q.addData(j.otpauth); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
-      catch (err) { $('qr').textContent = 'QR indisponível — use a chave abaixo'; }
-      $('segredo').textContent = j.segredo.replace(/(.{4})/g, '$1 ').trim();
+      troca = null; mostrarQR(j.otpauth, j.segredo);
+      $('fa-tit').textContent = 'Ative o segundo fator'; $('fa-btn').textContent = 'Ativar e concluir';
       mostrar('tela-2fa'); $('fa-codigo').focus();
     } catch (err) { msg($('cad-msg'), err.message); }
     finally { ocupado(f, false); }
@@ -295,11 +370,38 @@
     e.preventDefault();
     const f = e.currentTarget; ocupado(f, true); msg($('fa-msg'), '');
     try {
+      if (troca) {   /* v214: confirmação do aparelho novo (troca sem o antigo) */
+        const j = await api('trocar-2fa-sem-confirmar', { email: troca.email, trocaTok: troca.trocaTok, codigo: $('fa-codigo').value });
+        troca = null;
+        if (!j.restamCodigos) try { sessionStorage.setItem('sir_aviso_recup', '1'); } catch (e) {}
+        entrarCom(j);
+        return;
+      }
       const j = await api('confirmar', { email: pend.email, senha: pend.senha, codigo: $('fa-codigo').value });
       pend = null;
-      if (j.pendente) { acompanhar(j.acompanhar); return; }
-      entrarCom(j);
-    } catch (err) { msg($('fa-msg'), err.message); $('fa-codigo').value = ''; }
+      const seguir = () => { if (j.pendente) acompanhar(j.acompanhar); else entrarCom(j); };
+      if (Array.isArray(j.codigos) && j.codigos.length) mostrarCodigos(j.codigos, seguir); else seguir();
+    } catch (err) {
+      msg($('fa-msg'), err.message); $('fa-codigo').value = '';
+      if (troca && /venceu/.test(err.message)) { troca = null; mostrar('tela-inicio'); abrirSem(); msg($('sem-msg'), err.message); }
+    }
+    finally { ocupado(f, false); }
+  });
+
+  /* ── v214: pendente que não guardou os códigos de recuperação ── */
+  $('pend-codigos').onclick = () => {
+    $('form-pcod').hidden = false; $('pend-codigos').hidden = true;
+    if ($('en-email').value) $('pc-email').value = $('en-email').value;
+    ($('pc-email').value ? $('pc-senha') : $('pc-email')).focus();
+  };
+  $('form-pcod').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.currentTarget; ocupado(f, true); msg($('pc-msg'), '');
+    try {
+      const j = await api('codigos-pendente', { email: $('pc-email').value, senha: $('pc-senha').value, codigo: $('pc-codigo').value });
+      f.reset(); f.hidden = true; $('pend-codigos').hidden = false;
+      mostrarCodigos(j.codigos, () => { mostrar('tela-pendente'); $('pend-consultar').focus(); });
+    } catch (err) { msg($('pc-msg'), err.message); $('pc-codigo').value = ''; }
     finally { ocupado(f, false); }
   });
 

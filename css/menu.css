@@ -484,3 +484,13 @@ body.layout-v2 .inbox-section.inbox-collapsed { max-height: none; }
 .md-opt small { font-size: 11px; color: var(--text-muted); }
 .md-opt-apelido .md-inp { min-height: 32px; padding: 5px 8px; }
 .md-chamado .md-inline { margin-top: 4px; }
+
+/* v214 — Minha conta: autenticador (troca de aparelho e códigos de recuperação) */
+.md-cod { max-width: 9.5em; font: 700 16px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .18em; text-align: center; }
+.md-qr { width: 184px; max-width: 100%; margin: 10px auto 4px; padding: 10px; background: #fff; border-radius: 10px; }
+.md-qr svg { display: block; width: 100%; height: auto; }
+.md-chave { text-align: center; font: 700 12.5px/1.4 'JetBrains Mono', ui-monospace, monospace; word-break: break-all; user-select: all; }
+.md-codigos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; margin: 8px 0 10px; padding-left: 22px;
+  font: 700 14px/1.6 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .04em; color: var(--text); user-select: all; }
+.md-2fa-msg { color: var(--danger, #f87171); font-weight: 600; }
+@media (max-width: 380px) { .md-codigos { grid-template-columns: 1fr; } }
