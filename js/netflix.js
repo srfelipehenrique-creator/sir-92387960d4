@@ -135,7 +135,20 @@
     const novas = parseInt((document.getElementById('inbox-count') || {}).textContent, 10) || 0;
     const pct = totalSla > 0 ? Math.round((noPrazo / totalSla) * 100) : 100;
 
-    /* v150: novas entradas (as mesmas de "Novas Entradas") para o letreiro do Hero */
+    /* v150: novas entradas (as mesmas de "Novas Entradas") para o letreiro do Hero
+       v223: se não houver entradas recentes na fila, alimenta com os chamados abertos em tela */
+    const _tkMap = (it, tk) => {
+      const s = typeof calcSla === 'function' ? calcSla(it.abertura, tk === 'ral') : null;
+      return {
+        tk,
+        ticket: it.ticket || 'N/D',
+        sub: tk === 'ral'
+          ? (it.designacao && it.designacao !== 'N/D' ? it.designacao : (it.extra || ''))
+          : (it.extra && it.extra !== 'N/D' ? it.extra : (it.designacao || '')),
+        cf: it.cfOrigem || '',
+        _rem: s ? s.remaining : Infinity
+      };
+    };
     const entradas = (typeof appState !== 'undefined' && Array.isArray(appState.inboxItems) ? appState.inboxItems : [])
       .map(it => ({
         tk: it.typeKey,
@@ -145,12 +158,16 @@
           : (it.extra && it.extra !== 'N/D' ? it.extra : (it.designacao || '')),
         cf: it.cfOrigem || ''
       }));
+    const emTela = [
+      ...ralList.map(it => _tkMap(it, 'ral')),
+      ...recList.map(it => _tkMap(it, 'rec'))
+    ].sort((a, b) => a._rem - b._rem).slice(0, 24);
 
     return {
       scope, baseKey,
       ral: ralList.length, rec: recList.length, qual: qualList.length,
       totalSla, pct, vence30, fora, novas,
-      slaRal, slaRec, entradas,
+      slaRal, slaRec, entradas, emTela,
       top: porCf.slice(0, 3)
     };
   }
@@ -386,15 +403,15 @@
         <div class="nf-top-list">${topHTML}</div>
       </div>`;
 
-    renderTicker(d.entradas);
+    renderTicker(d.entradas, { fallback: d.emTela, totalAbertos: d.ral + d.rec, playKey, playIsRal, playTitle });
     integrarKpis(el);
   }
 
   /* ── v150: Letreiro das novas entradas (corre da direita para a esquerda) ──
      Atualizado só quando a lista muda, para o movimento não reiniciar a cada
      atualização do painel. Informa o nº da RAL/REC, a designação e o CF.
-     Botão "Ver todas" abre a seção Novas Entradas. */
-  let _tickSig = null, _tickLast = [];
+     v223: sempre visível no Hero — usa os chamados em tela quando não há novas entradas. */
+  let _tickSig = null, _tickLast = [], _tickOpts = {};
   /* v156: letreiro ligado/desligado e velocidade (salvos no aparelho) */
   const LS_TK = 'sir_letreiro_v1';
   const TK_VEL = [
@@ -412,34 +429,55 @@
   function tkSalvar(p) { try { localStorage.setItem(LS_TK, JSON.stringify(p)); } catch (e) { window._sirIgnora?.(e, 'netflix:380'); } }
   function tkRedesenhar(focoAct) {
     _tickSig = null;
-    renderTicker(_tickLast);
+    renderTicker(_tickLast, _tickOpts);
     if (focoAct) { const b = document.querySelector(`#nf-ticker [data-nf-act="${focoAct}"]`); if (b) b.focus({ preventScroll: true }); }
   }
-  function renderTicker(entradas) {
+  function renderTicker(entradas, opts) {
     const box = document.getElementById('nf-ticker');
     if (!box) return;
-    entradas = Array.isArray(entradas) ? entradas : [];
-    if (!entradas.length) { box.hidden = true; box.innerHTML = ''; _tickSig = null; _tickLast = []; return; }
+    _tickOpts = opts || _tickOpts || {};
+    const novas = Array.isArray(entradas) ? entradas : [];
+    const fallback = Array.isArray(_tickOpts.fallback) ? _tickOpts.fallback : [];
+    const usandoAbertos = novas.length === 0 && fallback.length > 0;
+    const lista = novas.length ? novas : fallback;
+    _tickLast = novas;
 
-    _tickLast = entradas;
     const pref = tkPref();
     const vel = TK_VEL.find(v => v.k === pref.vel) || TK_VEL[2];
-    const sig = (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + '#' + entradas.map(e => e.tk + e.ticket).join('|');
+    const mode = novas.length ? 'n' : (fallback.length ? 'a' : 'v');
+    const sig = mode + ':' + (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + '#' + lista.map(e => e.tk + e.ticket).join('|') + '#' + (_tickOpts.totalAbertos || 0);
     if (sig === _tickSig && !box.hidden) return;   /* nada mudou: deixa correndo */
     _tickSig = sig;
     box.hidden = false;
 
+    if (!lista.length) {
+      box.classList.remove('nf-tk-off');
+      box.innerHTML = `
+      <button type="button" class="nf-tk-label" data-nf-act="inbox" title="Abrir novas entradas" aria-label="Novas entradas: 0">
+        <span class="nf-tk-live nf-tk-live-ok" aria-hidden="true"></span><span class="nf-tk-lbl-txt">Novas entradas</span>
+        <span class="nf-tk-count">0</span>
+      </button>
+      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">Operação estável · aguardando novas entradas</span></div>
+      <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista de novas entradas">Ver todas</button>`;
+      return;
+    }
+
     const item = e => `<li class="nf-tk-item">
         <span class="nf-tk-dot nf-tk-${e.tk}" aria-hidden="true"></span>
-        <b class="nf-tk-tipo">${e.tk === 'ral' ? 'RAL aberta' : 'REC nova'}</b>
+        <b class="nf-tk-tipo">${usandoAbertos ? e.tk.toUpperCase() : (e.tk === 'ral' ? 'RAL aberta' : 'REC nova')}</b>
         <span class="nf-tk-num">${esc(e.ticket)}</span>
         ${e.cf ? `<span class="nf-tk-cf">${esc(e.cf)}</span>` : ''}
         ${e.sub ? `<span class="nf-tk-sub">${esc(e.sub)}</span>` : ''}
       </li>`;
-    const seq = entradas.map(item).join('');
+    const seq = lista.map(item).join('');
     /* a faixa é duplicada para o laço ficar contínuo; velocidade acompanha a quantidade */
-    const dur = Math.min(vel.seg * 18, Math.max(Math.round(vel.seg * 3.4), entradas.length * vel.seg));
-    const n = entradas.length;
+    const dur = Math.min(vel.seg * 18, Math.max(Math.round(vel.seg * 3.4), lista.length * vel.seg));
+    const n = usandoAbertos ? (_tickOpts.totalAbertos || lista.length) : lista.length;
+    const lblTxt = usandoAbertos ? 'Em tela' : 'Novas entradas';
+    const dotCls = usandoAbertos ? 'nf-tk-live nf-tk-live-ok' : 'nf-tk-live';
+    const actAttrs = usandoAbertos
+      ? `data-nf-act="open-modal" data-nf-key="${esc(_tickOpts.playKey || 'ALL')}" data-nf-ral="${_tickOpts.playIsRal === false ? '0' : '1'}" data-nf-title="${esc(_tickOpts.playTitle || 'Chamados em tela')}"`
+      : `data-nf-act="inbox"`;
 
     const paused = box.classList.contains('nf-tk-paused');
     box.classList.toggle('nf-tk-off', !pref.on);
@@ -456,29 +494,29 @@
       </button>` : ''}`;
     if (!pref.on) {
       box.innerHTML = `
-      <button type="button" class="nf-tk-label" data-nf-act="inbox" title="Ver todas as novas entradas" aria-label="Novas entradas: ${n}. Ver todas">
-        <span class="nf-tk-live" aria-hidden="true"></span><span class="nf-tk-lbl-txt">Novas entradas</span>
+      <button type="button" class="nf-tk-label" ${actAttrs} title="Ver lista (${lblTxt})" aria-label="${lblTxt}: ${n}. Ver todas">
+        <span class="${dotCls}" aria-hidden="true"></span><span class="nf-tk-lbl-txt">${lblTxt}</span>
         <span class="nf-tk-count">${n}</span>
       </button>
-      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">Letreiro desligado · ${n} ${n === 1 ? 'nova entrada' : 'novas entradas'}</span></div>
+      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">Letreiro desligado · ${n} ${usandoAbertos ? (n === 1 ? 'chamado aberto' : 'chamados abertos') : (n === 1 ? 'nova entrada' : 'novas entradas')}</span></div>
       ${ctrl}
-      <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista completa de novas entradas">Ver todas</button>`;
+      <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
       return;
     }
     box.innerHTML = `
-      <button type="button" class="nf-tk-label" data-nf-act="inbox" title="Ver todas as novas entradas" aria-label="Novas entradas: ${n}. Ver todas">
-        <span class="nf-tk-live" aria-hidden="true"></span><span class="nf-tk-lbl-txt">Novas entradas</span>
+      <button type="button" class="nf-tk-label" ${actAttrs} title="Ver lista (${lblTxt})" aria-label="${lblTxt}: ${n}. Ver todas">
+        <span class="${dotCls}" aria-hidden="true"></span><span class="nf-tk-lbl-txt">${lblTxt}</span>
         <span class="nf-tk-count">${n}</span>
       </button>
       <button type="button" class="nf-tk-pause" data-nf-act="tk-toggle" aria-pressed="${paused}" title="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}" aria-label="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}">${paused ? '▶' : '⏸'}</button>
-      <div class="nf-tk-viewport" tabindex="0" role="region" aria-label="Novas entradas passando — ${n} no total; use Ver todas para a lista completa">
+      <div class="nf-tk-viewport" tabindex="0" role="region" aria-label="${lblTxt} passando — ${n} no total; use Ver todas para a lista completa">
         <div class="nf-tk-track" style="--nf-tk-dur:${dur}s">
-          <ul class="nf-tk-run" role="list" aria-label="Novas entradas">${seq}</ul>
+          <ul class="nf-tk-run" role="list" aria-label="${lblTxt}">${seq}</ul>
           <ul class="nf-tk-run" role="list" aria-hidden="true">${seq}</ul>
         </div>
       </div>
       ${ctrl}
-      <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista completa de novas entradas">Ver todas</button>`;
+      <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
   }
 
   /* ── Carrossel horizontal estilo Netflix no computador (v95) ── */

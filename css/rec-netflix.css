@@ -280,6 +280,7 @@ html.rec-netflix body.layout-v2 .nf-hero-grid {
 
 /* ── v150: Letreiro de novas entradas (direita → esquerda) ─────────────── */
 .nf-ticker {
+  flex: none;
   display: flex;
   align-items: stretch;
   gap: 0;
@@ -301,6 +302,10 @@ html.rec-netflix[data-mode="light"] .nf-ticker { background: rgba(20, 20, 20, 0.
 .nf-tk-live {
   width: 7px; height: 7px; border-radius: 50%; background: var(--nf-red); flex: none;
   box-shadow: 0 0 0 0 rgba(229, 9, 20, 0.55); animation: nf-tk-pulse 2s ease-out infinite;
+}
+.nf-tk-live.nf-tk-live-ok {
+  background: var(--v2-ok, #22c55e);
+  box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5);
 }
 .nf-tk-count {
   min-width: 18px; padding: 1px 5px; border-radius: 9px; text-align: center;
