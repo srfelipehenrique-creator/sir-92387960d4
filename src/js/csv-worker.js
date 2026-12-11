@@ -248,7 +248,7 @@ self.onmessage = async function(e) {
   if (type === 'FETCH_PARSE') {
     const { ralUrl, recUrl, statusUrl, fallbackRalUrl, fallbackRecUrl, own } = e.data;
     try {
-      let ralText = null, recText = null, src = 'publica', srcAt = 0, merged = false;
+      let ralText = null, recText = null, src = 'publica', srcAt = 0, merged = false, staleOwn = null;
       const ts = Date.now();
       /* 1º (principal): seu repositório GitHub (srfelipehenrique-creator/sir-dados) — desligado na v143 */
       if (ralUrl) try {
@@ -277,21 +277,35 @@ self.onmessage = async function(e) {
           }, 12000);
           if (r.ok) {
             const d = await r.json();
-            if (d && d.ral && d.rec && !(d.at && Date.now() - d.at > 15 * 60000)) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; }
+            if (d && d.ral && d.rec) {
+              if (!(d.at && Date.now() - d.at > 15 * 60000)) {
+                ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0;
+              } else {
+                staleOwn = { ral: d.ral, rec: d.rec, src: d.src || 'espelho', at: d.at || 0 };
+              }
+            }
           }
         } catch (err) { /* cai para a reserva */ }
       }
 
-      /* 3º (reserva): fonte pública do Pralon */
+      /* 3º (reserva): fonte pública do Pralon (se falhar e houver cópia do Worker >15min, usa ela em vez de derrubar) */
       const fbRal = fallbackRalUrl || ralUrl, fbRec = fallbackRecUrl || recUrl;
       if (ralText === null) {
-        const [ralResp, recResp] = await Promise.all([
-          fetchLimite(`${fbRal}?_=${ts}`, { cache: 'no-store' }),
-          fetchLimite(`${fbRec}?_=${ts}`, { cache: 'no-store' })
-        ]);
-        if (!ralResp.ok || !recResp.ok) throw new Error(`HTTP ${ralResp.status}/${recResp.status}`);
-        [ralText, recText] = await Promise.all([ralResp.text(), recResp.text()]);
-        src = 'publica';
+        try {
+          const [ralResp, recResp] = await Promise.all([
+            fetchLimite(`${fbRal}?_=${ts}`, { cache: 'no-store' }),
+            fetchLimite(`${fbRec}?_=${ts}`, { cache: 'no-store' })
+          ]);
+          if (!ralResp.ok || !recResp.ok) throw new Error(`HTTP ${ralResp.status}/${recResp.status}`);
+          [ralText, recText] = await Promise.all([ralResp.text(), recResp.text()]);
+          src = 'publica';
+        } catch (fbErr) {
+          if (staleOwn) {
+            ralText = staleOwn.ral; recText = staleOwn.rec; src = staleOwn.src; srcAt = staleOwn.at;
+          } else {
+            throw fbErr;
+          }
+        }
       }
       let ralRes = parseRaw(ralText, true);
       let recRes = parseRaw(recText, false);

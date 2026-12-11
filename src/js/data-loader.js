@@ -322,7 +322,7 @@ function dedupeParsedResult(res, isRal) {
 }
 
 async function fetchAndParseInline(userSavedAreas) {
-  let ralText = null, recText = null, src = 'publica', srcAt = 0, merged = false;
+  let ralText = null, recText = null, src = 'publica', srcAt = 0, merged = false, staleOwn = null;
   const ts = Date.now();
   /* 1º: seu repositório GitHub (srfelipehenrique-creator/sir-dados) — desligado na v143 (URLS.ral vazio) */
   if (URLS.ral) try {
@@ -347,20 +347,34 @@ async function fetchAndParseInline(userSavedAreas) {
     if (own) {
       try {
         const r = await _fetchLimite(own.url + '/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: own.key }), cache: 'no-store' }, 12000);
-        if (r.ok) { const d = await r.json(); if (d && d.ral && d.rec && !(d.at && Date.now() - d.at > OWN_STALE_MS)) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; } }
+        if (r.ok) {
+          const d = await r.json();
+          if (d && d.ral && d.rec) {
+            if (!(d.at && Date.now() - d.at > OWN_STALE_MS)) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; }
+            else staleOwn = { ral: d.ral, rec: d.rec, src: d.src || 'espelho', at: d.at || 0 };
+          }
+        }
       } catch (e) { window._sirIgnora?.(e, 'data-loader:348'); }
     }
   }
-  /* 3º (reserva): repositório público do Pralon */
+  /* 3º (reserva): repositório público do Pralon (se falhar e houver cópia do Worker >15min, usa ela em vez de derrubar) */
   const fbRal = URLS.fallbackRal || URLS.ral, fbRec = URLS.fallbackRec || URLS.rec;
   if (ralText === null) {
-    const [ralResp, recResp] = await Promise.all([
-      _fetchLimite(`${fbRal}?_=${ts}`, { cache: 'no-store' }),
-      _fetchLimite(`${fbRec}?_=${ts}`, { cache: 'no-store' })
-    ]);
-    if (!ralResp.ok || !recResp.ok) throw new Error(`HTTP ${ralResp.status}/${recResp.status}`);
-    [ralText, recText] = await Promise.all([ralResp.text(), recResp.text()]);
-    src = 'publica';
+    try {
+      const [ralResp, recResp] = await Promise.all([
+        _fetchLimite(`${fbRal}?_=${ts}`, { cache: 'no-store' }),
+        _fetchLimite(`${fbRec}?_=${ts}`, { cache: 'no-store' })
+      ]);
+      if (!ralResp.ok || !recResp.ok) throw new Error(`HTTP ${ralResp.status}/${recResp.status}`);
+      [ralText, recText] = await Promise.all([ralResp.text(), recResp.text()]);
+      src = 'publica';
+    } catch (fbErr) {
+      if (staleOwn) {
+        ralText = staleOwn.ral; recText = staleOwn.rec; src = staleOwn.src; srcAt = staleOwn.at;
+      } else {
+        throw fbErr;
+      }
+    }
   }
   let ralRes = parseRawInline(ralText, true);
   let recRes = parseRawInline(recText, false);
