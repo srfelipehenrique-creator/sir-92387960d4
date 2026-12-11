@@ -135,7 +135,24 @@ html[data-skin="natal"] .natal-luzes i::before {     /* bocal */
 
 /* ── Painéis, cartões e janelas ── */
 html[data-skin="natal"] body.layout-v2 :is(.v2-tile, .v2-kpi, .inbox-section, .v2-timeline, .v2-chart, .mapa-calor) {
-  border-color: rgba(233, 196, 106, 0.14) !important;
+  border-color: rgba(233, 196, 106, 0.20) !important;
+}
+html[data-skin="natal"] body.layout-v2 .v2-tile:has(.v2-cell.v2-crit) {
+  border-color: color-mix(in srgb, var(--nf-red) 55%, rgba(233, 196, 106, 0.25)) !important;
+}
+html[data-skin="natal"] body.layout-v2 .v2-tile:not(:has(.v2-cell.v2-crit)) > .v2-card-top {
+  border-bottom-color: rgba(233, 196, 106, 0.30);
+}
+html[data-skin="natal"] body.layout-v2 #nf-hero-kpis {
+  border-top-color: rgba(233, 196, 106, 0.24);
+}
+html[data-skin="natal"] body.layout-v2 .v2-kpi[data-key="kpi:ALL"] {
+  --kpi-accent: var(--natal-gold, #E9C46A);
+}
+html[data-skin="natal"] body.layout-v2 .v2-tile:not(:has(.v2-cell.v2-crit)) .v2-tile-cf {
+  border-color: rgba(233, 196, 106, 0.44);
+  border-left-color: var(--natal-gold, #E9C46A);
+  box-shadow: inset 0 1px 0 rgba(244, 217, 139, 0.36), 0 4px 14px rgba(0, 0, 0, 0.38);
 }
 html[data-skin="natal"] .modal-content { border-color: rgba(233, 196, 106, 0.22); }
 html[data-skin="natal"] .modal-header {

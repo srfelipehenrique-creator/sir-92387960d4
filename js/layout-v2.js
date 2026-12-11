@@ -164,10 +164,13 @@ async function copyV2Summary(cf, btn) {
     showActionToast(ok ? `Resumo ${cf === V2_MY ? 'de Minhas áreas' : cf} copiado — cole na conversa` : 'Não foi possível copiar', ok ? 'success' : 'error');
 }
 
-function _v2CardEl(cf) { return document.querySelector(`#main-grid [data-v2card][data-cf="${CSS.escape(cf)}"]`); }
+function _v2CardEl(cf) {
+  const s = CSS.escape(cf);
+  return document.querySelector(`#main-grid [data-v2card][data-cf="${s}"], #nf-hero-kpis [data-v2card][data-cf="${s}"]`);
+}
 /* Atualiza os resumos abertos (após classificar ou receber notas da equipe) */
 function refreshV2Summaries() {
-  document.querySelectorAll('#main-grid [data-v2card].v2-open').forEach(el => {
+  document.querySelectorAll('#main-grid [data-v2card].v2-open, #nf-hero-kpis [data-v2card].v2-open').forEach(el => {
     const box = el.querySelector('.v2-sum');
     if (box) box.innerHTML = _v2SumHTML(el.dataset.cf);
   });
@@ -198,9 +201,9 @@ function _v2Tile(cf, ralV, recV, mine) {
 }
 document.addEventListener('click', e => {
   if (!e.target.closest) return;
-  const c = e.target.closest('#main-grid [data-v2copy]');
+  const c = e.target.closest('#main-grid [data-v2copy], #nf-hero-kpis [data-v2copy]');
   if (c) { copyV2Summary(c.closest('[data-v2card]').dataset.cf, c); return; }
-  const h = e.target.closest('#main-grid [data-v2toggle]');
+  const h = e.target.closest('#main-grid [data-v2toggle], #nf-hero-kpis [data-v2toggle]');
   if (h) toggleV2Tile(h.closest('[data-v2card]').dataset.cf);
 });
 
@@ -272,11 +275,14 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
   const grid = document.getElementById('main-grid');
   const kHtml = `<div class="v2-kpis${scope === 'mine' ? ' v2-kpis-mine' : ''}">${kpis}</div>`;
   const rHtml = `<div class="v2-regions">${regions}</div>`;
-  const oldK = grid.querySelector(':scope > .v2-kpis'), oldR = grid.querySelector(':scope > .v2-regions');
+  const heroKpiSlot = document.getElementById('nf-hero-kpis');
+  const oldK = (heroKpiSlot && heroKpiSlot.querySelector(':scope > .v2-kpis'))
+    || grid.querySelector(':scope > .v2-kpis');
+  const oldR = grid.querySelector(':scope > .v2-regions');
   if (oldK && oldR && typeof sirMorphEl === 'function') { sirMorphEl(oldK, kHtml); sirMorphEl(oldR, rHtml); }
   else grid.innerHTML = kHtml + rHtml;
 
-  document.querySelectorAll('#main-grid .animate-num').forEach(el => {
+  document.querySelectorAll('#main-grid .animate-num, #nf-hero-kpis .animate-num').forEach(el => {
     const v = parseInt(el.getAttribute('data-val'), 10);
     if (isFirstLoad) { el.textContent = '0'; animateValue(el, 0, v, 700); }
   });
@@ -396,7 +402,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v217';
+const SIR_APP_VERSION = 'v221';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
