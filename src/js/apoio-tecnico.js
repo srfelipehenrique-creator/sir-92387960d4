@@ -12,17 +12,6 @@
       descricao: 'Sistemas de monitoramento, roteamento, topologia e U2000 GPON da Rede 1',
       itens: [
         {
-          id: 'centreon',
-          titulo: 'Centreon',
-          subtitulo: 'Monitoramento e alarmes de infraestrutura em tempo real',
-          url: 'http://201.17.47.202/centreon/login',
-          img: 'assets/apoio/centreon.png',
-          mode: 'logo',
-          accent: '#2563eb',
-          accent2: '#14b8a6',
-          tag: 'Monitoramento',
-        },
-        {
           id: 'critel',
           titulo: 'Critel · Roteadores/Switches',
           subtitulo: 'Acesso e consulta de roteadores e switches Claro/Embratel',
@@ -150,7 +139,7 @@
     {
       id: 'residencial',
       nome: 'RESIDENCIAL',
-      descricao: 'SGO Outage, Visium FTTH/HFC e diagnóstico VIAVI XPERTrak',
+      descricao: 'SGO Outage, Visium FTTH/HFC, VIAVI XPERTrak e Centreon',
       itens: [
         {
           id: 'sgo-residencial',
@@ -215,6 +204,17 @@
           accent: '#c026d3',
           accent2: '#ec4899',
           tag: 'XPERTrak 2',
+        },
+        {
+          id: 'centreon',
+          titulo: 'Centreon',
+          subtitulo: 'Monitoramento e alarmes de infraestrutura em tempo real',
+          url: 'http://201.17.47.202/centreon/login',
+          img: 'assets/apoio/centreon.png',
+          mode: 'logo',
+          accent: '#2563eb',
+          accent2: '#14b8a6',
+          tag: 'Monitoramento',
         },
       ],
     },
