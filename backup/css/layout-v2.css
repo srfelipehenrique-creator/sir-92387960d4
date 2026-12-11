@@ -127,18 +127,25 @@ body.layout-v2 main#main-grid { display: block; }
 }
 .v2-tile {
   background: var(--bg-panel); border: 1px solid var(--line);
-  border-radius: var(--r); padding: 6px 6px 6px; min-width: 0;
-  display: flex; flex-direction: column; gap: 5px;
+  border-radius: var(--r); padding: 8px; min-width: 0;
+  display: flex; flex-direction: column; gap: 6px;
 }
 .v2-tile.v2-mine { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 1px var(--accent-soft) inset; }
-.v2-tile-head { display: flex; align-items: baseline; gap: 6px; padding: 0 3px; min-width: 0; }
-.v2-tile-cf { font-family: var(--font-mono); font-weight: 800; font-size: 13px; color: var(--text-main); letter-spacing: .5px; }
-.v2-tile-name { font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.v2-tile-cells { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.v2-tile-head { display: flex; align-items: center; gap: 7px; padding: 0 3px; min-width: 0; }
+.v2-tile-cf {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  padding: 2px 7px; border-radius: 6px;
+  font-family: var(--font-mono); font-weight: 800; font-size: 14px; letter-spacing: .7px;
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-panel-2));
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line-strong));
+}
+.v2-tile-name { font-size: 11.5px; font-weight: 600; color: var(--text-soft, var(--text-muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.v2-tile-cells { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 
 .v2-cell {
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  height: 50px; border-radius: var(--r-sm); cursor: pointer;
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  height: 56px; border-radius: var(--r-sm); cursor: pointer;
   background: var(--bg-panel-2); border: 1px solid transparent;
   font-family: var(--font-mono); color: var(--text-dim);
   transition: transform var(--t) var(--ease), border-color var(--t) var(--ease), filter var(--t) var(--ease);
@@ -146,8 +153,8 @@ body.layout-v2 main#main-grid { display: block; }
 .v2-cell:hover { border-color: var(--line-strong); filter: brightness(1.15); }
 .v2-cell:active { transform: scale(.97); }
 .v2-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.v2-cell-lbl { font-family: var(--font-sans); font-size: 8.5px; font-weight: 700; letter-spacing: 1.2px; color: var(--text-muted); opacity: .8; }
-.v2-cell-val { font-size: 22px; font-weight: 800; line-height: 1.05; }
+.v2-cell-lbl { font-family: var(--font-sans); font-size: 11px; font-weight: 800; letter-spacing: .8px; color: var(--text-muted); opacity: .9; }
+.v2-cell-val { font-size: 24px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 
 .v2-zero { color: var(--text-dim); }
 .v2-zero .v2-cell-val { opacity: .6; }

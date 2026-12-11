@@ -30,7 +30,7 @@ SirUI.botaoCopiar = () => `<button type="button" class="v2-sum-copy" data-v2copy
    props: { tipo: 'ral'|'rec', cf, valor, delta, titulo } */
 SirUI.celula = function ({ tipo, cf, valor, delta = 0, titulo }) {
   const isRal = tipo === 'ral', T = isRal ? 'RAL' : 'REC', c = escapeHtml(cf);
-  return `<button class="v2-cell v2-${SirUI.sevCF(valor)}" onclick="${SirUI.abrirLista(cf, isRal, titulo)}"
+  return `<button class="v2-cell v2-cell-${isRal ? 'ral' : 'rec'} v2-${SirUI.sevCF(valor)}" onclick="${SirUI.abrirLista(cf, isRal, titulo)}"
             title="${T} ${c}" aria-label="${T} ${c}: ${SirUI.plural(valor, 'ticket', 'tickets')}${delta > 0 ? `, mais ${delta} desde a última atualização` : ''}">
     <span class="v2-cell-lbl">${T}</span>
     <span class="v2-cell-val animate-num" data-val="${valor}">${valor}</span>
