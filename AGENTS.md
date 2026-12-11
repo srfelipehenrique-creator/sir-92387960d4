@@ -28,6 +28,7 @@
 ## Outras regras do usuário
 - Não publicar na principal sem o pedido "publique na principal" (ou "publique").
 - Se o usuário não aprovar uma versão, oferecer voltar para até 5 versões anteriores (a imediatamente anterior primeiro).
+- Padrão de design e direção de arte: especialista em **Nano Banana** (sempre utilizando o modelo mais atual da família Nano Banana para ativos/imagens) aliado às referências dos **melhores sistemas e estúdios de design do mundo** (Apple HIG, Linear, Stripe, Vercel, Pixar, Disney e Ubisoft HUD craft), mantendo contraste AA/AAA, hierarquia limpa e responsividade.
 
 ## Revisão automática por agentes (desde a v78)
 Depois de cada alteração em `src/` e ANTES de enviar ao GitHub, rodar os agentes de revisão **sem esperar o usuário pedir**.
