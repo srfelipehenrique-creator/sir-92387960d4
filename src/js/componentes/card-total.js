@@ -16,7 +16,7 @@ SirUI.cardTotal = function ({ rotulo, chave, destaque = false, expansivel = fals
          ${SirUI.botaoCopiar()}
        </div>`
     : `<div class="v2-kpi-lbl">${r}</div>`;
-  const botao = (tipo, isRal, d) => `<button class="v2-kpi-btn v2-t-${SirUI.sevTotal(d.valor)}" onclick="${SirUI.abrirLista(chave, isRal, d.titulo)}" aria-label="${tipo} ${r}: ${d.valor}">
+  const botao = (tipo, isRal, d) => `<button class="v2-kpi-btn v2-kpi-${isRal ? 'ral' : 'rec'} v2-t-${SirUI.sevTotal(d.valor)}${d.valor ? '' : ' v2-zero'}" onclick="${SirUI.abrirLista(chave, isRal, d.titulo)}" aria-label="${tipo} ${r}: ${d.valor}">
         <span class="v2-kpi-type">${tipo}</span><span class="animate-num" data-val="${d.valor}">${d.valor}</span>
       </button>`;
   return `<div class="v2-kpi${destaque ? ' v2-kpi-accent' : ''}${expansivel ? ' v2-exp' : ''}${aberto ? ' v2-open' : ''}"${expansivel ? ` data-v2card data-cf="${idCard}"` : ''} data-key="kpi:${escapeHtml(chave)}">

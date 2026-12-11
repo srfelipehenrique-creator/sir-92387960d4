@@ -157,7 +157,7 @@
 
   function garantirHero() {
     let el = document.getElementById('nf-hero');
-    if (el) {   /* já existe: garante os dois filhos fixos (DOM antigo em cache) */
+    if (el) {   /* já existe: garante os filhos fixos (DOM antigo em cache) */
       if (!document.getElementById('nf-hero-grid')) {
         const g = document.createElement('div'); g.id = 'nf-hero-grid'; g.className = 'nf-hero-grid';
         while (el.firstChild) g.appendChild(el.firstChild);
@@ -166,6 +166,15 @@
       if (!document.getElementById('nf-ticker')) {
         const t = document.createElement('div'); t.id = 'nf-ticker'; t.className = 'nf-ticker'; t.hidden = true;
         el.appendChild(t);
+      }
+      if (!document.getElementById('nf-hero-kpis')) {
+        const k = document.createElement('div');
+        k.id = 'nf-hero-kpis';
+        k.className = 'nf-hero-kpis';
+        k.setAttribute('aria-label', 'Resumo geral por escopo e região');
+        k.hidden = true;
+        const tickerEl = document.getElementById('nf-ticker');
+        el.insertBefore(k, tickerEl || null);
       }
       return el;
     }
@@ -178,16 +187,21 @@
     el.setAttribute('aria-label', 'Destaque operacional ao vivo');
     col.insertBefore(el, grid);
 
-    /* v150: dois filhos fixos — a grade (refeita a cada atualização) e o letreiro
-       de novas entradas (atualizado à parte, para o movimento não reiniciar). */
+    /* v150/v221: filhos fixos — grade principal, faixa integrada de totais e letreiro */
     const gridWrap = document.createElement('div');
     gridWrap.id = 'nf-hero-grid';
     gridWrap.className = 'nf-hero-grid';
+    const kpiSlot = document.createElement('div');
+    kpiSlot.id = 'nf-hero-kpis';
+    kpiSlot.className = 'nf-hero-kpis';
+    kpiSlot.setAttribute('aria-label', 'Resumo geral por escopo e região');
+    kpiSlot.hidden = true;
     const ticker = document.createElement('div');
     ticker.id = 'nf-ticker';
     ticker.className = 'nf-ticker';
     ticker.hidden = true;
     el.appendChild(gridWrap);
+    el.appendChild(kpiSlot);
     el.appendChild(ticker);
 
     /* Delegação única de cliques no Hero (sem duplicar ouvintes a cada atualização) */
@@ -240,11 +254,28 @@
     return el;
   }
 
+  function integrarKpis(el) {
+    const grid = document.getElementById('main-grid');
+    if (!grid) return;
+    const slot = el ? document.getElementById('nf-hero-kpis') : null;
+    const kpis = (slot && slot.querySelector(':scope > .v2-kpis')) || grid.querySelector(':scope > .v2-kpis');
+    if (!kpis) { if (slot) slot.hidden = true; return; }
+    if (ligado() && slot && el && !el.hidden) {
+      slot.hidden = false;
+      if (kpis.parentNode !== slot) slot.appendChild(kpis);
+    } else {
+      if (slot) slot.hidden = true;
+      const regs = grid.querySelector(':scope > .v2-regions');
+      if (kpis.parentNode !== grid) grid.insertBefore(kpis, regs || grid.firstChild);
+    }
+  }
+
   function renderHero() {
     const existing = document.getElementById('nf-hero');
     if (typeof sirPreviaAplicar === 'function') sirPreviaAplicar();
     if (!ligado()) {
       if (existing) existing.hidden = true;
+      integrarKpis(existing);
       posicionarHero(existing);
       return;
     }
@@ -356,6 +387,7 @@
       </div>`;
 
     renderTicker(d.entradas);
+    integrarKpis(el);
   }
 
   /* ── v150: Letreiro das novas entradas (corre da direita para a esquerda) ──
