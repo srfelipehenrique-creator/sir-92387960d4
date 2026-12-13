@@ -974,8 +974,20 @@
       : 'ALL';
   }
 
+  function _podePdf() {
+    if (typeof sirPode === 'function') return sirPode('relatorioPdf');
+    const n = typeof sirNivel === 'function'
+      ? sirNivel()
+      : (document.documentElement && document.documentElement.dataset ? document.documentElement.dataset.papel : '');
+    return ['dev', 'gerencia', 'gmaster', 'gestor'].includes(n);
+  }
+
   /* ── API Pública ── */
   function exportarPdfCF(btn) {
+    if (!_podePdf()) {
+      _notify('Relatório em PDF disponível apenas de Gestor para cima', 'error');
+      return null;
+    }
     const key = _currentKey();
     const base = typeof listBase === 'function' ? listBase(key) : String(key || 'ALL');
     const isHfc = typeof isHfcKey === 'function' && isHfcKey(key);
@@ -988,6 +1000,10 @@
   }
 
   function exportarPdfAba(btn) {
+    if (!_podePdf()) {
+      _notify('Relatório em PDF disponível apenas de Gestor para cima', 'error');
+      return null;
+    }
     const key = _currentKey();
     const base = typeof listBase === 'function' ? listBase(key) : String(key || 'ALL');
     const kind = typeof currentListKind === 'function'
@@ -1004,6 +1020,10 @@
   }
 
   function exportarPdfQualidadeModal(btn) {
+    if (!_podePdf()) {
+      _notify('Relatório em PDF disponível apenas de Gestor para cima', 'error');
+      return null;
+    }
     const base = typeof qlSelectedCf === 'string' && qlSelectedCf ? qlSelectedCf : 'ALL';
     return _generateReport({
       base,
@@ -1013,8 +1033,9 @@
     });
   }
 
-  /* ── Injeção dos botões na UI ── */
+  /* ── Injeção dos botões na UI (somente Gestor para cima) ── */
   function _ensureTopPdfBtn() {
+    if (!_podePdf()) return;
     if (document.getElementById('btn-modal-pdf-all')) return;
     const ref = document.getElementById('btn-modal-assoc') || document.getElementById('btn-modal-copy-sel');
     if (!ref) return;
@@ -1033,6 +1054,7 @@
   }
 
   function _ensureTabPdfBtn() {
+    if (!_podePdf()) return null;
     const fb = document.getElementById('modal-filter-bar');
     if (!fb) return null;
     let b = document.getElementById('btn-modal-pdf-tab');
@@ -1065,6 +1087,7 @@
   }
 
   function _ensureQualModalPdfBtn() {
+    if (!_podePdf()) return;
     const tools = document.querySelector('#qualidade-modal .modal-header .modal-tools');
     if (!tools || document.getElementById('btn-ql-pdf')) return;
     const b = document.createElement('button');
@@ -1083,19 +1106,24 @@
     else tools.appendChild(b);
   }
 
-  function _initButtons() {
+  function _syncPdfVisibility() {
+    if (!_podePdf()) {
+      document.getElementById('btn-modal-pdf-all')?.remove();
+      document.getElementById('btn-modal-pdf-tab')?.remove();
+      document.getElementById('btn-ql-pdf')?.remove();
+      return;
+    }
     _ensureTopPdfBtn();
     _ensureTabPdfBtn();
     _ensureQualModalPdfBtn();
+    _syncTabPdfBtn();
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    setTimeout(_initButtons, 0);
-    document.addEventListener('sir-list-bar', () => {
-      _ensureTopPdfBtn();
-      _ensureTabPdfBtn();
-      _syncTabPdfBtn();
-    });
+    setTimeout(_syncPdfVisibility, 0);
+    document.addEventListener('sir-list-bar', _syncPdfVisibility);
+    document.addEventListener('sir-nivel-aplicado', _syncPdfVisibility);
+    global.addEventListener('storage', e => { if (!e.key || e.key === 'sir_sess_v1') _syncPdfVisibility(); });
   });
 
   global.exportarPdfCF = exportarPdfCF;

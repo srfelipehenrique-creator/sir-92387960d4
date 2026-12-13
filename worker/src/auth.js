@@ -33,7 +33,9 @@ const INV_TTL = 48 * 3600;
 const MAX_TENT = 5, BLOQ_S = 15 * 60;  /* 5 erros → 15 min parado */
 const SAL_FALSO = '00112233445566778899aabbccddeeff';
 const MAX_TENT_IP = 50;                /* v105: 50 erros do mesmo IP (qualquer e-mail) → 15 min parado; alto porque a rede da empresa pode sair por um IP só */
-const MAX_IPS = 2;                     /* v105: cada pessoa fica conectada em até 2 IPs ao mesmo tempo */
+const MAX_IPS = 2;                     /* v105: Apoio técnico / Cop Rede — até 2 aparelhos/redes ao mesmo tempo */
+const MAX_IPS_GESTOR = 4;              /* v227: Gestor para cima — até 4 aparelhos/redes ao mesmo tempo */
+const maxRedesDe = u => (u && (RANK[u.nivel] || 0) >= RANK.gestor) ? MAX_IPS_GESTOR : MAX_IPS;
 
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 async function sha256Hex(s) { return hex(await crypto.subtle.digest('SHA-256', enc.encode(s))); }
@@ -147,22 +149,23 @@ async function auditar(env, quem, acao, alvo, extra) {
 }
 const publico = u => ({ email: u.email, nome: u.nome, chamado: u.chamado || '', nomesAnt: u.nomesAnt || [], nivel: u.nivel, nomeNivel: NOME_NIVEL[u.nivel], areas: u.areas || [],
   status: statusDe(u), criado: u.criado, aprovadoPor: u.aprovadoPor || '', ultimoAcesso: u.ultimoAcesso || 0, totpAtivo: !!u.totpAtivo,
-  ipsAtivos: ipsAtivos(u).map(mascaraIp), restricao: u.restricao || null, termos: u.termos || null,
+  ipsAtivos: ipsAtivos(u).map(mascaraIp), maxRedes: maxRedesDe(u), restricao: u.restricao || null, termos: u.termos || null,
   codigosRecup: (u.recup || []).length, totpTrocado: u.totpTrocado || 0, restrito2fa: restrito2fa(u) ? u.restrito2fa + RESTRITO_MS : 0,
   termosAtualizar: !u.termos || u.termos.v !== TERMOS_VERSAO,
   apoioFavs: Array.isArray(u.apoioFavs) ? u.apoioFavs : null,
   escalaFavs: Array.isArray(u.escalaFavs) ? u.escalaFavs : null });
 
 /* ── Sessão ── */
-/* Cria a sessão e mantém a pessoa em até MAX_IPS IPs: entrando de um 3º IP,
-   as sessões do IP usado há mais tempo são encerradas. Devolve { token, encerrados } */
+/* Cria a sessão e mantém a pessoa em até MAX_IPS (ou MAX_IPS_GESTOR de Gestor para cima) redes:
+   ao exceder, as sessões do IP usado há mais tempo são encerradas. Devolve { token, encerrados } */
 async function criarSessao(env, u, ipReq) {
   const token = 'S1.' + b64u(rand(32)), hTok = await sha256Hex(token), ip = ipReq || '?';
   const lim = now() - SESS_TTL * 1000;
   let ses = (u.sessoes || []).filter(s => s.at > lim);
   const ips = [...new Set(ses.map(s => s.ip))].filter(x => x !== ip);
+  const maxIps = maxRedesDe(u);
   const encerrados = [];
-  while (ips.length >= MAX_IPS) {
+  while (ips.length >= maxIps) {
     /* IP com o acesso mais antigo */
     const ultimo = x => Math.max(...ses.filter(s => s.ip === x).map(s => s.at));
     ips.sort((a, b) => ultimo(a) - ultimo(b));
@@ -172,12 +175,12 @@ async function criarSessao(env, u, ipReq) {
     encerrados.push(sai);
   }
   ses.push({ h: hTok, ip, at: now() });
-  /* guarda as 10 mais novas; as que saem da lista são encerradas também */
-  for (const s of ses.slice(0, Math.max(0, ses.length - 10))) await KV(env).delete('sess:' + s.h);
-  u.sessoes = ses.slice(-10);
+  /* guarda as 12 mais novas; as que saem da lista são encerradas também */
+  for (const s of ses.slice(0, Math.max(0, ses.length - 12))) await KV(env).delete('sess:' + s.h);
+  u.sessoes = ses.slice(-12);
   await KV(env).put('sess:' + hTok, JSON.stringify({ email: u.email, ip, at: now() }), { expirationTtl: SESS_TTL });
   await putU(env, u);
-  if (encerrados.length) await auditar(env, u.email, 'sessão encerrada (limite de 2 IPs)', u.email, encerrados.map(mascaraIp).join(', '));
+  if (encerrados.length) await auditar(env, u.email, `sessão encerrada (limite de ${maxIps} aparelhos/redes)`, u.email, encerrados.map(mascaraIp).join(', '));
   return { token, encerrados: encerrados.length };
 }
 const mascaraIp = ip => String(ip).includes(':') ? String(ip).split(':').slice(0, 3).join(':') + ':…' : String(ip).replace(/\.\d+$/, '.x');

@@ -107,6 +107,62 @@ function _snTkEvento(row) {
   return String(row.dataset.identity || '').startsWith('rec') ? 'rec' : 'ral';
 }
 
+/* v224: formatação segura de notas (preserva quebras de linha e organiza notas densas em 1 linha) */
+const _SN_KEY_RE = '(?:DESIGNA[CÇ][ÕO]ES?(?:\\s+DE\\s+\\w+)?|MEDIDO|ESPERADO|ATENUADO|STATUS|PREVIS[ÃA]O|ENDERE[CÇ]O|CONTATO|T[ÉE]CNICO|EQUIPE|MOTIVO|CAUSA|A[CÇ][ÃA]O|PONTO|DIST[ÂA]NCIA|ATUALIZA[CÇ][ÃA]O|OBS(?:ERVA[CÇ][ÃA]O)?)';
+const _SN_TOK_RE = new RegExp(
+  `(${_SN_KEY_RE}:(?!\\/\\/)|^[A-Za-zÀ-Ú][A-Za-zÀ-Ú0-9 _\\/-]{1,22}:(?!\\/\\/))` +
+  `|\\b([A-Z]{2,}\\d{2,}[A-Z0-9]*_[A-Z0-9-]+)\\b` +
+  `|(-?\\d+(?:[.,]\\d+)?\\s*(?:DBM|DB|KM|M|MIN|H|%)\\b)`,
+  'gi'
+);
+function _snFormatLineTokens(rawLine) {
+  let out = '', last = 0;
+  _SN_TOK_RE.lastIndex = 0;
+  for (let m; (m = _SN_TOK_RE.exec(rawLine)) !== null; ) {
+    if (m.index > last) out += escapeHtml(rawLine.slice(last, m.index));
+    const full = m[0];
+    if (m[1]) {
+      const lbl = m[1].slice(0, -1).trim();
+      const nextCh = rawLine.charAt(m.index + full.length);
+      out += `<span class="note-k">${escapeHtml(lbl)}:</span>` + (nextCh && !/\s/.test(nextCh) ? ' ' : '');
+    } else if (m[2]) {
+      out += `<code class="note-code">${escapeHtml(m[2])}</code>`;
+    } else if (m[3]) {
+      out += `<span class="note-num">${escapeHtml(m[3])}</span>`;
+    }
+    last = m.index + full.length;
+  }
+  if (last < rawLine.length) out += escapeHtml(rawLine.slice(last));
+  return out;
+}
+function formatNoteHTML(rawText) {
+  let s = String(rawText ?? '').replace(/\r\n?/g, '\n').trim();
+  if (!s) return '';
+  if (!s.includes('\n') && s.length > 55) {
+    s = s
+      .replace(/\.\s+(?=[A-ZÀ-Ú]{3,})/g, '.\n')
+      .replace(/\s+(?=[A-Z]{2,}\d{2,}[A-Z0-9]*_[A-Z0-9-]+)/g, '\n• ')
+      .replace(new RegExp(`\\s+(?=(?:DESIGNA[CÇ][ÕO]ES?(?:\\s+DE\\s+\\w+)?|MEDIDO|STATUS|PREVIS[ÃA]O|ENDERE[CÇ]O|CONTATO|T[ÉE]CNICO|EQUIPE|MOTIVO|CAUSA|A[CÇ][ÃA]O|PONTO|DIST[ÂA]NCIA|ATUALIZA[CÇ][ÃA]O|OBS(?:ERVA[CÇ][ÃA]O)?)\\s*:)`, 'gi'), '\n');
+  }
+  const lines = s.split('\n');
+  let html = '', prevGap = false;
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      if (html && !prevGap) { html += '<div class="note-gap" aria-hidden="true"></div>'; prevGap = true; }
+      continue;
+    }
+    prevGap = false;
+    const bullet = line.match(/^[•\-*]\s+(.+)$/);
+    if (bullet) {
+      html += `<div class="note-line note-line-bullet"><span class="note-dot" aria-hidden="true">•</span><span class="note-line-body">${_snFormatLineTokens(bullet[1])}</span></div>`;
+    } else {
+      html += `<div class="note-line">${_snFormatLineTokens(line)}</div>`;
+    }
+  }
+  return html || escapeHtml(s);
+}
+
 /* ── Desenho da célula de notas ── */
 function renderNotesCell(row) {
   if (!row) return;
@@ -119,7 +175,7 @@ function renderNotesCell(row) {
   cell.innerHTML =
     (list.length ? `<div class="notes-list">${list.map(n => `
       <div class="note-item${n.cr ? ' note-cr' : ''}" data-nid="${escapeHtml(n.i)}">
-        <div class="note-text">${escapeHtml(n.t)}</div>
+        <div class="note-text">${formatNoteHTML(n.t)}</div>
         <div class="note-foot">
           <span class="note-meta" title="${escapeHtml(noteMetaText(n))}">${noteMetaHTML(n)}</span>
           ${canManageNote(n) ? `<button type="button" class="note-btn" data-act="edit" title="Editar nota" aria-label="Editar nota">✎</button>
@@ -134,11 +190,14 @@ function renderNotesCell(row) {
 
 function _snLogado() { return typeof sirUsuario === 'function' && !!sirUsuario() && !!_snUser(); }
 function _snInputHTML(value, withName) {
+  const txt = String(value || '');
   return `<div class="obs-input-wrap${withName ? ' with-name' : ''}">
-    <div class="obs-input-row">
-      <input type="text" class="obs-input" maxlength="300" placeholder="Digite a nota..." autocomplete="off" value="${escapeHtml(value || '')}">
-      <button class="btn-obs-confirm" title="Salvar">✓</button>
-      <button class="btn-obs-cancel" title="Cancelar">×</button>
+    <textarea class="obs-input obs-textarea" rows="3" maxlength="300" placeholder="Digite ou cole a nota (Enter quebra linha)..." autocomplete="off">${escapeHtml(txt)}</textarea>
+    <div class="obs-input-bar">
+      <span class="obs-hint">Enter: nova linha · Ctrl+Enter: salvar</span>
+      <span class="obs-count" aria-live="polite">${txt.length}/300</span>
+      <button type="button" class="btn-obs-cancel" title="Cancelar">Cancelar</button>
+      <button type="button" class="btn-obs-confirm" title="Salvar nota (Ctrl+Enter)">✓ Salvar</button>
     </div>
     ${withName && _snLogado() ? `<div class="note-who note-who-conta">Nota como <b>${escapeHtml(_snUser())}</b>
       <button type="button" class="note-who-alt" onclick="event.stopPropagation(); if (typeof abrirMeusDados === 'function') abrirMeusDados()" title="Escolher como quer ser chamado">alterar</button>
@@ -154,18 +213,33 @@ function _snOpenInput(container, value, onSave, onCancel, withName) {
   const wrap = container.querySelector('.obs-input-wrap:last-child');
   const inp = wrap.querySelector('.obs-input');
   const who = wrap.querySelector('.note-who-input');
+  const cnt = wrap.querySelector('.obs-count');
+  const fit = () => {
+    inp.style.height = 'auto';
+    inp.style.height = Math.min(220, Math.max(68, inp.scrollHeight)) + 'px';
+    if (cnt) cnt.textContent = `${inp.value.length}/300`;
+  };
   const save = () => {
-    const v = inp.value.trim();
+    const v = inp.value.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim();
     if (!v) return onCancel();
     const name = who ? who.value.trim().slice(0, 30) : '';
     if (who && name) { try { localStorage.setItem(LS_USER_NAME, name); } catch (e) { window._sirIgnora?.(e, 'shared-notes:161'); } }   /* vira o padrão da próxima */
     onSave(v, name);
   };
+  inp.addEventListener('input', fit);
   wrap.querySelector('.btn-obs-confirm').addEventListener('click', e => { e.stopPropagation(); save(); });
   wrap.querySelector('.btn-obs-cancel').addEventListener('click', e => { e.stopPropagation(); onCancel(); });
-  [inp, who].filter(Boolean).forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') onCancel(); }));
+  inp.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); save(); }
+    else if (e.key === 'Escape') onCancel();
+  });
+  if (who) who.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); save(); }
+    else if (e.key === 'Escape') onCancel();
+  });
   inp.focus();
-  if (value) inp.setSelectionRange(value.length, value.length);
+  fit();
+  if (value) inp.setSelectionRange(inp.value.length, inp.value.length);
 }
 
 /* ── Operações ── */

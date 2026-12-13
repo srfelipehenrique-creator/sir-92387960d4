@@ -80,6 +80,7 @@ function sirPode(acao) {
     tecnico:       ['dev'],                 /* coletor, servidor, chaves, versões */
     editarNotaOutro: ['dev', 'gerencia'],
     telefones:     ['dev', 'gerencia', 'gmaster', 'gestor'],
+    relatorioPdf:  ['dev', 'gerencia', 'gmaster', 'gestor'],
   };
   return !!(regras[acao] && regras[acao].includes(n));
 }
@@ -175,6 +176,7 @@ function sirAplicarNivel() {
   document.documentElement.dataset.papel = u ? u.nivel : '';
   _sirMenuConta();
   if (typeof renderHdrUser === 'function') renderHdrUser();
+  document.dispatchEvent(new CustomEvent('sir-nivel-aplicado', { detail: { nivel: u ? u.nivel : '' } }));
 }
 
 function _sirIniciais(nome) {
@@ -205,6 +207,7 @@ function _sirMenuConta() {
     return;
   }
   const nomeExib = sirNomeExibicao() || u.nome || '';
+  const maxR = (u && u.maxRedes) || (sirPode('relatorioPdf') ? 4 : 2);
   if (perfil) {
     perfil.hidden = false;
     perfil.innerHTML = `
@@ -213,7 +216,7 @@ function _sirMenuConta() {
         <span class="menu-perfil-nome">${escapeHtml(nomeExib)}</span>
         <div class="menu-perfil-meta">
           <span class="menu-conta-nivel nivel-${escapeHtml(u.nivel)}">${escapeHtml(SIR_NIVEIS[u.nivel] || u.nivel)}</span>
-          ${Array.isArray(u.ipsAtivos) ? `<span class="menu-conta-ips" title="Você pode ficar conectado em até 2 redes (IPs) ao mesmo tempo">${u.ipsAtivos.length || 1}/2 redes</span>` : ''}
+          ${Array.isArray(u.ipsAtivos) ? `<span class="menu-conta-ips" title="Você pode ficar conectado em até ${maxR} aparelhos/redes ao mesmo tempo">${u.ipsAtivos.length || 1}/${maxR} redes</span>` : ''}
         </div>
       </div>`;
   }
@@ -262,7 +265,8 @@ document.addEventListener('DOMContentLoaded', () => {
   try {
     if (sessionStorage.getItem('sir_aviso_ip')) {
       sessionStorage.removeItem('sir_aviso_ip');
-      setTimeout(() => typeof showActionToast === 'function' && showActionToast('Você pode ficar conectado em até 2 redes (IPs) ao mesmo tempo: a sessão mais antiga foi encerrada.', 'info'), 1500);
+      const maxR = (u && u.maxRedes) || (sirPode('relatorioPdf') ? 4 : 2);
+      setTimeout(() => typeof showActionToast === 'function' && showActionToast(`Você pode ficar conectado em até ${maxR} aparelhos/redes ao mesmo tempo: a sessão mais antiga foi encerrada.`, 'info'), 1500);
     }
     /* v214: autenticador trocado pelo gestor → códigos de recuperação antigos sem valor */
     if (sessionStorage.getItem('sir_aviso_recup')) {
