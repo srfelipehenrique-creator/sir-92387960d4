@@ -190,10 +190,9 @@ function toggleV2Tile(cf) {
 
 /* v69: só reúne os dados (props) e chama o componente (js/componentes/card-cf.js) */
 function _v2Tile(cf, ralV, recV, mine) {
-  const aberto = _v2OpenSet().has(cf);
   return SirUI.cardCF({
-    cf, nome: CF_NAMES[cf] || '', minha: !!mine, aberto,
-    resumoHTML: aberto ? _v2SumHTML(cf) : '',
+    cf, nome: CF_NAMES[cf] || '', minha: !!mine, aberto: false,
+    resumoHTML: '',
     ral: { valor: ralV, delta: _delta('ral', cf, ralV), titulo: _cfTitle('ral', cf) },
     rec: { valor: recV, delta: _delta('rec', cf, recV), titulo: _cfTitle('rec', cf) },
     qual: { valor: qualCount(cf), chave: QKEY + cf, titulo: listTitle('qual', cf) },
@@ -203,8 +202,14 @@ document.addEventListener('click', e => {
   if (!e.target.closest) return;
   const c = e.target.closest('#main-grid [data-v2copy], #nf-hero-kpis [data-v2copy]');
   if (c) { copyV2Summary(c.closest('[data-v2card]').dataset.cf, c); return; }
+  const hubBtn = e.target.closest('#main-grid [data-cf-hub], #nf-hero-kpis [data-cf-hub]');
+  if (hubBtn) { if (typeof openCfHub === 'function') openCfHub(hubBtn.dataset.cfHub); return; }
   const h = e.target.closest('#main-grid [data-v2toggle], #nf-hero-kpis [data-v2toggle]');
-  if (h) toggleV2Tile(h.closest('[data-v2card]').dataset.cf);
+  if (h) { toggleV2Tile(h.closest('[data-v2card]').dataset.cf); return; }
+  const tile = e.target.closest('#main-grid .v2-tile[data-v2card][data-cf]');
+  if (tile && !e.target.closest('button, a, input, select, .v2-cell, .v2-sum')) {
+    if (typeof openCfHub === 'function') openCfHub(tile.dataset.cf);
+  }
 });
 
 /* v69: só reúne os dados (props) e chama o componente (js/componentes/card-total.js) */
@@ -402,7 +407,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v230';
+const SIR_APP_VERSION = 'v234';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 

@@ -471,8 +471,13 @@
     if (_busy) return;
     _busy = true;
     const btn = opts.triggerBtn || null;
-    const prevBtnTxt = btn ? btn.textContent : '';
-    if (btn) { btn.disabled = true; btn.textContent = 'Gerando...'; }
+    const lblEl = btn ? btn.querySelector('span') : null;
+    const prevBtnTxt = btn ? (lblEl ? lblEl.textContent : btn.textContent) : '';
+    if (btn) {
+      btn.disabled = true;
+      if (lblEl) lblEl.textContent = 'Gerando...';
+      else btn.textContent = 'Gerando...';
+    }
 
     try {
       if (typeof pullSharedNotes === 'function' && typeof sharedNotesReady === 'function' && sharedNotesReady()) {
@@ -963,7 +968,9 @@
       _busy = false;
       if (btn) {
         btn.disabled = false;
-        btn.textContent = prevBtnTxt;
+        const lblEl2 = btn.querySelector('span');
+        if (lblEl2) lblEl2.textContent = prevBtnTxt;
+        else btn.textContent = prevBtnTxt;
       }
     }
   }
@@ -983,14 +990,14 @@
   }
 
   /* ── API Pública ── */
-  function exportarPdfCF(btn) {
+  function exportarPdfCF(btn, baseOverride) {
     if (!_podePdf()) {
       _notify('Relatório em PDF disponível apenas de Gestor para cima', 'error');
       return null;
     }
     const key = _currentKey();
-    const base = typeof listBase === 'function' ? listBase(key) : String(key || 'ALL');
-    const isHfc = typeof isHfcKey === 'function' && isHfcKey(key);
+    const base = baseOverride ? String(baseOverride) : (typeof listBase === 'function' ? listBase(key) : String(key || 'ALL'));
+    const isHfc = !baseOverride && typeof isHfcKey === 'function' && isHfcKey(key);
     return _generateReport({
       base,
       kinds: isHfc ? ['ral', 'rec', 'qual', 'hfc'] : ['ral', 'rec', 'qual'],
