@@ -58,11 +58,28 @@
   const justNome = k => (justLista().find(x => x.k === k) || {}).nome || '';
   const min = h => { const m = /^(\d\d):(\d\d)$/.exec(h || ''); return m ? +m[1] * 60 + +m[2] : null; };
   const dur = (a, b) => { const x = min(a), y = min(b); if (x === null || y === null) return 0; return ((y - x) + 1440) % 1440 || 1440; };
-  function horario(cel) {
+  function horario(cel, tec) {
     if (!cel || !TIPO[cel.c] || !TIPO[cel.c].trab) return null;
     const p = TURNO_PADRAO[cel.c] || {};
-    const h = { hi: cel.hi || p.hi || '', hf: cel.hf || p.hf || '', ai: cel.ai || p.ai || '', af: cel.af || p.af || '' };
-    h.proprio = !!(cel.hi || cel.hf);
+    const temTec = !!(tec && tec.hi && tec.hf);
+    const temCel = !!(cel.hi || cel.hf);
+    let h;
+    if (temCel) {
+      const base = temTec ? tec : p;
+      const semAlmCel = !!(cel.hi && cel.hf);
+      h = {
+        hi: cel.hi || base.hi || '',
+        hf: cel.hf || base.hf || '',
+        ai: cel.ai || (semAlmCel ? '' : (base.ai || '')),
+        af: cel.af || (semAlmCel ? '' : (base.af || '')),
+        proprio: true,
+        fixo: false
+      };
+    } else if (temTec) {
+      h = { hi: tec.hi, hf: tec.hf, ai: tec.ai || '', af: tec.af || '', proprio: false, fixo: true };
+    } else {
+      h = { hi: p.hi || '', hf: p.hf || '', ai: p.ai || '', af: p.af || '', proprio: false, fixo: false };
+    }
     h.min = h.hi && h.hf ? dur(h.hi, h.hf) - (h.ai && h.af ? dur(h.ai, h.af) : 0) : 0;
     return h;
   }
@@ -371,7 +388,7 @@
       if (!tp) return;
       if (tp.trab) {
         if (!trabPorTipo.has(tp.c)) trabPorTipo.set(tp.c, []);
-        trabPorTipo.get(tp.c).push({ t, cel, h: horario(cel) });
+        trabPorTipo.get(tp.c).push({ t, cel, h: horario(cel, t) });
       } else aus.push({ t, cel, tp });
     });
     const linhas = [`*ESCALA SIR · ${dataFmt}*`];
@@ -731,7 +748,7 @@
         for (let d = 1; d <= nd; d++) {
           const cel = row[d], tp = cel && TIPO[cel.c], w = semana(d);
           if (tp && tp.trab) trab++;
-          const hr = horario(cel), jn = cel && cel.j ? justNome(cel.j) : '';
+          const hr = horario(cel, t), jn = cel && cel.j ? justNome(cel.j) : '';
           if (hr) minTot += hr.min;
           const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? ` · auxiliar ${cel.ax}` : ''}${cel.ob ? ` · ${cel.ob}` : ''}` : `${d}: sem marcação`;
           tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}</td>`;
@@ -739,6 +756,7 @@
         const subPartes = [];
         if (E.agrupar !== 'cf' && E.agrupar !== 'gestor') subPartes.push(`<em>${esc(t.cf)}</em>`);
         if (E.agrupar !== 'gestor' && gn) subPartes.push(`<span class="esc-tec-gestor">${esc(gn)}</span>`);
+        if (t.hi && t.hf) subPartes.push(`<span class="esc-tec-hor" title="Horário fixo">${esc(t.hi)}–${esc(t.hf)}</span>`);
         subPartes.push(t.aux ? '↳ ' + esc(t.aux) : '<i>sem auxiliar</i>');
         corpo += `<tr>
           <th scope="row" class="esc-nome">
@@ -764,7 +782,7 @@
     const trab = [], aus = [], sem = [];
     lista.forEach(t => {
       const cel = celEm(t.id, E.ano, E.mes, E.dia), tp = cel && TIPO[cel.c];
-      if (!tp) sem.push(t); else if (tp.trab) trab.push({ t, cel, h: horario(cel) }); else aus.push({ t, cel });
+      if (!tp) sem.push(t); else if (tp.trab) trab.push({ t, cel, h: horario(cel, t) }); else aus.push({ t, cel });
     });
     trab.sort((a, b) => (min(a.h.hi) ?? 0) - (min(b.h.hi) ?? 0) || a.t.nome.localeCompare(b.t.nome, 'pt-BR'));
     const totMin = trab.reduce((a, x) => a + x.h.min, 0);
@@ -894,7 +912,7 @@
       lista.forEach(t => {
         const cel = celEm(t.id, a, m, d), tp = cel && TIPO[cel.c];
         if (!tp) return;
-        (tp.trab ? trab : aus).push({ t, cel, h: horario(cel) });
+        (tp.trab ? trab : aus).push({ t, cel, h: horario(cel, t) });
       });
       trab.sort((x, y) => (min(x.h.hi) ?? 0) - (min(y.h.hi) ?? 0) || x.t.nome.localeCompare(y.t.nome, 'pt-BR'));
       const card = ({ t, cel, h }) => {
@@ -1030,7 +1048,8 @@
     const gNomeInit = t ? gestorNome(t) : ((uAtual && (uAtual.chamado || uAtual.nome)) || '');
     const gOpt = opcoesSelectGestor(cfAtual, gEmailInit, gNomeInit, { permitirOutro: true });
     const campo = (rot, nome, val, extra) => `<label class="esc-campo"><span>${rot}</span><input name="${nome}" value="${esc(val || '')}" ${ed ? '' : 'disabled'} ${extra || ''}></label>`;
-    dlg.innerHTML = `<form class="esc-dlg" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
+    const campHora = (rot, nome, val) => `<label class="esc-campo"><span>${rot}</span><input type="time" name="${nome}" value="${esc(val || '')}" ${ed ? '' : 'disabled'}></label>`;
+    dlg.innerHTML = `<form class="esc-dlg esc-dlg-tec" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
       <h3 id="esc-dlg-t">${t ? (ed ? 'Editar técnico' : 'Técnico') : 'Novo técnico'}</h3>
       <fieldset class="esc-fs"><legend>Técnico</legend>
         ${campo('Nome', 'nome', t && t.nome, 'required maxlength="60" autocomplete="off"')}
@@ -1042,20 +1061,69 @@
         <label class="esc-campo esc-gestor-outro" hidden><span>Nome do gestor (avulso)</span><input name="gestorOutro" maxlength="60" autocomplete="off" placeholder="Digite o nome do gestor"></label>
         <div class="esc-2col">${campo('Matrícula', 'mat', t && t.mat, 'maxlength="20"')}${campo('Telefone', 'tel', t && t.tel, 'maxlength="20" inputmode="tel"')}</div>
       </fieldset>
+      <fieldset class="esc-fs esc-fs-horario"><legend>Horário fixo do técnico</legend>
+        <div class="esc-4col">
+          ${campHora('Início', 'hi', t && t.hi)}
+          ${campHora('Almoço de', 'ai', t && t.ai)}
+          ${campHora('Almoço até', 'af', t && t.af)}
+          ${campHora('Fim', 'hf', t && t.hf)}
+        </div>
+        <div class="esc-fs-rod">
+          <p class="esc-dica" id="esc-tec-horas-txt" aria-live="polite"></p>
+          ${ed ? `<button type="button" class="esc-mini-clear" data-a="limpar-horario" title="Excluir horário fixo (volta ao padrão do turno)">Limpar horário</button>` : ''}
+        </div>
+      </fieldset>
       <fieldset class="esc-fs"><legend>Auxiliar imediato</legend>
         ${campo('Nome do auxiliar', 'aux', t && t.aux, 'maxlength="60" autocomplete="off"')}
         ${campo('Telefone do auxiliar', 'auxTel', t && t.auxTel, 'maxlength="20" inputmode="tel"')}
-        <p class="esc-dica">O auxiliar acompanha os dias do técnico. Para trocar só num dia, clique no dia na visão Mês.</p>
+        <div class="esc-fs-rod">
+          <p class="esc-dica">O auxiliar acompanha os dias do técnico. Para trocar só num dia, clique no dia na visão Mês.</p>
+          ${ed ? `<button type="button" class="esc-mini-clear" data-a="limpar-aux" title="Remover auxiliar deste técnico">Remover auxiliar</button>` : ''}
+        </div>
       </fieldset>
       ${t && t.by ? `<p class="esc-dica">Última alteração: ${esc(t.by)}${t.at ? ' · ' + new Date(t.at).toLocaleDateString('pt-BR') : ''}</p>` : ''}
       <div class="esc-dlg-acoes">
-        ${t && ed ? `<button type="button" class="esc-perigo" data-a="remover">Tirar da escala</button>` : ''}
+        ${t && ed ? `<button type="button" class="esc-perigo" data-a="remover" title="Inativar técnico mantendo os dias já marcados">Tirar da escala</button><button type="button" class="esc-perigo esc-excluir" data-a="excluir" title="Excluir definitivamente o técnico e suas marcações">Excluir técnico</button>` : ''}
         <span class="esc-pal-esp"></span>
         <button type="button" data-a="cancelar">${ed ? 'Cancelar' : 'Fechar'}</button>
         ${ed ? `<button type="submit" class="esc-ok">Salvar</button>` : ''}
       </div></form>`;
     const formEl = dlg.querySelector('form');
     const selCf = formEl.cf, selG = formEl.gestorSel, wrapOutro = formEl.querySelector('.esc-gestor-outro');
+    const txtHorTec = formEl.querySelector('#esc-tec-horas-txt');
+    const btnLimparHor = formEl.querySelector('[data-a="limpar-horario"]');
+    const btnLimparAux = formEl.querySelector('[data-a="limpar-aux"]');
+    const atualizarHorarioTec = () => {
+      const p = TURNO_PADRAO[formEl.turno ? formEl.turno.value : ''] || {};
+      ['hi', 'ai', 'af', 'hf'].forEach(k => { if (formEl[k]) formEl[k].placeholder = p[k] || ''; });
+      const hi = formEl.hi ? formEl.hi.value : '', hf = formEl.hf ? formEl.hf.value : '';
+      const ai = formEl.ai ? formEl.ai.value : '', af = formEl.af ? formEl.af.value : '';
+      if (btnLimparHor) btnLimparHor.disabled = !(hi || hf || ai || af);
+      if (!txtHorTec) return;
+      if (hi && hf) {
+        const mTot = dur(hi, hf) - (ai && af ? dur(ai, af) : 0);
+        txtHorTec.textContent = `Horário fixo: ${hi}–${hf} (${fmtH(mTot)}/dia)${min(hf) <= min(hi) ? ' · termina no dia seguinte' : ''} · vale para este mês e os próximos, salvo edição no dia.`;
+      } else if (hi || hf || ai || af) {
+        txtHorTec.textContent = 'Preencha início e fim (ou clique em Limpar horário para usar o padrão do turno).';
+      } else {
+        txtHorTec.textContent = 'Sem horário fixo: usa o padrão do turno em todos os meses (salvo edição no dia).';
+      }
+    };
+    const atualizarAuxBtn = () => {
+      if (!btnLimparAux) return;
+      const a1 = formEl.aux ? formEl.aux.value.trim() : '';
+      const a2 = formEl.auxTel ? formEl.auxTel.value.trim() : '';
+      btnLimparAux.disabled = !(a1 || a2);
+    };
+    ['hi', 'ai', 'af', 'hf'].forEach(k => {
+      if (formEl[k]) formEl[k].addEventListener('input', atualizarHorarioTec);
+    });
+    if (formEl.turno) formEl.turno.addEventListener('change', atualizarHorarioTec);
+    ['aux', 'auxTel'].forEach(k => {
+      if (formEl[k]) formEl[k].addEventListener('input', atualizarAuxBtn);
+    });
+    atualizarHorarioTec();
+    atualizarAuxBtn();
     if (selG && wrapOutro) {
       selG.addEventListener('change', () => {
         wrapOutro.hidden = selG.value !== '__outro';
@@ -1071,15 +1139,34 @@
       });
     }
     abrirDialogo(dlg, async (form, acao) => {
+      if (acao === 'limpar-horario') {
+        ['hi', 'ai', 'af', 'hf'].forEach(k => { if (form[k]) form[k].value = ''; });
+        atualizarHorarioTec();
+        toast('Horário fixo limpo — clique em Salvar para confirmar', 'info');
+        return false;
+      }
+      if (acao === 'limpar-aux') {
+        if (form.aux) form.aux.value = '';
+        if (form.auxTel) form.auxTel.value = '';
+        atualizarAuxBtn();
+        toast('Auxiliar removido — clique em Salvar para confirmar', 'info');
+        return false;
+      }
       if (acao === 'remover') {
         if (!confirm(`Tirar ${t.nome} da escala? Os dias já marcados ficam guardados.`)) return false;
         const ok = await salvarTec({ ...t, ativo: false });
         if (ok && typeof onSaved === 'function') onSaved();
         return ok;
       }
+      if (acao === 'excluir') {
+        if (!confirm(`Excluir definitivamente ${t.nome}?\n\nIsso apagará o cadastro do técnico, seu auxiliar e todas as marcações da escala em todos os meses. Esta ação não pode ser desfeita.`)) return false;
+        const ok = await excluirTec(t.id);
+        if (ok && typeof onSaved === 'function') onSaved();
+        return ok;
+      }
       const f = new FormData(form);
       const dados = { id: t ? t.id : '', ativo: true };
-      ['nome', 'cf', 'turno', 'mat', 'tel', 'aux', 'auxTel'].forEach(k => dados[k] = String(f.get(k) || '').trim());
+      ['nome', 'cf', 'turno', 'mat', 'tel', 'aux', 'auxTel', 'hi', 'hf', 'ai', 'af'].forEach(k => dados[k] = String(f.get(k) || '').trim());
       if (!dados.nome) {
         form.nome.setAttribute('aria-invalid', 'true');
         let m = form.querySelector('.esc-erro-msg');
@@ -1087,6 +1174,21 @@
         m.textContent = 'Informe o nome do técnico.';
         form.nome.setAttribute('aria-describedby', 'esc-erro-nome');
         form.nome.focus(); return false;
+      }
+      if ((dados.hi && !dados.hf) || (!dados.hi && dados.hf)) {
+        toast('Informe início e fim do horário fixo (ou clique em Limpar horário).', 'error');
+        (!dados.hi ? form.hi : form.hf).focus();
+        return false;
+      }
+      if ((dados.ai && !dados.af) || (!dados.ai && dados.af)) {
+        toast('Informe início e fim do almoço completo (ou deixe ambos vazios).', 'error');
+        (!dados.ai ? form.ai : form.af).focus();
+        return false;
+      }
+      if ((dados.ai || dados.af) && (!dados.hi || !dados.hf)) {
+        toast('Informe início e fim do expediente junto com o intervalo de almoço.', 'error');
+        form.hi.focus();
+        return false;
       }
       const gSel = String(f.get('gestorSel') || '');
       const gRes = resolverGestorDeChave(gSel, f.get('gestorOutro'));
@@ -1109,6 +1211,32 @@
       E.tec[j.id] = j.tec; E.rev = j.rev || E.rev;
       setStatus('Salvo'); desenhar(); return true;
     } catch (e) { setStatus('Não foi salvo — tente de novo'); toast(msgErro(e), 'error'); return false; }
+  }
+  async function excluirTec(id) {
+    setStatus('Excluindo…');
+    try {
+      const j = await api('tec-excluir', { id });
+      if (j && j.tec) E.tec = j.tec;
+      delete E.tec[id];
+      E.rev = (j && j.rev) || E.rev;
+      Object.keys(E.cache).forEach(k => { if (E.cache[k]) delete E.cache[k][id]; });
+      E.pend.forEach((v, k) => { if (v && v.item && v.item.id === id) E.pend.delete(k); });
+      setTurnoTec(id, '');
+      const favs = escFavLoad();
+      if (favs.includes(id)) {
+        const novosFavs = favs.filter(x => x !== id);
+        escFavSave(novosFavs);
+        if (E.filtro === 'favs' && !novosFavs.length) E.filtro = 'todas';
+      }
+      setStatus('Excluído');
+      desenhar();
+      toast('Técnico excluído definitivamente', 'success');
+      return true;
+    } catch (e) {
+      setStatus('Não foi salvo — tente de novo');
+      toast(msgErro(e), 'error');
+      return false;
+    }
   }
 
   /* ── Gestão de equipes por Gestor + Transferência rápida (férias / substituição) ── */
@@ -1295,7 +1423,7 @@
             </label>
             <div class="esc-eq-rows">${ts.map(t => {
               const gn = gestorNome(t), tr = getTurnoTec(t.id);
-              const meta = [t.mat ? 'Mat. ' + t.mat : '', t.aux ? 'Aux: ' + t.aux : ''].filter(Boolean).join(' · ');
+              const meta = [t.mat ? 'Mat. ' + t.mat : '', (t.hi && t.hf) ? 'Fixo ' + t.hi + '–' + t.hf : '', t.aux ? 'Aux: ' + t.aux : ''].filter(Boolean).join(' · ');
               return `<div class="esc-eq-row">
                 <label class="esc-eq-chk"><input type="checkbox" data-eq-id="${esc(t.id)}" ${S.selIds.has(t.id) ? 'checked' : ''}>
                   <span class="esc-eq-nome"><b>${esc(t.nome)}</b>${tr ? `<i class="esc-badge-turno esc-c-${tr}">${tr}</i>` : ''}${meta ? `<small>${esc(meta)}</small>` : ''}</span>
@@ -1437,7 +1565,10 @@
           <label class="esc-campo"><span>Almoço até</span><input type="time" name="af" value="${hv('af')}"></label>
           <label class="esc-campo"><span>Fim</span><input type="time" name="hf" value="${hv('hf')}"></label>
         </div>
-        <p class="esc-dica" id="esc-horas-txt" aria-live="polite"></p>
+        <div class="esc-fs-rod">
+          <p class="esc-dica" id="esc-horas-txt" aria-live="polite"></p>
+          <button type="button" class="esc-mini-clear" data-a="limpar-dia-hor" hidden>Voltar ao ${t.hi && t.hf ? 'horário fixo' : 'padrão do turno'}</button>
+        </div>
       </fieldset>
       <div class="esc-2col">
         <label class="esc-campo"><span>Justificativa</span><select name="j">${opJust}</select></label>
@@ -1453,17 +1584,23 @@
       <div class="esc-dlg-acoes"><span class="esc-pal-esp"></span>
         <button type="button" data-a="cancelar">Cancelar</button><button type="submit" class="esc-ok">Salvar</button></div></form>`;
     const form = dlg.querySelector('form');
-    /* campos de horário só para dias de trabalho; o padrão do turno aparece como sugestão */
+    const btnLimparDiaHor = form.querySelector('[data-a="limpar-dia-hor"]');
+    /* campos de horário só para dias de trabalho; o fixo do técnico (ou padrão do turno) aparece como sugestão */
     const atualizar = () => {
       const c = (form.querySelector('input[name=c]:checked') || {}).value || '';
       const trab = !!(TIPO[c] && TIPO[c].trab), p = TURNO_PADRAO[c] || {};
+      const temFixo = !!(t.hi && t.hf), baseH = temFixo ? t : p;
       form.querySelector('.esc-horas').hidden = !trab;
       form.querySelector('.esc-campo-ax').hidden = !trab;
-      ['hi', 'hf', 'ai', 'af'].forEach(f => { form[f].placeholder = p[f] || ''; });
+      ['hi', 'hf', 'ai', 'af'].forEach(f => { form[f].placeholder = baseH[f] || ''; });
+      if (btnLimparDiaHor) btnLimparDiaHor.hidden = !(form.hi.value || form.hf.value || form.ai.value || form.af.value);
       if (trab) {
-        const h = horario({ c, hi: form.hi.value, hf: form.hf.value, ai: form.ai.value, af: form.af.value });
+        const h = horario({ c, hi: form.hi.value, hf: form.hf.value, ai: form.ai.value, af: form.af.value }, t);
+        const origTxt = (form.hi.value || form.hf.value)
+          ? ' (editado só neste dia)'
+          : (temFixo ? ' (horário fixo do técnico)' : ' (horário padrão do turno)');
         form.querySelector('#esc-horas-txt').textContent = h && h.min
-          ? `Horas trabalhadas: ${fmtH(h.min)}${form.hi.value || form.hf.value ? '' : ' (horário padrão do turno)'}${min(h.hf) <= min(h.hi) ? ' · termina no dia seguinte' : ''}`
+          ? `Horas trabalhadas: ${fmtH(h.min)}${origTxt}${min(h.hf) <= min(h.hi) ? ' · termina no dia seguinte' : ''}`
           : 'Preencha início e fim.';
       }
     };
@@ -1475,6 +1612,11 @@
     form.addEventListener('input', atualizar);
     atualizar();
     abrirDialogo(dlg, async (fm, acao) => {
+      if (acao === 'limpar-dia-hor') {
+        ['hi', 'ai', 'af', 'hf'].forEach(k => { if (fm[k]) fm[k].value = ''; });
+        atualizar();
+        return false;
+      }
       if (acao === 'addjust') {
         const nome = fm.jnova.value.trim();
         if (!nome) { fm.jnova.focus(); return false; }
@@ -1493,7 +1635,7 @@
       const campos = { c, j, ob: String(f.get('ob') || '').trim() };
       if (trab) {
         ['hi', 'hf', 'ai', 'af'].forEach(k => campos[k] = String(f.get(k) || ''));
-        if ((campos.hi && !campos.hf) || (!campos.hi && campos.hf)) { toast('Informe início e fim (ou deixe os dois vazios para o horário do turno)', 'error'); fm.hi.focus(); return false; }
+        if ((campos.hi && !campos.hf) || (!campos.hi && campos.hf)) { toast('Informe início e fim (ou deixe os dois vazios para usar o horário fixo/padrão)', 'error'); fm.hi.focus(); return false; }
         if ((campos.ai && !campos.af) || (!campos.ai && campos.af)) { toast('Informe o almoço completo (de / até) ou deixe vazio', 'error'); fm.ai.focus(); return false; }
         campos.ax = String(f.get('ax') || '').trim();
       }
@@ -1657,17 +1799,20 @@
         const trab = !!(TIPO[turnoSel] && TIPO[turnoSel].trab);
         const campos = { c: turnoSel };
         if (trab) {
-          const v = {};
+          const v = {}, p = TURNO_PADRAO[turnoSel] || {};
           ['hi', 'ai', 'af', 'hf'].forEach(f => { const el = ov.querySelector(`#pm-${f}`); v[f] = el ? el.value : ''; });
           const temHorario = v.hi || v.hf || v.ai || v.af;
           if (temHorario) {
             if (!v.hi || !v.hf) { toast('Informe o início e o fim do turno', 'aviso'); return; }
             if ((v.ai && !v.af) || (!v.ai && v.af)) { toast('Informe início e fim do almoço', 'aviso'); return; }
           }
-          if (v.hi) campos.hi = v.hi;
-          if (v.hf) campos.hf = v.hf;
-          if (v.ai) campos.ai = v.ai;
-          if (v.af) campos.af = v.af;
+          const mudouPadrao = v.hi !== (p.hi || '') || v.hf !== (p.hf || '') || v.ai !== (p.ai || '') || v.af !== (p.af || '');
+          if (temHorario && mudouPadrao) {
+            if (v.hi) campos.hi = v.hi;
+            if (v.hf) campos.hf = v.hf;
+            if (v.ai) campos.ai = v.ai;
+            if (v.af) campos.af = v.af;
+          }
         }
         const comCiclo = trab && cicloSel !== 'todos';
         const marcarFolga = comCiclo && fChk && fChk.checked;
@@ -1871,9 +2016,9 @@
   function desenharTotais() {
     document.querySelectorAll('#escala-modal .esc-tabela tbody tr:not(.esc-grupo)').forEach(tr => {
       const tot = tr.querySelector('.esc-tot'), cel = tr.querySelector('.esc-cel'); if (!tot || !cel) return;
-      const row = E.dias[cel.dataset.id] || {};
+      const row = E.dias[cel.dataset.id] || {}, tecRow = E.tec[cel.dataset.id];
       const vals = Object.values(row), n = vals.filter(c => TIPO[c.c] && TIPO[c.c].trab).length;
-      const mins = vals.reduce((acc, c) => acc + ((horario(c) || {}).min || 0), 0);
+      const mins = vals.reduce((acc, c) => acc + ((horario(c, tecRow) || {}).min || 0), 0);
       tot.innerHTML = `${n}<small class="esc-tot-h">${fmtH(mins)}</small>`;
     });
     const ov = document.getElementById('escala-modal');

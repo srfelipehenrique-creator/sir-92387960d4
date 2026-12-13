@@ -423,10 +423,34 @@ export class NotesStore {
       const turnoVal = t.turno !== undefined ? (['M', 'T', 'N', 'P'].includes(String(t.turno).toUpperCase()) ? String(t.turno).toUpperCase() : '') : (antTec.turno || '');
       const gestorVal = t.gestor !== undefined ? txt(t.gestor, 60) : (antTec.gestor || '');
       const gestorEmailVal = t.gestorEmail !== undefined ? txt(t.gestorEmail, 120).toLowerCase() : (antTec.gestorEmail || '');
+      const hiVal = t.hi !== undefined ? hora(t.hi) : (antTec.hi || '');
+      const hfVal = t.hf !== undefined ? hora(t.hf) : (antTec.hf || '');
+      const temHorFixo = !!(hiVal && hfVal);
+      const aiRaw = t.ai !== undefined ? hora(t.ai) : (antTec.ai || '');
+      const afRaw = t.af !== undefined ? hora(t.af) : (antTec.af || '');
+      const temAlmFixo = temHorFixo && !!(aiRaw && afRaw);
       tecs[id] = { id, nome, cf, mat: txt(t.mat, 20), tel: txt(t.tel, 20), aux: txt(t.aux, 60), auxTel: txt(t.auxTel, 20),
-                   turno: turnoVal, gestor: gestorVal, gestorEmail: gestorEmailVal, ativo: t.ativo !== false, at: Date.now(), by: txt(u.nome, 60) };
+                   turno: turnoVal, gestor: gestorVal, gestorEmail: gestorEmailVal,
+                   hi: temHorFixo ? hiVal : '', hf: temHorFixo ? hfVal : '',
+                   ai: temAlmFixo ? aiRaw : '', af: temAlmFixo ? afRaw : '',
+                   ativo: t.ativo !== false, at: Date.now(), by: txt(u.nome, 60) };
       await st.put('esc:tec', tecs);
       return jsonPlain({ ok: true, id, tec: tecs[id], rev: await novaRev() }, 200);
+    }
+    if (b.op === 'tec-excluir') {
+      const id = txt(b.id, 24);
+      if (!id || !Object.hasOwn(tecs, id)) return err('tec', 404);
+      if (!pode(tecs[id].cf)) return err('area', 403);
+      delete tecs[id];
+      await st.put('esc:tec', tecs);
+      const mesesMap = await st.list({ prefix: 'esc:m:' });
+      for (const [k, m] of mesesMap.entries()) {
+        if (m && Object.hasOwn(m, id)) {
+          delete m[id];
+          await st.put(k, m);
+        }
+      }
+      return jsonPlain({ ok: true, id, tec: tecs, rev: await novaRev() }, 200);
     }
     if (b.op === 'tec-gestor') {
       const novoGestor = txt(b.gestor, 60);
@@ -1521,7 +1545,7 @@ export default {
       const sess = await usuarioDaSessao(env, String(body.key || '').trim());
       if (!sess) return json({ error: 'sessao' }, 401, h);
       if (!['gestor', 'gmaster', 'gerencia', 'dev'].includes(sess.nivel)) return json({ error: 'nivel' }, 403, h);
-      const pl = { op: body.op, mes: body.mes, ano: body.ano, tec: body.tec, itens: body.itens, nome: body.nome, apagar: body.apagar,
+      const pl = { op: body.op, id: body.id, mes: body.mes, ano: body.ano, tec: body.tec, itens: body.itens, nome: body.nome, apagar: body.apagar,
         ids: body.ids, gestor: body.gestor, gestorEmail: body.gestorEmail, deGestor: body.deGestor, deGestorEmail: body.deGestorEmail, deSemGestor: body.deSemGestor, cf: body.cf,
         _u: { tudo: sess.nivel === 'dev' || sess.nivel === 'gerencia', areas: (sess.areas || []).map(String), nome: sess.chamado || sess.nome } };
       const querGestores = body.op === 'get' || body.op === 'ano';
