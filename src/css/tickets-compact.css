@@ -10,6 +10,7 @@
    ══════════════════════════════════════════════════════════════ */
 :root {
   --ti-clipboard: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='2' width='8' height='4' rx='1'/%3E%3Cpath d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/%3E%3C/svg%3E");
+  --ti-pdf: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z'/%3E%3Cpolyline points='14 2 14 8 20 8'/%3E%3Cpath d='M8 13h8M8 17h5'/%3E%3C/svg%3E");
   --tk-tab-ral: #ef5350; --tk-tab-rec: #f59e0b; --tk-tab-qual: #a78bfa;
 }
 
@@ -28,8 +29,10 @@
 #modal-overlay #btn-modal-copy-sel { order: 2; }
 #modal-overlay #btn-modal-copy-all { order: 3; }
 #modal-overlay #btn-modal-assoc    { order: 4; }
-#modal-overlay #btn-modal-csv      { order: 5; }
-#modal-overlay .modal-close-btn    { order: 6; width: 40px; height: 40px; margin: 0; }
+#modal-overlay #btn-modal-pdf-all  { order: 5; }
+#modal-overlay #btn-modal-manual   { order: 6; }
+#modal-overlay #btn-modal-csv      { order: 7; }
+#modal-overlay .modal-close-btn    { order: 8; width: 40px; height: 40px; margin: 0; }
 
 #modal-overlay .modal-tools > .modal-csv-btn {
   flex: none; height: 40px; min-height: 40px; padding: 0 12px; border-radius: 10px;
@@ -112,3 +115,68 @@
 [data-mode="light"] #modal-overlay #btn-modal-assoc { color: var(--tk-blue-2) !important; background: rgba(59,114,240,.12) !important; }
 [data-mode="light"] #modal-overlay #btn-modal-copy-all::before { color: #15803d; }
 [data-mode="light"] { --tk-tab-ral: #dc2626; --tk-tab-rec: #b45309; --tk-tab-qual: #7c3aed; }
+
+/* ── v225: Botões de Relatório Executivo PDF (unificado no topo + individual por tela) ── */
+#modal-overlay #btn-modal-pdf-all {
+  background: rgba(229, 9, 20, .18) !important;
+  border-color: rgba(248, 113, 113, .42) !important;
+  color: #fecaca !important;
+  gap: 7px; font-size: 12.5px;
+}
+#modal-overlay #btn-modal-pdf-all::before { --ti: var(--ti-pdf); width: 17px; height: 17px; }
+#modal-overlay #btn-modal-pdf-all:hover { background: rgba(229, 9, 20, .30) !important; color: #fff !important; }
+#modal-overlay #btn-modal-pdf-all:disabled { opacity: .6; cursor: progress; }
+[data-mode="light"] #modal-overlay #btn-modal-pdf-all {
+  background: rgba(220, 38, 38, .10) !important;
+  border-color: rgba(220, 38, 38, .35) !important;
+  color: #b91c1c !important;
+}
+[data-mode="light"] #modal-overlay #btn-modal-pdf-all:hover {
+  background: rgba(220, 38, 38, .18) !important; color: #991b1b !important;
+}
+
+#modal-filter-bar .btn-modal-pdf-tab {
+  flex: none; min-height: 42px; padding: 0 13px; border-radius: var(--tk-r);
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  border: 1px solid rgba(248, 113, 113, .38);
+  background: rgba(239, 68, 68, .14); color: #fecaca;
+  transition: background-color .15s ease, border-color .15s ease, transform .12s ease;
+}
+#modal-filter-bar .btn-modal-pdf-tab::before {
+  content: ''; display: inline-block; flex: none; width: 16px; height: 16px;
+  background: currentColor; -webkit-mask: var(--ti-pdf) center / contain no-repeat; mask: var(--ti-pdf) center / contain no-repeat;
+}
+#modal-filter-bar .btn-modal-pdf-tab[data-pdf-kind="rec"]  { background: rgba(245, 158, 11, .16); border-color: rgba(251, 191, 36, .42); color: #fde68a; }
+#modal-filter-bar .btn-modal-pdf-tab[data-pdf-kind="qual"] { background: rgba(139, 92, 246, .18); border-color: rgba(167, 139, 250, .45); color: #ddd6fe; }
+#modal-filter-bar .btn-modal-pdf-tab[data-pdf-kind="hfc"]  { background: rgba(20, 184, 166, .16); border-color: rgba(45, 212, 191, .42); color: #99f6e4; }
+#modal-filter-bar .btn-modal-pdf-tab:hover { filter: brightness(1.12); }
+#modal-filter-bar .btn-modal-pdf-tab:disabled { opacity: .6; cursor: progress; }
+
+[data-mode="light"] #modal-filter-bar .btn-modal-pdf-tab              { background: rgba(220, 38, 38, .10); border-color: rgba(220, 38, 38, .34); color: #b91c1c; }
+[data-mode="light"] #modal-filter-bar .btn-modal-pdf-tab[data-pdf-kind="rec"]  { background: rgba(180, 83, 9, .10);  border-color: rgba(180, 83, 9, .34);  color: #92400e; }
+[data-mode="light"] #modal-filter-bar .btn-modal-pdf-tab[data-pdf-kind="qual"] { background: rgba(109, 40, 217, .10); border-color: rgba(109, 40, 217, .34); color: #6d28d9; }
+[data-mode="light"] #modal-filter-bar .btn-modal-pdf-tab[data-pdf-kind="hfc"]  { background: rgba(15, 118, 110, .10); border-color: rgba(15, 118, 110, .34); color: #0f766e; }
+
+.ql-pdf-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 38px; padding: 0 13px; border-radius: 10px;
+  font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  background: rgba(139, 92, 246, .18); border: 1px solid rgba(167, 139, 250, .45); color: #ddd6fe;
+}
+.ql-pdf-btn::before {
+  content: ''; display: inline-block; flex: none; width: 16px; height: 16px;
+  background: currentColor; -webkit-mask: var(--ti-pdf) center / contain no-repeat; mask: var(--ti-pdf) center / contain no-repeat;
+}
+.ql-pdf-btn:hover { background: rgba(139, 92, 246, .30); color: #fff; }
+.ql-pdf-btn:disabled { opacity: .6; cursor: progress; }
+[data-mode="light"] .ql-pdf-btn {
+  background: rgba(109, 40, 217, .10); border-color: rgba(109, 40, 217, .34); color: #6d28d9;
+}
+
+@media (max-width: 640px) {
+  #modal-overlay #btn-modal-pdf-all { width: 40px; min-width: 40px; padding: 0 !important; gap: 0; font-size: 0 !important; }
+  #modal-overlay #btn-modal-pdf-all::before { width: 20px; height: 20px; }
+  #modal-filter-bar .btn-modal-pdf-tab { order: 4; min-height: 44px; padding: 0 12px; font-size: 12px; }
+  .ql-pdf-btn { min-height: 40px; padding: 0 10px; font-size: 12px; }
+}
