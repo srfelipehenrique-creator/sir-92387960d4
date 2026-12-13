@@ -271,6 +271,11 @@ async function novosCodigosRecup(u) {
 function podeResetar2fa(quem, alvo) {
   return statusDe(alvo) === 'ativo' && !!alvo.totpAtivo && RANK[quem.nivel] >= RANK.gmaster && podeRestringir(quem, alvo);
 }
+/* v229 — Gerência ou Desenvolvedor acima da pessoa (não banida) pode zerar o cadastro para recadastro */
+function podeZerarCadastro(quem, alvo) {
+  return !!alvo && alvo.email !== quem.email && statusDe(alvo) !== 'banido'
+    && RANK[quem.nivel] >= RANK.gerencia && acima(quem, alvo);
+}
 const restrito2fa = u => !!u.restrito2fa && now() - u.restrito2fa < RESTRITO_MS;
 /* Aplica o autenticador novo: segredo trocado, códigos antigos sem valor, outras sessões encerradas */
 async function aplicarTroca(env, u, manterHash, ult) {
@@ -442,7 +447,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     const codigos = await novosCodigosRecup(u);   /* v214: códigos de recuperação (troca de aparelho) */
     if (u.status === 'pendente') await liberarPre(env, u);   /* v149: pré-autorizado depois de começar o cadastro */
     await putU(env, u); await tentativa(env, email, true, ip);
-    if (u.origem === 'pre-autorizado') await KV(env).delete('pre:' + email);   /* usada: sai da lista */
+    if (u.origem === 'pre-autorizado' || u.origem === 'convite') await KV(env).delete('pre:' + email);   /* usada: sai da lista */
     if (u.origem === 'primeiro-dev') await KV(env).put('auth:dev', email);
     await auditar(env, email, 'cadastro', email, `${u.origem} · ${NOME_NIVEL[u.nivel]} · ${u.status}`);
     if (u.status !== 'ativo') {
@@ -589,7 +594,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
   if (!eu) return J({ error: 'sessao' }, 401);
 
   /* v214 — 24 h depois de uma troca liberada pelo gestor: sem ações de administração */
-  if (restrito2fa(eu) && ['aprovar', 'recusar', 'alterar', 'situacao', 'convidar', 'pre-autorizar', 'remover-pre', 'reset-2fa'].includes(rota))
+  if (restrito2fa(eu) && ['aprovar', 'recusar', 'alterar', 'situacao', 'convidar', 'pre-autorizar', 'remover-pre', 'reset-2fa', 'zerar-cadastro'].includes(rota))
     return J({ error: 'Por segurança, ações de administração ficam bloqueadas por 24 h depois que o autenticador é trocado com ajuda do gestor. Liberado em ' + new Date(eu.restrito2fa + RESTRITO_MS).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) + '.' }, 403);
 
   /* v214 — Trocar o autenticador com o aparelho antigo em mãos (passo 1): senha + código atual → QR novo */
@@ -642,6 +647,39 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     const motivo = String(b.motivo || '').trim().replace(/\s+/g, ' ').slice(0, 200);
     await auditar(env, eu.email, 'liberou troca do autenticador', alvo.email, motivo);
     return J({ ok: true, codigo, validade: now() + R2FA_TTL * 1000 });
+  }
+
+  /* v229 — Gerência ou Desenvolvedor zera o cadastro antigo (sem banir) e gera link de recadastro */
+  if (rota === 'zerar-cadastro') {
+    const alvo = await getU(env, normEmail(b.email));
+    if (!alvo || !podeZerarCadastro(eu, alvo)) return J({ error: 'permissao' }, 403);
+    if (alvo.nivel === 'dev') {
+      const devs = (await listarUsuarios(env)).filter(u => u.nivel === 'dev' && u.status === 'ativo' && u.email !== alvo.email);
+      if (!devs.length) return J({ error: 'Precisa ficar pelo menos um Desenvolvedor' }, 400);
+    }
+    if (await bloqueado(env, eu.email, ip)) return J({ error: 'Muitas tentativas. Aguarde 15 minutos.' }, 429);
+    if (!(await totpOk(eu, b.codigo))) { await tentativa(env, eu.email, false, ip); return J({ error: 'Código do seu autenticador incorreto' }, 403); }
+    await tentativa(env, eu.email, true, ip);
+
+    await encerrarSessoes(env, alvo, null);
+    if (alvo.reset2fa) await KV(env).delete('r2fa:' + alvo.reset2fa);
+    await KV(env).delete('tent:' + alvo.email);
+    await KV(env).delete('recusado:' + alvo.email);
+    await KV(env).delete('user:' + alvo.email);
+
+    const convite = b64u(rand(18));
+    const areasAlvo = Array.isArray(alvo.areas) ? alvo.areas : [];
+    await KV(env).put('inv:' + await sha256Hex(convite), JSON.stringify({
+      nivel: alvo.nivel, areas: areasAlvo, email: alvo.email, por: eu.email, at: now()
+    }), { expirationTtl: INV_TTL });
+    if (RANK[alvo.nivel] <= RANK.gestor) {
+      await KV(env).put('pre:' + alvo.email, JSON.stringify({
+        nivel: alvo.nivel, areas: areasAlvo, por: eu.email, at: now()
+      }));
+    }
+    const motivo = String(b.motivo || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+    await auditar(env, eu.email, 'zerou o cadastro (recadastro liberado)', alvo.email, [NOME_NIVEL[alvo.nivel], motivo].filter(Boolean).join(' · '));
+    return J({ ok: true, convite, validade: now() + INV_TTL * 1000, nivel: alvo.nivel, areas: areasAlvo });
   }
 
   if (rota === 'eu') return J({ ok: true, usuario: publico(eu), pendentes: await contarPendentes(env, eu) });
@@ -751,7 +789,8 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     for (const u of await listarUsuarios(env)) if (u.totpAtivo && statusDe(u) === 'pendente' && await liberarPre(env, u)) { await putU(env, u); await KV(env).delete('pre:' + u.email); if (typeof aoDecidir === 'function') { try { await aoDecidir(u, 'aprovado', eu); } catch (e) {} } }
     const todos = (await listarUsuarios(env)).filter(u => u.totpAtivo && podeVer(eu, u));
     const lista = todos.map(u => ({ ...publico(u), podeGerir: podeGerir(eu, u), podeAprovar: podeAprovar(eu, u),
-      podeRestringir: podeRestringir(eu, u), podeReativar: podeReativar(eu, u), podeReset2fa: podeResetar2fa(eu, u) }));
+      podeRestringir: podeRestringir(eu, u), podeReativar: podeReativar(eu, u), podeReset2fa: podeResetar2fa(eu, u),
+      podeZerarCadastro: podeZerarCadastro(eu, u) }));
     const pre = [];
     if (vêTodos(eu)) { const r = await KV(env).list({ prefix: 'pre:' }); for (const k of r.keys) { const p = await KV(env).get(k.name, 'json'); if (p && vêPre(eu, p)) pre.push({ email: k.name.slice(4), ...p }); } }   /* v202: Gerência para cima */
     const audit = vêTodos(eu) ? ((await KV(env).get('audit', 'json')) || []).slice(0, 200) : [];

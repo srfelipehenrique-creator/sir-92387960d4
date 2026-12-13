@@ -13,7 +13,7 @@
    o servidor confere tudo de novo).
    ══════════════════════════════════════════════════════════════ */
 
-const _us = { aba: 'pend', dados: null, carregando: false, busca: '', fNivel: '', fArea: '' };
+const _us = { aba: 'pend', dados: null, carregando: false, busca: '', fNivel: '', fArea: '', recadastro: null };
 const _US_NIVEIS = ['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'];
 
 function _usTodasAreas() {
@@ -150,12 +150,16 @@ function _usRender() {
     const lista = d.usuarios.filter(u => u.status !== 'pendente').sort((a, b) => _US_NIVEIS.indexOf(b.nivel) - _US_NIVEIS.indexOf(a.nivel) || a.nome.localeCompare(b.nome));
     const tag = u => u.status === 'banido' ? '<span class="us-tag-ban">Banido</span>' : (u.status === 'suspenso' || u.status === 'bloqueado') ? '<span class="us-tag-bloq">Suspenso</span>' : '';
     const restrito = u => u.status === 'banido' || u.status === 'suspenso' || u.status === 'bloqueado';
-    c.innerHTML = lista.map(u => `<div class="us-item${restrito(u) ? ' us-bloq' : ''}" data-email="${escapeHtml(u.email)}">
+    const recad = _us.recadastro ? `<div class="us-item us-recad" data-email="${escapeHtml(_us.recadastro.email)}">
+        <div class="mpe-dica">Cadastro de <b>${escapeHtml(_us.recadastro.email)}</b> zerado (${escapeHtml(SIR_NIVEIS[_us.recadastro.nivel] || _us.recadastro.nivel)}). Envie este link de recadastro (vale até ${_usQuando(_us.recadastro.validade)}, uso único):</div>
+        <div class="us-link"><input class="mpe-input" readonly value="${escapeHtml(_us.recadastro.link)}" aria-label="Link de recadastro"><button type="button" class="mpe-btn mpe-btn-pri" data-act="copiar-recad">Copiar link</button><button type="button" class="mpe-btn" data-act="fechar-recad">Fechar</button></div>
+      </div>` : '';
+    c.innerHTML = recad + (lista.map(u => `<div class="us-item${restrito(u) ? ' us-bloq' : ''}" data-email="${escapeHtml(u.email)}">
         <div class="us-linha"><b>${escapeHtml(u.nome)}</b><span class="menu-conta-nivel nivel-${escapeHtml(u.nivel)}">${SIR_NIVEIS[u.nivel] || escapeHtml(u.nivel)}</span>${tag(u)}
           <span class="us-mail">${escapeHtml(u.email)}</span></div>
         <div class="us-linha us-meta">Áreas: ${escapeHtml((u.areas || []).join(', ') || (u.nivel === 'dev' || u.nivel === 'gerencia' ? 'todas' : '—'))} · último acesso ${_usQuando(u.ultimoAcesso)}${(u.ipsAtivos || []).length ? ' · conectado em ' + escapeHtml(u.ipsAtivos.join(', ')) : ''}${u.aprovadoPor ? ' · aprovado por ' + escapeHtml(u.aprovadoPor) : ''}</div>
         ${u.restricao ? `<div class="us-linha us-meta">${u.restricao.tipo === 'banido' ? 'Banido' : 'Suspenso'} por ${escapeHtml(u.restricao.por)} em ${_usQuando(u.restricao.at)}${u.restricao.motivo ? ' · motivo: ' + escapeHtml(u.restricao.motivo) : ''}</div>` : ''}
-        ${u.podeGerir || u.podeRestringir || u.podeReativar || u.podeReset2fa ? `<details class="us-gerir"><summary>Alterar</summary>
+        ${u.podeGerir || u.podeRestringir || u.podeReativar || u.podeReset2fa || u.podeZerarCadastro ? `<details class="us-gerir"><summary>Alterar</summary>
           ${u.podeGerir ? `<div class="mpe-acoes"><button type="button" class="mpe-btn" data-act="ir-gerenciar">Alterar nível e áreas</button><span class="mpe-esp"></span></div>` : ''}
           ${u.podeRestringir && !restrito(u) ? `<label class="us-rot">Motivo (fica no registro)<input class="mpe-input us-motivo" data-campo="motivo" maxlength="200" autocomplete="off"></label>
           <div class="mpe-acoes"><button type="button" class="mpe-btn mpe-del" data-act="suspender">Suspender</button>
@@ -166,8 +170,10 @@ function _usRender() {
           ${u.podeReset2fa ? `<div class="mpe-dica">Perdeu o celular do autenticador e não tem códigos de recuperação? Confirme a identidade da pessoa (pessoalmente ou por ligação) antes de liberar.</div>
           <div class="mpe-acoes"><button type="button" class="mpe-btn" data-act="reset-2fa">Liberar troca do autenticador</button><span class="mpe-esp"></span></div>
           <div class="us-r2fa" aria-live="polite"></div>` : ''}
+          ${u.podeZerarCadastro ? `<div class="mpe-dica">Esqueceu a senha e perdeu o autenticador? Zerar o cadastro apaga o acesso antigo (sem banir), limpa bloqueios e gera um link de recadastro mantendo o mesmo nível e áreas.</div>
+          <div class="mpe-acoes"><button type="button" class="mpe-btn mpe-del" data-act="zerar-cadastro">Zerar cadastro (refazer acesso)</button><span class="mpe-esp"></span></div>` : ''}
         </details>` : ''}
-      </div>`).join('') || '<div class="mpe-dica">Ninguém por aqui ainda.</div>';
+      </div>`).join('') || '<div class="mpe-dica">Ninguém por aqui ainda.</div>');
     return;
   }
   if (_us.aba === 'gerenciar' && ehGerencia) {
@@ -285,6 +291,28 @@ async function _usAcao(e) {
     else if (act === 'copiar-r2fa') {
       const inp = box.querySelector('.us-r2fa input');
       try { await navigator.clipboard.writeText(inp.value); _usToast('Código copiado'); } catch (err) { inp.select(); }
+      return;
+    }
+    else if (act === 'zerar-cadastro') {   /* v229: apaga conta antiga sem banir + gera link de recadastro */
+      const u = (_us.dados && _us.dados.usuarios || []).find(x => x.email === email) || {};
+      const nivLbl = SIR_NIVEIS[u.nivel] || u.nivel || '';
+      if (!confirm(`Zerar o cadastro de ${u.nome || email} (${email})?\n\nA conta atual será removida (sem banir), sessões e bloqueios serão limpos, e você receberá um link de uso único (48 h) para a pessoa refazer senha e autenticador mantendo o nível (${nivLbl}) e áreas.`)) return;
+      const codigo = (prompt('Para zerar o cadastro, digite o código de 6 dígitos do SEU app autenticador:') || '').replace(/\D/g, '');
+      if (codigo.length !== 6) { _usToast('Ação cancelada: informe o código de 6 dígitos', false); return; }
+      const motivo = ((box.querySelector('[data-campo="motivo"]') || {}).value || '').trim();
+      const j = await _usApi('zerar-cadastro', { email, motivo, codigo });
+      const link = new URL('pages/login.html?convite=' + encodeURIComponent(j.convite), location.href).href;
+      _us.recadastro = { email, link, validade: j.validade, nivel: j.nivel };
+      _usToast('Cadastro zerado — envie o link de recadastro');
+    }
+    else if (act === 'copiar-recad') {
+      const inp = box.querySelector('input');
+      try { await navigator.clipboard.writeText(inp.value); _usToast('Link de recadastro copiado'); } catch (err) { inp.select(); }
+      return;
+    }
+    else if (act === 'fechar-recad') {
+      _us.recadastro = null;
+      _usRender();
       return;
     }
     else if (act === 'convidar') {
