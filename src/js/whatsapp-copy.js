@@ -29,11 +29,15 @@ function _waTicketLabel(ticket, isRal) {
   return /^[A-Za-z]/.test(t) ? t : `${isRal ? 'RAL' : 'REC'} ${t}`;
 }
 
-function formatTicketWA(item, isRal) {
+function formatTicketWA(item, isRal, opts) {
   const st = appState.ticketStates[makeIdentity(isRal ? 'ral' : 'rec', item)] || {};
   const status = st.obsStatus && st.obsStatus !== 'none'
     ? (OBS_STATUSES.find(s => s.key === st.obsStatus) || {}).label : '';
-  /* v58 — classificação primeiro; sem a linha "Tipo"; linha em branco antes das notas */
+  const isQual = !!(item && item.extra === 'QUALIDADE');
+  const isHfc = !!(item && item.hfc);
+  const incluirAberturaESla = isQual || isHfc;
+
+  /* v58 — classificação primeiro; v228 — RAL e REC padrão sem Abertura e SLA (mantém em Qualidade e HFC) */
   const lines = [
     ...(typeof getTicketTag === 'function' && getTicketTag(st.eventColor)
         ? [`${getTicketTag(st.eventColor).emoji} *${getTicketTag(st.eventColor).label}*`] : []),
@@ -42,11 +46,16 @@ function formatTicketWA(item, isRal) {
     `📋 Designação: ${item.designacao || 'N/D'}`,
   ];
   if (!isRal && item.extra && item.extra !== 'N/D') lines.push(`👤 Cliente: ${item.extra}`);
-  if (item.abertura) lines.push(`📅 Abertura: ${item.abertura}`);
-  const sla = _waSla(item.abertura, isRal, item.slaH || 0);
-  if (sla) lines.push(`⏳ SLA: ${sla}`);
-  const notes = typeof getTicketNotes === 'function' ? getTicketNotes(makeIdentity(isRal ? 'ral' : 'rec', item))
-              : (st.obs ? [{ t: st.obs }] : []);
+  if (incluirAberturaESla) {
+    if (item.abertura) lines.push(`📅 Abertura: ${item.abertura}`);
+    const sla = _waSla(item.abertura, isRal, item.slaH || 0);
+    if (sla) lines.push(`⏳ SLA: ${sla}`);
+  }
+  const notes = opts && Array.isArray(opts.notes)
+    ? opts.notes
+    : (typeof getTicketNotes === 'function'
+      ? getTicketNotes(makeIdentity(isRal ? 'ral' : 'rec', item))
+      : (st.obs ? [{ t: st.obs }] : []));
   if (notes.length) lines.push('');
   if (notes.length === 1) {
     const t = String(notes[0].t || '');
@@ -97,6 +106,150 @@ function _waFlash(btn, ok) {
   btn._waT = setTimeout(() => { btn.textContent = old; btn.classList.remove('copied'); }, 1600);
 }
 
+function _waCloseNotesPicker() {
+  const el = document.getElementById('wa-notes-backdrop');
+  if (!el) return;
+  if (el._cleanup) el._cleanup();
+  el.remove();
+}
+
+function _waOpenNotesPicker(btn, item, isRal, notes) {
+  _waCloseNotesPicker();
+  if (typeof removeTagFilterMenu === 'function') removeTagFilterMenu();
+  if (typeof removeAssocMenu === 'function') removeAssocMenu();
+
+  const esc = typeof escapeHtml === 'function'
+    ? escapeHtml
+    : s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+  const bd = document.createElement('div');
+  bd.id = 'wa-notes-backdrop';
+  bd.className = 'wa-np-backdrop';
+
+  const ticketTit = `${_waTicketLabel(item.ticket, isRal)} · CF ${item.cfOrigem || 'N/D'}`;
+  const notesHtml = notes.map((n, idx) => {
+    const isLast = notes.length > 1 && idx === notes.length - 1;
+    const author = n.by ? esc(n.by) : 'Equipe';
+    const when = n.at ? esc(_waWhen(n.at)) : '';
+    return `<label class="wa-np-item">
+      <input type="checkbox" data-wa-idx="${idx}" checked>
+      <div class="wa-np-item-body">
+        <div class="wa-np-item-meta">
+          ${n.cr ? '<span class="wa-np-badge wa-np-badge-cr">COP REDE</span>' : ''}
+          <strong class="wa-np-author">${author}</strong>
+          ${when ? `<span class="wa-np-when">· ${when}</span>` : ''}
+          ${n.et ? '<span class="wa-np-when">(editada)</span>' : ''}
+          ${isLast ? '<span class="wa-np-badge wa-np-badge-last">Mais recente</span>' : ''}
+        </div>
+        <div class="wa-np-item-txt">${esc(String(n.t || ''))}</div>
+      </div>
+    </label>`;
+  }).join('');
+
+  bd.innerHTML = `<div class="wa-np-box" role="dialog" aria-modal="true" aria-labelledby="wa-np-title">
+    <div class="wa-np-hd">
+      <div class="wa-np-hd-info">
+        <div class="wa-np-title" id="wa-np-title">${esc(ticketTit)}</div>
+        <div class="wa-np-sub">Escolha quais notas enviar na atualização (sem abertura e SLA)</div>
+      </div>
+      <button type="button" class="wa-np-x" id="wa-np-close" aria-label="Fechar" title="Fechar">&times;</button>
+    </div>
+    <div class="wa-np-presets" role="group" aria-label="Atalhos de seleção">
+      <button type="button" class="wa-np-preset on" data-wa-preset="all">Todas (${notes.length})</button>
+      ${notes.length > 1 ? '<button type="button" class="wa-np-preset" data-wa-preset="last">Só a última</button>' : ''}
+      <button type="button" class="wa-np-preset" data-wa-preset="none">Nenhuma</button>
+    </div>
+    <div class="wa-np-list" id="wa-np-list">${notesHtml}</div>
+    <details class="wa-np-prev">
+      <summary>Prévia da mensagem</summary>
+      <pre id="wa-np-preview"></pre>
+    </details>
+    <div class="wa-np-ft">
+      <span class="wa-np-count" id="wa-np-count" aria-live="polite"></span>
+      <button type="button" class="wa-np-btn wa-np-cancel" id="wa-np-cancel">Cancelar</button>
+      <button type="button" class="wa-np-btn wa-np-copy" id="wa-np-copy">Copiar mensagem</button>
+    </div>
+  </div>`;
+
+  document.body.appendChild(bd);
+
+  const box = bd.querySelector('.wa-np-box');
+  const checks = Array.from(bd.querySelectorAll('input[data-wa-idx]'));
+  const presetBtns = Array.from(bd.querySelectorAll('.wa-np-preset'));
+  const countEl = bd.querySelector('#wa-np-count');
+  const previewEl = bd.querySelector('#wa-np-preview');
+  const copyBtn = bd.querySelector('#wa-np-copy');
+
+  function selectedNotes() {
+    return checks.filter(c => c.checked).map(c => notes[Number(c.dataset.waIdx)]).filter(Boolean);
+  }
+
+  function syncState() {
+    const sel = selectedNotes();
+    const n = sel.length, tot = notes.length;
+    if (n === 0) countEl.textContent = 'Sem notas (só dados do card)';
+    else if (n === tot) countEl.textContent = tot === 1 ? '1 nota selecionada' : `Todas as notas (${tot})`;
+    else countEl.textContent = `${n} de ${tot} nota${tot > 1 ? 's' : ''} selecionada${n > 1 ? 's' : ''}`;
+
+    const isLastOnly = tot > 1 && n === 1 && checks[tot - 1].checked;
+    presetBtns.forEach(pb => {
+      const k = pb.dataset.waPreset;
+      pb.classList.toggle('on', (k === 'all' && n === tot) || (k === 'last' && isLastOnly) || (k === 'none' && n === 0));
+    });
+
+    previewEl.textContent = formatTicketWA(item, isRal, { notes: sel });
+  }
+
+  async function doCopy() {
+    const sel = selectedNotes();
+    const text = formatTicketWA(item, isRal, { notes: sel });
+    const ok = await _waWrite(text);
+    _waCloseNotesPicker();
+    _waFlash(btn, ok);
+    if (typeof showActionToast === 'function') {
+      const sufixo = sel.length === 0 ? 'sem notas' : sel.length === 1 ? 'com 1 nota' : `com ${sel.length} notas`;
+      showActionToast(ok ? `Copiado ${sufixo} — cole no WhatsApp` : 'Não foi possível copiar', ok ? 'success' : 'error');
+    }
+  }
+
+  box.addEventListener('click', e => e.stopPropagation());
+  bd.addEventListener('click', _waCloseNotesPicker);
+  bd.querySelector('#wa-np-close').addEventListener('click', _waCloseNotesPicker);
+  bd.querySelector('#wa-np-cancel').addEventListener('click', _waCloseNotesPicker);
+  copyBtn.addEventListener('click', doCopy);
+
+  presetBtns.forEach(pb => {
+    pb.addEventListener('click', () => {
+      const k = pb.dataset.waPreset;
+      checks.forEach((c, idx) => {
+        if (k === 'all') c.checked = true;
+        else if (k === 'none') c.checked = false;
+        else if (k === 'last') c.checked = idx === notes.length - 1;
+      });
+      syncState();
+    });
+  });
+
+  checks.forEach(c => c.addEventListener('change', syncState));
+
+  const onKey = e => {
+    if (e.key === 'Escape') {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      _waCloseNotesPicker();
+    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      doCopy();
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+  bd._cleanup = () => window.removeEventListener('keydown', onKey, true);
+
+  syncState();
+  copyBtn.focus();
+}
+
 async function copyTicketWA(btn) {
   const row = btn.closest('tr.ticket-row');
   if (!row) return;
@@ -105,10 +258,31 @@ async function copyTicketWA(btn) {
   const item = list.find(i => makeIdentity(tk, i) === id)
             || (modalData[tk]['ALL'] || []).find(i => makeIdentity(tk, i) === id);
   if (!item) return;
-  const ok = await _waWrite(formatTicketWA(item, isRal));
-  _waFlash(btn, ok);
-  if (typeof showActionToast === 'function')
-    showActionToast(ok ? 'Copiado — cole no WhatsApp' : 'Não foi possível copiar', ok ? 'success' : 'error');
+
+  const isQual = (item.extra === 'QUALIDADE') || (typeof isQualKey === 'function' && isQualKey(appState.currentModalKey));
+  const isHfc = !!item.hfc || (typeof isHfcKey === 'function' && isHfcKey(appState.currentModalKey));
+  if (isQual || isHfc) {
+    const ok = await _waWrite(formatTicketWA(item, isRal));
+    _waFlash(btn, ok);
+    if (typeof showActionToast === 'function')
+      showActionToast(ok ? 'Copiado — cole no WhatsApp' : 'Não foi possível copiar', ok ? 'success' : 'error');
+    return;
+  }
+
+  const st = appState.ticketStates[id] || {};
+  const notes = typeof getTicketNotes === 'function'
+    ? getTicketNotes(id)
+    : (st.obs ? [{ i: 'legacy', t: st.obs, by: st.noteBy || '', at: st.noteAt || st.ts || 0 }] : []);
+
+  if (!notes.length) {
+    const ok = await _waWrite(formatTicketWA(item, isRal, { notes: [] }));
+    _waFlash(btn, ok);
+    if (typeof showActionToast === 'function')
+      showActionToast(ok ? 'Copiado — cole no WhatsApp' : 'Não foi possível copiar', ok ? 'success' : 'error');
+    return;
+  }
+
+  _waOpenNotesPicker(btn, item, isRal, notes);
 }
 
 async function copyAllWA(btn) {
@@ -142,11 +316,16 @@ async function copyAllWA(btn) {
     showActionToast(ok ? `${items.length} copiado${items.length > 1 ? 's' : ''} — cole no WhatsApp` : 'Não foi possível copiar', ok ? 'success' : 'error');
 }
 
-/* Ao abrir outra lista, o filtro começa vazio (evita copiar só parte dos tickets) */
+/* Ao abrir outra lista, fecha o seletor de notas e zera o filtro */
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof closeModal === 'function') {
+    const _close = closeModal;
+    closeModal = function () { _waCloseNotesPicker(); return _close.apply(this, arguments); };
+  }
   if (typeof openModal !== 'function') return;
   const _open = openModal;
   openModal = function () {
+    _waCloseNotesPicker();
     const f = document.getElementById('modal-filter-input');
     if (f) f.value = '';
     const r = _open.apply(this, arguments);
