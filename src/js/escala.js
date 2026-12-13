@@ -382,15 +382,13 @@
     const dt = new Date(E.ano, E.mes, E.dia);
     const dataFmt = `${pad(E.dia)}/${pad(E.mes + 1)}/${E.ano} (${SEM_LONGO[dt.getDay()]})`;
     const trabPorTipo = new Map();
-    const aus = [];
     lista.forEach(t => {
       const cel = celEm(t.id, E.ano, E.mes, E.dia), tp = cel && TIPO[cel.c];
-      if (!tp) return;
-      if (tp.trab) {
-        if (!trabPorTipo.has(tp.c)) trabPorTipo.set(tp.c, []);
-        trabPorTipo.get(tp.c).push({ t, cel, h: horario(cel, t) });
-      } else aus.push({ t, cel, tp });
+      if (!tp || !tp.trab) return;
+      if (!trabPorTipo.has(tp.c)) trabPorTipo.set(tp.c, []);
+      trabPorTipo.get(tp.c).push({ t, cel, h: horario(cel, t) });
     });
+    if (!trabPorTipo.size) { toast('Ninguém escalado para trabalhar neste dia para copiar', 'info'); return; }
     const linhas = [`*ESCALA SIR · ${dataFmt}*`];
     if (E.filtro !== 'todas') linhas.push(`Filtro: ${E.filtro.replace(/^g:|^cf:/, '')}`);
     if (E.filtroGestor !== 'todos') {
@@ -401,20 +399,13 @@
     }
     TIPOS.filter(tp => tp.trab && trabPorTipo.has(tp.c)).forEach(tp => {
       const grp = trabPorTipo.get(tp.c);
+      grp.sort((a, b) => a.t.cf.localeCompare(b.t.cf, 'pt-BR') || a.t.nome.localeCompare(b.t.nome, 'pt-BR'));
       linhas.push('', `*${tp.nome.toUpperCase()} (${grp.length})*`);
       grp.forEach(({ t, cel, h }) => {
-        const ax = cel.ax || t.aux, jn = cel.j ? justNome(cel.j) : '';
-        linhas.push(`• ${t.nome} [${t.cf}]${h ? ` · ${h.hi}–${h.hf}` : ''}${ax ? ` (aux: ${ax})` : ''}${jn ? ` · ${jn}` : ''}`);
+        const jn = cel.j ? justNome(cel.j) : '';
+        linhas.push(`• [${t.cf}] ${t.nome}${h ? ` · ${h.hi}–${h.hf}` : ''}${jn ? ` · ${jn}` : ''}`);
       });
     });
-    if (aus.length) {
-      linhas.push('', `*FOLGA / AUSÊNCIAS (${aus.length})*`);
-      aus.forEach(({ t, cel, tp }) => {
-        const jn = cel.j ? justNome(cel.j) : '';
-        linhas.push(`• ${t.nome} [${t.cf}] · ${tp.nome}${jn ? ` (${jn})` : ''}`);
-      });
-    }
-    if (linhas.length <= 2) { toast('Ninguém marcado neste dia para copiar', 'info'); return; }
     copiarTexto(linhas.join('\n'))
       .then(() => toast('Escala do dia copiada para o WhatsApp!', 'success'))
       .catch(() => toast('Não foi possível copiar a escala', 'error'));
