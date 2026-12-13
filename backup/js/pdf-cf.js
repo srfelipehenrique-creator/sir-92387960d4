@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   Relatório Executivo em PDF — CF / RAL / REC / RAL de Qualidade (v225)
+   Relatório Executivo em PDF — CF / RAL / REC / RAL de Qualidade (v226)
    - Botão no topo do modal (ao lado de Associar): gera PDF único com
      RAL, REC e RAL de Qualidade da área/CF aberta.
    - Botão dentro de cada tela (na barra de filtros/opções): gera PDF
@@ -7,6 +7,8 @@
    - Botão no modal dedicado "RALs de Qualidade": gera PDF de Qualidade.
    - Formato executivo em linha (A4 Paisagem) com todas as notas
      explicativas articuladas e nome de quem adicionou cada nota.
+   - v226: acessa símbolos globais léxicos (const/let de topo) diretamente,
+     sem prefixo window., garantindo 100% dos tickets, notas e contagens reais.
    ══════════════════════════════════════════════════════════════ */
 (function (global) {
   'use strict';
@@ -22,7 +24,7 @@
   let _jspdfCtor = null;
 
   function _notify(msg, tone) {
-    if (typeof global.showActionToast === 'function') global.showActionToast(msg, tone || 'info');
+    if (typeof showActionToast === 'function') showActionToast(msg, tone || 'info');
   }
 
   function _loadJsPDF() {
@@ -54,7 +56,7 @@
 
   /* Sanitiza texto para WinAnsi (Helvetica do jsPDF) preservando acentos do português */
   function _cleanText(v) {
-    let s = String(v == null ? '' : v)
+    const s = String(v == null ? '' : v)
       .replace(/\r\n?/g, '\n')
       .replace(/\u00A0/g, ' ')
       .replace(/[≥]/g, '>=')
@@ -65,7 +67,6 @@
       .replace(/[✓✔]/g, 'OK')
       .replace(/[•●◦▪]/g, '-')
       .replace(/[–—]/g, '-');
-    /* Remove emojis / caracteres fora de Latin-1 estendido que corrompem Helvetica WinAnsi */
     let out = '';
     for (let i = 0; i < s.length; i++) {
       const cp = s.codePointAt(i);
@@ -132,8 +133,8 @@
   }
 
   function _regiaoDoCf(cf) {
-    if (!cf || typeof global.REGIONS === 'undefined') return '';
-    for (const [rn, cfs] of Object.entries(global.REGIONS)) {
+    if (!cf || typeof REGIONS === 'undefined') return '';
+    for (const [rn, cfs] of Object.entries(REGIONS)) {
       if (Object.prototype.hasOwnProperty.call(cfs, cf)) return rn;
     }
     return '';
@@ -141,8 +142,8 @@
 
   function _areaMeta(base) {
     const b = String(base || 'ALL');
-    const names = typeof global.CF_NAMES !== 'undefined' ? global.CF_NAMES : {};
-    const isCf = typeof global._isCfKey === 'function' ? global._isCfKey(b) : Boolean(names[b]);
+    const names = typeof CF_NAMES !== 'undefined' ? CF_NAMES : {};
+    const isCf = typeof _isCfKey === 'function' ? _isCfKey(b) : Boolean(names[b]);
     if (isCf) {
       const nm = names[b] || '';
       const reg = _regiaoDoCf(b);
@@ -157,7 +158,7 @@
       return { base: b, title: 'Total RRE - RJ / ES', sub: 'Consolidado de todas as CFs do painel', slug: 'Total_RRE' };
     }
     if (b === 'MY_AREAS_V2') {
-      const saved = typeof global.getUserSavedAreas === 'function' ? global.getUserSavedAreas() : [];
+      const saved = typeof getUserSavedAreas === 'function' ? getUserSavedAreas() : [];
       return {
         base: b,
         title: 'Minhas Areas',
@@ -182,7 +183,7 @@
 
   function _slaSummary(item, kind) {
     if (kind === 'qual') {
-      const dias = typeof global.calcDiasEmTela === 'function' ? global.calcDiasEmTela(item.abertura) : 0;
+      const dias = typeof calcDiasEmTela === 'function' ? calcDiasEmTela(item.abertura) : 0;
       const tone = dias >= 7 ? 'lost' : dias >= 3 ? 'warn' : 'qual';
       return {
         text: dias === 0 ? 'Hoje (0 dias)' : `${dias} dia${dias === 1 ? '' : 's'} em tela`,
@@ -192,7 +193,7 @@
         urgent: dias >= 3 && dias < 7
       };
     }
-    const r = typeof global.calcSla === 'function' ? global.calcSla(item.abertura || '', kind !== 'rec', item.slaH || 0) : null;
+    const r = typeof calcSla === 'function' ? calcSla(item.abertura || '', kind !== 'rec', item.slaH || 0) : null;
     if (!r) return { text: 'SLA N/D', tone: 'muted', dias: 0, lost: false, urgent: false };
     const fmt = ms => {
       const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
@@ -212,8 +213,8 @@
 
   function _activeDomFilter() {
     const q = (document.getElementById('modal-filter-input')?.value || '').trim();
-    const tags = typeof global.tagFilter !== 'undefined' && global.tagFilter && global.tagFilter.size
-      ? [...global.tagFilter] : [];
+    const tags = typeof tagFilter !== 'undefined' && tagFilter && tagFilter.size
+      ? [...tagFilter] : [];
     if (!q && !tags.length) return { active: false, label: '', visibleIds: null };
 
     const visibleIds = new Set();
@@ -228,7 +229,7 @@
       const names = tags.map(k => {
         if (k === 'none') return 'Sem classificacao';
         if (k.startsWith('ev:')) return 'Evento';
-        const t = typeof global.getTicketTag === 'function' ? global.getTicketTag(k) : null;
+        const t = typeof getTicketTag === 'function' ? getTicketTag(k) : null;
         return t ? t.label : k;
       });
       parts.push(`Classificacao: ${names.join(', ')}`);
@@ -236,44 +237,91 @@
     return { active: true, label: parts.join(' · '), visibleIds };
   }
 
+  function _qualItemsFallback(base) {
+    if (typeof qualidadeItems === 'undefined' || !Array.isArray(qualidadeItems) || !qualidadeItems.length) return [];
+    const regs = typeof REGIONS !== 'undefined' ? REGIONS : {};
+    let cfs = null;
+    if (base === 'ALL') cfs = null;
+    else if (base === 'MY_AREAS_V2') cfs = new Set(typeof getUserSavedAreas === 'function' ? getUserSavedAreas() : []);
+    else if (regs[base]) cfs = new Set(Object.keys(regs[base]));
+    else cfs = new Set([base]);
+    return qualidadeItems
+      .filter(i => !cfs || cfs.has(i.cfOrigem))
+      .map(i => ({ ticket: i.ticket, designacao: i.designacao, extra: 'QUALIDADE', cfOrigem: i.cfOrigem, abertura: i.abertura || '' }));
+  }
+
   function _rawItemsFor(kind, base) {
-    const md = typeof global.modalData !== 'undefined' ? global.modalData : null;
-    if (!md) return [];
-    if (kind === 'ral') return (md.ral && md.ral[base]) || [];
-    if (kind === 'rec') return (md.rec && md.rec[base]) || [];
-    if (kind === 'qual') {
-      const qk = typeof global.QKEY === 'string' ? global.QKEY : 'Q:';
-      return (md.ral && md.ral[qk + base]) || [];
+    const md = typeof modalData !== 'undefined' ? modalData : null;
+    if (md) {
+      if (kind === 'ral') return (md.ral && md.ral[base]) || [];
+      if (kind === 'rec') return (md.rec && md.rec[base]) || [];
+      if (kind === 'qual') {
+        const qk = typeof QKEY === 'string' ? QKEY : 'Q:';
+        const arr = md.ral && md.ral[qk + base];
+        if (Array.isArray(arr)) return arr;
+      }
+      if (kind === 'hfc') {
+        const hk = typeof HKEY === 'string' ? HKEY : 'H:';
+        return (md.ral && md.ral[hk + base]) || [];
+      }
     }
-    if (kind === 'hfc') {
-      const hk = typeof global.HKEY === 'string' ? global.HKEY : 'H:';
-      return (md.ral && md.ral[hk + base]) || [];
-    }
+    if (kind === 'qual') return _qualItemsFallback(base);
     return [];
+  }
+
+  /* Busca estado alternativo no appState.ticketStates caso a designação tenha mudado sem alias salvo */
+  function _findFallbackState(states, tk, item, primaryId) {
+    if (states[primaryId]) return { st: states[primaryId], id: primaryId };
+    if (typeof normTicket !== 'function') return { st: {}, id: primaryId };
+    const tNorm = normTicket(item.ticket);
+    if (!tNorm) return { st: {}, id: primaryId };
+    const cfNorm = typeof normalizeStr === 'function' ? normalizeStr(item.cfOrigem) : String(item.cfOrigem || '').toUpperCase();
+    const prefix = `${tk}::${tNorm}::${cfNorm ? cfNorm + '::' : ''}`;
+    for (const k of Object.keys(states)) {
+      if (k.startsWith(prefix)) return { st: states[k] || {}, id: k };
+    }
+    return { st: {}, id: primaryId };
+  }
+
+  function _collectNotesFor(identity, fallbackId, st) {
+    let notes = [];
+    if (typeof getTicketNotes === 'function') {
+      notes = getTicketNotes(identity);
+      if (!notes.length && fallbackId && fallbackId !== identity) {
+        notes = getTicketNotes(fallbackId);
+      }
+    } else {
+      let list = Array.isArray(st.notes) ? st.notes.slice() : [];
+      if (!list.length && st.obs) list = [{ i: 'legacy', t: st.obs, by: st.noteBy || '', at: st.noteAt || st.ts || 0 }];
+      notes = list.sort((a, b) => (a.at || 0) - (b.at || 0));
+    }
+    return Array.isArray(notes) ? notes : [];
   }
 
   function _buildRows(kind, base, filterInfo, qlMap) {
     const tk = kind === 'rec' ? 'rec' : 'ral';
     const items = _rawItemsFor(kind, base);
-    const states = (typeof global.appState !== 'undefined' && global.appState.ticketStates) || {};
-    const newSet = (typeof global.appState !== 'undefined' && global.appState.allNewIdentities && global.appState.allNewIdentities[tk]) || new Set();
-    const parseAb = typeof global.parseAbertura === 'function' ? global.parseAbertura : () => 0;
+    const asObj = typeof appState !== 'undefined' && appState ? appState : {};
+    const states = asObj.ticketStates || {};
+    const newSet = (asObj.allNewIdentities && asObj.allNewIdentities[tk]) || new Set();
+    const parseAb = typeof parseAbertura === 'function' ? parseAbertura : () => 0;
 
     const rows = [];
     for (const item of items) {
-      const identity = typeof global.makeIdentity === 'function' ? global.makeIdentity(tk, item) : `${tk}:${item.ticket}`;
+      const identity = typeof makeIdentity === 'function' ? makeIdentity(tk, item) : `${tk}:${item.ticket}`;
       if (filterInfo && filterInfo.active && filterInfo.visibleIds && !filterInfo.visibleIds.has(identity)) {
         continue;
       }
-      const st = states[identity] || {};
-      const tag = typeof global.getTicketTag === 'function' ? global.getTicketTag(st.eventColor) : null;
-      const obsSt = st.obsStatus && st.obsStatus !== 'none' && typeof global.OBS_STATUSES !== 'undefined'
-        ? global.OBS_STATUSES.find(x => x.key === st.obsStatus) : null;
-      const ev = typeof global.evOf === 'function' ? global.evOf(identity) : (st.ev && st.ev.id ? st.ev : null);
+      const resolved = _findFallbackState(states, tk, item, identity);
+      const st = resolved.st || {};
+      const tag = typeof getTicketTag === 'function' ? getTicketTag(st.eventColor) : null;
+      const obsSt = st.obsStatus && st.obsStatus !== 'none' && typeof OBS_STATUSES !== 'undefined'
+        ? OBS_STATUSES.find(x => x.key === st.obsStatus) : null;
+      const ev = typeof evOf === 'function'
+        ? (evOf(identity) || (resolved.id !== identity ? evOf(resolved.id) : null))
+        : (st.ev && st.ev.id ? st.ev : null);
 
-      let notes = typeof global.getTicketNotes === 'function'
-        ? global.getTicketNotes(identity)
-        : (st.obs ? [{ i: 'legacy', t: st.obs, by: st.noteBy || '', at: st.noteAt || st.ts || 0 }] : []);
+      const notes = _collectNotesFor(identity, resolved.id, st);
 
       /* Complemento estruturado do modal dedicado RALs de Qualidade, se preenchido */
       const qExtra = kind === 'qual' && qlMap ? qlMap[_qualExtraKey(item)] : null;
@@ -287,7 +335,9 @@
       }
 
       const sla = _slaSummary(item, kind);
-      const isNorm = Boolean(tag && tag.key === (typeof global.TAG_NORMALIZADO === 'string' ? global.TAG_NORMALIZADO : 'pend-encerramento'));
+      const normKey = typeof TAG_NORMALIZADO === 'string' ? TAG_NORMALIZADO : 'pend-encerramento';
+      const isNorm = Boolean(tag && tag.key === normKey);
+      const isAssoc = Boolean(kind === 'ral' && (item.assoc || item.ralMae));
 
       rows.push({
         kind,
@@ -301,11 +351,12 @@
         sla,
         isNew: newSet.has(identity),
         manual: Boolean(item.manual),
+        isAssoc,
         ralMae: _singleLine(item.ralMae || item.vide || ''),
         ev,
         tag,
         obsStatus: obsSt,
-        notes: Array.isArray(notes) ? notes : [],
+        notes,
         qualMeta,
         isNorm
       });
@@ -388,7 +439,7 @@
   }
 
   function _measureLeftColsHeight(doc, prep, colW) {
-    let h1 = 16; /* margem CF badge */
+    let h1 = 16;
     for (const it of prep.c1) {
       if (it.wrap) {
         doc.setFont('helvetica', it.style); doc.setFontSize(it.size);
@@ -397,8 +448,8 @@
         h1 += it.size + 3.2;
       }
     }
-    let h2 = prep.desigLines.length * 10 + (prep.detLines.length ? prep.detLines.length * 9.5 + 2 : 0) + (prep.row.obsStatus ? 16 : 0);
-    let h3 = 28; /* abertura + badge SLA */
+    const h2 = prep.desigLines.length * 10 + (prep.detLines.length ? prep.detLines.length * 9.5 + 2 : 0) + (prep.row.obsStatus ? 16 : 0);
+    const h3 = 28;
     let h4 = 18;
     if (prep.row.tag) {
       doc.setFont('helvetica', 'bold'); doc.setFontSize(7);
@@ -409,7 +460,7 @@
   }
 
   function _measureNoteBlockHeight(nb) {
-    let h = 11; /* linha de autoria */
+    let h = 11;
     for (const ln of nb.lines) {
       h += ln === '' ? 4.5 : 10.2;
     }
@@ -424,10 +475,9 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Gerando...'; }
 
     try {
-      /* Atualiza notas compartilhadas recentes sem bloquear offline */
-      if (typeof global.pullSharedNotes === 'function' && typeof global.sharedNotesReady === 'function' && global.sharedNotesReady()) {
+      if (typeof pullSharedNotes === 'function' && typeof sharedNotesReady === 'function' && sharedNotesReady()) {
         await Promise.race([
-          global.pullSharedNotes(true).catch(e => { global._sirIgnora?.(e, 'pdf-cf:pull'); }),
+          pullSharedNotes(true).catch(e => { global._sirIgnora?.(e, 'pdf-cf:pull'); }),
           new Promise(res => setTimeout(res, 2200))
         ]);
       }
@@ -442,14 +492,17 @@
       const sections = kinds.map((k, idx) => {
         const km = KIND_META[k] || KIND_META.ral;
         const rows = _buildRows(k, opts.base, filterInfo, qlMap);
+        const realCount = k === 'ral' ? rows.filter(r => !r.isAssoc).length : rows.length;
+        const assocCount = rows.length - realCount;
         const totalNotes = rows.reduce((acc, r) => acc + r.notes.length, 0);
         const lostCount = rows.filter(r => r.sla.lost).length;
         const urgentCount = rows.filter(r => r.sla.urgent && !r.sla.lost).length;
-        return { kind: k, index: idx + 1, meta: km, rows, totalNotes, lostCount, urgentCount };
+        return { kind: k, index: idx + 1, meta: km, rows, realCount, assocCount, totalNotes, lostCount, urgentCount };
       });
 
       const allRows = sections.flatMap(s => s.rows);
-      const totalTickets = allRows.length;
+      const totalReal = sections.reduce((acc, s) => acc + s.realCount, 0);
+      const totalRowsCount = allRows.length;
       const totalWithNotes = allRows.filter(r => r.notes.length > 0 || r.qualMeta.length > 0).length;
       const totalNotes = allRows.reduce((acc, r) => acc + r.notes.length, 0);
       const authors = new Set();
@@ -465,11 +518,11 @@
       const primaryKind = isUnified ? null : (KIND_META[kinds[0]] || KIND_META.ral);
       const heroAccent = isUnified ? [229, 9, 20] : primaryKind.accent;
 
-      const u = typeof global.sirUsuario === 'function' ? (global.sirUsuario() || {}) : {};
+      const u = typeof sirUsuario === 'function' ? (sirUsuario() || {}) : {};
       const emitente = _singleLine(u.chamado || u.nome || u.email || 'Equipe COP Rede');
-      const nivelMap = typeof global.SIR_NIVEIS === 'object' && global.SIR_NIVEIS ? global.SIR_NIVEIS : {};
+      const nivelMap = typeof SIR_NIVEIS === 'object' && SIR_NIVEIS ? SIR_NIVEIS : {};
       const nivelTxt = u.nivel && nivelMap[u.nivel] ? _singleLine(nivelMap[u.nivel]) : '';
-      const appVer = typeof global.SIR_APP_VERSION === 'string' ? global.SIR_APP_VERSION : '';
+      const appVer = typeof SIR_APP_VERSION === 'string' ? SIR_APP_VERSION : '';
       const agora = _fmtAgoraFull();
 
       /* ── Cabeçalho Executivo (Página 1) ── */
@@ -493,7 +546,6 @@
       const fullSub = filterInfo.active ? `${scopeSub}  ·  Filtro: ${filterInfo.label}` : scopeSub;
       doc.text(_cleanText(fullSub).slice(0, 125), M, 55);
 
-      /* Bloco direito de metadados no header */
       const metaBoxW = 212;
       doc.setFillColor(30, 41, 59);
       doc.roundedRect(W - M - metaBoxW, 13, metaBoxW, 46, 5, 5, 'F');
@@ -507,18 +559,22 @@
 
       let y = 86;
 
-      /* ── Cartões KPI Executivos ── */
-      const pctNotes = totalTickets ? Math.round((totalWithNotes / totalTickets) * 100) : 0;
+      /* ── Cartões KPI Executivos (Contagem real idêntica às abas e cards) ── */
+      const pctNotes = totalRowsCount ? Math.round((totalWithNotes / totalRowsCount) * 100) : 0;
       let kpiCards;
       if (isUnified) {
-        const sRal = sections.find(s => s.kind === 'ral') || { rows: [], lostCount: 0 };
-        const sRec = sections.find(s => s.kind === 'rec') || { rows: [], lostCount: 0 };
-        const sQual = sections.find(s => s.kind === 'qual') || { rows: [], lostCount: 0 };
+        const sRal = sections.find(s => s.kind === 'ral') || { realCount: 0, assocCount: 0, lostCount: 0 };
+        const sRec = sections.find(s => s.kind === 'rec') || { realCount: 0, lostCount: 0 };
+        const sQual = sections.find(s => s.kind === 'qual') || { realCount: 0, lostCount: 0 };
+        const ralSub = [
+          sRal.lostCount ? `${sRal.lostCount} SLA perdido` : 'Nenhum SLA perdido',
+          sRal.assocCount ? `+${sRal.assocCount} assoc.` : ''
+        ].filter(Boolean).join(' · ');
         kpiCards = [
-          { lbl: 'TOTAL EM TELA', val: String(totalTickets), sub: `${totalWithNotes} com notas (${pctNotes}%)`, bar: [15, 23, 42] },
-          { lbl: 'RAL', val: String(sRal.rows.length), sub: sRal.lostCount ? `${sRal.lostCount} SLA perdido` : 'Nenhum SLA perdido', bar: KIND_META.ral.accent },
-          { lbl: 'REC', val: String(sRec.rows.length), sub: sRec.lostCount ? `${sRec.lostCount} SLA perdido` : 'Nenhum SLA perdido', bar: KIND_META.rec.accent },
-          { lbl: 'RAL QUALIDADE', val: String(sQual.rows.length), sub: sQual.lostCount ? `${sQual.lostCount} critica(s) >= 7d` : 'Sem criticas >= 7d', bar: KIND_META.qual.accent },
+          { lbl: 'TOTAL EM TELA', val: String(totalReal), sub: `${totalWithNotes} card(s) com notas (${pctNotes}%)`, bar: [15, 23, 42] },
+          { lbl: 'RAL', val: String(sRal.realCount), sub: ralSub, bar: KIND_META.ral.accent },
+          { lbl: 'REC', val: String(sRec.realCount), sub: sRec.lostCount ? `${sRec.lostCount} SLA perdido` : 'Nenhum SLA perdido', bar: KIND_META.rec.accent },
+          { lbl: 'RAL QUALIDADE', val: String(sQual.realCount), sub: sQual.lostCount ? `${sQual.lostCount} critica(s) >= 7d` : 'Sem criticas >= 7d', bar: KIND_META.qual.accent },
           { lbl: 'NOTAS NA EQUIPE', val: String(totalNotes), sub: `${authors.size || 0} autor(es) registrado(s)`, bar: [59, 130, 246] }
         ];
       } else {
@@ -527,15 +583,18 @@
         const slaSub = sec.kind === 'qual'
           ? (sec.urgentCount ? `${sec.urgentCount} entre 3 e 6 dias` : 'Acompanhamento regular')
           : (sec.urgentCount ? `${sec.urgentCount} em alerta (< 2h)` : 'Sem alertas criticos');
-        let midLbl = 'COM NOTAS', midVal = `${totalWithNotes} / ${totalTickets}`, midSub = `${pctNotes}% documentados`;
+        let midLbl = 'COM NOTAS', midVal = `${totalWithNotes} / ${totalRowsCount}`, midSub = `${pctNotes}% documentados`;
         if (sec.kind === 'qual' && sec.rows.length) {
           const avgD = Math.round(sec.rows.reduce((a, r) => a + r.sla.dias, 0) / sec.rows.length);
           midLbl = 'MEDIA EM TELA';
           midVal = `${avgD} dia${avgD === 1 ? '' : 's'}`;
           midSub = `${totalWithNotes} com notas (${pctNotes}%)`;
         }
+        const totSub = sec.assocCount
+          ? `+${sec.assocCount} associada(s) listada(s)`
+          : (filterInfo.active ? 'Filtro aplicado' : 'Em tela no momento');
         kpiCards = [
-          { lbl: `TOTAL ${sec.meta.label.toUpperCase()}`, val: String(totalTickets), sub: filterInfo.active ? 'Filtro aplicado' : 'Em tela no momento', bar: sec.meta.accent },
+          { lbl: `TOTAL ${sec.meta.label.toUpperCase()}`, val: String(sec.realCount), sub: totSub, bar: sec.meta.accent },
           { lbl: slaLbl, val: String(sec.lostCount), sub: slaSub, bar: sec.lostCount ? [220, 38, 38] : [22, 163, 74] },
           { lbl: midLbl, val: midVal, sub: midSub, bar: [15, 23, 42] },
           { lbl: 'NOTAS EXPLICATIVAS', val: String(totalNotes), sub: `${authors.size || 0} colaborador(es) na autoria`, bar: [59, 130, 246] }
@@ -556,7 +615,7 @@
         doc.setFont('helvetica', 'bold'); doc.setFontSize(14.5); doc.setTextColor(15, 23, 42);
         doc.text(_cleanText(c.val), cx + 10, y + 29);
         doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2); doc.setTextColor(71, 85, 105);
-        doc.text(_cleanText(c.sub).slice(0, 32), cx + 10, y + 40);
+        doc.text(_cleanText(c.sub).slice(0, 34), cx + 10, y + 40);
       });
       y += 56;
 
@@ -631,18 +690,15 @@
         const rowH = Math.max(leftH, rightH) + padY * 2;
         const r = prep.row;
 
-        /* Fundo e borda da linha */
         if (zebra) doc.setFillColor(248, 250, 252);
         else doc.setFillColor(255, 255, 255);
         doc.setDrawColor(226, 232, 240);
         doc.rect(M, posY, UW, rowH, 'FD');
 
-        /* Faixa lateral da linha pela classificação ou seção */
         const sideColor = r.tag ? _hexToRgb(r.tag.bg, KIND_META[r.kind].accent) : KIND_META[r.kind].accent;
         doc.setFillColor(...sideColor);
         doc.rect(M, posY, 3, rowH, 'F');
 
-        /* Divisores verticais sutis entre colunas */
         doc.setDrawColor(241, 245, 249);
         let dx = M;
         for (let i = 0; i < COL_W.length - 1; i++) {
@@ -653,7 +709,7 @@
         const topY = posY + padY;
 
         /* COL 1: Ticket + CF + vínculos */
-        let c1x = M + 8;
+        const c1x = M + 8;
         let c1y = topY + 8;
         doc.setFont('helvetica', 'bold'); doc.setFontSize(8.8); doc.setTextColor(15, 23, 42);
         doc.text(_cleanText(r.ticket), c1x, c1y);
@@ -688,7 +744,7 @@
         }
 
         /* COL 2: Designação + Detalhe + OBS Status */
-        let c2x = M + COL_W[0] + 6;
+        const c2x = M + COL_W[0] + 6;
         let c2y = topY + 8;
         doc.setFont('helvetica', 'bold'); doc.setFontSize(7.8); doc.setTextColor(15, 23, 42);
         prep.desigLines.forEach(l => { doc.text(l, c2x, c2y); c2y += 10; });
@@ -710,7 +766,7 @@
         }
 
         /* COL 3: Abertura + SLA / Em tela */
-        let c3x = M + COL_W[0] + COL_W[1] + 6;
+        const c3x = M + COL_W[0] + COL_W[1] + 6;
         let c3y = topY + 8;
         doc.setFont('helvetica', 'normal'); doc.setFontSize(7.3); doc.setTextColor(51, 65, 85);
         doc.text(_cleanText(r.abertura), c3x, c3y);
@@ -794,7 +850,6 @@
           y = drawContHeader(secHeading);
         }
 
-        /* Faixa divisória da seção */
         doc.setFillColor(...sec.meta.soft);
         doc.setDrawColor(...sec.meta.border);
         doc.roundedRect(M, y, UW, 24, 4, 4, 'FD');
@@ -804,7 +859,8 @@
         doc.text(_cleanText(secHeading.toUpperCase()), M + 12, y + 15.5);
 
         doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...sec.meta.dark);
-        const secRight = `${sec.rows.length} ticket${sec.rows.length === 1 ? '' : 's'}  ·  ${sec.totalNotes} nota${sec.totalNotes === 1 ? '' : 's'}`;
+        const assocTag = sec.assocCount ? ` (+${sec.assocCount} assoc.)` : '';
+        const secRight = `${sec.realCount} ticket${sec.realCount === 1 ? '' : 's'}${assocTag}  ·  ${sec.totalNotes} nota${sec.totalNotes === 1 ? '' : 's'}`;
         doc.text(secRight, W - M - 10, y + 15.5, { align: 'right' });
         y += 30;
 
@@ -827,7 +883,6 @@
           const allBlocks = prep.noteBlocks;
           const maxBodyH = H - FOOTER_H - 58;
 
-          /* Caso simples: linha inteira cabe numa única página */
           const fullRightH = allBlocks.length
             ? allBlocks.reduce((acc, nb) => acc + _measureNoteBlockHeight(nb), 0) - 3
             : 12;
@@ -890,7 +945,14 @@
       const fileName = `SIR_${kindSlug}_${meta.slug}_${dtSlug}.pdf`.replace(/[^A-Za-z0-9_.-]/g, '_');
       doc.save(fileName);
       _notify('Relatório PDF gerado com sucesso', 'success');
-      return { fileName, pages: totalPages, totalTickets, totalNotes };
+      return {
+        fileName,
+        pages: totalPages,
+        totalTickets: totalReal,
+        totalRows: totalRowsCount,
+        totalNotes,
+        sections: sections.map(s => ({ kind: s.kind, realCount: s.realCount, assocCount: s.assocCount, totalNotes: s.totalNotes }))
+      };
     } catch (e) {
       global._sirIgnora?.(e, 'pdf-cf:gerar');
       _notify(e && e.message === 'rede'
@@ -906,11 +968,17 @@
     }
   }
 
+  function _currentKey() {
+    return typeof appState !== 'undefined' && appState && appState.currentModalKey
+      ? appState.currentModalKey
+      : 'ALL';
+  }
+
   /* ── API Pública ── */
   function exportarPdfCF(btn) {
-    const key = typeof global.appState !== 'undefined' ? global.appState.currentModalKey : 'ALL';
-    const base = typeof global.listBase === 'function' ? global.listBase(key) : String(key || 'ALL');
-    const isHfc = typeof global.isHfcKey === 'function' && global.isHfcKey(key);
+    const key = _currentKey();
+    const base = typeof listBase === 'function' ? listBase(key) : String(key || 'ALL');
+    const isHfc = typeof isHfcKey === 'function' && isHfcKey(key);
     return _generateReport({
       base,
       kinds: isHfc ? ['ral', 'rec', 'qual', 'hfc'] : ['ral', 'rec', 'qual'],
@@ -920,11 +988,13 @@
   }
 
   function exportarPdfAba(btn) {
-    const key = typeof global.appState !== 'undefined' ? global.appState.currentModalKey : 'ALL';
-    const base = typeof global.listBase === 'function' ? global.listBase(key) : String(key || 'ALL');
-    const kind = typeof global.currentListKind === 'function'
-      ? global.currentListKind()
-      : (typeof global.isQualKey === 'function' && global.isQualKey(key) ? 'qual' : (global.appState && global.appState.currentModalType === 'rec' ? 'rec' : 'ral'));
+    const key = _currentKey();
+    const base = typeof listBase === 'function' ? listBase(key) : String(key || 'ALL');
+    const kind = typeof currentListKind === 'function'
+      ? currentListKind()
+      : (typeof isQualKey === 'function' && isQualKey(key)
+        ? 'qual'
+        : (typeof appState !== 'undefined' && appState && appState.currentModalType === 'rec' ? 'rec' : 'ral'));
     return _generateReport({
       base,
       kinds: [kind],
@@ -934,7 +1004,7 @@
   }
 
   function exportarPdfQualidadeModal(btn) {
-    const base = typeof global.qlSelectedCf === 'string' && global.qlSelectedCf ? global.qlSelectedCf : 'ALL';
+    const base = typeof qlSelectedCf === 'string' && qlSelectedCf ? qlSelectedCf : 'ALL';
     return _generateReport({
       base,
       kinds: ['qual'],
@@ -986,7 +1056,7 @@
   function _syncTabPdfBtn() {
     const b = document.getElementById('btn-modal-pdf-tab');
     if (!b) return;
-    const kind = typeof global.currentListKind === 'function' ? global.currentListKind() : 'ral';
+    const kind = typeof currentListKind === 'function' ? currentListKind() : 'ral';
     const km = KIND_META[kind] || KIND_META.ral;
     b.dataset.pdfKind = kind;
     if (!_busy) b.textContent = km.btnLabel;
