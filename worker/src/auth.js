@@ -340,6 +340,19 @@ export async function equipeDaArea(env, cf) {
   return (await listarUsuarios(env)).filter(u => statusDe(u) === 'ativo' && u.totpAtivo && alvoNiv.includes(u.nivel)
     && ((u.areas || []).includes(cf) || (u.nivel === 'gmaster' && !(u.areas || []).length))).map(u => u.email);
 }
+/* v230 — Gestores ativos (Gestor para cima) disponíveis para vínculo de técnicos na Escala */
+export async function gestoresEscala(env) {
+  return (await listarUsuarios(env))
+    .filter(u => statusDe(u) === 'ativo' && u.totpAtivo && (RANK[u.nivel] || 0) >= RANK.gestor)
+    .map(u => ({
+      email: u.email,
+      nome: u.chamado || u.nome || u.email,
+      nivel: u.nivel,
+      nomeNivel: NOME_NIVEL[u.nivel] || u.nivel,
+      areas: Array.isArray(u.areas) ? u.areas : []
+    }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
 export const nomeNivel = n => NOME_NIVEL[n] || '';
 /* v149 — entrada direta só até Gestor: não há confirmação de posse do e-mail, então
    Gestor Master, Gerência e Desenvolvedor reservados continuam passando por Pendentes */

@@ -708,3 +708,126 @@ button.esc-ag-item:hover {
   .esc-turno-h { grid-template-columns: 1fr 1fr; }
   .esc-cov-jump { margin-left: 0; }
 }
+
+/* ══ v230 — Equipes por Gestor e Alternância rápida (Férias) ══ */
+.esc-sel-gestor { max-width: 210px; }
+.esc-btn-equipes.on, .esc-link.on {
+  border-color: var(--tk-blue, #3b82f6); color: #93c5fd;
+  background: color-mix(in srgb, #3b82f6 16%, transparent);
+}
+[data-mode="light"] :is(.esc-btn-equipes.on, .esc-link.on) { color: #1d4ed8; }
+.esc-tec-gestor { color: #93c5fd; font-weight: 600; }
+[data-mode="light"] .esc-tec-gestor { color: #1d4ed8; }
+
+.esc-grp-transf-btn {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: auto;
+  min-height: 26px; padding: 0 9px; border-radius: 999px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, #3b82f6 45%, var(--line));
+  background: color-mix(in srgb, #3b82f6 14%, transparent);
+  color: #93c5fd; font: 700 11.5px/1 var(--font-sans);
+}
+.esc-grp-transf-btn svg { width: 13px; height: 13px; }
+.esc-grp-transf-btn:hover { filter: brightness(1.15); }
+[data-mode="light"] .esc-grp-transf-btn { color: #1d4ed8; background: rgba(59, 130, 246, .10); }
+.esc-grupo-rot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+.esc-grupo-rot small { font-size: 11.5px; color: var(--text-muted); font-weight: 500; }
+
+.esc-dlg-equipes {
+  width: min(860px, 100%) !important; max-height: 90dvh;
+  padding: 18px !important; gap: 12px;
+}
+.esc-eq-hd { display: flex; align-items: flex-start; gap: 12px; }
+.esc-eq-hd > div { flex: 1 1 auto; min-width: 0; }
+.esc-eq-hd h3 { margin: 0; font-size: 17px; }
+.esc-eq-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--text-muted); line-height: 1.35; }
+.esc-eq-x {
+  flex: none; width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--line); background: var(--bg-elevated, var(--bg-panel));
+  color: var(--text-main); font-size: 20px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+.esc-eq-transf {
+  border: 1px solid color-mix(in srgb, #3b82f6 42%, var(--line));
+  background: color-mix(in srgb, #3b82f6 8%, var(--bg-elevated, var(--bg-panel)));
+  border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+.esc-eq-transf[hidden] { display: none; }
+.esc-eq-transf-tit {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12.5px; font-weight: 800; color: var(--text-main); letter-spacing: .02em;
+}
+.esc-eq-transf-tit svg { width: 15px; height: 15px; color: #60a5fa; }
+.esc-eq-transf-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.esc-eq-transf-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.esc-eq-tr-btn, .esc-eq-bulk-btn {
+  min-height: 36px; padding: 0 14px; border-radius: 9px; border: 0;
+  font: 700 13px/1 var(--font-sans); cursor: pointer;
+}
+.esc-eq-tr-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+.esc-eq-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.esc-eq-toolbar .esc-sel { min-height: 36px; }
+.esc-eq-toolbar .esc-busca { flex: 1 1 180px; min-height: 36px; }
+
+.esc-eq-bulk {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px;
+  border-radius: 10px; border: 1px solid color-mix(in srgb, var(--accent, #e50914) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent, #e50914) 10%, var(--bg-panel));
+  font-size: 13px;
+}
+.esc-eq-bulk[hidden] { display: none; }
+.esc-eq-bulk b { margin-right: 4px; }
+
+.esc-eq-lista {
+  flex: 1 1 auto; min-height: 180px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 11px;
+  background: var(--bg-elevated, var(--bg-panel));
+}
+.esc-eq-cf-grp { border-bottom: 1px solid var(--line); }
+.esc-eq-cf-grp:last-child { border-bottom: 0; }
+.esc-eq-cf-hd {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; gap: 9px; padding: 8px 12px; cursor: pointer;
+  background: var(--bg-panel); border-bottom: 1px solid var(--line); font-size: 12.5px;
+}
+.esc-eq-cf-hd input { width: 16px; height: 16px; accent-color: var(--accent, #e50914); }
+.esc-eq-cf-hd span { margin-left: auto; color: var(--text-muted); font-size: 12px; }
+.esc-eq-cf-hd em { font-style: normal; color: #fbbf24; font-weight: 700; }
+[data-mode="light"] .esc-eq-cf-hd em { color: #b45309; }
+
+.esc-eq-row {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.esc-eq-row:first-child { border-top: 0; }
+.esc-eq-row:hover { background: color-mix(in srgb, var(--text-main) 4%, transparent); }
+.esc-eq-chk { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.esc-eq-chk input { flex: none; width: 17px; height: 17px; accent-color: var(--accent, #e50914); }
+.esc-eq-nome { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.esc-eq-nome b { font-size: 13.5px; color: var(--text-main); }
+.esc-eq-nome small { width: 100%; font-size: 11.5px; color: var(--text-muted); }
+
+.esc-eq-gpill {
+  flex: none; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+  background: color-mix(in srgb, #3b82f6 16%, transparent);
+  border: 1px solid color-mix(in srgb, #3b82f6 40%, transparent); color: #93c5fd;
+  white-space: nowrap;
+}
+.esc-eq-gpill.is-sem {
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  border-color: color-mix(in srgb, #f59e0b 45%, transparent); color: #fcd34d;
+}
+[data-mode="light"] .esc-eq-gpill { color: #1d4ed8; }
+[data-mode="light"] .esc-eq-gpill.is-sem { color: #92400e; }
+
+.esc-eq-ed-btn { flex: none; min-height: 32px; padding: 0 11px; font-size: 12px; }
+
+@media (max-width: 760px) {
+  .esc-sel-gestor { max-width: none; flex: 1 1 160px; }
+  .esc-eq-transf-grid { grid-template-columns: 1fr; }
+  .esc-eq-row { flex-wrap: wrap; }
+  .esc-eq-ed-btn { min-height: 40px; margin-left: auto; }
+  .esc-eq-x { width: 42px; height: 42px; }
+  .esc-eq-tr-btn, .esc-eq-bulk-btn { min-height: 44px; }
+}

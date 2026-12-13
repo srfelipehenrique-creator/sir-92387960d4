@@ -12,7 +12,7 @@
    - Chaves VAPID geradas no primeiro uso e guardadas no KV.
    ══════════════════════════════════════════════════════════════ */
 
-import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, nomeNivel } from './auth.js';
+import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, gestoresEscala, nomeNivel } from './auth.js';
 
 const CSV_URLS = {
   ral: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
@@ -419,11 +419,49 @@ export class NotesStore {
         if (Object.keys(tecs).length >= 1500) return err('limite');
         id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       }
-      const turnoVal = t.turno !== undefined ? (['M', 'T', 'N', 'P'].includes(String(t.turno).toUpperCase()) ? String(t.turno).toUpperCase() : '') : ((tecs[id] && tecs[id].turno) || '');
+      const antTec = (id && tecs[id]) || {};
+      const turnoVal = t.turno !== undefined ? (['M', 'T', 'N', 'P'].includes(String(t.turno).toUpperCase()) ? String(t.turno).toUpperCase() : '') : (antTec.turno || '');
+      const gestorVal = t.gestor !== undefined ? txt(t.gestor, 60) : (antTec.gestor || '');
+      const gestorEmailVal = t.gestorEmail !== undefined ? txt(t.gestorEmail, 120).toLowerCase() : (antTec.gestorEmail || '');
       tecs[id] = { id, nome, cf, mat: txt(t.mat, 20), tel: txt(t.tel, 20), aux: txt(t.aux, 60), auxTel: txt(t.auxTel, 20),
-                   turno: turnoVal, ativo: t.ativo !== false, at: Date.now(), by: txt(u.nome, 60) };
+                   turno: turnoVal, gestor: gestorVal, gestorEmail: gestorEmailVal, ativo: t.ativo !== false, at: Date.now(), by: txt(u.nome, 60) };
       await st.put('esc:tec', tecs);
       return jsonPlain({ ok: true, id, tec: tecs[id], rev: await novaRev() }, 200);
+    }
+    if (b.op === 'tec-gestor') {
+      const novoGestor = txt(b.gestor, 60);
+      const novoEmail = txt(b.gestorEmail, 120).toLowerCase();
+      const cfFiltro = txt(b.cf, 8).toUpperCase();
+      const deGestor = txt(b.deGestor, 60).toLowerCase();
+      const deEmail = txt(b.deGestorEmail, 120).toLowerCase();
+      const idsReq = Array.isArray(b.ids) ? b.ids.map(x => txt(x, 24)).filter(Boolean).slice(0, 500) : null;
+      let alvos = [];
+      if (idsReq && idsReq.length) {
+        alvos = idsReq.filter(id => Object.hasOwn(tecs, id)).map(id => tecs[id]);
+      } else if (deEmail || deGestor || b.deSemGestor) {
+        alvos = Object.values(tecs).filter(t => {
+          if (!t || !t.ativo) return false;
+          if (cfFiltro && t.cf !== cfFiltro) return false;
+          if (b.deSemGestor) return !t.gestor && !t.gestorEmail;
+          if (deEmail && (t.gestorEmail || '').toLowerCase() === deEmail) return true;
+          if (deGestor && (t.gestor || '').trim().toLowerCase() === deGestor) return true;
+          return false;
+        });
+      } else {
+        return err('alvos');
+      }
+      let feitos = 0, negados = 0;
+      const agora = Date.now(), por = txt(u.nome, 60);
+      for (const t of alvos) {
+        if (!pode(t.cf)) { negados++; continue; }
+        t.gestor = novoGestor;
+        t.gestorEmail = novoEmail;
+        t.at = agora;
+        t.by = por;
+        feitos++;
+      }
+      if (feitos) await st.put('esc:tec', tecs);
+      return jsonPlain({ ok: true, feitos, negados, tec: tecs, rev: feitos ? await novaRev() : await revAtual() }, 200);
     }
     if (b.op === 'lote') {
       /* itens: [{ id, d, c, ax? }] — c vazio apaga o dia; ax só muda se vier no item */
@@ -1484,8 +1522,20 @@ export default {
       if (!sess) return json({ error: 'sessao' }, 401, h);
       if (!['gestor', 'gmaster', 'gerencia', 'dev'].includes(sess.nivel)) return json({ error: 'nivel' }, 403, h);
       const pl = { op: body.op, mes: body.mes, ano: body.ano, tec: body.tec, itens: body.itens, nome: body.nome, apagar: body.apagar,
+        ids: body.ids, gestor: body.gestor, gestorEmail: body.gestorEmail, deGestor: body.deGestor, deGestorEmail: body.deGestorEmail, deSemGestor: body.deSemGestor, cf: body.cf,
         _u: { tudo: sess.nivel === 'dev' || sess.nivel === 'gerencia', areas: (sess.areas || []).map(String), nome: sess.chamado || sess.nome } };
-      const r = await env.NOTES.get(env.NOTES.idFromName('escala')).fetch('https://notes/escala', { method: 'POST', body: JSON.stringify(pl) });
+      const querGestores = body.op === 'get' || body.op === 'ano';
+      const [r, listaGestores] = await Promise.all([
+        env.NOTES.get(env.NOTES.idFromName('escala')).fetch('https://notes/escala', { method: 'POST', body: JSON.stringify(pl) }),
+        querGestores ? gestoresEscala(env) : Promise.resolve(null)
+      ]);
+      if (querGestores && r.ok) {
+        try {
+          const dados = await r.json();
+          dados.gestores = listaGestores || [];
+          return json(dados, r.status, h);
+        } catch (e) { return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } }); }
+      }
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }
 

@@ -83,9 +83,14 @@
   const hoje = new Date();
   const E = {
     vista: 'mes', ano: hoje.getFullYear(), mes: hoje.getMonth(), dia: hoje.getDate(),
-    filtro: 'todas', busca: '', pincel: null, pincelAberto: false, legendaAberta: false,
-    agrupar: (() => { try { return localStorage.getItem('sir_esc_agrupar') === 'cf' ? 'cf' : 'turno'; } catch { return 'turno'; } })(),
-    tec: {}, cache: {}, just: [], rev: 0, carregando: false, erro: '',
+    filtro: 'todas', filtroGestor: 'todos', busca: '', pincel: null, pincelAberto: false, legendaAberta: false,
+    agrupar: (() => {
+      try {
+        const v = localStorage.getItem('sir_esc_agrupar');
+        return v === 'cf' || v === 'gestor' ? v : 'turno';
+      } catch (e) { window._sirIgnora?.(e, 'escala:agrupar'); return 'turno'; }
+    })(),
+    tec: {}, gestores: [], cache: {}, just: [], rev: 0, carregando: false, erro: '',
     pend: new Map(), tPend: 0, tAuto: 0, seq: 0, salvando: false
   };
 
@@ -150,6 +155,7 @@
       if (seq !== E.seq || alvoDe() !== alvo) return;
       if (E.pend.size || E.salvando) { E.carregando = false; desenhar(); return; }
       E.tec = j.tec || {}; E.rev = j.rev || 0; E.just = j.just || [];
+      if (Array.isArray(j.gestores)) E.gestores = j.gestores;
       Object.assign(E.cache, novos);
       E.erro = '';
     } catch (e) { if (seq !== E.seq) return; E.erro = msgErro(e); }
@@ -370,6 +376,12 @@
     });
     const linhas = [`*ESCALA SIR · ${dataFmt}*`];
     if (E.filtro !== 'todas') linhas.push(`Filtro: ${E.filtro.replace(/^g:|^cf:/, '')}`);
+    if (E.filtroGestor !== 'todos') {
+      const rotG = E.filtroGestor === 'meu' ? 'Minha equipe'
+        : E.filtroGestor === 'sem' ? 'Sem gestor vinculado'
+        : (todosGestores().find(g => g.chave === E.filtroGestor) || {}).nome || E.filtroGestor;
+      linhas.push(`Gestor: ${rotG}`);
+    }
     TIPOS.filter(tp => tp.trab && trabPorTipo.has(tp.c)).forEach(tp => {
       const grp = trabPorTipo.get(tp.c);
       linhas.push('', `*${tp.nome.toUpperCase()} (${grp.length})*`);
@@ -391,6 +403,78 @@
       .catch(() => toast('Não foi possível copiar a escala', 'error'));
   }
 
+  /* ── Gestores e equipes por área ── */
+  const normTxt = s => String(s || '').trim().toLowerCase();
+  const gestorChaveDe = (email, nome) => {
+    const em = normTxt(email), nm = normTxt(nome);
+    return em ? 'e:' + em : (nm ? 'n:' + nm : '');
+  };
+  const gestorChave = t => (t ? gestorChaveDe(t.gestorEmail, t.gestor) : '');
+  function gestorNome(t) {
+    if (!t) return '';
+    const em = normTxt(t.gestorEmail);
+    if (em) {
+      const g = E.gestores.find(x => normTxt(x.email) === em);
+      if (g && g.nome) return g.nome;
+    }
+    return String(t.gestor || '').trim();
+  }
+  function ehMeuTecnico(t) {
+    const u = usuario(); if (!u || !t) return false;
+    const myEm = normTxt(u.email), tEm = normTxt(t.gestorEmail);
+    if (myEm && tEm) return myEm === tEm;
+    const myNm = normTxt(u.chamado || u.nome), tNm = normTxt(gestorNome(t));
+    return !!(myNm && tNm && myNm === tNm);
+  }
+  function todosGestores() {
+    const map = new Map();
+    E.gestores.forEach(g => {
+      const ch = gestorChaveDe(g.email, g.nome);
+      if (!ch) return;
+      map.set(ch, { chave: ch, nome: g.nome, email: normTxt(g.email), nivel: g.nivel, nomeNivel: g.nomeNivel, areas: Array.isArray(g.areas) ? g.areas : [], avulso: false });
+    });
+    Object.values(E.tec).forEach(t => {
+      if (!t || !t.ativo) return;
+      const nm = gestorNome(t), em = normTxt(t.gestorEmail), ch = gestorChaveDe(em, nm);
+      if (ch && !map.has(ch)) {
+        map.set(ch, { chave: ch, nome: nm || t.gestorEmail, email: em, nivel: '', nomeNivel: 'Avulso', areas: [t.cf], avulso: true });
+      }
+    });
+    return [...map.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  function meuGestorChave() {
+    const u = usuario(); if (!u) return '';
+    const myEm = normTxt(u.email);
+    if (myEm) return 'e:' + myEm;
+    const nm = normTxt(u.chamado || u.nome);
+    return nm ? 'n:' + nm : '';
+  }
+  function opcoesSelectGestor(cf, curEmail, curNome, opts = {}) {
+    const curCh = gestorChaveDe(curEmail, curNome);
+    const lista = todosGestores();
+    const naArea = [], outros = [], avulsos = [];
+    lista.forEach(g => {
+      if (g.avulso) avulsos.push(g);
+      else if (!cf || g.nivel === 'dev' || g.nivel === 'gerencia' || (g.nivel === 'gmaster' && !g.areas.length) || g.areas.includes(cf)) naArea.push(g);
+      else outros.push(g);
+    });
+    const opt = g => `<option value="${esc(g.chave)}"${curCh === g.chave ? ' selected' : ''}>${esc(g.nome)}${g.nomeNivel && !g.avulso ? ' · ' + esc(g.nomeNivel) : ''}</option>`;
+    let h = `<option value=""${!curCh ? ' selected' : ''}>Sem gestor vinculado</option>`;
+    if (naArea.length) h += `<optgroup label="${cf ? 'Gestores da área ' + esc(cf) : 'Gestores'}">${naArea.map(opt).join('')}</optgroup>`;
+    if (outros.length) h += `<optgroup label="Outros gestores">${outros.map(opt).join('')}</optgroup>`;
+    if (avulsos.length) h += `<optgroup label="Avulsos (nome)">${avulsos.map(opt).join('')}</optgroup>`;
+    if (opts.permitirOutro) h += `<option value="__outro">+ Digitar outro nome…</option>`;
+    return h;
+  }
+  function resolverGestorDeChave(ch, textoOutro) {
+    if (ch === '__outro') return { gestor: String(textoOutro || '').trim(), gestorEmail: '' };
+    if (!ch) return { gestor: '', gestorEmail: '' };
+    const g = todosGestores().find(x => x.chave === ch);
+    if (g) return { gestor: g.nome, gestorEmail: g.email || '' };
+    if (ch.startsWith('n:')) return { gestor: ch.slice(2), gestorEmail: '' };
+    return { gestor: '', gestorEmail: ch.slice(2) };
+  }
+
   /* ── Listas ── */
   function tecnicosVisiveis() {
     const b = E.busca.trim().toLowerCase();
@@ -402,7 +486,10 @@
       else if (E.filtro === 'minhas') { if (!podeEditar(t.cf)) return false; }
       else if (E.filtro.startsWith('g:')) { const g = reg[E.filtro.slice(2)] || {}; if (!(t.cf in g)) return false; }
       else if (E.filtro.startsWith('cf:')) { if (t.cf !== E.filtro.slice(3)) return false; }
-      if (b && !(`${t.nome} ${t.aux} ${t.cf} ${t.mat}`.toLowerCase().includes(b))) return false;
+      if (E.filtroGestor === 'meu') { if (!ehMeuTecnico(t)) return false; }
+      else if (E.filtroGestor === 'sem') { if (gestorChave(t)) return false; }
+      else if (E.filtroGestor !== 'todos') { if (gestorChave(t) !== E.filtroGestor) return false; }
+      if (b && !(`${t.nome} ${t.aux} ${t.cf} ${t.mat} ${gestorNome(t)}`.toLowerCase().includes(b))) return false;
       return true;
     }).sort((a, c) => a.cf.localeCompare(c.cf) || a.nome.localeCompare(c.nome, 'pt-BR'));
   }
@@ -410,6 +497,37 @@
     const g = new Map();
     lista.forEach(t => { if (!g.has(t.cf)) g.set(t.cf, []); g.get(t.cf).push(t); });
     return g;
+  }
+  function porGestorCf(lista) {
+    const g = new Map();
+    lista.forEach(t => {
+      const ch = gestorChave(t), gn = gestorNome(t) || 'Sem gestor vinculado';
+      const k = `${t.cf}::${ch}`;
+      if (!g.has(k)) g.set(k, { key: k, cf: t.cf, gKey: ch, gNome: gn, gEmail: normTxt(t.gestorEmail), sem: !ch, ts: [] });
+      g.get(k).ts.push(t);
+    });
+    return [...g.values()].sort((a, b) => a.cf.localeCompare(b.cf) || (a.sem - b.sem) || a.gNome.localeCompare(b.gNome, 'pt-BR'));
+  }
+  function opcoesFiltroGestor() {
+    const ativos = Object.values(E.tec).filter(t => t && t.ativo);
+    const cnt = new Map();
+    let meuN = 0, semN = 0;
+    ativos.forEach(t => {
+      if (ehMeuTecnico(t)) meuN++;
+      const ch = gestorChave(t);
+      if (!ch) semN++;
+      else cnt.set(ch, (cnt.get(ch) || 0) + 1);
+    });
+    let h = `<option value="todos">Todos os gestores (${ativos.length})</option>`;
+    h += `<option value="meu">★ Minha equipe (${meuN})</option>`;
+    if (semN || E.filtroGestor === 'sem') h += `<option value="sem">Sem gestor vinculado (${semN})</option>`;
+    todosGestores().forEach(g => {
+      const q = cnt.get(g.chave) || 0;
+      if (q || E.filtroGestor === g.chave) {
+        h += `<option value="${esc(g.chave)}">${esc(g.nome)} (${q})</option>`;
+      }
+    });
+    return h;
   }
   const nomeCf = cf => (typeof CF_NAMES === 'object' && CF_NAMES[cf]) || '';
 
@@ -450,8 +568,8 @@
     const vis = (v, t, ic) => `<button type="button" role="tab" class="esc-vis${E.vista === v ? ' on' : ''}" aria-selected="${E.vista === v}" data-esc="vista" data-v="${v}"><i data-lucide="${ic}"></i>${t}</button>`;
     const edita = areasEditaveis().length > 0;
     const pintandoOn = !!(E.pincelAberto || E.pincel);
-    const grpSeg = (E.vista === 'mes' || E.vista === 'dia')
-      ? `<div class="esc-grp-seg" role="group" aria-label="Agrupar por"><button type="button" class="esc-grp-opt${E.agrupar === 'turno' ? ' on' : ''}" data-esc="agrupar" data-g="turno" aria-pressed="${E.agrupar === 'turno'}">Turno</button><button type="button" class="esc-grp-opt${E.agrupar === 'cf' ? ' on' : ''}" data-esc="agrupar" data-g="cf" aria-pressed="${E.agrupar === 'cf'}">Área</button></div>`
+    const grpSeg = (E.vista === 'mes' || E.vista === 'dia' || E.vista === 'ano')
+      ? `<div class="esc-grp-seg" role="group" aria-label="Agrupar por"><button type="button" class="esc-grp-opt${E.agrupar === 'turno' ? ' on' : ''}" data-esc="agrupar" data-g="turno" aria-pressed="${E.agrupar === 'turno'}">Turno</button><button type="button" class="esc-grp-opt${E.agrupar === 'cf' ? ' on' : ''}" data-esc="agrupar" data-g="cf" aria-pressed="${E.agrupar === 'cf'}">Área</button><button type="button" class="esc-grp-opt${E.agrupar === 'gestor' ? ' on' : ''}" data-esc="agrupar" data-g="gestor" aria-pressed="${E.agrupar === 'gestor'}">Gestor</button></div>`
       : '';
     return `
       <div class="esc-barra">
@@ -466,9 +584,11 @@
         <div class="esc-filtros">
           ${grpSeg}
           <select class="esc-sel" data-esc="filtro" aria-label="Área">${opcoesFiltro()}</select>
-          <input class="esc-busca" type="search" data-esc="busca" placeholder="Buscar técnico ou auxiliar" value="${esc(E.busca)}" aria-label="Buscar técnico ou auxiliar">
+          <select class="esc-sel esc-sel-gestor" data-esc="filtro-gestor" aria-label="Filtrar por gestor">${opcoesFiltroGestor()}</select>
+          <input class="esc-busca" type="search" data-esc="busca" placeholder="Buscar técnico, gestor ou auxiliar" value="${esc(E.busca)}" aria-label="Buscar técnico, gestor ou auxiliar">
           ${E.vista === 'dia' ? `<button type="button" class="esc-link esc-btn-wpp" data-esc="copiar-dia" title="Copiar resumo da escala do dia para colar no WhatsApp"><i data-lucide="copy"></i>Copiar escala</button>` : ''}
           ${E.vista === 'mes' && edita ? `<button type="button" class="esc-btn-pintar${pintandoOn ? ' on' : ''}" data-esc="toggle-pincel" aria-pressed="${pintandoOn}"><i data-lucide="paintbrush"></i>Pintar</button>` : ''}
+          ${edita ? `<button type="button" class="esc-link esc-btn-equipes" data-esc="equipes" title="Editar cadastro de técnicos por gestor e transferir equipes (férias)"><i data-lucide="users"></i><span>Equipes</span></button>` : ''}
           ${edita ? `<button type="button" class="esc-btn-novo" data-esc="novo"><i data-lucide="user-plus"></i>Novo técnico</button>` : ''}
         </div>
       </div>`;
@@ -576,7 +696,12 @@
     const TURNO_LABEL = { M: 'Manhã', T: 'Tarde', N: 'Noite', P: 'Plantão', '': 'Sem turno' };
     const grupos = new Map();
     if (E.agrupar === 'cf') {
-      porCf(lista).forEach((ts, cf) => grupos.set(cf, { key: cf, tipo: 'cf', titulo: `${cf} · ${nomeCf(cf)}`, ts }));
+      porCf(lista).forEach((ts, cf) => grupos.set(cf, { key: cf, tipo: 'cf', cf, titulo: `${cf} · ${nomeCf(cf)}`, ts }));
+    } else if (E.agrupar === 'gestor') {
+      porGestorCf(lista).forEach(g => grupos.set(g.key, {
+        key: g.key, tipo: 'gestor', cf: g.cf, gKey: g.gKey, gNome: g.gNome, gEmail: g.gEmail,
+        sem: g.sem, titulo: `${g.gNome} · ${g.cf}`, subtitulo: nomeCf(g.cf), ts: g.ts
+      }));
     } else {
       ['M', 'T', 'N', 'P', ''].forEach(k => grupos.set(k, { key: k, tipo: 'turno', titulo: TURNO_LABEL[k], ts: [] }));
       lista.forEach(t => {
@@ -596,9 +721,12 @@
       if (!ts.length) return;
       const badgeHd = grp.tipo === 'turno' && grp.key ? `<b class="esc-badge-turno-hd esc-c-${grp.key}">${grp.key}</b>` : '';
       const rotCls = grp.tipo === 'turno' && grp.key ? ` esc-grupo-${grp.key}` : '';
-      corpo += `<tr class="esc-grupo esc-grupo-turno"><th colspan="${nd + 2}" scope="rowgroup"><span class="esc-grupo-rot${rotCls}">${badgeHd}<b>${esc(grp.titulo)}</b> <span>${ts.length} técnico${ts.length > 1 ? 's' : ''}</span></span></th></tr>`;
+      const btnTrocar = grp.tipo === 'gestor' && podeEditar(grp.cf)
+        ? `<button type="button" class="esc-grp-transf-btn" data-esc="transf-grupo" data-cf="${esc(grp.cf)}" data-gkey="${esc(grp.gKey)}" data-gnome="${esc(grp.gNome)}" data-gemail="${esc(grp.gEmail)}" title="Transferir esta equipe para outro gestor (férias/substituição)"><i data-lucide="arrow-left-right"></i>Trocar gestor</button>`
+        : '';
+      corpo += `<tr class="esc-grupo esc-grupo-turno"><th colspan="${nd + 2}" scope="rowgroup"><span class="esc-grupo-rot${rotCls}">${badgeHd}<b>${esc(grp.titulo)}</b>${grp.subtitulo ? ` <small>${esc(grp.subtitulo)}</small>` : ''} <span>${ts.length} técnico${ts.length > 1 ? 's' : ''}</span>${btnTrocar}</span></th></tr>`;
       ts.forEach(t => {
-        const ed = podeEditar(t.cf), row = E.dias[t.id] || {};
+        const ed = podeEditar(t.cf), row = E.dias[t.id] || {}, gn = gestorNome(t);
         let tds = '', trab = 0, minTot = 0;
         for (let d = 1; d <= nd; d++) {
           const cel = row[d], tp = cel && TIPO[cel.c], w = semana(d);
@@ -608,6 +736,10 @@
           const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? ` · auxiliar ${cel.ax}` : ''}${cel.ob ? ` · ${cel.ob}` : ''}` : `${d}: sem marcação`;
           tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}</td>`;
         }
+        const subPartes = [];
+        if (E.agrupar !== 'cf' && E.agrupar !== 'gestor') subPartes.push(`<em>${esc(t.cf)}</em>`);
+        if (E.agrupar !== 'gestor' && gn) subPartes.push(`<span class="esc-tec-gestor">${esc(gn)}</span>`);
+        subPartes.push(t.aux ? '↳ ' + esc(t.aux) : '<i>sem auxiliar</i>');
         corpo += `<tr>
           <th scope="row" class="esc-nome">
             <div class="esc-nome-row">
@@ -615,7 +747,7 @@
               ${renderBadgeTurno(t.id, ed)}
               <button type="button" class="esc-tec" data-esc="tec" data-id="${esc(t.id)}" title="${ed ? 'Editar técnico' : 'Ver técnico'}">
                 <span class="esc-tec-n">${esc(t.nome)}</span>
-                <span class="esc-tec-a">${E.agrupar === 'turno' ? `<em>${esc(t.cf)}</em> · ` : ''}${t.aux ? '↳ ' + esc(t.aux) : '<i>sem auxiliar</i>'}</span>
+                <span class="esc-tec-a">${subPartes.join(' · ')}</span>
               </button>
             </div>
           </th>${tds}<td class="esc-tot">${trab}<small class="esc-tot-h">${fmtH(minTot)}</small></td></tr>`;
@@ -646,7 +778,7 @@
       : [];
     const emCampo = aoVivo.filter(x => x.st.k === 'campo').length;
     const liveCard = ({ t, cel, h, st, fav }) => {
-      const ed = podeEditar(t.cf), tp = TIPO[cel.c], ax = cel.ax || t.aux, wa = waUrl(t.tel);
+      const ed = podeEditar(t.cf), tp = TIPO[cel.c], ax = cel.ax || t.aux, wa = waUrl(t.tel), gn = gestorNome(t);
       const edAttrs = ed ? `role="button" tabindex="0" data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${E.ano}" data-m="${E.mes}" data-d="${E.dia}"` : '';
       return `<div class="esc-live-card esc-c-${cel.c}${fav ? ' is-fav' : ''}" ${edAttrs}>
         <div class="esc-live-top">
@@ -656,7 +788,7 @@
         </div>
         <div class="esc-live-mid">
           <b title="${esc(t.nome)}">${esc(t.nome)}</b>
-          <span class="esc-live-meta"><em>${esc(t.cf)}</em> · ${esc(tp.nome)}</span>
+          <span class="esc-live-meta"><em>${esc(t.cf)}</em>${gn ? ` · ${esc(gn)}` : ''} · ${esc(tp.nome)}</span>
           <small>${h ? `${h.hi}–${h.hf} (${fmtH(h.min)})` : ''}${ax ? ` · ↳ ${esc(ax)}` : ''}</small>
         </div>
         ${wa ? `<div class="esc-live-acts">
@@ -684,13 +816,13 @@
       const a = min(h.hi), b = min(h.hf), vira = b <= a, fim = vira ? 1440 : b;
       const al = h.ai && h.af ? [min(h.ai), min(h.af)] : null;
       const alv = al && al[0] >= a && al[1] <= fim && al[1] > al[0];
-      const ed = podeEditar(t.cf), jn = cel.j ? justNome(cel.j) : '', ax = cel.ax || t.aux;
+      const ed = podeEditar(t.cf), jn = cel.j ? justNome(cel.j) : '', ax = cel.ax || t.aux, gn = gestorNome(t);
       const tp = TIPO[cel.c];
       const curta = (fim - a) < 200;   /* barra curta (ex.: noite que vira o dia): horário do lado de fora */
       const txt = `<span class="esc-tl-txt" aria-hidden="true">${h.hi}–${h.hf}${vira ? '⁺¹' : ''} · ${fmtH(h.min)}</span>`;
       const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${fmtH(h.min)} trabalhadas${jn ? ', ' + jn : ''}${ax ? ', auxiliar ' + ax : ''}`;
       return `<div class="esc-tl-linha" role="listitem">
-        <div class="esc-tl-quem"><div class="esc-tl-quem-top">${btnFav(t.id)}<b>${esc(t.nome)}</b></div><small><span class="esc-cf">${esc(t.cf)}</span>${ax ? ' ↳ ' + esc(ax) : ''}${cel.ax ? ' <em>(troca)</em>' : ''}</small></div>
+        <div class="esc-tl-quem"><div class="esc-tl-quem-top">${btnFav(t.id)}<b>${esc(t.nome)}</b></div><small><span class="esc-cf">${esc(t.cf)}</span>${E.agrupar !== 'gestor' && gn ? ' · ' + esc(gn) : ''}${ax ? ' ↳ ' + esc(ax) : ''}${cel.ax ? ' <em>(troca)</em>' : ''}</small></div>
         <div class="esc-tl-trilha">
           <${ed ? 'button type="button"' : 'div'} class="esc-tl-barra esc-c-${cel.c}${vira ? ' esc-tl-vira' : ''}" style="left:${pct(a)};width:${pct(fim - a)}"
             ${ed ? `data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${E.ano}" data-m="${E.mes}" data-d="${E.dia}"` : ''} title="${esc(desc)}" aria-label="${esc(desc)}${ed ? '. Editar' : ''}">
@@ -711,6 +843,14 @@
         if (!itens.length) return;
         linhas += `<div class="esc-tl-grupo"><span class="esc-grupo-rot"><b class="esc-badge-turno-hd esc-c-${tp.c}">${esc(tp.curto)}</b><b>${esc(tp.nome)}</b> <span>${itens.length} técnico${itens.length > 1 ? 's' : ''}</span></span></div>`;
         itens.forEach(x => { linhas += barra(x); });
+      });
+    } else if (E.agrupar === 'gestor') {
+      porGestorCf(trab.map(x => x.t)).forEach(g => {
+        const btnTr = podeEditar(g.cf)
+          ? `<button type="button" class="esc-grp-transf-btn" data-esc="transf-grupo" data-cf="${esc(g.cf)}" data-gkey="${esc(g.gKey)}" data-gnome="${esc(g.gNome)}" data-gemail="${esc(g.gEmail)}" title="Transferir esta equipe para outro gestor (férias)"><i data-lucide="arrow-left-right"></i>Trocar gestor</button>`
+          : '';
+        linhas += `<div class="esc-tl-grupo"><span class="esc-grupo-rot"><b>${esc(g.gNome)} · ${esc(g.cf)}</b> ${esc(nomeCf(g.cf))} <span>${g.ts.length}</span>${btnTr}</span></div>`;
+        g.ts.forEach(t => { linhas += barra(trab.find(x => x.t === t)); });
       });
     } else {
       porCf(trab.map(x => x.t)).forEach((ts, cf) => {
@@ -780,9 +920,12 @@
     if (!lista.length) return vazio();
     let th = `<th class="esc-th-nome" scope="col">Técnico</th>` + MESES.map((m, i) => `<th scope="col"><button type="button" class="esc-mes-link" data-esc="irmes" data-m="${i}">${m.slice(0, 3)}</button></th>`).join('') + `<th scope="col">Ano</th>`;
     let corpo = '';
-    porCf(lista).forEach((ts, cf) => {
-      corpo += `<tr class="esc-grupo"><th colspan="14" scope="rowgroup"><span class="esc-grupo-rot"><b>${esc(cf)}</b> ${esc(nomeCf(cf))}</span></th></tr>`;
-      ts.forEach(t => {
+    const gruposAno = E.agrupar === 'gestor'
+      ? porGestorCf(lista).map(g => ({ titulo: `${g.gNome} · ${g.cf}`, sub: nomeCf(g.cf), ts: g.ts }))
+      : [...porCf(lista).entries()].map(([cf, ts]) => ({ titulo: cf, sub: nomeCf(cf), ts }));
+    gruposAno.forEach(grp => {
+      corpo += `<tr class="esc-grupo"><th colspan="14" scope="rowgroup"><span class="esc-grupo-rot"><b>${esc(grp.titulo)}</b> ${esc(grp.sub)}</span></th></tr>`;
+      grp.ts.forEach(t => {
         let totT = 0, totF = 0, totFE = 0;
         const cels = MESES.map((_, i) => {
           const row = (E.meses[chaveMes(E.ano, i)] || {})[t.id] || {};
@@ -793,7 +936,8 @@
           const tit = `${MESES[i]}: ${tr} trabalho, ${f} folga, ${fe} férias, ${a} atestado`;
           return `<td class="esc-ano-cel" title="${tit}">${tr + f + fe + a ? `<span class="esc-barra-mes" aria-hidden="true"><i class="esc-bt" style="width:${w(tr)}"></i><i class="esc-bf" style="width:${w(f)}"></i><i class="esc-bfe" style="width:${w(fe)}"></i><i class="esc-ba" style="width:${w(a)}"></i></span><small>${tr} trab. · ${f} folga${fe ? ` · ${fe} férias` : ''}</small>` : '<small class="esc-ano-vazio">—</small>'}<span class="sr-only">${tit}</span></td>`;
         }).join('');
-        corpo += `<tr><th scope="row" class="esc-nome"><button type="button" class="esc-tec" data-esc="tec" data-id="${esc(t.id)}"><span class="esc-tec-n">${esc(t.nome)}</span><span class="esc-tec-a">${t.aux ? '↳ ' + esc(t.aux) : ''}</span></button></th>${cels}<td class="esc-tot"><b>${totT}</b> trab.<br><small>${totF} F · ${totFE} FÉ</small></td></tr>`;
+        const gn = gestorNome(t);
+        corpo += `<tr><th scope="row" class="esc-nome"><button type="button" class="esc-tec" data-esc="tec" data-id="${esc(t.id)}"><span class="esc-tec-n">${esc(t.nome)}</span><span class="esc-tec-a">${E.agrupar !== 'gestor' && gn ? esc(gn) + (t.aux ? ' · ' : '') : ''}${t.aux ? '↳ ' + esc(t.aux) : ''}</span></button></th>${cels}<td class="esc-tot"><b>${totT}</b> trab.<br><small>${totF} F · ${totFE} FÉ</small></td></tr>`;
       });
     });
     return `<div class="esc-tabela-wrap"><table class="esc-tabela esc-tabela-ano" aria-label="Resumo do ano ${E.ano}"><thead><tr>${th}</tr></thead><tbody>${corpo}</tbody></table></div>`;
@@ -821,6 +965,11 @@
     else conteudo = E.vista === 'ano' ? vistaAno() : E.vista === 'dia' ? vistaDia() : E.vista === 'semana' ? vistaSemana() : vistaMes();
     corpo.innerHTML = cabecalho() + (E.carregando || E.erro ? '' : paleta()) + `<div class="esc-conteudo">${conteudo}</div>`;
     const sel = corpo.querySelector('[data-esc="filtro"]'); if (sel) sel.value = E.filtro;
+    const selG = corpo.querySelector('[data-esc="filtro-gestor"]');
+    if (selG) {
+      if (![...selG.options].some(o => o.value === E.filtroGestor)) E.filtroGestor = 'todos';
+      selG.value = E.filtroGestor;
+    }
     if (E.legendaAberta) {
       const pop = ov.querySelector('#esc-leg-pop');
       if (pop) pop.innerHTML = legendaCompleta();
@@ -863,18 +1012,23 @@
   }
 
   /* ── Cadastro do técnico ── */
-  function editorTecnico(id) {
+  function editorTecnico(id, onSaved) {
     const t = id ? E.tec[id] : null;
     const ed = t ? podeEditar(t.cf) : true;
     const cfs = areasEditaveis();
     if (!t && !cfs.length) return;
     const dlg = document.createElement('div');
     dlg.className = 'esc-dlg-fundo';
-    const cfOpt = (t && !cfs.includes(t.cf) ? [t.cf] : []).concat(cfs)
-      .map(cf => `<option value="${esc(cf)}"${t && t.cf === cf ? ' selected' : ''}>${esc(cf)} · ${esc(nomeCf(cf))}</option>`).join('');
+    const cfLista = (t && !cfs.includes(t.cf) ? [t.cf] : []).concat(cfs);
+    const cfAtual = (t && t.cf) || cfs[0] || '';
+    const cfOpt = cfLista.map(cf => `<option value="${esc(cf)}"${cfAtual === cf ? ' selected' : ''}>${esc(cf)} · ${esc(nomeCf(cf))}</option>`).join('');
     const turnoAtual = t ? getTurnoTec(t.id) : '';
     const turnoOpt = [['', 'Sem turno'], ['M', 'Manhã (M)'], ['T', 'Tarde (T)'], ['N', 'Noite (N)'], ['P', 'Plantão (P)']]
       .map(([v, rot]) => `<option value="${v}"${turnoAtual === v ? ' selected' : ''}>${rot}</option>`).join('');
+    const uAtual = usuario();
+    const gEmailInit = t ? (t.gestorEmail || '') : (uAtual && uAtual.email) || '';
+    const gNomeInit = t ? gestorNome(t) : ((uAtual && (uAtual.chamado || uAtual.nome)) || '');
+    const gOpt = opcoesSelectGestor(cfAtual, gEmailInit, gNomeInit, { permitirOutro: true });
     const campo = (rot, nome, val, extra) => `<label class="esc-campo"><span>${rot}</span><input name="${nome}" value="${esc(val || '')}" ${ed ? '' : 'disabled'} ${extra || ''}></label>`;
     dlg.innerHTML = `<form class="esc-dlg" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
       <h3 id="esc-dlg-t">${t ? (ed ? 'Editar técnico' : 'Técnico') : 'Novo técnico'}</h3>
@@ -884,6 +1038,8 @@
           <label class="esc-campo"><span>Área (CF)</span><select name="cf" ${ed ? '' : 'disabled'}>${cfOpt}</select></label>
           <label class="esc-campo"><span>Turno padrão</span><select name="turno" ${ed ? '' : 'disabled'}>${turnoOpt}</select></label>
         </div>
+        <label class="esc-campo"><span>Gestor responsável</span><select name="gestorSel" ${ed ? '' : 'disabled'}>${gOpt}</select></label>
+        <label class="esc-campo esc-gestor-outro" hidden><span>Nome do gestor (avulso)</span><input name="gestorOutro" maxlength="60" autocomplete="off" placeholder="Digite o nome do gestor"></label>
         <div class="esc-2col">${campo('Matrícula', 'mat', t && t.mat, 'maxlength="20"')}${campo('Telefone', 'tel', t && t.tel, 'maxlength="20" inputmode="tel"')}</div>
       </fieldset>
       <fieldset class="esc-fs"><legend>Auxiliar imediato</legend>
@@ -898,11 +1054,28 @@
         <button type="button" data-a="cancelar">${ed ? 'Cancelar' : 'Fechar'}</button>
         ${ed ? `<button type="submit" class="esc-ok">Salvar</button>` : ''}
       </div></form>`;
+    const formEl = dlg.querySelector('form');
+    const selCf = formEl.cf, selG = formEl.gestorSel, wrapOutro = formEl.querySelector('.esc-gestor-outro');
+    if (selG && wrapOutro) {
+      selG.addEventListener('change', () => {
+        wrapOutro.hidden = selG.value !== '__outro';
+        if (!wrapOutro.hidden && formEl.gestorOutro) formEl.gestorOutro.focus();
+      });
+    }
+    if (selCf && selG) {
+      selCf.addEventListener('change', () => {
+        const curVal = selG.value;
+        const gRes = resolverGestorDeChave(curVal, formEl.gestorOutro ? formEl.gestorOutro.value : '');
+        selG.innerHTML = opcoesSelectGestor(selCf.value, gRes.gestorEmail, gRes.gestor, { permitirOutro: true });
+        if (curVal === '__outro') selG.value = '__outro';
+      });
+    }
     abrirDialogo(dlg, async (form, acao) => {
       if (acao === 'remover') {
         if (!confirm(`Tirar ${t.nome} da escala? Os dias já marcados ficam guardados.`)) return false;
-        await salvarTec({ ...t, ativo: false });
-        return true;
+        const ok = await salvarTec({ ...t, ativo: false });
+        if (ok && typeof onSaved === 'function') onSaved();
+        return ok;
       }
       const f = new FormData(form);
       const dados = { id: t ? t.id : '', ativo: true };
@@ -915,7 +1088,18 @@
         form.nome.setAttribute('aria-describedby', 'esc-erro-nome');
         form.nome.focus(); return false;
       }
-      return salvarTec(dados);
+      const gSel = String(f.get('gestorSel') || '');
+      const gRes = resolverGestorDeChave(gSel, f.get('gestorOutro'));
+      if (gSel === '__outro' && !gRes.gestor) {
+        toast('Informe o nome do gestor ou escolha na lista.', 'error');
+        form.gestorOutro?.focus();
+        return false;
+      }
+      dados.gestor = gRes.gestor;
+      dados.gestorEmail = gRes.gestorEmail;
+      const ok = await salvarTec(dados);
+      if (ok && typeof onSaved === 'function') onSaved();
+      return ok;
     });
   }
   async function salvarTec(dados) {
@@ -925,6 +1109,305 @@
       E.tec[j.id] = j.tec; E.rev = j.rev || E.rev;
       setStatus('Salvo'); desenhar(); return true;
     } catch (e) { setStatus('Não foi salvo — tente de novo'); toast(msgErro(e), 'error'); return false; }
+  }
+
+  /* ── Gestão de equipes por Gestor + Transferência rápida (férias / substituição) ── */
+  function gerenciadorEquipes(preset) {
+    const cfsEd = areasEditaveis();
+    if (!cfsEd.length) { toast('Você não tem áreas editáveis nesta escala.', 'error'); return; }
+    const ov = document.getElementById('escala-modal');
+    if (!ov) return;
+    ov.querySelector('.esc-dlg-equipes-fundo')?.remove();
+
+    const S = {
+      cf: (preset && preset.cf) || (E.filtro.startsWith('cf:') && cfsEd.includes(E.filtro.slice(3)) ? E.filtro.slice(3) : ''),
+      gestor: 'todos',
+      busca: '',
+      transfAberto: !!preset,
+      selIds: new Set()
+    };
+
+    const dlg = document.createElement('div');
+    dlg.className = 'esc-dlg-fundo esc-dlg-equipes-fundo';
+    dlg.innerHTML = `<div class="esc-dlg esc-dlg-equipes" role="dialog" aria-modal="true" aria-labelledby="esc-eq-tit">
+      <div class="esc-eq-hd">
+        <div>
+          <h3 id="esc-eq-tit">Equipes e Cadastro por Gestor</h3>
+          <p class="esc-eq-sub">Vincule técnicos já cadastrados a um gestor por área, edite cadastros ou transfira equipes em caso de férias.</p>
+        </div>
+        <button type="button" class="esc-eq-x" data-eq="fechar" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="esc-eq-transf" id="esc-eq-transf" ${S.transfAberto ? '' : 'hidden'}>
+        <div class="esc-eq-transf-tit"><i data-lucide="arrow-left-right"></i><span>Alternar / Transferir equipe (férias ou cobertura)</span></div>
+        <div class="esc-eq-transf-grid">
+          <label class="esc-campo"><span>Equipe de origem</span><select id="eq-tr-de"></select></label>
+          <label class="esc-campo"><span>Área (CF)</span><select id="eq-tr-cf"></select></label>
+          <label class="esc-campo"><span>Novo gestor responsável</span><select id="eq-tr-para"></select></label>
+        </div>
+        <div class="esc-eq-transf-acoes">
+          <span class="esc-dica" id="eq-tr-resumo" aria-live="polite"></span>
+          <span class="esc-pal-esp"></span>
+          <button type="button" class="esc-link" data-eq="assumir-eu" title="Transferir a equipe selecionada para você">Assumir para mim</button>
+          <button type="button" class="esc-ok esc-eq-tr-btn" data-eq="transferir">Transferir equipe</button>
+        </div>
+      </div>
+      <div class="esc-eq-toolbar">
+        <select id="eq-f-cf" class="esc-sel" aria-label="Filtrar por área (CF)"></select>
+        <select id="eq-f-gestor" class="esc-sel" aria-label="Filtrar por gestor"></select>
+        <input id="eq-f-busca" class="esc-busca" type="search" placeholder="Buscar técnico ou auxiliar" aria-label="Buscar técnico ou auxiliar">
+        <button type="button" class="esc-link${S.transfAberto ? ' on' : ''}" data-eq="toggle-transf"><i data-lucide="arrow-left-right"></i><span>Transferir equipe</span></button>
+        <button type="button" class="esc-btn-novo" data-eq="novo"><i data-lucide="user-plus"></i>Novo técnico</button>
+      </div>
+      <div class="esc-eq-bulk" id="esc-eq-bulk" hidden>
+        <b id="eq-bulk-n">0 selecionado(s)</b>
+        <select id="eq-bulk-para" class="esc-sel" aria-label="Gestor para os selecionados"></select>
+        <button type="button" class="esc-ok esc-eq-bulk-btn" data-eq="vincular-sel">Vincular selecionados</button>
+        <button type="button" class="esc-link" data-eq="limpar-sel">Limpar</button>
+      </div>
+      <div class="esc-eq-lista" id="esc-eq-lista"></div>
+      <div class="esc-dlg-acoes">
+        <span class="esc-dica" id="eq-rodape-info"></span>
+        <span class="esc-pal-esp"></span>
+        <button type="button" data-eq="fechar">Fechar</button>
+      </div>
+    </div>`;
+
+    const volta = document.activeElement, voltaSel = seletorFoco(volta);
+    ov.appendChild(dlg);
+
+    const elDe = dlg.querySelector('#eq-tr-de');
+    const elTrCf = dlg.querySelector('#eq-tr-cf');
+    const elPara = dlg.querySelector('#eq-tr-para');
+    const elTrResumo = dlg.querySelector('#eq-tr-resumo');
+    const elTrBox = dlg.querySelector('#esc-eq-transf');
+    const elBtnToggleTr = dlg.querySelector('[data-eq="toggle-transf"]');
+    const elFCf = dlg.querySelector('#eq-f-cf');
+    const elFG = dlg.querySelector('#eq-f-gestor');
+    const elBusca = dlg.querySelector('#eq-f-busca');
+    const elBulk = dlg.querySelector('#esc-eq-bulk');
+    const elBulkN = dlg.querySelector('#eq-bulk-n');
+    const elBulkPara = dlg.querySelector('#eq-bulk-para');
+    const elLista = dlg.querySelector('#esc-eq-lista');
+    const elInfo = dlg.querySelector('#eq-rodape-info');
+
+    const fechar = () => {
+      dlg.remove();
+      const alvo = volta && document.contains(volta) ? volta : (voltaSel && ov.querySelector(voltaSel));
+      if (alvo) alvo.focus({ preventScroll: true });
+    };
+
+    const editaveis = () => Object.values(E.tec)
+      .filter(t => t && t.ativo && podeEditar(t.cf))
+      .sort((a, b) => a.cf.localeCompare(b.cf) || (gestorNome(a) || 'zzz').localeCompare(gestorNome(b) || 'zzz', 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
+
+    function contarOrigem(origKey, cfLim) {
+      return editaveis().filter(t => {
+        if (cfLim && t.cf !== cfLim) return false;
+        const ch = gestorChave(t);
+        return origKey === '__sem__' ? !ch : ch === origKey;
+      });
+    }
+
+    function syncTransfResumo() {
+      if (!elDe || !elTrCf || !elTrResumo) return;
+      const alvos = contarOrigem(elDe.value, elTrCf.value);
+      const btnTr = dlg.querySelector('[data-eq="transferir"]');
+      if (btnTr) btnTr.disabled = !alvos.length;
+      elTrResumo.textContent = alvos.length
+        ? `${alvos.length} técnico${alvos.length > 1 ? 's' : ''} serão atualizados nesta transferência.`
+        : 'Nenhum técnico encontrado nesta origem/área.';
+    }
+
+    function syncBulk() {
+      const ativos = new Set(editaveis().map(t => t.id));
+      [...S.selIds].forEach(id => { if (!ativos.has(id)) S.selIds.delete(id); });
+      const n = S.selIds.size;
+      elBulk.hidden = !n;
+      elBulkN.textContent = `${n} selecionado${n > 1 ? 's' : ''}`;
+    }
+
+    function renderEq(keepTransf) {
+      const todosEd = editaveis();
+      /* Preenche selects de filtro e transferência preservando seleção */
+      elFCf.innerHTML = `<option value="">Todas editáveis (${cfsEd.length} CFs)</option>` +
+        cfsEd.map(cf => `<option value="${esc(cf)}">${esc(cf)} · ${esc(nomeCf(cf))}</option>`).join('');
+      elFCf.value = S.cf;
+
+      const origGestores = new Map();
+      let semN = 0;
+      todosEd.forEach(t => {
+        const ch = gestorChave(t);
+        if (!ch) semN++;
+        else origGestores.set(ch, { ch, nome: gestorNome(t), n: (origGestores.get(ch)?.n || 0) + 1 });
+      });
+
+      elFG.innerHTML = `<option value="todos">Todos os gestores</option><option value="meu">★ Minha equipe</option><option value="sem">Sem gestor vinculado (${semN})</option>` +
+        [...origGestores.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+          .map(g => `<option value="${esc(g.ch)}">${esc(g.nome)} (${g.n})</option>`).join('');
+      if ([...elFG.options].some(o => o.value === S.gestor)) elFG.value = S.gestor;
+      else S.gestor = 'todos';
+
+      const prevDe = keepTransf ? elDe.value : (preset ? (preset.deChave || '__sem__') : '');
+      const prevTrCf = keepTransf ? elTrCf.value : ((preset && preset.cf) || S.cf || '');
+      const prevPara = keepTransf ? elPara.value : meuGestorChave();
+
+      elDe.innerHTML = `<option value="__sem__">Sem gestor vinculado (${semN})</option>` +
+        [...origGestores.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+          .map(g => `<option value="${esc(g.ch)}">${esc(g.nome)} (${g.n})</option>`).join('');
+      if (prevDe && [...elDe.options].some(o => o.value === prevDe)) elDe.value = prevDe;
+      else if (origGestores.size && !semN) elDe.value = [...origGestores.values()][0].ch;
+
+      elTrCf.innerHTML = `<option value="">Todas as áreas editáveis</option>` +
+        cfsEd.map(cf => `<option value="${esc(cf)}">${esc(cf)} · ${esc(nomeCf(cf))}</option>`).join('');
+      if ([...elTrCf.options].some(o => o.value === prevTrCf)) elTrCf.value = prevTrCf;
+
+      const myRes = resolverGestorDeChave(prevPara, '');
+      elPara.innerHTML = opcoesSelectGestor(elTrCf.value, myRes.gestorEmail, myRes.gestor, { permitirOutro: false });
+      const prevBulkPara = elBulkPara.value || meuGestorChave();
+      const bRes = resolverGestorDeChave(prevBulkPara, '');
+      elBulkPara.innerHTML = opcoesSelectGestor(S.cf, bRes.gestorEmail, bRes.gestor, { permitirOutro: false });
+
+      syncTransfResumo();
+
+      const q = normTxt(S.busca);
+      const filtrados = todosEd.filter(t => {
+        if (S.cf && t.cf !== S.cf) return false;
+        if (S.gestor === 'meu' && !ehMeuTecnico(t)) return false;
+        if (S.gestor === 'sem' && gestorChave(t)) return false;
+        if (S.gestor !== 'todos' && S.gestor !== 'meu' && S.gestor !== 'sem' && gestorChave(t) !== S.gestor) return false;
+        if (q && !normTxt(`${t.nome} ${t.aux} ${t.mat} ${t.cf} ${gestorNome(t)}`).includes(q)) return false;
+        return true;
+      });
+
+      const grpCf = porCf(filtrados);
+      if (!filtrados.length) {
+        elLista.innerHTML = `<div class="esc-vazio"><p>Nenhum técnico editável encontrado com esses filtros.</p></div>`;
+      } else {
+        let html = '';
+        grpCf.forEach((ts, cf) => {
+          const allChk = ts.every(t => S.selIds.has(t.id));
+          const semCf = ts.filter(t => !gestorChave(t)).length;
+          html += `<div class="esc-eq-cf-grp">
+            <label class="esc-eq-cf-hd">
+              <input type="checkbox" data-eq-cf="${esc(cf)}" ${allChk ? 'checked' : ''}>
+              <b>${esc(cf)} · ${esc(nomeCf(cf))}</b>
+              <span>${ts.length} técnico${ts.length > 1 ? 's' : ''}${semCf ? ` · <em>${semCf} sem gestor</em>` : ''}</span>
+            </label>
+            <div class="esc-eq-rows">${ts.map(t => {
+              const gn = gestorNome(t), tr = getTurnoTec(t.id);
+              const meta = [t.mat ? 'Mat. ' + t.mat : '', t.aux ? 'Aux: ' + t.aux : ''].filter(Boolean).join(' · ');
+              return `<div class="esc-eq-row">
+                <label class="esc-eq-chk"><input type="checkbox" data-eq-id="${esc(t.id)}" ${S.selIds.has(t.id) ? 'checked' : ''}>
+                  <span class="esc-eq-nome"><b>${esc(t.nome)}</b>${tr ? `<i class="esc-badge-turno esc-c-${tr}">${tr}</i>` : ''}${meta ? `<small>${esc(meta)}</small>` : ''}</span>
+                </label>
+                <span class="esc-eq-gpill${gn ? '' : ' is-sem'}">${gn ? esc(gn) : 'Sem gestor'}</span>
+                <button type="button" class="esc-link esc-eq-ed-btn" data-eq="editar" data-id="${esc(t.id)}">Editar</button>
+              </div>`;
+            }).join('')}</div>
+          </div>`;
+        });
+        elLista.innerHTML = html;
+      }
+
+      elInfo.textContent = `${filtrados.length} de ${todosEd.length} técnico(s) editável(is) · ${semN} sem gestor`;
+      syncBulk();
+      if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(dlg.querySelectorAll('[data-lucide]')) });
+    }
+
+    async function aplicarLoteGestor(payload, msgSucesso) {
+      setStatus('Salvando…');
+      try {
+        const j = await api('tec-gestor', payload);
+        if (j && j.tec) E.tec = j.tec;
+        E.rev = (j && j.rev) || E.rev;
+        setStatus('Salvo');
+        desenhar();
+        if (j && j.negados) toast(`${j.negados} técnico(s) fora das suas áreas não foram alterados`, 'error');
+        toast(msgSucesso(j ? j.feitos : 0), 'success');
+        S.selIds.clear();
+        renderEq(true);
+      } catch (e) {
+        setStatus('Não foi salvo — tente de novo');
+        toast(msgErro(e), 'error');
+      }
+    }
+
+    dlg.addEventListener('mousedown', e => { if (e.target === dlg) fechar(); });
+    dlg.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } });
+    dlg.addEventListener('change', e => {
+      if (e.target === elFCf) { S.cf = elFCf.value; renderEq(true); return; }
+      if (e.target === elFG) { S.gestor = elFG.value; renderEq(true); return; }
+      if (e.target === elDe || e.target === elTrCf) { syncTransfResumo(); return; }
+      const id = e.target.dataset && e.target.dataset.eqId;
+      if (id) {
+        if (e.target.checked) S.selIds.add(id); else S.selIds.delete(id);
+        syncBulk();
+        const cfGrp = e.target.closest('.esc-eq-cf-grp');
+        const cfChk = cfGrp && cfGrp.querySelector('[data-eq-cf]');
+        if (cfChk) {
+          const allBox = [...cfGrp.querySelectorAll('[data-eq-id]')];
+          cfChk.checked = allBox.length > 0 && allBox.every(x => x.checked);
+        }
+        return;
+      }
+      const cfSel = e.target.dataset && e.target.dataset.eqCf;
+      if (cfSel) {
+        const cfGrp = e.target.closest('.esc-eq-cf-grp');
+        if (cfGrp) cfGrp.querySelectorAll('[data-eq-id]').forEach(x => {
+          x.checked = e.target.checked;
+          if (e.target.checked) S.selIds.add(x.dataset.eqId); else S.selIds.delete(x.dataset.eqId);
+        });
+        syncBulk();
+      }
+    });
+    elBusca.addEventListener('input', () => { S.busca = elBusca.value; renderEq(true); });
+    dlg.addEventListener('click', e => {
+      const b = e.target.closest('[data-eq]');
+      if (!b) return;
+      const a = b.dataset.eq;
+      if (a === 'fechar') { fechar(); return; }
+      if (a === 'toggle-transf') {
+        S.transfAberto = !S.transfAberto;
+        elTrBox.hidden = !S.transfAberto;
+        elBtnToggleTr.classList.toggle('on', S.transfAberto);
+        return;
+      }
+      if (a === 'novo') { editorTecnico(null, () => renderEq(true)); return; }
+      if (a === 'editar') { editorTecnico(b.dataset.id, () => renderEq(true)); return; }
+      if (a === 'limpar-sel') { S.selIds.clear(); renderEq(true); return; }
+      if (a === 'assumir-eu') {
+        const mCh = meuGestorChave();
+        if (mCh && [...elPara.options].some(o => o.value === mCh)) elPara.value = mCh;
+        return;
+      }
+      if (a === 'vincular-sel') {
+        const ids = [...S.selIds];
+        if (!ids.length) return;
+        const gRes = resolverGestorDeChave(elBulkPara.value, '');
+        const lbl = gRes.gestor || 'Sem gestor vinculado';
+        aplicarLoteGestor({ ids, gestor: gRes.gestor, gestorEmail: gRes.gestorEmail },
+          n => `${n} técnico${n === 1 ? '' : 's'} vinculado${n === 1 ? '' : 's'} a ${lbl}.`);
+        return;
+      }
+      if (a === 'transferir') {
+        const deVal = elDe.value, cfVal = elTrCf.value;
+        const alvos = contarOrigem(deVal, cfVal);
+        if (!alvos.length) { toast('Nenhum técnico encontrado nesta origem/área.', 'info'); return; }
+        const gPara = resolverGestorDeChave(elPara.value, '');
+        const lblPara = gPara.gestor || 'Sem gestor vinculado';
+        const lblDe = elDe.options[elDe.selectedIndex]?.textContent || '';
+        if (deVal === elPara.value && deVal !== '__sem__') { toast('Escolha um gestor de destino diferente da origem.', 'info'); return; }
+        if (!confirm(`Transferir ${alvos.length} técnico(s) de "${lblDe}" para "${lblPara}"${cfVal ? ` na área ${cfVal}` : ''}?`)) return;
+        const payload = { gestor: gPara.gestor, gestorEmail: gPara.gestorEmail, cf: cfVal };
+        if (deVal === '__sem__') payload.deSemGestor = true;
+        else if (deVal.startsWith('e:')) payload.deGestorEmail = deVal.slice(2);
+        else if (deVal.startsWith('n:')) payload.deGestor = deVal.slice(2);
+        aplicarLoteGestor(payload, n => `${n} técnico${n === 1 ? '' : 's'} transferido${n === 1 ? '' : 's'} para ${lblPara}.`);
+      }
+    });
+
+    renderEq(false);
+    elBusca.focus();
   }
 
   /* ── Detalhe de um dia: tipo, horário (início, almoço, fim), justificativa, auxiliar ── */
@@ -1298,14 +1781,22 @@
         }
         else if (a === 'novo') editorTecnico(null);
         else if (a === 'tec') editorTecnico(b.dataset.id);
+        else if (a === 'equipes') gerenciadorEquipes(null);
+        else if (a === 'transf-grupo') gerenciadorEquipes({
+          cf: b.dataset.cf || '',
+          deChave: b.dataset.gkey || '__sem__',
+          deNome: b.dataset.gnome || '',
+          deEmail: b.dataset.gemail || ''
+        });
         else if (a === 'irmes') { E.mes = +b.dataset.m; E.vista = 'mes'; carregar(); }
         else if (a === 'preencher') preencherMes();
         else if (a === 'copiar') repetirMesAnterior();
         else if (a === 'dia-ed') editorDia(b.dataset.id, +b.dataset.a, +b.dataset.m, +b.dataset.d);
         else if (a === 'irdia') { E.ano = +b.dataset.a; E.mes = +b.dataset.m; E.dia = +b.dataset.d; E.vista = 'dia'; carregar(); }
         else if (a === 'agrupar') {
-          E.agrupar = b.dataset.g === 'cf' ? 'cf' : 'turno';
-          try { localStorage.setItem('sir_esc_agrupar', E.agrupar); } catch (err) {}
+          const g = b.dataset.g;
+          E.agrupar = (g === 'cf' || g === 'gestor') ? g : 'turno';
+          try { localStorage.setItem('sir_esc_agrupar', E.agrupar); } catch (err) { window._sirIgnora?.(err, 'escala:agrupar'); }
           desenhar();
         }
         else if (a === 'ir-furo') {
@@ -1328,7 +1819,8 @@
       if (td && !E.pincel) editorDia(td.dataset.id, E.ano, E.mes, +td.dataset.d);
     });
     ov.addEventListener('change', e => {
-      const b = e.target.closest('[data-esc="filtro"]'); if (b) { E.filtro = b.value; desenhar(); }
+      const b = e.target.closest('[data-esc="filtro"]'); if (b) { E.filtro = b.value; desenhar(); return; }
+      const bg = e.target.closest('[data-esc="filtro-gestor"]'); if (bg) { E.filtroGestor = bg.value; desenhar(); }
     });
     ov.addEventListener('input', e => {
       const b = e.target.closest('[data-esc="busca"]'); if (!b) return;
