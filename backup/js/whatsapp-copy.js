@@ -48,10 +48,16 @@ function formatTicketWA(item, isRal) {
   const notes = typeof getTicketNotes === 'function' ? getTicketNotes(makeIdentity(isRal ? 'ral' : 'rec', item))
               : (st.obs ? [{ t: st.obs }] : []);
   if (notes.length) lines.push('');
-  if (notes.length === 1) lines.push(`📝 Nota${notes[0].at ? ' (' + _waWhen(notes[0].at) + (notes[0].by ? ' · ' + notes[0].by : '') + ')' : ''}: ${notes[0].t}`);
-  else if (notes.length > 1) {
+  if (notes.length === 1) {
+    const t = String(notes[0].t || '');
+    const meta = notes[0].at ? ' (' + _waWhen(notes[0].at) + (notes[0].by ? ' · ' + notes[0].by : '') + ')' : '';
+    lines.push(t.includes('\n') ? `📝 Nota${meta}:\n${t}` : `📝 Nota${meta}: ${t}`);
+  } else if (notes.length > 1) {
     lines.push(`📝 Notas:`);
-    notes.forEach(n => lines.push(`   • ${n.at ? _waWhen(n.at) + (n.by ? ' · ' + n.by : '') + ' — ' : ''}${n.t}`));
+    notes.forEach(n => {
+      const t = String(n.t || '').replace(/\n/g, '\n     ');
+      lines.push(`   • ${n.at ? _waWhen(n.at) + (n.by ? ' · ' + n.by : '') + ' — ' : ''}${t}`);
+    });
   }
   if (status) lines.push(`${_WA_STATUS_EMOJI[st.obsStatus] || '📌'} Status: ${status}`);
   return lines.join('\n');
