@@ -284,3 +284,13 @@ body.layout-v2.sir-previa .v2-tile:has(.v2-cell.v2-crit):not(.hud-crit-novo) {
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--v2-crit) 60%, transparent), 0 0 14px 2px color-mix(in srgb, var(--v2-crit) 30%, transparent);
   }
 }
+
+/* Indicador de navegação dos cards de CF para a Central do CF (v234) */
+.v2-tile[data-v2card] .v2-chev-hub { transform: rotate(-45deg); transition: transform .18s var(--ease), border-color .18s var(--ease); }
+.v2-tile[data-v2card] .v2-tile-head:hover .v2-chev-hub { transform: rotate(-45deg) translate(2px, 2px); border-color: var(--accent); }
+.v2-tile[data-v2card] { cursor: pointer; }
+.v2-tile[data-v2card] .v2-sum { cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .v2-tile[data-v2card] .v2-chev-hub { transition: none; }
+  .v2-tile[data-v2card] .v2-tile-head:hover .v2-chev-hub { transform: rotate(-45deg); }
+}
