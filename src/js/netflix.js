@@ -26,6 +26,7 @@
     if (largo && shell && el.parentNode !== shell) shell.insertBefore(el, shell.firstChild);
     else if (!largo && col && grid && grid.parentNode === col && el.parentNode !== col) col.insertBefore(el, grid);
     if (typeof sirFitTela === 'function') sirFitTela();
+    if (typeof sirTelaCheia === 'function') sirTelaCheia();   /* v235: painel em tela cheia no celular */
   }
   function _botaoFechar(sec) {
     if (sec.querySelector('.nf-inbox-fechar')) return;

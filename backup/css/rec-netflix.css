@@ -1595,7 +1595,8 @@ html.rec-netflix[data-mode="light"] .page-footer {
 /* v235: no celular o Hero ocupa a tela inteira; o restante do painel aparece ao rolar */
 @media (max-width: 640px) {
   html.rec-netflix body.layout-v2 .nf-hero {
-    min-height: calc(100dvh - 128px - env(safe-area-inset-top, 0px));
+    /* v236: altura medida em cada aparelho (js/fit-tela.js); a conta fixa fica só de reserva */
+    min-height: var(--sir-tela-util, calc(100dvh - 128px - env(safe-area-inset-top, 0px)));
     border-radius: 0;
     margin-bottom: 0;
     padding: 22px 18px;
@@ -2000,4 +2001,9 @@ html.rec-netflix body.high-contrast :is(.nf-tk-onoff, .nf-tk-vel) { color: var(-
 }
 @media (max-width: 640px) {   /* v156: no celular sobra espaço para o letreiro passar */
   body.sir-previa .nf-tk-label .nf-tk-lbl-txt { display: none; }
+}
+
+/* ── v236: celular deitado — altura curta demais para "tela cheia", o painel volta ao tamanho natural ── */
+@media (max-width: 760px) and (max-height: 520px) {
+  html.rec-netflix body.layout-v2 .nf-hero { min-height: 0; }
 }

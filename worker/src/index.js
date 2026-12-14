@@ -401,6 +401,24 @@ export class NotesStore {
       if (!mesOk(b.mes)) return err('mes');
       return jsonPlain({ tec: tecs, dias: (await st.get('esc:m:' + b.mes)) || {}, just: justExtra, rev: await revAtual() }, 200);
     }
+    if (b.op === 'hoje') {
+      /* v235: só os técnicos ativos de UM CF e só a célula do dia pedido (sem matrícula, sem outros dias) */
+      const cf = txt(b.cf, 8).toUpperCase(), dia = +b.dia;
+      if (!/^[A-Z0-9_-]{1,8}$/.test(cf)) return err('cf');
+      if (!mesOk(b.mes)) return err('mes');
+      if (!Number.isInteger(dia) || dia < 1 || dia > diasNoMes(b.mes)) return err('dia');
+      const mes = (await st.get('esc:m:' + b.mes)) || {};
+      const tec = {}, dias = {};
+      for (const t of Object.values(tecs)) {
+        if (!t || t.ativo === false || String(t.cf || '').toUpperCase() !== cf) continue;
+        tec[t.id] = { id: t.id, nome: t.nome, cf: t.cf, tel: t.tel || '', aux: t.aux || '', turno: t.turno || '',
+                      gestor: t.gestor || '', gestorEmail: t.gestorEmail || '',
+                      hi: t.hi || '', hf: t.hf || '', ai: t.ai || '', af: t.af || '', ativo: true };
+        const cel = mes[t.id] && mes[t.id][dia];
+        if (cel) dias[t.id] = { [dia]: cel };
+      }
+      return jsonPlain({ tec, dias, rev: await revAtual() }, 200);
+    }
     if (b.op === 'ano') {
       const ano = String(b.ano || '');
       if (!anoOk(ano)) return err('ano');
@@ -1544,6 +1562,26 @@ export default {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       const sess = await usuarioDaSessao(env, String(body.key || '').trim());
       if (!sess) return json({ error: 'sessao' }, 401, h);
+      /* v235: "Em campo agora" de UM CF, só o dia de hoje e só leitura — Apoio técnico e Cop Rede para cima.
+         A escala completa (op get/ano e edições) continua restrita a Gestor para cima. */
+      if (body.op === 'hoje') {
+        if (!['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'].includes(sess.nivel)) return json({ error: 'nivel' }, 403, h);
+        const [r, listaGestores] = await Promise.all([
+          env.NOTES.get(env.NOTES.idFromName('escala')).fetch('https://notes/escala', { method: 'POST', body: JSON.stringify({ op: 'hoje', cf: body.cf, mes: body.mes, dia: body.dia }) }),
+          gestoresEscala(env)
+        ]);
+        if (!r.ok) return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+        const dados = await r.json();
+        /* Nome do gestor resolvido aqui: o e-mail dos gestores não sai para estes níveis */
+        const nomePorEmail = new Map((listaGestores || []).map(g => [String(g.email || '').toLowerCase(), g.nome]));
+        for (const t of Object.values(dados.tec || {})) {
+          const em = String(t.gestorEmail || '').toLowerCase();
+          if (em && nomePorEmail.has(em)) t.gestor = nomePorEmail.get(em);
+          delete t.gestorEmail;
+        }
+        dados.gestores = [];
+        return json(dados, 200, h);
+      }
       if (!['gestor', 'gmaster', 'gerencia', 'dev'].includes(sess.nivel)) return json({ error: 'nivel' }, 403, h);
       const pl = { op: body.op, id: body.id, mes: body.mes, ano: body.ano, tec: body.tec, itens: body.itens, nome: body.nome, apagar: body.apagar,
         ids: body.ids, gestor: body.gestor, gestorEmail: body.gestorEmail, deGestor: body.deGestor, deGestorEmail: body.deGestorEmail, deSemGestor: body.deSemGestor, cf: body.cf,
