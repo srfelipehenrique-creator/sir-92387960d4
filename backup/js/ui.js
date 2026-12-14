@@ -1,4 +1,4 @@
-﻿let soundEnabled = JSON.parse(localStorage.getItem('sir_sound_enabled') ?? 'true');
+let soundEnabled = JSON.parse(localStorage.getItem('sir_sound_enabled') ?? 'true');
 let lastInboxCount = 0;
 
 function showActionToast(msg, type = 'success') {
