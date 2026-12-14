@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coletor SIR</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="hud">
+    <header class="hud-head">
+      <div class="brand">
+        <img src="icons/icon48.png" width="32" height="32" alt="SIR" class="brand-ico">
+        <div>
+          <h1 class="brand-title">Coletor SIR</h1>
+          <p class="brand-sub">Feed RAL &amp; REC em tempo real</p>
+        </div>
+      </div>
+      <span class="status-pill" id="status-pill">Desligado</span>
+    </header>
+
+    <div class="signal-bar sig-off" id="signal-bar" role="status" aria-live="polite">
+      <span class="signal-dot" aria-hidden="true"></span>
+      <div class="signal-txt">
+        <strong id="signal-title">Extensão desligada</strong>
+        <span id="signal-sub">Clique em Ligar Coletor para começar a alimentar o painel.</span>
+      </div>
+    </div>
+
+    <div class="alert alert-warn" id="config-warn" hidden>
+      Extensão sem código do servidor. Peça um novo pacote <code>.zip</code> no SIR Dashboard (Meu coletor).
+    </div>
+
+    <div class="alert alert-err" id="error-box" role="alert" hidden></div>
+
+    <section class="kpi-grid" aria-label="Última coleta">
+      <div class="kpi">
+        <span class="kpi-lbl">RAL</span>
+        <strong class="kpi-val" id="kpi-ral">—</strong>
+      </div>
+      <div class="kpi">
+        <span class="kpi-lbl">REC</span>
+        <strong class="kpi-val" id="kpi-rec">—</strong>
+      </div>
+      <div class="kpi">
+        <span class="kpi-lbl">ASSOC.</span>
+        <strong class="kpi-val" id="kpi-ass">—</strong>
+      </div>
+    </section>
+
+    <div class="sync-meta" id="sync-meta">Aguardando primeira coleta.</div>
+
+    <section class="card">
+      <div class="seg" role="group" aria-label="Modo de acesso ao SIR">
+        <button type="button" class="seg-btn active" id="mode-login" data-mode="login" aria-pressed="true">Login do SIR</button>
+        <button type="button" class="seg-btn" id="mode-sessao" data-mode="sessao" aria-pressed="false">Sessão aberta</button>
+      </div>
+
+      <div id="creds-wrap" class="fields">
+        <div class="field">
+          <label for="inp-user">Usuário SIR</label>
+          <input type="text" id="inp-user" autocomplete="username" placeholder="Seu usuário da intranet SIR" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="inp-pass">Senha SIR</label>
+          <div class="pass-wrap">
+            <input type="password" id="inp-pass" autocomplete="current-password" placeholder="••••••••">
+            <button type="button" class="eye-btn" id="btn-eye" aria-label="Mostrar senha" title="Mostrar ou ocultar senha">👁</button>
+          </div>
+          <small class="hint" id="pass-hint" hidden>Senha já salva neste navegador. Deixe em branco para manter.</small>
+        </div>
+        <label class="chk">
+          <input type="checkbox" id="chk-lembrar" checked>
+          <span>Lembrar login neste navegador</span>
+        </label>
+      </div>
+
+      <div id="sessao-wrap" class="sessao-note" hidden>
+        Usa a sessão do SIR que você já abriu em outra aba deste navegador — sem digitar senha na extensão.
+      </div>
+
+      <div class="field">
+        <label for="inp-apelido">Seu nome (opcional)</label>
+        <input type="text" id="inp-apelido" maxlength="22" placeholder="Ex.: João (aparece no status do painel)" spellcheck="false">
+      </div>
+
+      <div class="field">
+        <label for="sel-rede">Rede SIR</label>
+        <select id="sel-rede">
+          <option value="auto">Automático (REDE 1 → REDE 2)</option>
+          <option value="1">Preferir REDE 1 (10.13.54.150)</option>
+          <option value="2">Preferir REDE 2 (10.53.224.155)</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="actions">
+      <button type="button" class="btn btn-primary" id="btn-toggle">Ligar Coletor</button>
+      <button type="button" class="btn btn-sec" id="btn-sync">Atualizar agora</button>
+    </section>
+
+    <footer class="hud-foot">
+      <button type="button" class="link-btn" id="btn-diag-toggle" aria-controls="diag-box" aria-expanded="false">Diagnóstico</button>
+      <button type="button" class="link-btn link-danger" id="btn-clear">Esquecer login</button>
+    </footer>
+
+    <section class="diag-box" id="diag-box" hidden>
+      <div class="diag-head">
+        <span>Registro da última coleta (sem dados sensíveis)</span>
+        <button type="button" class="link-btn" id="btn-copy-diag">Copiar</button>
+      </div>
+      <pre id="diag-pre"></pre>
+    </section>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
