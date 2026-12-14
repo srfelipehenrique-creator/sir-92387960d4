@@ -35,8 +35,10 @@ function arquivos(dir, filtro, fora = []) {
 }
 const FORA = ['backup', 'src', 'assets/vendor', 'worker', 'node_modules', '.git', 'docs', 'scripts', 'ots', 'teste-2fa'];
 
-/* 1. Sintaxe de todos os .js */
-const jss = arquivos(join(ALVO, 'js'), n => n.endsWith('.js')).concat(existsSync(join(ALVO, 'sw.js')) ? ['sw.js'] : []);
+/* 1. Sintaxe de todos os .js (inclui coletor/extensao/*.js quando existir) */
+const extDir = join(ALVO, 'coletor', 'extensao');
+const extJss = existsSync(extDir) ? arquivos(extDir, n => n.endsWith('.js')) : [];
+const jss = arquivos(join(ALVO, 'js'), n => n.endsWith('.js')).concat(existsSync(join(ALVO, 'sw.js')) ? ['sw.js'] : [], extJss);
 for (const f of jss) {
   try { execFileSync(process.execPath, ['--check', join(ALVO, f)], { stdio: 'pipe' }); }
   catch (e) { erro(`Sintaxe: ${f}\n    ${String(e.stderr || e.message).split('\n').slice(0, 4).join('\n    ')}`); }
