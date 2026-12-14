@@ -404,7 +404,8 @@ body.high-contrast:not([data-mode="light"]) .cfh-overlay .mc-fbtn.is-on { backgr
   .cfh-mapa-charts, .cfh-rel-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  .cfh-head { padding: 10px 12px; gap: 10px; }
+  /* v235: no celular o cabeçalho do CF rola junto com a tela (não fica fixo cobrindo o conteúdo) */
+  .cfh-head { position: relative; padding: 10px 12px; gap: 10px; }
   .cfh-main { padding: 12px 12px 34px; gap: 14px; }
   .cfh-id { width: 100%; margin-right: 0; }
   .cfh-head-acts { width: 100%; }

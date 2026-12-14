@@ -1592,6 +1592,21 @@ html.rec-netflix[data-mode="light"] .page-footer {
   }
 }
 
+/* v235: no celular o Hero ocupa a tela inteira; o restante do painel aparece ao rolar */
+@media (max-width: 640px) {
+  html.rec-netflix body.layout-v2 .nf-hero {
+    min-height: calc(100dvh - 128px - env(safe-area-inset-top, 0px));
+    border-radius: 0;
+    margin-bottom: 0;
+    padding: 22px 18px;
+    justify-content: flex-start;
+  }
+  html.rec-netflix body.layout-v2 .nf-hero-grid {
+    flex: 1;
+    align-content: center;
+  }
+}
+
 /* ── 11. Responsivo (Tablet & Celular ≤ 640px) — reorganizado v94 ── */
 @media (max-width: 960px) {
   html.rec-netflix body.layout-v2 .nf-hero { padding: 16px; }
