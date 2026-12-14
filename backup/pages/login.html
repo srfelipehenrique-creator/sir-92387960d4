@@ -267,7 +267,7 @@
   let regToken = '';  /* permite refazer o próprio cadastro antes de ativar o autenticador */
 
   const ehBackup = /\/backup\//.test(location.pathname);
-  if (ehBackup) { $('selo-versao').textContent = 'BACKUP · Acesso seguro'; document.title = 'BACKUP · ' + document.title; }
+  if (ehBackup) { $('selo-versao').textContent = 'BACKUP · Acesso seguro'; }
 
   /* Informativo de migração: exibido no domínio antigo (github.io) ou ?aviso-migracao=1 */
   (function () {

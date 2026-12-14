@@ -13,7 +13,8 @@ function showActionToast(msg, type = 'success') {
 
 function updatePageTitle() {
   const n = appState.inboxItems.length;
-  const base = (/\/backup\//.test(location.pathname) ? 'BACKUP · ' : '') + 'SIR · Dashboard';   /* v70 */
+  /* v237: o título da aba é o mesmo nas duas versões (o selo BACKUP continua no rodapé) */
+  const base = 'SIR · Dashboard';
   document.title = n > 0 ? `(${n}) ${base}` : base;
 }
 
