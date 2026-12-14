@@ -265,7 +265,49 @@ button:focus-visible {
 .chk input {
   width: 15px;
   height: 15px;
-  accent-color: #ef4444;
+  accent-color: var(--accent);
+}
+
+.signal-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.signal-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #64748b;
+}
+.signal-txt {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.signal-txt strong { font-size: 12.5px; font-weight: 800; }
+.signal-txt span { font-size: 11.5px; color: var(--muted); }
+.signal-bar.sig-ok { border-color: rgba(34, 197, 94, 0.5); background: rgba(34, 197, 94, 0.12); }
+.signal-bar.sig-ok .signal-dot { background: #22c55e; box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.65); animation: sigPulse 2s infinite; }
+.signal-bar.sig-ok .signal-txt strong { color: #4ade80; }
+.signal-bar.sig-run { border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.12); }
+.signal-bar.sig-run .signal-dot { background: #f59e0b; animation: sigPulse 1.1s infinite; }
+.signal-bar.sig-run .signal-txt strong { color: #fbbf24; }
+.signal-bar.sig-err { border-color: rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.14); }
+.signal-bar.sig-err .signal-dot { background: #ef4444; }
+.signal-bar.sig-err .signal-txt strong { color: #fca5a5; }
+.signal-bar.sig-off { background: var(--surface); }
+@keyframes sigPulse {
+  0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6); }
+  70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .signal-bar .signal-dot { animation: none !important; }
 }
 
 .sessao-note {

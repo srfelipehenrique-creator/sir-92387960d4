@@ -879,7 +879,36 @@ body.high-contrast .obs-textarea { border-width: 1.5px; border-color: var(--text
 .col-ext-steps { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); }
 .col-ext-steps b, .col-ext-steps code { color: var(--text-main); }
 .col-ext-steps code { font-size: 12px; padding: 1px 5px; border-radius: 5px; background: rgba(127,127,127,.16); }
-@media (max-width: 640px) { .coletor-modal-content { width: 100% !important; } .col-ext-head { flex-direction: column; } }
+.dev-feed-pill { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line-strong); background: rgba(127,127,127,.10); color: var(--text-soft, var(--text-main)); font-family: var(--font-mono, monospace); font-size: 10.5px; font-weight: 800; letter-spacing: .04em; line-height: 1.3; cursor: pointer; vertical-align: middle; }
+.dev-feed-pill:hover { border-color: var(--text-muted); }
+.dev-feed-pill .dfp-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); flex: none; }
+.dev-feed-pill.is-other { color: #38bdf8; border-color: rgba(56,189,248,.55); background: rgba(56,189,248,.12); }
+.dev-feed-pill.is-other .dfp-dot { background: #38bdf8; box-shadow: 0 0 0 0 rgba(56,189,248,.65); animation: dfpPulse 2.2s infinite; }
+[data-mode="light"] .dev-feed-pill.is-other { color: #075985; border-color: rgba(7,89,133,.45); background: rgba(3,105,161,.10); }
+.dev-feed-pill.is-own { color: var(--v2-ok, #4ade80); border-color: var(--sk-ok-line, rgba(34,197,94,.45)); background: var(--v2-ok-bg, rgba(34,197,94,.12)); }
+.dev-feed-pill.is-own .dfp-dot { background: var(--v2-ok, #22c55e); }
+.dev-feed-pill.is-off { color: var(--v2-crit, #f87171); border-color: var(--sk-crit-line, rgba(239,68,68,.45)); background: var(--v2-crit-bg, rgba(239,68,68,.10)); }
+.dev-feed-pill.is-off .dfp-dot { background: var(--v2-crit, #ef4444); }
+@keyframes dfpPulse { 0% { box-shadow: 0 0 0 0 rgba(56,189,248,.6); } 70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .dev-feed-pill.is-other .dfp-dot { animation: none; } }
+.dev-feed-pop { position: fixed; left: 14px; bottom: 44px; z-index: 9500; width: min(320px, calc(100vw - 24px)); padding: 13px 14px; border-radius: 13px; border: 1px solid var(--line-strong); background: var(--bg-panel, #111820); color: var(--text-main); box-shadow: 0 14px 36px rgba(0,0,0,.42); display: grid; gap: 7px; font-size: 13px; line-height: 1.45; }
+.dev-feed-pop[hidden] { display: none; }
+.dfp-pop-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.dfp-pop-tag { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--text-muted); }
+.dfp-pop-tag.is-other { color: #38bdf8; border-color: rgba(56,189,248,.5); background: rgba(56,189,248,.12); }
+[data-mode="light"] .dfp-pop-tag.is-other { color: #0369a1; }
+.dfp-pop-tag.is-own { color: var(--v2-ok, #4ade80); border-color: var(--sk-ok-line, rgba(34,197,94,.45)); background: var(--v2-ok-bg, rgba(34,197,94,.12)); }
+.dfp-pop-tag.is-off { color: var(--v2-crit, #f87171); border-color: var(--sk-crit-line, rgba(239,68,68,.45)); background: var(--v2-crit-bg, rgba(239,68,68,.10)); }
+.dfp-pop-x { background: transparent; border: 0; color: var(--text-muted); font-size: 18px; line-height: 1; padding: 2px 6px; cursor: pointer; border-radius: 6px; }
+.dfp-pop-x:hover { color: var(--text-main); }
+.dfp-pop-title { font-weight: 800; font-size: 14px; }
+.dfp-pop-desc, .dfp-pop-meta { font-size: 12px; color: var(--text-muted); }
+.dfp-pop-acts { display: flex; gap: 8px; margin-top: 3px; }
+.dfp-pop-btn { font: inherit; font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text-main); cursor: pointer; }
+.dfp-pop-main { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); color: #fff; }
+.dfp-pop-btn:disabled { opacity: .6; }
+@media (pointer: coarse) { .dev-feed-pill::after { content: ''; position: absolute; inset: -13px -6px; } .dfp-pop-btn { min-height: 44px; } .dfp-pop-x { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; } }
+@media (max-width: 640px) { .coletor-modal-content { width: 100% !important; } .col-ext-head { flex-direction: column; } .dev-feed-pill { margin-left: 6px; } .dev-feed-pop { left: 10px; bottom: calc(58px + env(safe-area-inset-bottom)); } .dfp-pop-btn { min-height: 44px; } .dfp-pop-x { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; } }
 
 /* ══════════════════════════════════════════════════════════════
    v41 — Qualidade nos cards · abas e cards/lista · lixeira ·

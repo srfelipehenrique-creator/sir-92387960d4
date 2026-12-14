@@ -37,6 +37,7 @@ const DEFAULT_STATE = {
   rodando: false,
   modo: 'login',
   usuario: '',
+  apelido: '',
   senhaSalva: '',
   lembrar: true,
   redePref: 'auto',
@@ -112,20 +113,42 @@ async function obterSenhaEfetiva(st) {
   return lerSenhaSessao();
 }
 
+function fmtHoraCurta(ms) {
+  if (!ms) return '';
+  return new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
 async function atualizarBadge(st) {
   try {
+    let text = 'OFF';
+    let color = '#475569';
+    let title = 'Coletor SIR — Desligado (não está enviando)';
+
     if (st.rodando) {
-      await chrome.action.setBadgeText({ text: '...' });
-      await chrome.action.setBadgeBackgroundColor({ color: '#d97706' });
+      text = '...';
+      color = '#d97706';
+      title = 'Coletor SIR — Enviando atualização para o painel...';
     } else if (!st.ativo) {
-      await chrome.action.setBadgeText({ text: '' });
+      text = 'OFF';
+      color = '#475569';
+      title = 'Coletor SIR — Desligado (não está enviando)';
     } else if (st.ultimoStatus === 'error') {
-      await chrome.action.setBadgeText({ text: 'ERR' });
-      await chrome.action.setBadgeBackgroundColor({ color: '#dc2626' });
+      text = 'ERR';
+      color = '#dc2626';
+      title = `Coletor SIR — NÃO ESTÁ FUNCIONANDO: ${st.erroFriendly || 'erro na coleta'}`;
+    } else if (st.ultimoStatus === 'ok' && st.ultimoEnvio) {
+      text = 'OK';
+      color = '#16a34a';
+      title = `Coletor SIR — FUNCIONANDO · Último envio às ${fmtHoraCurta(st.ultimoEnvio)} (${st.ralCount || 0} RAL · ${st.recCount || 0} REC)`;
     } else {
-      await chrome.action.setBadgeText({ text: 'ON' });
-      await chrome.action.setBadgeBackgroundColor({ color: '#16a34a' });
+      text = 'ON';
+      color = '#2563eb';
+      title = 'Coletor SIR — Ligado, aguardando envio';
     }
+
+    await chrome.action.setBadgeText({ text });
+    await chrome.action.setBadgeBackgroundColor({ color });
+    if (chrome.action.setTitle) await chrome.action.setTitle({ title });
   } catch (e) {
     /* ignora se action não estiver disponível durante desligamento */
   }
@@ -403,8 +426,9 @@ async function coletarRal(base, trilha) {
   return { ...csv, nRalAss: comAss.nRal, nRecAss: comAss.nRec };
 }
 
-async function enviarServidor(cfg, ralCsv, recCsv, usuario) {
-  const by = usuario ? `Extensão SIR (${usuario})` : 'Extensão SIR';
+async function enviarServidor(cfg, ralCsv, recCsv, usuario, apelido) {
+  const ident = String(apelido || usuario || '').trim();
+  const by = ident ? `Extensão SIR (${ident})` : 'Extensão SIR';
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 50000);
   let res;
@@ -503,7 +527,7 @@ async function executarCicloInterno(forcarLogin = false, seq = cicloSeq) {
     }
 
     addTrilha(trilha, `Enviando ao painel (RAL ${ral.n} · REC ${rec.n})...`);
-    const j = await enviarServidor(cfg, ral.csv, rec.csv, st.usuario);
+    const j = await enviarServidor(cfg, ral.csv, rec.csv, st.usuario, st.apelido);
 
     if (seq !== cicloSeq) {
       await salvarEstado({ rodando: false });
@@ -624,6 +648,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (tipo === 'START') {
       const modo = msg.modo === 'sessao' ? 'sessao' : 'login';
       const usuario = String(msg.usuario || '').trim();
+      const apelido = String(msg.apelido || '').trim().slice(0, 22);
       const senhaInput = String(msg.senha || '');
       const lembrar = msg.lembrar !== false;
       const redePref = ['auto', '1', '2'].includes(msg.redePref) ? msg.redePref : 'auto';
@@ -650,6 +675,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         ativo: true,
         modo,
         usuario,
+        apelido,
         senhaSalva: lembrar ? senhaFinal : '',
         lembrar,
         redePref,
@@ -697,6 +723,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         rodando: false,
         logado: false,
         usuario: '',
+        apelido: '',
         senhaSalva: '',
         ultimoStatus: 'idle',
         erroMsg: '',

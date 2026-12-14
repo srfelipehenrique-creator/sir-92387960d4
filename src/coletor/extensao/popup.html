@@ -19,6 +19,14 @@
       <span class="status-pill" id="status-pill">Desligado</span>
     </header>
 
+    <div class="signal-bar sig-off" id="signal-bar" role="status" aria-live="polite">
+      <span class="signal-dot" aria-hidden="true"></span>
+      <div class="signal-txt">
+        <strong id="signal-title">Extensão desligada</strong>
+        <span id="signal-sub">Clique em Ligar Coletor para começar a alimentar o painel.</span>
+      </div>
+    </div>
+
     <div class="alert alert-warn" id="config-warn" hidden>
       Extensão sem código do servidor. Peça um novo pacote <code>.zip</code> no SIR Dashboard (Meu coletor).
     </div>
@@ -69,6 +77,11 @@
 
       <div id="sessao-wrap" class="sessao-note" hidden>
         Usa a sessão do SIR que você já abriu em outra aba deste navegador — sem digitar senha na extensão.
+      </div>
+
+      <div class="field">
+        <label for="inp-apelido">Seu nome (opcional)</label>
+        <input type="text" id="inp-apelido" maxlength="22" placeholder="Ex.: João (aparece no status do painel)" spellcheck="false">
       </div>
 
       <div class="field">

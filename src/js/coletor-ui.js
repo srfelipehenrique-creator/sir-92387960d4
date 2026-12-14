@@ -14,8 +14,43 @@ function _colKey() { return typeof _pushKey === 'function' ? _pushKey() : ''; }
 const _colIsWindows = /Windows/i.test(navigator.userAgent || '');
 const _colIsMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
 let _colWaiting = 0, _colTimer = null, _colWasActive = false, _colPrevFocus = null;
+let _colDevStatus = null, _colDevPoll = null, _colDevLastFetch = 0, _colDevPopPrevFocus = null;
 
 function _colEsc(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+
+function _colClassifySource(coletor) {
+  if (!coletor || !coletor.ativo) {
+    return {
+      kind: 'off',
+      code: 'OFF',
+      title: 'Coletor parado',
+      desc: 'Nenhum coletor está enviando dados agora.',
+      who: coletor && coletor.por ? String(coletor.por) : '',
+      isOther: false
+    };
+  }
+  const por = String(coletor.por || '').trim();
+  if (/^extens[aã]o\s+sir/i.test(por)) {
+    const m = por.match(/\(([^)]+)\)/);
+    const nome = m && m[1] ? m[1].trim() : '';
+    return {
+      kind: 'other',
+      code: 'EXT',
+      title: 'Outra pessoa alimentando a base',
+      desc: nome ? `Alimentado por ${nome} via Extensão SIR.` : 'Outra pessoa está alimentando via Extensão SIR.',
+      who: por,
+      isOther: true
+    };
+  }
+  return {
+    kind: 'own',
+    code: 'COL',
+    title: 'Seu coletor alimentando a base',
+    desc: 'Alimentado pelo seu coletor local.',
+    who: por || 'Coletor Windows',
+    isOther: false
+  };
+}
 
 function _colModal() {
   let ov = document.getElementById('coletor-modal');
@@ -105,20 +140,25 @@ function _colFmt(ms) { return new Date(ms).toLocaleString('pt-BR', { day: '2-dig
 /* Situação em uma frase + espera pelo primeiro envio depois de baixar */
 async function _colRefreshStatus() {
   const el = document.getElementById('col-status');
-  if (!el) return;
   let s = null;
   try { s = await fetch(_colUrl() + '/', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: _colKey() }) }).then(r => r.json()); } catch (e) { window._sirIgnora?.(e, 'coletor-ui:81'); }
+  if (s) _colUpdateDevPill(s);
+  if (!el) return;
   const wait = document.getElementById('col-wait');
   if (!s) {
     el.className = 'col-status bad';
     el.innerHTML = '<b>Sem resposta do servidor do painel.</b><span>Confira a internet deste aparelho e tente de novo.</span>';
     return;
   }
-  const ativo = !!(s.coletor && s.coletor.ativo);
-  const porTxt = (s.coletor && s.coletor.por) ? ` · por ${_colEsc(s.coletor.por)}` : '';
+  const cls = _colClassifySource(s.coletor);
+  const ativo = cls.kind !== 'off';
+  const porTxt = cls.who ? ` · por ${_colEsc(cls.who)}` : '';
   if (ativo) {
     el.className = 'col-status ok';
-    el.innerHTML = `<b>✅ Coletor ligado — o painel está recebendo dados.</b><span>Último envio: ${_colFmt(Date.parse(s.coletor.ultimoEnvio))}${porTxt}.</span>`;
+    const titulo = cls.isOther
+      ? '✅ Outra pessoa está alimentando o painel.'
+      : '✅ Coletor ligado — o painel está recebendo dados.';
+    el.innerHTML = `<b>${titulo}</b><span>Último envio: ${_colFmt(Date.parse(s.coletor.ultimoEnvio))}${porTxt}.</span>`;
     [1, 2, 3].forEach(_colStepDone);
     if (wait) { wait.hidden = !_colWaiting; wait.className = 'col-wait ok'; wait.textContent = '✅ Pronto! O primeiro envio chegou. Pode fechar esta janela do painel — mantenha apenas o coletor ou o navegador com a extensão ligado.'; }
     if (!_colWasActive && typeof loadNow === 'function') loadNow();   /* acabou de ligar: atualiza o painel na hora */
@@ -267,4 +307,163 @@ document.addEventListener('click', e => { if (e.target.closest && e.target.close
 /* v68: também abre pelo teclado (Enter ou Espaço), como um botão */
 document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('#data-source')) { e.preventDefault(); openColetor(); }
+});
+
+/* ── Botão discreto no rodapé (exclusivo do Desenvolvedor) ── */
+function _colDevCanSee() {
+  return typeof sirPode === 'function' && sirPode('tecnico');
+}
+function _colAgeFmt(iso) {
+  const ms = iso ? Date.parse(iso) : 0;
+  if (!ms) return '';
+  const mins = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  const rel = mins < 1 ? 'agora' : mins === 1 ? 'há 1 min' : `há ${mins} min`;
+  return `${rel} (${_colFmt(ms)})`;
+}
+function _colEnsureDevPill() {
+  if (!_colDevCanSee()) return null;
+  let btn = document.getElementById('dev-feed-pill');
+  if (btn) return btn;
+  const footer = document.querySelector('.page-footer');
+  if (!footer) return null;
+  btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'dev-feed-pill';
+  btn.className = 'dev-feed-pill is-idle';
+  btn.setAttribute('aria-haspopup', 'dialog');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-label', 'Sinal de alimentação da base (Desenvolvedor)');
+  btn.title = 'Consultando sinal da extensão / coletor…';
+  btn.innerHTML = '<span class="dfp-dot" aria-hidden="true"></span><span class="dfp-code">···</span>';
+  const brand = footer.querySelector('.footer-brand');
+  if (brand && brand.nextSibling) footer.insertBefore(btn, brand.nextSibling);
+  else if (brand) footer.appendChild(btn);
+  else footer.insertBefore(btn, footer.firstChild);
+  btn.addEventListener('click', e => { e.stopPropagation(); _colToggleDevPop(); });
+  return btn;
+}
+function _colEnsureDevPop() {
+  let pop = document.getElementById('dev-feed-pop');
+  if (pop) return pop;
+  pop = document.createElement('div');
+  pop.id = 'dev-feed-pop';
+  pop.className = 'dev-feed-pop';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', 'Sinal de alimentação da base');
+  pop.hidden = true;
+  pop.innerHTML = `
+    <div class="dfp-pop-head">
+      <span class="dfp-pop-tag" id="dfp-pop-tag">Consultando</span>
+      <button type="button" class="dfp-pop-x" id="dfp-pop-close" aria-label="Fechar">&times;</button>
+    </div>
+    <div class="dfp-pop-title" id="dfp-pop-title">Verificando envio de dados…</div>
+    <div class="dfp-pop-desc" id="dfp-pop-desc"></div>
+    <div class="dfp-pop-meta" id="dfp-pop-meta"></div>
+    <div class="dfp-pop-acts">
+      <button type="button" class="dfp-pop-btn" id="dfp-refresh">Atualizar</button>
+      <button type="button" class="dfp-pop-btn dfp-pop-main" id="dfp-open-col">Meu coletor</button>
+    </div>`;
+  document.body.appendChild(pop);
+  pop.addEventListener('click', e => e.stopPropagation());
+  pop.querySelector('#dfp-pop-close')?.addEventListener('click', _colCloseDevPop);
+  pop.querySelector('#dfp-refresh')?.addEventListener('click', () => _colPollDevFeed(true));
+  pop.querySelector('#dfp-open-col')?.addEventListener('click', () => { _colCloseDevPop(); openColetor(); });
+  return pop;
+}
+function _colRenderDevPop(pop, s) {
+  if (!pop) return;
+  const col = s && s.coletor;
+  const cls = _colClassifySource(col);
+  const tag = pop.querySelector('#dfp-pop-tag');
+  const title = pop.querySelector('#dfp-pop-title');
+  const desc = pop.querySelector('#dfp-pop-desc');
+  const meta = pop.querySelector('#dfp-pop-meta');
+  if (tag) {
+    tag.className = 'dfp-pop-tag is-' + cls.kind;
+    tag.textContent = cls.kind === 'other' ? 'Alimentação externa' : cls.kind === 'own' ? 'Coletor próprio' : 'Sem envio';
+  }
+  if (title) title.textContent = cls.title;
+  if (desc) desc.textContent = cls.desc;
+  if (meta) {
+    if (!s) meta.textContent = 'Sem resposta do servidor agora.';
+    else if (col && col.ultimoEnvio) {
+      meta.textContent = `Último envio: ${_colAgeFmt(col.ultimoEnvio)}${cls.who ? ' · ' + cls.who : ''}`;
+    } else {
+      meta.textContent = 'Nenhum envio registrado recentemente.';
+    }
+  }
+}
+function _colUpdateDevPill(s) {
+  _colDevStatus = s || null;
+  const btn = _colEnsureDevPill();
+  if (!btn) return;
+  const col = s && s.coletor;
+  const cls = _colClassifySource(col);
+  btn.className = 'dev-feed-pill is-' + cls.kind;
+  const code = btn.querySelector('.dfp-code');
+  if (code) code.textContent = cls.code;
+  const age = col && col.ultimoEnvio ? _colAgeFmt(col.ultimoEnvio) : '';
+  const tip = cls.title + (cls.who ? ' · ' + cls.who : '') + (age ? ' · ' + age : '');
+  btn.title = tip;
+  btn.setAttribute('aria-label', tip);
+  const pop = document.getElementById('dev-feed-pop');
+  if (pop && !pop.hidden) _colRenderDevPop(pop, s);
+}
+function _colCloseDevPop() {
+  const pop = document.getElementById('dev-feed-pop');
+  const btn = document.getElementById('dev-feed-pill');
+  if (pop) pop.hidden = true;
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+  if (_colDevPopPrevFocus && document.contains(_colDevPopPrevFocus)) _colDevPopPrevFocus.focus();
+  _colDevPopPrevFocus = null;
+}
+function _colToggleDevPop() {
+  const pop = _colEnsureDevPop();
+  const btn = document.getElementById('dev-feed-pill');
+  if (!pop.hidden) { _colCloseDevPop(); return; }
+  _colDevPopPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : btn;
+  _colRenderDevPop(pop, _colDevStatus);
+  pop.hidden = false;
+  if (btn) btn.setAttribute('aria-expanded', 'true');
+  _colPollDevFeed(true);
+  pop.querySelector('#dfp-pop-close')?.focus();
+}
+async function _colPollDevFeed(force = false) {
+  if (!_colDevCanSee() || !_colUrl() || !_colKey()) return;
+  if (!force && document.hidden) return;
+  if (!force && Date.now() - _colDevLastFetch < 50000) return;
+  _colDevLastFetch = Date.now();
+  const refBtn = document.getElementById('dfp-refresh');
+  if (refBtn) refBtn.disabled = true;
+  try {
+    const s = await fetch(_colUrl() + '/', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: _colKey() })
+    }).then(r => (r.ok ? r.json() : null));
+    if (s) _colUpdateDevPill(s);
+  } catch (e) {
+    window._sirIgnora?.(e, 'coletor-ui:dev-poll');
+  } finally {
+    if (refBtn) refBtn.disabled = false;
+  }
+}
+document.addEventListener('click', e => {
+  const pop = document.getElementById('dev-feed-pop');
+  if (pop && !pop.hidden && !e.target.closest('#dev-feed-pop') && !e.target.closest('#dev-feed-pill')) _colCloseDevPop();
+});
+document.addEventListener('keydown', e => {
+  const pop = document.getElementById('dev-feed-pop');
+  if (e.key === 'Escape' && pop && !pop.hidden) _colCloseDevPop();
+});
+document.addEventListener('DOMContentLoaded', () => {
+  if (!_colDevCanSee()) return;
+  _colEnsureDevPill();
+  setTimeout(() => _colPollDevFeed(true), 1200);
+  clearInterval(_colDevPoll);
+  _colDevPoll = setInterval(() => _colPollDevFeed(false), 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - _colDevLastFetch > 60000) _colPollDevFeed(true);
+  });
 });

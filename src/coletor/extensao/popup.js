@@ -66,6 +66,35 @@ function renderState(res) {
   $('kpi-rec').textContent = st.ultimoEnvio ? String(st.recCount || 0) : '—';
   $('kpi-ass').textContent = st.ultimoEnvio ? String(st.assocCount || 0) : '—';
 
+  const sigBar = $('signal-bar');
+  const sigTitle = $('signal-title');
+  const sigSub = $('signal-sub');
+  const redeTxt = st.redeAtual && st.redeAtual.nome ? st.redeAtual.nome : 'SIR';
+  sigBar.className = 'signal-bar';
+  if (st.rodando) {
+    sigBar.classList.add('sig-run');
+    sigTitle.textContent = 'Coletando e enviando dados…';
+    sigSub.textContent = 'Lendo RAL e REC da intranet neste momento.';
+  } else if (!st.ativo) {
+    sigBar.classList.add('sig-off');
+    sigTitle.textContent = st.ultimoStatus === 'error' ? 'Extensão pausada com erro' : 'Extensão desligada';
+    sigSub.textContent = st.ultimoStatus === 'error'
+      ? 'Corrija o problema acima e clique em Ligar Coletor.'
+      : 'Clique em Ligar Coletor para começar a alimentar o painel.';
+  } else if (st.ultimoStatus === 'error') {
+    sigBar.classList.add('sig-err');
+    sigTitle.textContent = 'Não está conseguindo enviar agora';
+    sigSub.textContent = 'Tentando novamente automaticamente em 60 segundos.';
+  } else if (st.ultimoStatus === 'ok' && st.ultimoEnvio) {
+    sigBar.classList.add('sig-ok');
+    sigTitle.textContent = 'Funcionando — painel sendo alimentado';
+    sigSub.textContent = `Último envio às ${fmtHora(st.ultimoEnvio)} · ${redeTxt} · próximo em 60s`;
+  } else {
+    sigBar.classList.add('sig-run');
+    sigTitle.textContent = 'Ligada — aguardando primeira resposta';
+    sigSub.textContent = 'Conectando ao SIR para enviar ao painel.';
+  }
+
   const meta = $('sync-meta');
   if (st.ultimoEnvio) {
     const rede = st.redeAtual && st.redeAtual.nome ? ` · ${st.redeAtual.nome}` : '';
@@ -77,6 +106,9 @@ function renderState(res) {
 
   if (document.activeElement !== $('inp-user') && st.usuario && !$('inp-user').value) {
     $('inp-user').value = st.usuario;
+  }
+  if (document.activeElement !== $('inp-apelido') && st.apelido && !$('inp-apelido').value) {
+    $('inp-apelido').value = st.apelido;
   }
   $('chk-lembrar').checked = st.lembrar !== false;
   $('pass-hint').hidden = !st.temSenha;
@@ -140,6 +172,7 @@ $('btn-toggle').addEventListener('click', async () => {
       type: 'START',
       modo: currentMode,
       usuario: $('inp-user').value.trim(),
+      apelido: $('inp-apelido').value.trim(),
       senha: $('inp-pass').value,
       lembrar: $('chk-lembrar').checked,
       redePref: $('sel-rede').value
@@ -176,6 +209,7 @@ $('btn-sync').addEventListener('click', async () => {
 
 $('btn-clear').addEventListener('click', async () => {
   $('inp-user').value = '';
+  $('inp-apelido').value = '';
   $('inp-pass').value = '';
   try {
     await sendMsg({ type: 'CLEAR_CREDS' });
