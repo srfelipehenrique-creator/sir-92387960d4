@@ -1,0 +1,714 @@
+/* ══════════════════════════════════════════════════════════════
+   Coletor SIR — Service Worker (Chrome / Edge Manifest V3)
+   Roda em segundo plano a cada 60 segundos via chrome.alarms.
+   Autentica no SIR da intranet com o login próprio do usuário ou
+   reaproveita a sessão aberta no navegador, enviando ao /ingest.
+   ══════════════════════════════════════════════════════════════ */
+
+import {
+  REC_PATH,
+  RAL_PATH,
+  F_FILTRO,
+  F_LISTA,
+  HEAD_RAL,
+  HEAD_REC,
+  decodificarBytes,
+  juntarUrl,
+  quadros,
+  formularios,
+  ehLogin,
+  textoCelula,
+  linhasTabela,
+  paraCsv,
+  linkDaCelula,
+  ehCfAlvo,
+  extrairRecsDaPagina,
+  formatarAssociadas,
+  ordenarRedes
+} from './parser.js';
+
+const ALARM_NAME = 'sir-coleta';
+const STATE_KEY = 'sir_ext_state';
+const CACHE_ASS_KEY = 'sir_ext_cache_ass';
+const SESSION_PASS_KEY = 'sir_ext_session_pass';
+
+const DEFAULT_STATE = {
+  ativo: false,
+  rodando: false,
+  modo: 'login',
+  usuario: '',
+  senhaSalva: '',
+  lembrar: true,
+  redePref: 'auto',
+  redeAtual: null,
+  logado: false,
+  ultimoEnvio: 0,
+  ultimoStatus: 'idle',
+  ralCount: 0,
+  recCount: 0,
+  assocCount: 0,
+  assocRals: 0,
+  novos: 0,
+  erroMsg: '',
+  erroFriendly: '',
+  trilha: []
+};
+
+let cicloEmAndamento = null;
+let cicloSeq = 0;
+
+async function lerConfig() {
+  const r = await fetch(chrome.runtime.getURL('config.json'));
+  const j = await r.json();
+  return {
+    serverUrl: String(j.serverUrl || '').replace(/\/+$/, ''),
+    token: String(j.token || '')
+  };
+}
+
+function configValida(cfg) {
+  return Boolean(
+    cfg &&
+    cfg.serverUrl && !cfg.serverUrl.includes('__SIR_URL__') &&
+    cfg.token && !cfg.token.includes('__SIR_TOKEN__') && cfg.token.length >= 20
+  );
+}
+
+async function lerEstado() {
+  const res = await chrome.storage.local.get([STATE_KEY]);
+  return { ...DEFAULT_STATE, ...(res[STATE_KEY] || {}) };
+}
+
+async function salvarEstado(patch) {
+  const atual = await lerEstado();
+  const prox = { ...atual, ...patch };
+  await chrome.storage.local.set({ [STATE_KEY]: prox });
+  await atualizarBadge(prox);
+  return prox;
+}
+
+async function lerSenhaSessao() {
+  if (!chrome.storage.session) return '';
+  try {
+    const res = await chrome.storage.session.get([SESSION_PASS_KEY]);
+    return String(res[SESSION_PASS_KEY] || '');
+  } catch (e) {
+    return '';
+  }
+}
+
+async function salvarSenhaSessao(senha) {
+  if (!chrome.storage.session) return;
+  try {
+    if (senha) await chrome.storage.session.set({ [SESSION_PASS_KEY]: senha });
+    else await chrome.storage.session.remove([SESSION_PASS_KEY]);
+  } catch (e) {
+    /* chrome.storage.session opcional em navegadores antigos */
+  }
+}
+
+async function obterSenhaEfetiva(st) {
+  if (st.lembrar && st.senhaSalva) return st.senhaSalva;
+  return lerSenhaSessao();
+}
+
+async function atualizarBadge(st) {
+  try {
+    if (st.rodando) {
+      await chrome.action.setBadgeText({ text: '...' });
+      await chrome.action.setBadgeBackgroundColor({ color: '#d97706' });
+    } else if (!st.ativo) {
+      await chrome.action.setBadgeText({ text: '' });
+    } else if (st.ultimoStatus === 'error') {
+      await chrome.action.setBadgeText({ text: 'ERR' });
+      await chrome.action.setBadgeBackgroundColor({ color: '#dc2626' });
+    } else {
+      await chrome.action.setBadgeText({ text: 'ON' });
+      await chrome.action.setBadgeBackgroundColor({ color: '#16a34a' });
+    }
+  } catch (e) {
+    /* ignora se action não estiver disponível durante desligamento */
+  }
+}
+
+async function configurarAlarme(ativo) {
+  await chrome.alarms.clear(ALARM_NAME);
+  if (ativo) {
+    await chrome.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
+  }
+}
+
+function addTrilha(trilha, linha) {
+  trilha.push(String(linha || '').slice(0, 180));
+  if (trilha.length > 35) trilha.shift();
+}
+
+function safePath(u) {
+  try { return new URL(u).pathname; } catch (e) { return String(u || ''); }
+}
+
+async function abrir(url, { method = 'GET', campos = null, timeoutMs = 45000 } = {}, trilha = []) {
+  let finalTarget = url;
+  const init = {
+    method,
+    credentials: 'include',
+    redirect: 'follow',
+    cache: 'no-store'
+  };
+  if (campos && Object.keys(campos).length > 0) {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(campos)) {
+      params.append(k, String(v ?? ''));
+    }
+    if (method === 'GET') {
+      const sep = url.includes('?') ? '&' : '?';
+      finalTarget = `${url}${sep}${params.toString()}`;
+    } else {
+      init.headers = { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' };
+      init.body = params.toString();
+    }
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  init.signal = ctrl.signal;
+
+  let res;
+  try {
+    res = await fetch(finalTarget, init);
+  } finally {
+    clearTimeout(timer);
+  }
+  const buf = await res.arrayBuffer();
+  const html = decodificarBytes(buf);
+  const respUrl = res.url || finalTarget;
+  const qs = quadros(html).map(q => q.nome).filter(Boolean).join(',');
+  const nt = (html.match(/<table\b/gi) || []).length;
+  const nf = (html.match(/<form\b/gi) || []).length;
+  addTrilha(trilha, `${method} ${safePath(url)} -> ${res.status} ${safePath(respUrl)} | q:[${qs}] f:${nf} t:${nt} login:${ehLogin(html)}`);
+  return { html, url: respUrl, status: res.status };
+}
+
+async function escolherBase(redePref, trilha) {
+  const lista = ordenarRedes(redePref);
+  let ultimoErro = '';
+  for (const r of lista) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const res = await fetch(r.base + r.entrada, {
+        method: 'GET',
+        credentials: 'include',
+        redirect: 'follow',
+        cache: 'no-store',
+        signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      if (res.status > 0) {
+        addTrilha(trilha, `Base ativa: ${r.nome} (${r.base}) [${res.status}]`);
+        return r;
+      }
+    } catch (e) {
+      clearTimeout(timer);
+      ultimoErro = e && e.message ? e.message : String(e);
+      addTrilha(trilha, `Base falhou: ${r.nome} (${ultimoErro})`);
+    }
+  }
+  throw new Error('rede:' + (ultimoErro || 'nenhum servidor SIR respondeu'));
+}
+
+async function acharFormLogin(url, prof, trilha) {
+  const p = await abrir(url, {}, trilha);
+  for (const f of formularios(p.html)) {
+    const ks = Object.keys(f.campos);
+    if (ks.includes('usuario') || ks.some(k => /^(usuario|login|user)/i.test(k))) {
+      return { form: f, url: p.url };
+    }
+  }
+  if (prof < 3) {
+    for (const q of quadros(p.html)) {
+      const sub = await acharFormLogin(juntarUrl(p.url, q.src), prof + 1, trilha);
+      if (sub) return sub;
+    }
+  }
+  return null;
+}
+
+async function entrarSir(usuario, senha, redePref, trilha) {
+  if (!usuario || !senha) throw new Error('credenciais');
+  const rede = await escolherBase(redePref, trilha);
+  let fl = await acharFormLogin(rede.base + rede.entrada, 0, trilha);
+  if (!fl) fl = await acharFormLogin(rede.base + '/', 0, trilha);
+  if (!fl) {
+    /* Se o navegador já estiver autenticado no SIR, o /NOVAlistaDeTarefas pode já responder */
+    const check = await abrir(rede.base + REC_PATH, {}, trilha);
+    if (!ehLogin(check.html) && /<table\b/i.test(check.html)) {
+      addTrilha(trilha, 'Sessão SIR já estava autenticada neste navegador.');
+      return rede;
+    }
+    throw new Error('estrutura:não achei a tela de login do SIR');
+  }
+  const f = fl.form;
+  const campos = { ...f.campos };
+  const keys = Object.keys(campos);
+  const nu = keys.find(k => /^(usuario|login|user)/i.test(k));
+  const ns = keys.find(k => /^(senha|pass)/i.test(k));
+  if (!nu || !ns) throw new Error('estrutura:campos de usuário/senha não encontrados');
+  campos[nu] = usuario;
+  campos[ns] = senha;
+  const btnEntries = Object.entries(f.botoes);
+  if (btnEntries.length > 0) campos[btnEntries[0][0]] = btnEntries[0][1];
+
+  await abrir(juntarUrl(fl.url, f.action), { method: f.method, campos }, trilha);
+  const testRec = await abrir(rede.base + REC_PATH, {}, trilha);
+  if (ehLogin(testRec.html)) throw new Error('login');
+  return rede;
+}
+
+async function detectarSessaoAberta(redePref, trilha) {
+  const rede = await escolherBase(redePref, trilha);
+  const testRec = await abrir(rede.base + REC_PATH, {}, trilha);
+  if (ehLogin(testRec.html) || !/<table\b/i.test(testRec.html)) {
+    throw new Error('login');
+  }
+  return rede;
+}
+
+async function coletarRec(base, repetindo, trilha) {
+  const p = await abrir(base + REC_PATH, {}, trilha);
+  if (ehLogin(p.html)) throw new Error('sessao');
+  if (!/<table\b/i.test(p.html)) {
+    if (repetindo) throw new Error('vazio:REC (página sem tabela mesmo depois de entrar de novo)');
+    throw new Error('sessao');
+  }
+  return paraCsv(linhasTabela(p.html), HEAD_REC, 'REC');
+}
+
+async function acharLista(html, url, prof, trilha) {
+  const r = linhasTabela(html);
+  if (r.cols === 13 && r.linhas.length > 0) {
+    r.url = url;
+    return r;
+  }
+  if (prof >= 4) return null;
+  const qs = quadros(html);
+  const ord = [
+    ...qs.filter(q => F_LISTA.includes(q.nome)),
+    ...qs.filter(q => !F_LISTA.includes(q.nome) && q.nome !== F_FILTRO)
+  ];
+  for (const q of ord) {
+    const p = await abrir(juntarUrl(url, q.src), {}, trilha);
+    if (ehLogin(p.html)) throw new Error('sessao');
+    const x = await acharLista(p.html, p.url, prof + 1, trilha);
+    if (x) return x;
+  }
+  return null;
+}
+
+async function recsDaPaginaRecursivo(html, url, ralNum, prof, achadas, trilha) {
+  const res = extrairRecsDaPagina(html, ralNum, achadas);
+  if (prof < 3) {
+    for (const q of res.quadros) {
+      try {
+        const p = await abrir(juntarUrl(url, q.src), {}, trilha);
+        if (ehLogin(p.html)) throw new Error('sessao');
+        await recsDaPaginaRecursivo(p.html, p.url, ralNum, prof + 1, achadas, trilha);
+      } catch (e) {
+        if (e && e.message === 'sessao') throw e;
+      }
+    }
+  }
+}
+
+async function anexarAssociadas(lista, trilha) {
+  const rawCache = await chrome.storage.local.get([CACHE_ASS_KEY]);
+  const stored = rawCache[CACHE_ASS_KEY] || { ciclo: 0, itens: {} };
+  const ciclo = (stored.ciclo || 0) + 1;
+  const cache = stored.itens || {};
+
+  const novas = [];
+  let nRal = 0;
+  let nRec = 0;
+
+  for (let i = 0; i < lista.linhas.length; i++) {
+    const r = lista.linhas[i];
+    let val = '';
+    const ralNum = r[3] || '';
+    const assNum = parseInt(String(r[8] || '').replace(/\D/g, ''), 10) || 0;
+    const cfAlvo = ehCfAlvo(r[7] || '');
+
+    if (assNum > 0 && cfAlvo && /^RAL/i.test(ralNum)) {
+      nRal++;
+      const c = cache[ralNum];
+      if (c && c.n === assNum && (ciclo - c.ciclo) < 7) {
+        val = c.val;
+      } else {
+        const link = linkDaCelula(lista.brutas[i][8] || '');
+        if (!link) {
+          if (c) val = c.val;
+        } else {
+          try {
+            const p = await abrir(juntarUrl(lista.url, link), {}, trilha);
+            if (ehLogin(p.html)) throw new Error('sessao');
+            const ach = {};
+            await recsDaPaginaRecursivo(p.html, p.url, ralNum, 0, ach, trilha);
+            val = formatarAssociadas(ach);
+            cache[ralNum] = { n: assNum, val, ciclo };
+          } catch (e) {
+            if (e && e.message === 'sessao') throw e;
+            if (c) val = c.val;
+          }
+        }
+      }
+      if (val) nRec += val.split(' | ').length;
+    }
+    novas.push([...r, val]);
+  }
+
+  const vivas = new Set(lista.linhas.map(r => r[3]));
+  for (const k of Object.keys(cache)) {
+    if (!vivas.has(k)) delete cache[k];
+  }
+  await chrome.storage.local.set({ [CACHE_ASS_KEY]: { ciclo, itens: cache } });
+
+  addTrilha(trilha, `Associadas: ${nRec} em ${nRal} RAL`);
+  return { cols: lista.cols + 1, linhas: novas, url: lista.url, nRal, nRec };
+}
+
+async function coletarRal(base, trilha) {
+  const top = await abrir(base + RAL_PATH, {}, trilha);
+  if (ehLogin(top.html)) throw new Error('sessao');
+  const qf = quadros(top.html).find(q => q.nome === F_FILTRO);
+  if (!qf) throw new Error(`estrutura:quadro ${F_FILTRO} não encontrado`);
+  const fp = await abrir(juntarUrl(top.url, qf.src), {}, trilha);
+  const f = formularios(fp.html).find(x => Object.prototype.hasOwnProperty.call(x.selects, 'indic_tipo_recup'));
+  if (!f) throw new Error('estrutura:filtro de tipo (indic_tipo_recup) não encontrado');
+  const ops = f.selects.indic_tipo_recup || [];
+  if (!ops.includes('RAL')) {
+    throw new Error(`estrutura:opção RAL não existe no filtro (${ops.join(',')})`);
+  }
+  const campos = { ...f.campos, indic_tipo_recup: 'RAL' };
+  if (Object.prototype.hasOwnProperty.call(f.botoes, 'confirma')) {
+    campos.confirma = f.botoes.confirma;
+  }
+  const res = await abrir(juntarUrl(fp.url, f.action), { method: f.method, campos }, trilha);
+  if (ehLogin(res.html)) throw new Error('sessao');
+  let lista = await acharLista(res.html, res.url, 0, trilha);
+  if (!lista) {
+    const top2 = await abrir(base + RAL_PATH, {}, trilha);
+    lista = await acharLista(top2.html, top2.url, 0, trilha);
+  }
+  if (!lista) throw new Error('estrutura:lista de RAL não encontrada depois do filtro');
+  const comAss = await anexarAssociadas(lista, trilha);
+  const csv = paraCsv(comAss, [...HEAD_RAL, 'RECs Assoc.'], 'RAL');
+  return { ...csv, nRalAss: comAss.nRal, nRecAss: comAss.nRec };
+}
+
+async function enviarServidor(cfg, ralCsv, recCsv, usuario) {
+  const by = usuario ? `Extensão SIR (${usuario})` : 'Extensão SIR';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 50000);
+  let res;
+  try {
+    res = await fetch(cfg.serverUrl + '/ingest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({
+        token: cfg.token,
+        ral: ralCsv,
+        rec: recCsv,
+        by: by.slice(0, 40)
+      }),
+      signal: ctrl.signal
+    });
+  } catch (e) {
+    clearTimeout(timer);
+    throw new Error('servidor:rede ' + (e && e.message ? e.message : String(e)));
+  }
+  clearTimeout(timer);
+  if (res.status === 403) throw new Error('servidor:codigo');
+  if (!res.ok) throw new Error(`servidor:resposta ${res.status}`);
+  return res.json();
+}
+
+function explicarErro(msg, modo) {
+  const str = String(msg || '');
+  const tipo = str.split(':')[0];
+  switch (tipo) {
+    case 'config':
+      return 'Extensão sem código do servidor. Peça um novo .zip pelo SIR Dashboard (Meu coletor).';
+    case 'credenciais':
+      return 'Informe seu usuário e senha do SIR, ou troque para "Sessão aberta".';
+    case 'login':
+      return modo === 'sessao'
+        ? 'Sessão do SIR não está aberta ou expirou no navegador. Entre no SIR em uma aba ou use "Login do SIR".'
+        : 'O SIR não aceitou seu usuário ou senha. Confira e digite novamente (coletor pausado por segurança).';
+    case 'estrutura':
+      return `A tela do SIR está diferente do esperado (${str}).`;
+    case 'formato':
+      return `A lista do SIR veio com colunas diferentes (${str}).`;
+    case 'vazio':
+      return `A lista (${str}) veio vazia. Tentaremos de novo na próxima coleta.`;
+    case 'servidor':
+      if (str === 'servidor:codigo') {
+        return 'Esta cópia da extensão ficou antiga ou foi revogada. Peça um novo .zip no SIR Dashboard.';
+      }
+      return `Não consegui entregar os dados ao painel (${str}).`;
+    default:
+      return 'Não consegui acessar o SIR. Confira se este computador está na intranet da Claro ou na VPN.';
+  }
+}
+
+async function executarCicloInterno(forcarLogin = false, seq = cicloSeq) {
+  const st = await lerEstado();
+  const trilha = [];
+  await salvarEstado({ rodando: true });
+
+  const modoUsado = st.modo;
+  try {
+    const cfg = await lerConfig();
+    if (!configValida(cfg)) throw new Error('config');
+
+    const senha = await obterSenhaEfetiva(st);
+    let rede = st.redeAtual;
+
+    const garantirLogin = async (forcar) => {
+      if (st.modo === 'sessao') {
+        rede = await detectarSessaoAberta(st.redePref, trilha);
+      } else if (!st.logado || !rede || forcar) {
+        rede = await entrarSir(st.usuario, senha, st.redePref, trilha);
+      }
+      return rede;
+    };
+
+    rede = await garantirLogin(forcarLogin);
+
+    let rec, ral;
+    try {
+      rec = await coletarRec(rede.base, false, trilha);
+      ral = await coletarRal(rede.base, trilha);
+    } catch (e) {
+      if (e && e.message === 'sessao') {
+        addTrilha(trilha, 'Sessão SIR expirou; reconectando...');
+        rede = await garantirLogin(true);
+        rec = await coletarRec(rede.base, true, trilha);
+        ral = await coletarRal(rede.base, trilha);
+      } else {
+        throw e;
+      }
+    }
+
+    if (seq !== cicloSeq) {
+      await salvarEstado({ rodando: false });
+      return { ok: false, cancelled: true };
+    }
+
+    addTrilha(trilha, `Enviando ao painel (RAL ${ral.n} · REC ${rec.n})...`);
+    const j = await enviarServidor(cfg, ral.csv, rec.csv, st.usuario);
+
+    if (seq !== cicloSeq) {
+      await salvarEstado({ rodando: false });
+      return { ok: false, cancelled: true };
+    }
+
+    await salvarEstado({
+      rodando: false,
+      logado: true,
+      redeAtual: rede,
+      ultimoEnvio: Date.now(),
+      ultimoStatus: 'ok',
+      ralCount: ral.n,
+      recCount: rec.n,
+      assocCount: ral.nRecAss || 0,
+      assocRals: ral.nRalAss || 0,
+      novos: Number(j && j.novos ? j.novos : 0),
+      erroMsg: '',
+      erroFriendly: '',
+      trilha
+    });
+    return { ok: true };
+  } catch (e) {
+    if (seq !== cicloSeq) {
+      await salvarEstado({ rodando: false });
+      return { ok: false, cancelled: true };
+    }
+    const msg = e && e.message ? e.message : String(e);
+    const friendly = explicarErro(msg, modoUsado);
+    const desativar = msg === 'login' && modoUsado === 'login';
+    if (desativar) await configurarAlarme(false);
+
+    const atual = await lerEstado();
+    await salvarEstado({
+      rodando: false,
+      ativo: desativar ? false : !!atual.ativo,
+      logado: msg.startsWith('servidor') ? !!atual.logado : false,
+      ultimoStatus: 'error',
+      erroMsg: msg,
+      erroFriendly: friendly,
+      trilha
+    });
+    return { ok: false, error: friendly };
+  }
+}
+
+function executarCiclo(forcarLogin = false, seq = cicloSeq) {
+  if (cicloEmAndamento) return cicloEmAndamento;
+  cicloEmAndamento = executarCicloInterno(forcarLogin, seq).finally(() => {
+    cicloEmAndamento = null;
+  });
+  return cicloEmAndamento;
+}
+
+chrome.runtime.onInstalled.addListener(async () => {
+  try {
+    const st = await lerEstado();
+    const atualizado = st.rodando && !cicloEmAndamento ? await salvarEstado({ rodando: false }) : st;
+    await atualizarBadge(atualizado);
+    await configurarAlarme(!!atualizado.ativo);
+    if (atualizado.ativo) await executarCiclo(false);
+  } catch (e) {
+    /* evita erro não tratado em evento de instalação MV3 */
+  }
+});
+
+chrome.runtime.onStartup.addListener(async () => {
+  try {
+    const st = await lerEstado();
+    const patch = { rodando: false };
+    if (!st.lembrar && st.modo === 'login') {
+      patch.ativo = false;
+      await configurarAlarme(false);
+    } else {
+      await configurarAlarme(!!st.ativo);
+    }
+    const atualizado = await salvarEstado(patch);
+    if (atualizado.ativo) await executarCiclo(true);
+  } catch (e) {
+    /* evita erro não tratado em evento de inicialização MV3 */
+  }
+});
+
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name !== ALARM_NAME) return;
+  try {
+    let st = await lerEstado();
+    if (st.rodando && !cicloEmAndamento) st = await salvarEstado({ rodando: false });
+    if (!st.ativo) {
+      await configurarAlarme(false);
+      return;
+    }
+    await executarCiclo(false);
+  } catch (e) {
+    /* evita erro não tratado em evento de alarme MV3 */
+  }
+});
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  (async () => {
+    const tipo = msg && msg.type;
+    if (tipo === 'GET_STATE') {
+      let st = await lerEstado();
+      if (st.rodando && !cicloEmAndamento) st = await salvarEstado({ rodando: false });
+      const [cfg, senha] = await Promise.all([lerConfig(), obterSenhaEfetiva(st)]);
+      sendResponse({
+        ok: true,
+        configOk: configValida(cfg),
+        state: {
+          ...st,
+          senhaSalva: undefined,
+          temSenha: Boolean(senha)
+        }
+      });
+      return;
+    }
+
+    if (tipo === 'START') {
+      const modo = msg.modo === 'sessao' ? 'sessao' : 'login';
+      const usuario = String(msg.usuario || '').trim();
+      const senhaInput = String(msg.senha || '');
+      const lembrar = msg.lembrar !== false;
+      const redePref = ['auto', '1', '2'].includes(msg.redePref) ? msg.redePref : 'auto';
+      const stAtual = await lerEstado();
+      const senhaFinal = senhaInput || (await obterSenhaEfetiva(stAtual));
+
+      if (modo === 'login' && (!usuario || !senhaFinal)) {
+        sendResponse({ ok: false, error: 'Informe o usuário e a senha do SIR.' });
+        return;
+      }
+
+      const seq = ++cicloSeq;
+      if (cicloEmAndamento) {
+        try { await cicloEmAndamento; } catch (e) { /* aguarda término do ciclo substituído */ }
+      }
+
+      if (lembrar) {
+        await salvarSenhaSessao('');
+      } else {
+        await salvarSenhaSessao(senhaFinal);
+      }
+
+      await salvarEstado({
+        ativo: true,
+        modo,
+        usuario,
+        senhaSalva: lembrar ? senhaFinal : '',
+        lembrar,
+        redePref,
+        logado: false,
+        erroMsg: '',
+        erroFriendly: ''
+      });
+      await configurarAlarme(true);
+      const r = await executarCiclo(true, seq);
+      const stPos = await lerEstado();
+      sendResponse({
+        ...r,
+        state: { ...stPos, senhaSalva: undefined, temSenha: Boolean(await obterSenhaEfetiva(stPos)) }
+      });
+      return;
+    }
+
+    if (tipo === 'STOP') {
+      cicloSeq++;
+      await configurarAlarme(false);
+      const stPos = await salvarEstado({ ativo: false, rodando: false });
+      sendResponse({ ok: true, state: { ...stPos, senhaSalva: undefined, temSenha: Boolean(await obterSenhaEfetiva(stPos)) } });
+      return;
+    }
+
+    if (tipo === 'SYNC_NOW') {
+      const st = await lerEstado();
+      if (!st.ativo) await configurarAlarme(true);
+      await salvarEstado({ ativo: true });
+      const r = await executarCiclo(false, cicloSeq);
+      const stPos = await lerEstado();
+      sendResponse({
+        ...r,
+        state: { ...stPos, senhaSalva: undefined, temSenha: Boolean(await obterSenhaEfetiva(stPos)) }
+      });
+      return;
+    }
+
+    if (tipo === 'CLEAR_CREDS') {
+      cicloSeq++;
+      await configurarAlarme(false);
+      await salvarSenhaSessao('');
+      const stPos = await salvarEstado({
+        ativo: false,
+        rodando: false,
+        logado: false,
+        usuario: '',
+        senhaSalva: '',
+        ultimoStatus: 'idle',
+        erroMsg: '',
+        erroFriendly: ''
+      });
+      sendResponse({ ok: true, state: { ...stPos, senhaSalva: undefined, temSenha: false } });
+      return;
+    }
+
+    sendResponse({ ok: false, error: 'Comando desconhecido' });
+  })().catch(e => {
+    sendResponse({ ok: false, error: e && e.message ? e.message : String(e) });
+  });
+  return true;
+});

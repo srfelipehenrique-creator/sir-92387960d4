@@ -42,18 +42,19 @@ const normalize = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').
 
 const BOT_UA_RE = /\b(GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-Web|anthropic-ai|Google-Extended|PerplexityBot|Perplexity-User|CCBot|Bytespider|Applebot-Extended|Meta-ExternalAgent|FacebookBot|Amazonbot|Diffbot|cohere-ai|YouBot|Scrapy|HTTrack|WebCopier)\b/i;
 
-function origemPermitida(env, origin) {
+function origemPermitida(env, origin, pathname = '') {
   if (!origin) return false;
+  if (pathname === '/ingest' && /^(chrome-extension:\/\/[a-p]{32}|moz-extension:\/\/[0-9a-f-]{36})$/i.test(origin)) return true;
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
   return allowed.includes(origin) ||
     /^https:\/\/([a-z0-9-]+\.)?ots-fidere(-[a-z0-9]+)?\.pages\.dev$/.test(origin) ||
     /^https:\/\/([a-z0-9-]+\.)?sir-coprede\.pages\.dev$/.test(origin);
 }
 
-function cors(env, req) {
+function cors(env, req, pathname = '') {
   const origin = req.headers.get('Origin') || '';
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
-  const ok = origemPermitida(env, origin);
+  const ok = origemPermitida(env, origin, pathname);
   return {
     'Access-Control-Allow-Origin': ok ? origin : (allowed[0] || 'null'),
     'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
@@ -1287,13 +1288,13 @@ export default {
   },
 
   async fetch(req, env, ctx) {
-    const h = cors(env, req);
+    const url = new URL(req.url);
+    const h = cors(env, req, url.pathname);
     const ua = req.headers.get('User-Agent') || '';
     if (BOT_UA_RE.test(ua)) return json({ error: 'bloqueado' }, 403, h);
     const origin = req.headers.get('Origin') || '';
-    if (origin && !origemPermitida(env, origin)) return json({ error: 'origem' }, 403, h);
+    if (origin && !origemPermitida(env, origin, url.pathname)) return json({ error: 'origem' }, 403, h);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
-    const url = new URL(req.url);
 
     /* v104: contas, níveis de acesso e 2 fatores */
     if (url.pathname.startsWith('/auth/')) {
@@ -1351,9 +1352,9 @@ export default {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       if (!(await authorizedNivel(env, body.key, ['dev']))) return json({ error: 'chave' }, 403, h);
       const token = b64u(crypto.getRandomValues(new Uint8Array(24)));
-      /* Valem os 5 códigos mais recentes: baixar o coletor de novo não derruba o que já está rodando */
+      /* Valem os 10 códigos mais recentes: baixar o coletor/extensão de novo não derruba o que já está rodando */
       const prev = await hotGet(env, 'ingest_tok');
-      const hashes = [await sha256Hex(token), ...((prev && (prev.hashes || (prev.hash ? [prev.hash] : []))) || [])].slice(0, 5);
+      const hashes = [await sha256Hex(token), ...((prev && (prev.hashes || (prev.hash ? [prev.hash] : []))) || [])].slice(0, 10);
       await hotPut(env, 'ingest_tok', { hashes, at: Date.now() });
       return json({ ok: true, token }, 200, h);
     }

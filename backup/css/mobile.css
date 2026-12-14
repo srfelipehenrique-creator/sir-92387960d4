@@ -865,11 +865,21 @@ body.high-contrast .obs-textarea { border-width: 1.5px; border-color: var(--text
 .col-alt { color: var(--text-muted); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .col-note { font-size: 13px; color: var(--text-main); }
 .col-note:empty { display: none; }
-.col-note.err { color: #e5484d; }
+.col-note.err { color: var(--v2-crit, #f87171); }
+[data-mode="light"] .col-note.err { color: var(--v2-crit, #b91c1c); }
 .col-wait { padding: 12px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; border: 1px dashed rgba(245,180,40,.8); background: rgba(245,180,40,.10); }
 .col-wait.ok { border: 1px solid rgba(60,190,110,.7); background: rgba(60,190,110,.12); }
 .stale-btn-main { background: var(--accent, #3b82f6); border-color: var(--accent, #3b82f6); color: #fff; }
-@media (max-width: 640px) { .coletor-modal-content { width: 100% !important; } }
+.col-ext-box { display: grid; gap: 9px; padding: 13px 14px; border-radius: 12px; border: 1px solid rgba(59,130,246,.45); background: rgba(59,130,246,.08); }
+.col-ext-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.col-ext-badge { flex: none; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; background: var(--v2-ok-bg, rgba(34,197,94,.16)); border: 1px solid var(--sk-ok-line, rgba(34,197,94,.45)); color: var(--v2-ok, #4ade80); white-space: nowrap; }
+[data-mode="light"] .col-ext-badge { color: var(--v2-ok, #166534); background: var(--v2-ok-bg, rgba(34,197,94,.14)); }
+.col-btn-ext { background: linear-gradient(135deg, #2563eb, #1d4ed8); border-color: #2563eb; color: #fff; }
+.col-btn-ext:hover:not(:disabled) { filter: brightness(1.08); }
+.col-ext-steps { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); }
+.col-ext-steps b, .col-ext-steps code { color: var(--text-main); }
+.col-ext-steps code { font-size: 12px; padding: 1px 5px; border-radius: 5px; background: rgba(127,127,127,.16); }
+@media (max-width: 640px) { .coletor-modal-content { width: 100% !important; } .col-ext-head { flex-direction: column; } }
 
 /* ══════════════════════════════════════════════════════════════
    v41 — Qualidade nos cards · abas e cards/lista · lixeira ·
