@@ -51,7 +51,7 @@ html[data-skin="natal"] .cfh-shell {
 /* ── Cabeçalho fixo ── */
 .cfh-head {
   position: sticky; top: 0; z-index: 30;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px;
+  display: flex; flex-wrap: nowrap !important; align-items: center; gap: 10px 14px;
   padding: 12px 22px;
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
@@ -89,6 +89,22 @@ html[data-skin="natal"] .cfh-shell {
 .cfh-close:hover { background: color-mix(in srgb, var(--v2-crit, #ef4444) 22%, transparent); border-color: var(--v2-crit, #ef4444); }
 
 .cfh-id { display: flex; align-items: center; gap: 12px; min-width: 0; margin-right: auto; }
+/* v235: o selo do CF é o próprio seletor — o <select> fica invisível por cima e abre a lista nativa */
+.cfh-switcher {
+  position: relative; flex: 0 1 auto; min-width: 0;
+  padding: 3px 10px 3px 3px; border-radius: 14px; border: 1px solid transparent;
+  transition: background .16s ease, border-color .16s ease;
+}
+.cfh-switcher:hover { background: color-mix(in srgb, var(--text-main) 6%, transparent); border-color: var(--line); }
+.cfh-switcher:focus-within { border-color: var(--accent, #e50914); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #e50914) 35%, transparent); }
+.cfh-sw-ico { flex: none; width: 16px; height: 16px; margin-left: 2px; color: var(--text-muted); }
+.cfh-select-over {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; cursor: pointer; border: 0; margin: 0; padding: 0;
+  font-size: 16px; /* evita o zoom automático do iPhone ao tocar */
+  -webkit-appearance: none; appearance: none;
+}
+.cfh-id-meta { flex: 0 1 auto; }
 .cfh-cf-badge {
   display: inline-flex; align-items: center; gap: 7px;
   padding: 6px 13px 6px 10px; border-radius: 10px;
@@ -115,7 +131,16 @@ html[data-skin="natal"] .cfh-shell {
 .cfh-live-tag { display: inline-flex; align-items: center; gap: 5px; }
 .cfh-live-tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--v2-ok, #22c55e); }
 
-.cfh-head-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cfh-head-acts { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; flex: none; }
+
+/* v235: um <header> dentro da Central do CF não é a barra do app — a regra geral de "header"
+   (fixo no topo, z-index 100) fazia o topo das colunas RAL/REC/Qualidade/HFC grudar por cima do cabeçalho */
+.cfh-overlay header:not(.cfh-head) {
+  position: relative !important; top: auto; z-index: auto;
+  min-height: 0; backdrop-filter: none; -webkit-backdrop-filter: none;
+  padding: 10px 12px !important;
+}
+.cfh-overlay header.cfh-col-head { justify-content: space-between !important; }
 .cfh-select, .cfh-input {
   min-height: 36px; border-radius: 9px; border: 1px solid var(--line);
   background: var(--bg-elevated, var(--bg-panel)); color: var(--text-main);
@@ -404,11 +429,21 @@ body.high-contrast:not([data-mode="light"]) .cfh-overlay .mc-fbtn.is-on { backgr
   .cfh-mapa-charts, .cfh-rel-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  .cfh-head { padding: 10px 12px; gap: 10px; }
+  /* Cabeçalho numa linha só: Voltar · selo/seletor do CF · ações só com ícone */
+  .cfh-head { padding: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)) !important; gap: 6px; }
   .cfh-main { padding: 12px 12px 34px; gap: 14px; }
-  .cfh-id { width: 100%; margin-right: 0; }
-  .cfh-head-acts { width: 100%; }
-  .cfh-switcher-wrap { flex: 1 1 100%; }
+  .cfh-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .cfh-back, .cfh-head .cfh-btn { width: 44px; padding: 0; flex: none; }
+  .cfh-head .cfh-btn svg, .cfh-back svg { width: 18px; height: 18px; }
+  .cfh-head .cfh-close { display: none; }   /* mesma função do Voltar */
+  .cfh-head-acts { gap: 6px; }
+  .cfh-switcher { gap: 8px; padding: 2px 6px 2px 2px; }
+  .cfh-cf-badge { padding: 5px 9px 5px 7px; gap: 5px; border-left-width: 3px; border-radius: 9px; }
+  .cfh-cf-pre { font-size: 9.5px; padding-right: 5px; }
+  .cfh-cf-code { font-size: 17px; }
+  .cfh-cf-name { font-size: 13.5px; }
+  .cfh-cf-sub { flex-wrap: nowrap; gap: 6px; margin-top: 2px; font-size: 10.5px; white-space: nowrap; overflow: hidden; }
+  .cfh-reg-pill { padding: 0 6px; }
   .cfh-select, .cfh-input { width: 100%; min-width: 0; max-width: none; min-height: 44px; }
   .cfh-back, .cfh-btn, .cfh-close, .cfh-btn-mini, .cfh-tk-btn,
   .cfh-overlay .mc-fbtn, .cfh-overlay .esc-wa-btn, .cfh-overlay .gd-bar-item, .cfh-overlay .tl-seg button {
@@ -427,6 +462,15 @@ body.high-contrast:not([data-mode="light"]) .cfh-overlay .mc-fbtn.is-on { backgr
   .cfh-cols { grid-template-columns: 1fr; }
   .cfh-col.is-mob-hidden { display: none; }
   .cfh-map-wrap, .cfh-map-el { min-height: 320px; }
+}
+@media (max-width: 430px) {
+  .cfh-live-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .cfh-sw-ico { display: none; }
+}
+@media (max-width: 360px) {
+  .cfh-cf-pre { display: none; }
+  .cfh-head-acts { gap: 4px; }
+  .cfh-back, .cfh-head .cfh-btn { width: 40px; min-width: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cfh-back, .cfh-btn, .cfh-btn-mini, .cfh-kpi, .cfh-tk-card { transition: none; }

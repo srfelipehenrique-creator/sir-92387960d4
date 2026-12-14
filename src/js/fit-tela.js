@@ -61,3 +61,65 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
+
+/* ══════════════════════════════════════════════════════════════
+   v235 — Painel de informações em tela cheia no celular
+   - No celular (até 760px de largura), o painel de destaque (#nf-hero)
+     ocupa exatamente o espaço visível entre a barra de cima e as barras
+     fixas de baixo (rodapé + navegação). O restante fica na rolagem.
+   - A altura é medida no próprio aparelho (cada modelo de telefone,
+     notch, barra do navegador e girar a tela) e guardada em
+     --sir-tela-util; o CSS usa essa medida só como altura mínima,
+     então nada é cortado se o conteúdo for maior.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  const MQ = window.matchMedia ? matchMedia('(max-width: 760px)') : null;
+  let raf = 0;
+
+  function fixoEmBaixo(el) {
+    if (!el || el.hidden) return null;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || (cs.position !== 'fixed' && cs.position !== 'sticky')) return null;
+    const r = el.getBoundingClientRect();
+    return r.height > 0 && r.bottom >= window.innerHeight - 2 ? r.top : null;
+  }
+
+  function medir() {
+    raf = 0;
+    const root = document.documentElement;
+    if (!(MQ && MQ.matches)) { root.style.removeProperty('--sir-tela-util'); document.body.classList.remove('hero-tela-cheia'); return; }
+    const vv = window.visualViewport;
+    const alturaTela = vv ? vv.height : window.innerHeight;
+    /* Topo: a barra do app (sticky) */
+    const hdr = document.querySelector('body > header');
+    let topo = 0;
+    if (hdr) { const cs = getComputedStyle(hdr); if (cs.position === 'sticky' || cs.position === 'fixed') topo = hdr.getBoundingClientRect().height; }
+    /* Base: o ponto mais alto entre as barras fixas de baixo */
+    let base = window.innerHeight;
+    document.querySelectorAll('.nav-celular, .page-footer').forEach(el => {
+      const t = fixoEmBaixo(el);
+      if (t !== null && t < base) base = t;
+    });
+    const baixo = Math.max(0, window.innerHeight - base);
+    const folga = 20;   /* respiro entre o painel e as barras */
+    const util = Math.max(320, Math.round(alturaTela - topo - baixo - folga));
+    root.style.setProperty('--sir-tela-util', util + 'px');
+    document.body.classList.toggle('hero-tela-cheia', !!document.getElementById('nf-hero'));
+  }
+  function agendar() { if (!raf) raf = requestAnimationFrame(medir); }
+  window.sirTelaCheia = agendar;
+
+  function iniciar() {
+    window.addEventListener('resize', agendar);
+    window.addEventListener('orientationchange', () => setTimeout(agendar, 250));
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', agendar);
+    if (MQ && MQ.addEventListener) MQ.addEventListener('change', agendar);
+    /* O painel e as barras podem nascer depois (dados, temas): mede de novo quando mudarem */
+    const shell = document.querySelector('.page-shell');
+    if (shell && 'MutationObserver' in window) new MutationObserver(agendar).observe(shell, { childList: true });
+    new MutationObserver(agendar).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    agendar();
+    setTimeout(agendar, 800);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();

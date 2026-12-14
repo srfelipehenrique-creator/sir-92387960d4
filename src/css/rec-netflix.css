@@ -1986,3 +1986,24 @@ html.rec-netflix body.high-contrast :is(.nf-tk-onoff, .nf-tk-vel) { color: var(-
 @media (max-width: 640px) {   /* v156: no celular sobra espaço para o letreiro passar */
   body.sir-previa .nf-tk-label .nf-tk-lbl-txt { display: none; }
 }
+
+/* ── v235: no celular o painel de destaque ocupa a tela inteira ──
+   --sir-tela-util é medido em js/fit-tela.js em cada aparelho (topo do app,
+   rodapé, navegação de baixo, notch e barra do navegador). É altura MÍNIMA:
+   se o conteúdo for maior, o painel cresce e nada é cortado. O restante da
+   página (Novas Entradas, regiões, mapa…) fica para a rolagem. */
+@media (max-width: 760px) {
+  html.rec-netflix body.layout-v2.hero-tela-cheia .nf-hero {
+    min-height: var(--sir-tela-util, calc(100dvh - 180px));
+    justify-content: space-between;
+    scroll-margin-top: 64px;
+  }
+  html.rec-netflix body.layout-v2.hero-tela-cheia .nf-hero-grid {
+    flex: 1 1 auto;
+    align-content: space-evenly;
+  }
+}
+@media (max-width: 760px) and (max-height: 520px) {
+  /* celular deitado: altura curta demais para "tela cheia" — volta ao tamanho natural */
+  html.rec-netflix body.layout-v2.hero-tela-cheia .nf-hero { min-height: 0; }
+}

@@ -13,6 +13,9 @@
 
   const OVERLAY_ID = 'cf-hub-overlay';
   const NIVEIS_ESCALA = new Set(['gestor', 'gmaster', 'gerencia', 'dev']);
+  /* v235: "Em campo agora" (só o dia de hoje do CF aberto) — Apoio técnico e Cop Rede para cima.
+     A escala completa (botão Escala / Abrir Escala) continua só para Gestor para cima. */
+  const NIVEIS_CAMPO = new Set(['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev']);
   const DIA_MS = 86400000;
   const HORA_MS = 3600000;
 
@@ -83,6 +86,7 @@
   function _sess() { try { return typeof sirSessao === 'function' ? sirSessao() : null; } catch (e) { window._sirIgnora?.(e, 'cf-hub:sess'); return null; } }
   function _nivel() { try { return typeof sirNivel === 'function' ? sirNivel() : ''; } catch (e) { window._sirIgnora?.(e, 'cf-hub:nivel'); return ''; } }
   function _podeEscala() { return NIVEIS_ESCALA.has(_nivel()) && !!(_sess() && _sess().token); }
+  function _podeVerCampo() { return NIVEIS_CAMPO.has(_nivel()) && !!(_sess() && _sess().token); }
   function _podePdf() {
     if (typeof sirPode === 'function') return sirPode('relatorioPdf');
     return NIVEIS_ESCALA.has(_nivel());
@@ -300,7 +304,7 @@
   }
 
   async function loadEscalaHoje() {
-    if (!_podeEscala()) {
+    if (!_podeVerCampo()) {
       S.escala.loading = false;
       S.escala.err = 'restrito';
       return;
@@ -309,6 +313,10 @@
     if (!base || !s || !s.token) return;
     const now = new Date();
     const mes = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+    const cfPedido = S.cf;
+    /* Gestor para cima recebe a escala do mês (como antes); Apoio e Cop Rede só o dia de hoje deste CF */
+    const completo = _podeEscala();
+    if (!completo) { S.escala.tec = {}; S.escala.dias = {}; }
     S.escala.loading = true;
     S.escala.err = '';
     renderPlantao();
@@ -316,10 +324,13 @@
       const r = await fetch(base + '/escala', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: s.token, op: 'get', mes })
+        body: JSON.stringify(completo
+          ? { key: s.token, op: 'get', mes }
+          : { key: s.token, op: 'hoje', mes, dia: now.getDate(), cf: cfPedido })
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || ('http-' + r.status));
+      if (!completo && cfPedido !== S.cf) return;   /* trocou de CF durante a busca: a nova busca cuida */
       S.escala = {
         loading: false,
         err: '',
@@ -330,6 +341,7 @@
       };
     } catch (e) {
       window._sirIgnora?.(e, 'cf-hub:escala');
+      if (!completo && cfPedido !== S.cf) return;   /* erro de uma busca antiga não apaga a busca nova */
       S.escala.loading = false;
       S.escala.err = 'erro';
     }
@@ -643,12 +655,13 @@
     const showPdf = _podePdf();
     const showEsc = _podeEscala();
 
+    const nomeAtual = `${cf}${fullName ? ' · ' + fullName : ''}`;
     ov.innerHTML = `<div class="cfh-shell">
       <header class="cfh-head">
-        <button type="button" class="cfh-back" data-cfh="close" aria-label="Voltar ao painel principal">
-          <i data-lucide="arrow-left"></i><span>Voltar</span>
+        <button type="button" class="cfh-back" data-cfh="close" aria-label="Voltar ao painel principal" title="Voltar ao painel">
+          <i data-lucide="arrow-left"></i><span class="cfh-lbl">Voltar</span>
         </button>
-        <div class="cfh-id">
+        <div class="cfh-id cfh-switcher" title="Toque para trocar de CF">
           <div class="cfh-cf-badge">
             <span class="cfh-cf-pre">CF</span>
             <h1 id="cfh-title" class="cfh-cf-code">${esc(cf)}</h1>
@@ -657,18 +670,16 @@
             <div class="cfh-cf-name">${esc(fullName || ('Área ' + cf))}</div>
             <div class="cfh-cf-sub">
               ${rn ? `<span class="cfh-reg-pill">${esc(rn)}</span>` : ''}
-              <span class="cfh-live-tag"><i aria-hidden="true"></i>Painel ao vivo do CF</span>
+              <span class="cfh-live-tag"><i aria-hidden="true"></i><span class="cfh-live-txt">Painel ao vivo do CF</span></span>
             </div>
           </div>
+          <i data-lucide="chevrons-up-down" class="cfh-sw-ico" aria-hidden="true"></i>
+          <select id="cfh-sel-cf" class="cfh-select-over" aria-label="CF atual: ${esc(nomeAtual)}. Trocar de CF">${selHtml}</select>
         </div>
         <div class="cfh-head-acts">
-          <label class="cfh-switcher-wrap">
-            <span class="sr-only">Trocar de CF</span>
-            <select id="cfh-sel-cf" class="cfh-select" aria-label="Selecionar outro CF">${selHtml}</select>
-          </label>
-          ${showPdf ? `<button type="button" class="cfh-btn cfh-btn-pdf" id="cfh-btn-pdf" data-cfh="pdf" title="Gerar relatório executivo em PDF deste CF"><i data-lucide="file-text"></i><span>Relatório PDF</span></button>` : ''}
-          ${showEsc ? `<button type="button" class="cfh-btn" data-cfh="open-escala" title="Abrir módulo completo de Escala"><i data-lucide="calendar-clock"></i><span>Escala</span></button>` : ''}
-          <button type="button" class="cfh-btn" data-cfh="refresh" title="Atualizar escala, notas e mapa"><i data-lucide="refresh-cw"></i><span>Atualizar</span></button>
+          ${showPdf ? `<button type="button" class="cfh-btn cfh-btn-pdf" id="cfh-btn-pdf" data-cfh="pdf" aria-label="Relatório PDF" title="Gerar relatório executivo em PDF deste CF"><i data-lucide="file-text"></i><span class="cfh-lbl">Relatório PDF</span></button>` : ''}
+          ${showEsc ? `<button type="button" class="cfh-btn" data-cfh="open-escala" aria-label="Escala" title="Abrir módulo completo de Escala"><i data-lucide="calendar-clock"></i><span class="cfh-lbl">Escala</span></button>` : ''}
+          <button type="button" class="cfh-btn" data-cfh="refresh" aria-label="Atualizar" title="Atualizar escala, notas e mapa"><i data-lucide="refresh-cw"></i><span class="cfh-lbl">Atualizar</span></button>
           <button type="button" class="cfh-close" data-cfh="close" aria-label="Fechar página do CF" title="Fechar (Esc)">&times;</button>
         </div>
       </header>
@@ -713,7 +724,7 @@
       return p.length ? p.join(' · ') : 'Todos no prazo';
     };
 
-    const pl = _podeEscala() ? getPlantaoHoje(cf) : { list: [], emCampo: 0 };
+    const pl = _podeVerCampo() ? getPlantaoHoje(cf) : { list: [], emCampo: 0 };
     const mp = getMapaCfEvents(cf);
     const reinc = mp.grupos.filter(g => g.itens.length >= 2).length;
 
@@ -740,8 +751,8 @@
       </button>
       <button type="button" class="cfh-kpi is-campo" data-cfh="jump" data-target="cfh-plantao-slot">
         <span class="cfh-kpi-lbl">Em campo agora</span>
-        <strong class="cfh-kpi-val">${_podeEscala() ? (S.escala.loading ? '…' : `${pl.emCampo}/${pl.list.length}`) : '—'}</strong>
-        <span class="cfh-kpi-sub">${_podeEscala() ? (S.escala.loading ? 'Carregando escala…' : `${pl.list.length} técnico(s) escalados hoje`) : 'Visível para Gestor+'}</span>
+        <strong class="cfh-kpi-val">${_podeVerCampo() ? (S.escala.loading ? '…' : `${pl.emCampo}/${pl.list.length}`) : '—'}</strong>
+        <span class="cfh-kpi-sub">${_podeVerCampo() ? (S.escala.loading ? 'Carregando escala…' : `${pl.list.length} técnico(s) escalados hoje`) : 'Entre com sua conta'}</span>
       </button>
       <button type="button" class="cfh-kpi is-mapa" data-cfh="jump" data-target="cfh-mapa-slot">
         <span class="cfh-kpi-lbl">Mapa de Calor</span>
@@ -757,13 +768,13 @@
     if (!slot) return;
     const cf = S.cf;
 
-    if (!_podeEscala()) {
+    if (!_podeVerCampo()) {
       slot.innerHTML = `<div class="cfh-card cfh-plantao-card">
         <div class="esc-live-head">
           <div class="esc-live-title"><span class="esc-live-dot" aria-hidden="true"></span>EM CAMPO AGORA · ${esc(cf)}</div>
-          <span class="esc-live-sub">Escala disponível a partir do nível Gestor</span>
+          <span class="esc-live-sub">Disponível para Apoio técnico, Cop Rede e Gestores</span>
         </div>
-        <p class="cfh-empty-msg">Entre com uma conta de nível Gestor ou superior para visualizar e acionar os técnicos de plantão no dia.</p>
+        <p class="cfh-empty-msg">Entre com a sua conta (Apoio técnico, Cop Rede ou Gestor) para ver quem está em campo agora neste CF.</p>
       </div>`;
       return;
     }
@@ -826,7 +837,7 @@
           <div class="cfh-live-right">
             <span class="esc-live-sub">Atualizado às ${pad2(agora.getHours())}:${pad2(agora.getMinutes())} · ★ fixados aparecem primeiro</span>
             ${list.length ? `<button type="button" class="cfh-btn-mini" data-cfh="copiar-escala" title="Copiar plantonistas do CF para WhatsApp"><i data-lucide="copy"></i><span>Copiar escala</span></button>` : ''}
-            <button type="button" class="cfh-btn-mini" data-cfh="open-escala" title="Gerenciar escala completa"><i data-lucide="external-link"></i><span>Abrir Escala</span></button>
+            ${_podeEscala() ? `<button type="button" class="cfh-btn-mini" data-cfh="open-escala" title="Gerenciar escala completa"><i data-lucide="external-link"></i><span>Abrir Escala</span></button>` : ''}
           </div>
         </div>
         ${bodyHtml}
@@ -1573,7 +1584,7 @@
         else if (typeof global.exportarPdfCF === 'function') global.exportarPdfCF(b, S.cf);
         return;
       }
-      if (a === 'open-escala') { if (typeof global.openEscala === 'function') global.openEscala(); return; }
+      if (a === 'open-escala') { if (_podeEscala() && typeof global.openEscala === 'function') global.openEscala(); return; }
       if (a === 'open-mapa-dash') { if (typeof global.openMapaCalorDash === 'function') global.openMapaCalorDash(); return; }
       if (a === 'open-relatorios') { if (typeof global.openRelatorios === 'function') global.openRelatorios(); return; }
       if (a === 'new-hfc') {
