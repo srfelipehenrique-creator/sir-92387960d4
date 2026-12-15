@@ -910,6 +910,52 @@ body.high-contrast .obs-textarea { border-width: 1.5px; border-color: var(--text
 @media (pointer: coarse) { .dev-feed-pill::after { content: ''; position: absolute; inset: -13px -6px; } .dfp-pop-btn { min-height: 44px; } .dfp-pop-x { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; } }
 @media (max-width: 640px) { .coletor-modal-content { width: 100% !important; } .col-ext-head { flex-direction: column; } .dev-feed-pill { margin-left: 6px; } .dev-feed-pop { left: 10px; bottom: calc(58px + env(safe-area-inset-bottom)); } .dfp-pop-btn { min-height: 44px; } .dfp-pop-x { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; } }
 
+/* ── Monitoramento do Dia — COP REDE (v243) ── */
+.cpr-submenu-wrap { margin: 8px 0 6px; border: 1px solid var(--line-strong); border-radius: 11px; background: rgba(59,130,246,.07); overflow: hidden; }
+.cpr-submenu-toggle { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; background: transparent; border: 0; color: var(--text-main); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left; }
+.cpr-submenu-toggle:hover { background: rgba(59,130,246,.10); }
+.cpr-sub-left { display: inline-flex; align-items: center; gap: 8px; }
+.cpr-sub-dot { width: 8px; height: 8px; border-radius: 50%; background: #38bdf8; flex: none; }
+.cpr-sub-badge { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: rgba(56,189,248,.16); color: #38bdf8; border: 1px solid rgba(56,189,248,.4); }
+[data-mode="light"] .cpr-sub-badge { color: #075985; border-color: rgba(7,89,133,.4); }
+.cpr-submenu-body { padding: 0 12px 12px; display: grid; gap: 8px; border-top: 1px solid var(--line); }
+.cpr-sub-chips { display: flex; flex-wrap: wrap; gap: 5px; padding-top: 8px; }
+.cpr-chip { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: var(--bg-elevated, rgba(127,127,127,.16)); border: 1px solid var(--line-strong); color: var(--text-main); }
+.cpr-chip-empty { font-size: 12px; color: var(--text-muted); }
+.cpr-sub-nt { font-size: 11.5px; color: var(--text-muted); }
+.cpr-sub-nt.is-on { color: var(--v2-ok, #4ade80); font-weight: 600; }
+.cpr-sub-btn { font: inherit; font-size: 12.5px; font-weight: 800; padding: 8px 12px; border-radius: 8px; border: 1px solid #2563eb; background: #2563eb; color: #fff; cursor: pointer; }
+.cpr-sub-btn:hover { background: #1d4ed8; }
+.cpr-modal-content { width: min(680px, 96vw); max-height: 90dvh; display: flex; flex-direction: column; }
+.cpr-modal-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 3px; }
+.cpr-modal-body { padding: 14px 18px; overflow-y: auto; display: grid; gap: 12px; }
+.cpr-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cpr-sel-count { font-size: 13px; font-weight: 800; color: var(--text-main); }
+.cpr-toolbar-acts { display: flex; gap: 6px; }
+.cpr-act-btn { font: inherit; font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text-main); cursor: pointer; }
+.cpr-regions { display: grid; gap: 10px; }
+.cpr-reg-block { border: 1px solid var(--line-strong); border-radius: 11px; padding: 10px 12px; display: grid; gap: 8px; }
+.cpr-reg-hd { display: flex; justify-content: space-between; align-items: center; }
+.cpr-reg-name { font-size: 12px; font-weight: 800; letter-spacing: .05em; color: var(--text-muted); }
+.cpr-reg-toggle { font: inherit; font-size: 11.5px; font-weight: 700; background: transparent; border: 0; color: #60a5fa; cursor: pointer; padding: 2px 6px; }
+[data-mode="light"] .cpr-reg-toggle { color: #1d4ed8; }
+.cpr-reg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 7px; }
+.cpr-cf-item { display: flex; align-items: center; gap: 7px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: rgba(127,127,127,.06); cursor: pointer; }
+.cpr-cf-item:has(input:checked) { border-color: #2563eb; background: rgba(37,99,235,.14); }
+.cpr-cf-cb { width: 15px; height: 15px; accent-color: #2563eb; flex: none; }
+.cpr-cf-code { font-size: 12.5px; font-weight: 800; color: var(--text-main); }
+.cpr-cf-name { font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cpr-notify-box { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: rgba(127,127,127,.08); font-size: 12.5px; }
+.cpr-nt-ok { color: var(--v2-ok, #4ade80); font-weight: 600; }
+.cpr-nt-warn { color: var(--v2-warn, #f59e0b); font-weight: 600; }
+.cpr-nt-chk { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; color: var(--text-main); }
+.cpr-nt-chk input { width: 16px; height: 16px; accent-color: #2563eb; }
+.cpr-modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line-strong); }
+.cpr-btn-sec { font: inherit; font-size: 13px; font-weight: 700; padding: 9px 14px; border-radius: 9px; border: 1px solid var(--line-strong); background: transparent; color: var(--text-main); cursor: pointer; }
+.cpr-btn-prim { font: inherit; font-size: 13px; font-weight: 800; padding: 9px 16px; border-radius: 9px; border: 1px solid #2563eb; background: #2563eb; color: #fff; cursor: pointer; }
+.cpr-btn-prim:hover { background: #1d4ed8; }
+@media (max-width: 640px) { .cpr-modal-content { width: 100% !important; } .cpr-btn-sec, .cpr-btn-prim, .cpr-sub-btn { min-height: 44px; } }
+
 /* ══════════════════════════════════════════════════════════════
    v41 — Qualidade nos cards · abas e cards/lista · lixeira ·
          avisos dentro de Novas Entradas · controles no rodapé
