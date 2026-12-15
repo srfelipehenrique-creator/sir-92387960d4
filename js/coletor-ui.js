@@ -210,9 +210,14 @@ async function _colWindows(zip) {
     const body = head + ps.replace(/\r?\n/g, '\r\n');
     const bytes = new TextEncoder().encode(body);
     let blob, name;
-    if (zip && typeof JSZip !== 'undefined') {
-      const z = new JSZip(); z.file('Coletor SIR.cmd', bytes);
-      blob = await z.generateAsync({ type: 'blob' }); name = 'Coletor SIR.zip';
+    if (zip) {
+      if (typeof JSZip === 'undefined' && window.SirLazy) await window.SirLazy.loadJs('assets/vendor/jszip-3.10.1.min.js');
+      if (typeof JSZip !== 'undefined') {
+        const z = new JSZip(); z.file('Coletor SIR.cmd', bytes);
+        blob = await z.generateAsync({ type: 'blob' }); name = 'Coletor SIR.zip';
+      } else {
+        blob = new Blob([bytes], { type: 'application/octet-stream' }); name = 'Coletor SIR.cmd';
+      }
     } else { blob = new Blob([bytes], { type: 'application/octet-stream' }); name = 'Coletor SIR.cmd'; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
@@ -239,13 +244,17 @@ async function _colExtensaoZip() {
     _colNote('Este aparelho não tem sessão ativa. Entre novamente no painel e tente de novo.', true, 'col-ext-note');
     return;
   }
-  if (typeof JSZip === 'undefined') {
-    _colNote('Biblioteca ZIP ainda carregando. Tente de novo em 2 segundos.', true, 'col-ext-note');
-    return;
-  }
   btn.disabled = true;
   _colNote('Gerando extensão personalizada…', false, 'col-ext-note');
   try {
+    if (typeof JSZip === 'undefined' && window.SirLazy) {
+      await window.SirLazy.loadJs('assets/vendor/jszip-3.10.1.min.js');
+    }
+    if (typeof JSZip === 'undefined') {
+      _colNote('Não foi possível carregar o compactador ZIP. Tente novamente.', true, 'col-ext-note');
+      btn.disabled = false;
+      return;
+    }
     const token = await _colToken();
     const v = '?v=' + Date.now();
     const textEntries = await Promise.all(_COL_EXT_TEXT_FILES.map(async rel => {
