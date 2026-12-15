@@ -84,6 +84,8 @@
   registerLazy('openBuscadorDev', ['css/buscador-dev.css'], ['js/buscador-dev.js']);
   registerLazy('openMapaCalorDash', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/mapa-calor-dash.js']);
   registerLazy('openCfHub', ['css/escala.css', 'css/gestao-dash.css', 'css/cf-hub.css'], ['js/gestao-shared.js', 'js/cf-hub.js']);
+  registerLazy('openSirVisao', ['css/sir-visao.css'], ['js/sir-regras.js', 'js/sir-visao.js']);
+  registerLazy('openPainelGeral', ['css/painel-geral.css'], ['js/sir-regras.js', 'js/painel-geral.js']);
 
   global.SirLazy = { loadCss, loadJs, loadBundle };
 })(window);

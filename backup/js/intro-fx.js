@@ -21,7 +21,7 @@
   const FUNDO = claro ? '#ECE8E1' : '#141414';
   const CORES = claro ? ['184,37,46', '120,104,90'] : ['229,9,20', '255,107,114'];
   const ANEL = claro ? '54,46,38' : '255,255,255';
-  const DUR = 550;
+  const DUR = 260;
 
   const st = document.createElement('style');
   st.textContent =
@@ -109,7 +109,7 @@
     setTimeout(() => { cancelAnimationFrame(raf); ov.remove(); st.remove(); }, 240);
   }
   function aoDados() {
-    const falta = Math.max(0, 180 - (performance.now() - t0));
+    const falta = Math.max(0, 60 - (performance.now() - t0));
     setTimeout(encerrar, falta);
   }
   function pular(e) { if (e.type === 'keydown' && e.key === 'Tab') return; encerrar(); }

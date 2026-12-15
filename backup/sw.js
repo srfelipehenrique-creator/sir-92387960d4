@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '240';
+const CACHE_NAME = CACHE_PREFIX + '241';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
@@ -37,9 +37,6 @@ const SHELL_ASSETS = [
   'css/rec-netflix.css',
   'css/campo.css',
   'css/reconnect-video.css',
-  'css/sir-visao.css',
-  'css/painel-geral.css',
-  'css/cf-hub.css',
   'css/telas.css',
   'css/tema-natal.css', 'assets/natal-treno.svg',
   'js/theme-mode.js',
@@ -113,10 +110,6 @@ const SHELL_ASSETS = [
   'js/mapa-calor.js',
   'js/stale.js',
   'js/reconnect-video.js',
-  'js/sir-regras.js',
-  'js/sir-visao.js',
-  'js/painel-geral.js',
-  'js/cf-hub.js',
   'js/intro-fx.js',
   'js/siglas.js',
   'js/siglas-busca.js',
@@ -137,20 +130,22 @@ const SHELL_ASSETS = [
   'js/acoes.js',
   'js/app.js',
   'assets/vendor/lucide-1.81.0.min.js',
-  'assets/vendor/jszip-3.10.1.min.js',
 ];
 
 /* Fica na raiz da pasta para controlar index.html e pages/ */
 
-/* Install — pré-carrega ignorando o cache HTTP (sempre a versão nova) */
+/* Install — pré-carrega em lotes de 8 para não congestionar a abertura inicial do painel */
 self.addEventListener('install', e => {
-  e.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => Promise.all(SHELL_ASSETS.map(u =>
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const LOTE = 8;
+    for (let i = 0; i < SHELL_ASSETS.length; i += LOTE) {
+      await Promise.all(SHELL_ASSETS.slice(i, i + LOTE).map(u =>
         cache.add(new Request(u, { cache: 'reload' })).catch(() => { })
-      )))
-      .then(() => self.skipWaiting())
-  );
+      ));
+    }
+    await self.skipWaiting();
+  })());
 });
 
 /* Activate — apaga caches antigos e assume as páginas abertas */

@@ -108,15 +108,20 @@ document.addEventListener('DOMContentLoaded', () => {
   loadTicketStates();
   initTimerDrag();
 
-  if (typeof lucide !== 'undefined') lucide.createIcons();
+  /* Dispara carga principal imediatamente (antes da hidratação de ícones SVG) para pintar snapshot/dados sem atraso */
+  loadAll(getUserSavedAreas());
+
+  if (typeof lucide !== 'undefined') {
+    const _runIcons = () => { try { lucide.createIcons(); } catch (e) { window._sirIgnora?.(e, 'app:lucide'); } };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(_runIcons);
+    else _runIcons();
+  }
 
   /* Inicializa sistema de módulos fixados (wraps de open/close + estado dos botões) */
   if (typeof initPinnedSystem === 'function') initPinnedSystem();
 
   setTimeout(dismissToast, 5000);
 
-  /* Dispara carga principal em paralelo sem bloquear no IndexedDB do histórico (v207) */
-  loadAll(getUserSavedAreas());
   Promise.resolve().then(() => initHistorico()).catch(e => console.warn('histórico indisponível', e)).finally(() => {
     try { if (typeof restorePinnedModules === 'function') restorePinnedModules(); } catch (e) { console.warn(e); }
   });
