@@ -466,9 +466,29 @@ document.addEventListener('keydown', e => {
   const pop = document.getElementById('dev-feed-pop');
   if (e.key === 'Escape' && pop && !pop.hidden) _colCloseDevPop();
 });
+function _colEnsureDevExportBtn() {
+  if (!_colDevCanSee() || document.getElementById('btn-dev-export-tk')) return;
+  const menuBody = document.querySelector('#app-menu .app-menu-body');
+  if (!menuBody) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'btn-dev-export-tk';
+  btn.className = 'cpr-sub-btn';
+  btn.style.cssText = 'width:100%;margin:6px 0;text-align:left;display:flex;align-items:center;justify-content:space-between;';
+  btn.innerHTML = '<span>Exportar Tickets &amp; Notas</span><span style="font-size:10.5px;opacity:.85;">CSV / XLSX</span>';
+  btn.addEventListener('click', () => {
+    if (typeof closeAppMenu === 'function') closeAppMenu();
+    if (typeof openExportDev === 'function') openExportDev();
+  });
+  const ref = menuBody.querySelector('#coprede-submenu-wrap') || menuBody.querySelector('.header-left');
+  if (ref && ref.nextSibling) menuBody.insertBefore(btn, ref.nextSibling);
+  else menuBody.appendChild(btn);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   if (!_colDevCanSee()) return;
   _colEnsureDevPill();
+  _colEnsureDevExportBtn();
   setTimeout(() => _colPollDevFeed(true), 1200);
   clearInterval(_colDevPoll);
   _colDevPoll = setInterval(() => _colPollDevFeed(false), 60000);

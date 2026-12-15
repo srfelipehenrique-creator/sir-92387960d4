@@ -86,6 +86,7 @@
   registerLazy('openCfHub', ['css/escala.css', 'css/gestao-dash.css', 'css/cf-hub.css'], ['js/gestao-shared.js', 'js/cf-hub.js']);
   registerLazy('openSirVisao', ['css/sir-visao.css'], ['js/sir-regras.js', 'js/sir-visao.js']);
   registerLazy('openPainelGeral', ['css/painel-geral.css'], ['js/sir-regras.js', 'js/painel-geral.js']);
+  registerLazy('openExportDev', [], ['js/export-dev.js']);
 
   global.SirLazy = { loadCss, loadJs, loadBundle };
 })(window);
