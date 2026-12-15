@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '242';
+const CACHE_NAME = CACHE_PREFIX + '243';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
@@ -94,6 +94,7 @@ const SHELL_ASSETS = [
   'js/manual-tickets.js',
   'js/hfc.js',
   'js/sessao.js',
+  'js/coprede-areas.js',
   'js/minha-conta.js',
   'js/usuarios.js',
   'js/natal.js',
