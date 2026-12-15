@@ -46,6 +46,7 @@ const DEFAULT_STATE = {
   ultimoEnvio: 0,
   ultimoStatus: 'idle',
   ralCount: 0,
+  qualCount: 0,
   recCount: 0,
   assocCount: 0,
   assocRals: 0,
@@ -139,7 +140,7 @@ async function atualizarBadge(st) {
     } else if (st.ultimoStatus === 'ok' && st.ultimoEnvio) {
       text = 'OK';
       color = '#16a34a';
-      title = `Coletor SIR — FUNCIONANDO · Último envio às ${fmtHoraCurta(st.ultimoEnvio)} (${st.ralCount || 0} RAL · ${st.recCount || 0} REC)`;
+      title = `Coletor SIR — FUNCIONANDO · Último envio às ${fmtHoraCurta(st.ultimoEnvio)} (${st.ralCount || 0} RAL · ${st.qualCount || 0} QUAL · ${st.recCount || 0} REC)`;
     } else {
       text = 'ON';
       color = '#2563eb';
@@ -410,6 +411,16 @@ async function coletarRal(base, trilha) {
     throw new Error(`estrutura:opção RAL não existe no filtro (${ops.join(',')})`);
   }
   const campos = { ...f.campos, indic_tipo_recup: 'RAL' };
+  /* Limpa filtros de CF/regional/tipo eventualmente marcados na aba do SIR para coletar todas as CFs e RALs de Qualidade */
+  for (const [selName, selOps] of Object.entries(f.selects || {})) {
+    if (selName === 'indic_tipo_recup') continue;
+    if (!/(cf|area|reg|tipo|anorm|qual|exec|centr|unid|uf|est)/i.test(selName)) continue;
+    const allOpt = (selOps || []).find(v => {
+      const u = String(v || '').trim().toUpperCase();
+      return u === '' || u === '0' || u === 'TODOS' || u === 'TODAS' || u === 'ALL';
+    });
+    if (allOpt !== undefined) campos[selName] = allOpt;
+  }
   if (Object.prototype.hasOwnProperty.call(f.botoes, 'confirma')) {
     campos.confirma = f.botoes.confirma;
   }
@@ -418,12 +429,16 @@ async function coletarRal(base, trilha) {
   let lista = await acharLista(res.html, res.url, 0, trilha);
   if (!lista) {
     const top2 = await abrir(base + RAL_PATH, {}, trilha);
+    if (ehLogin(top2.html)) throw new Error('sessao');
     lista = await acharLista(top2.html, top2.url, 0, trilha);
   }
   if (!lista) throw new Error('estrutura:lista de RAL não encontrada depois do filtro');
   const comAss = await anexarAssociadas(lista, trilha);
   const csv = paraCsv(comAss, [...HEAD_RAL, 'RECs Assoc.'], 'RAL');
-  return { ...csv, nRalAss: comAss.nRal, nRecAss: comAss.nRec };
+  const linhasDados = comAss.linhas.filter(r => !(r[0] === HEAD_RAL[0] && r[1] === HEAD_RAL[1]));
+  const nQual = linhasDados.filter(r => r.join(' ').toUpperCase().includes('QUALIDADE')).length;
+  const nRalOp = Math.max(0, csv.n - nQual);
+  return { ...csv, nRalOp, nQual, nRalAss: comAss.nRal, nRecAss: comAss.nRec };
 }
 
 async function enviarServidor(cfg, ralCsv, recCsv, usuario, apelido) {
@@ -540,7 +555,8 @@ async function executarCicloInterno(forcarLogin = false, seq = cicloSeq) {
       redeAtual: rede,
       ultimoEnvio: Date.now(),
       ultimoStatus: 'ok',
-      ralCount: ral.n,
+      ralCount: ral.nRalOp != null ? ral.nRalOp : ral.n,
+      qualCount: ral.nQual || 0,
       recCount: rec.n,
       assocCount: ral.nRecAss || 0,
       assocRals: ral.nRalAss || 0,

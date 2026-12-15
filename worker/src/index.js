@@ -203,7 +203,7 @@ const HB_EVERY_MS  = 8 * 60000;    /* grava o "sinal de vida" no máximo a cada 
    o coletor e os avisos gastavam esse limite e o LOGIN parava de
    funcionar até as 21h. Estas chaves agora ficam num Durable Object
    (SQLite, limite muito maior). Leitura cai no KV antigo se ainda não existir. */
-const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok']);
+const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok', 'ingest_feeds']);
 const _hotStub = env => env.NOTES.get(env.NOTES.idFromName('hot'));
 async function hotGet(env, k) {
   try {
@@ -1383,11 +1383,86 @@ export default {
       /* Os dois arquivos precisam ter a coluna de CF (formato do SIR) */
       const hasCf = t => (t.split('\n').find(l => l.trim()) || '').toLowerCase().includes(CF_COL.toLowerCase());
       if (!hasCf(ral) || !hasCf(rec)) return json({ error: 'formato' }, 400, h);
+/* ── Integração entre múltiplos coletores ativos (mescla por CF) ── */
+function normCfCsv(s) {
+  return String(s || '').replace(/^["'\s]+|["'\s]+$/g, '').replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().toUpperCase();
+}
+function parseCsvRowsRaw(text) {
+  const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return null;
+  const clean = s => s.replace(/^["'\s]+|["'\s]+$/g, '').trim();
+  let sep = null, headers = null, cfIdx = -1;
+  for (const s of [';', ',']) {
+    const h = lines[0].split(s).map(clean);
+    const i = h.findIndex(x => x.toLowerCase() === CF_COL.toLowerCase());
+    if (i !== -1) { sep = s; headers = h; cfIdx = i; break; }
+  }
+  if (!sep) return null;
+  let numIdx = headers.findIndex(h => normalize(h).includes('NUM.RECUP'));
+  if (numIdx === -1) numIdx = headers.findIndex(h => normalize(h).includes('NUM.RAL'));
+  const byCf = new Map();
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(sep);
+    if (cols.length <= cfIdx) continue;
+    const cf = normCfCsv(cols[cfIdx]);
+    if (!cf) continue;
+    if (!byCf.has(cf)) byCf.set(cf, []);
+    byCf.get(cf).push({ line: lines[i], num: numIdx > -1 ? clean(cols[numIdx] || '').toUpperCase() : '' });
+  }
+  return { header: lines[0], sep, cfIdx, numIdx, byCf };
+}
+function mergeCsvFeeds(feedsList, field) {
+  const ordered = feedsList.slice().sort((a, b) => (a.at || 0) - (b.at || 0));
+  let header = '';
+  const mergedByCf = new Map();
+  for (const f of ordered) {
+    const parsed = parseCsvRowsRaw(f[field]);
+    if (!parsed) continue;
+    header = parsed.header;
+    for (const [cf, rows] of parsed.byCf.entries()) {
+      mergedByCf.set(cf, rows);   /* coletor mais recente substitui as linhas daquela CF */
+    }
+  }
+  if (!header) return ordered[ordered.length - 1][field];
+  const seen = new Set();
+  const out = [header];
+  for (const rows of mergedByCf.values()) {
+    for (const r of rows) {
+      if (r.num && r.num !== 'N/D' && r.num !== 'ND') {
+        if (seen.has(r.num)) continue;
+        seen.add(r.num);
+      }
+      out.push(r.line);
+    }
+  }
+  return out.join('\n') + '\n';
+}
+
       const now = Date.now();
+      const byStr = String(body.by || 'Coletor').slice(0, 40);
       const hb = await hotGet(env, 'data_hb');
-      if (!hb || now - hb.at > HB_EVERY_MS)
-        await hotPut(env, 'data_hb', { at: now, by: String(body.by || '').slice(0, 40) });
-      const r = await processData(env, ral, rec, 'coletor');
+      if (!hb || now - hb.at > HB_EVERY_MS || hb.by !== byStr)
+        await hotPut(env, 'data_hb', { at: now, by: byStr });
+
+      /* Integração multi-coletor: mantém feeds ativos nos últimos 25 min e mescla por CF */
+      let ralFinal = ral, recFinal = rec;
+      try {
+        const feeds = (await hotGet(env, 'ingest_feeds')) || {};
+        feeds[byStr] = { at: now, ral, rec };
+        for (const k of Object.keys(feeds)) {
+          if (!feeds[k] || now - (feeds[k].at || 0) > OWN_FRESH_MS) delete feeds[k];
+        }
+        const entries = Object.entries(feeds).sort((a, b) => b[1].at - a[1].at).slice(0, 5);
+        const pruned = Object.fromEntries(entries);
+        await hotPut(env, 'ingest_feeds', pruned);
+        if (entries.length > 1) {
+          const list = entries.map(([, v]) => v);
+          ralFinal = mergeCsvFeeds(list, 'ral');
+          recFinal = mergeCsvFeeds(list, 'rec');
+        }
+      } catch (e) { /* fallback seguro: usa o envio atual */ }
+
+      const r = await processData(env, ralFinal, recFinal, 'coletor');
       return json({ ok: !r.erro && !r.warn, ...r }, r.erro ? 500 : 200, h);
     }
 

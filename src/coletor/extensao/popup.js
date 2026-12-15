@@ -63,6 +63,7 @@ function renderState(res) {
   }
 
   $('kpi-ral').textContent = st.ultimoEnvio ? String(st.ralCount || 0) : '—';
+  $('kpi-qual').textContent = st.ultimoEnvio ? String(st.qualCount || 0) : '—';
   $('kpi-rec').textContent = st.ultimoEnvio ? String(st.recCount || 0) : '—';
   $('kpi-ass').textContent = st.ultimoEnvio ? String(st.assocCount || 0) : '—';
 
