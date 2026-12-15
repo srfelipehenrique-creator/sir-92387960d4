@@ -278,7 +278,23 @@ self.onmessage = async function(e) {
           if (r.ok) {
             const d = await r.json();
             if (d && d.ral && d.rec) {
-              if (!(d.at && Date.now() - d.at > 15 * 60000)) {
+              let coletorVivo = !(d.at && Date.now() - d.at > 15 * 60000);
+              if (!coletorVivo && d.src === 'coletor') {
+                try {
+                  const stR = await fetchLimite(own.url + '/', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ key: own.key }), cache: 'no-store'
+                  }, 6000);
+                  if (stR.ok) {
+                    const stJ = await stR.json();
+                    if (stJ && stJ.coletor && stJ.coletor.ativo) {
+                      coletorVivo = true;
+                      if (stJ.coletor.ultimoEnvio) d.at = Date.parse(stJ.coletor.ultimoEnvio) || d.at;
+                    }
+                  }
+                } catch (err) { /* segue validação padrão */ }
+              }
+              if (coletorVivo) {
                 ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0;
               } else {
                 staleOwn = { ral: d.ral, rec: d.rec, src: d.src || 'espelho', at: d.at || 0 };
@@ -310,9 +326,9 @@ self.onmessage = async function(e) {
       let ralRes = parseRaw(ralText, true);
       let recRes = parseRaw(recText, false);
 
-      /* Complemento automático: se o seu login no SIR enxerga apenas parte das áreas (ex: só NO2),
-         mantém os seus dados ao vivo nas áreas coletadas e completa as demais com a reserva (Pralon). */
-      if (src !== 'publica' && fbRal && fbRec) {
+      /* Complemento automático: só atua quando a fonte NÃO é o coletor ao vivo (evita injetar tickets
+         antigos da reserva pública em áreas que legitimamente estão zeradas no SIR real). */
+      if (src !== 'publica' && src !== 'coletor' && fbRal && fbRec) {
         const chk = needsAreaSupplement(ralRes, recRes);
         if (chk.needs) {
           try {

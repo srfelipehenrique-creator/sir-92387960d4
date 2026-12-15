@@ -350,7 +350,20 @@ async function fetchAndParseInline(userSavedAreas) {
         if (r.ok) {
           const d = await r.json();
           if (d && d.ral && d.rec) {
-            if (!(d.at && Date.now() - d.at > OWN_STALE_MS)) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; }
+            let coletorVivo = !(d.at && Date.now() - d.at > OWN_STALE_MS);
+            if (!coletorVivo && d.src === 'coletor') {
+              try {
+                const stR = await _fetchLimite(own.url + '/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: own.key }), cache: 'no-store' }, 6000);
+                if (stR.ok) {
+                  const stJ = await stR.json();
+                  if (stJ && stJ.coletor && stJ.coletor.ativo) {
+                    coletorVivo = true;
+                    if (stJ.coletor.ultimoEnvio) d.at = Date.parse(stJ.coletor.ultimoEnvio) || d.at;
+                  }
+                }
+              } catch (e) { window._sirIgnora?.(e, 'data-loader:hb'); }
+            }
+            if (coletorVivo) { ralText = d.ral; recText = d.rec; src = d.src || 'espelho'; srcAt = d.at || 0; }
             else staleOwn = { ral: d.ral, rec: d.rec, src: d.src || 'espelho', at: d.at || 0 };
           }
         }
@@ -378,7 +391,7 @@ async function fetchAndParseInline(userSavedAreas) {
   }
   let ralRes = parseRawInline(ralText, true);
   let recRes = parseRawInline(recText, false);
-  if (src !== 'publica' && fbRal && fbRec) {
+  if (src !== 'publica' && src !== 'coletor' && fbRal && fbRec) {
     const chk = _needsAreaSupplementInline(ralRes, recRes);
     if (chk.needs) {
       try {
