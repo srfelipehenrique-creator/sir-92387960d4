@@ -234,11 +234,20 @@ async function processData(env, ralTxt, recTxt, src) {
   }
 
   const ids = tickets.map(idOf);
-  const known = new Set(state ? state.ids : []);
-  const fresh = state ? tickets.filter(t => !known.has(idOf(t))) : [];   /* 1ª execução: só memoriza */
+  const TTL_SEEN = 24 * 60 * 60 * 1000;   /* 24 h: não renotifica ticket já visto ao alternar coletores */
+  const seen = {};
+  const prevSeen = (state && state.seen && typeof state.seen === 'object') ? state.seen : {};
+  for (const [k, t] of Object.entries(prevSeen)) {
+    if (ts - Number(t || 0) < TTL_SEEN) seen[k] = t;
+  }
+  for (const id of (state && Array.isArray(state.ids) ? state.ids : [])) {
+    if (!seen[id]) seen[id] = (state && state.at) || ts;
+  }
+  const fresh = state ? tickets.filter(t => !seen[idOf(t)]) : [];   /* 1ª execução: só memoriza */
+  for (const id of ids) seen[id] = ts;
 
   /* Se não conseguir gravar o estado, não envia nada (evita avisar o mesmo ticket de novo) */
-  try { await hotPut(env, 'state', { fp, dfp: fp, ids, at: ts, src, pfp: src === 'espelho' ? fp : lastPublicFp(state) }); }
+  try { await hotPut(env, 'state', { fp, dfp: fp, ids, seen, at: ts, src, pfp: src === 'espelho' ? fp : lastPublicFp(state) }); }
   catch (e) { return { changed: true, erro: 'kv' }; }
   if (!fresh.length) return { changed: true, novos: 0, fonte: src };
 
