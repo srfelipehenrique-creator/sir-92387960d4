@@ -475,7 +475,7 @@ function _colEnsureDevExportBtn() {
   btn.id = 'btn-dev-export-tk';
   btn.className = 'cpr-sub-btn';
   btn.style.cssText = 'width:100%;margin:6px 0;text-align:left;display:flex;align-items:center;justify-content:space-between;';
-  btn.innerHTML = '<span>Exportar Tickets &amp; Notas</span><span style="font-size:10.5px;opacity:.85;">CSV / XLSX</span>';
+  btn.innerHTML = '<span>Base CSV / Planilha</span><span style="font-size:10.5px;opacity:.85;">Imp / Exp</span>';
   btn.addEventListener('click', () => {
     if (typeof closeAppMenu === 'function') closeAppMenu();
     if (typeof openExportDev === 'function') openExportDev();
