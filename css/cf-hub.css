@@ -4,8 +4,8 @@
    z-index: 920 (abaixo dos modais de lista/notas/escala/toasts)
    ══════════════════════════════════════════════════════════════ */
 .cfh-overlay {
-  --e-M: #3b82f6; --e-T: #f59e0b; --e-N: #8b5cf6; --e-P: #ef4444; --e-TR: #14b8a6;
-  --e-BP: #06b6d4; --e-F: #94a3b8; --e-FE: #22c55e; --e-A: #ec4899;
+  --e-M: #3b82f6; --e-T: #f59e0b; --e-N: #8b5cf6; --e-P: #94a3b8; --e-TR: #14b8a6;
+  --e-BP: #06b6d4; --e-F: #ef4444; --e-FE: #22c55e; --e-A: #ec4899;
   --e-AJ: #f97316; --e-ANJ: #dc2626;
   --gd-surface: var(--bg-panel);
   --gd-surface-2: var(--bg-panel-2, var(--bg-dark));
@@ -476,3 +476,9 @@ body.high-contrast:not([data-mode="light"]) .cfh-overlay .mc-fbtn.is-on { backgr
   .cfh-back, .cfh-btn, .cfh-btn-mini, .cfh-kpi, .cfh-tk-card, .cfh-switcher { transition: none; }
   .cfh-kpi:hover, .cfh-back:hover { transform: none; }
 }
+
+/* v250: técnico solo (falta do auxiliar) no cartão Em Campo Agora */
+.esc-solo-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 10px; border-radius: 8px;
+  background: color-mix(in srgb, #f59e0b 18%, transparent); border: 1px solid color-mix(in srgb, #f59e0b 55%, transparent);
+  color: color-mix(in srgb, #f59e0b 55%, var(--text-main)); font: 800 11.5px/1 var(--font-sans); letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
+.esc-solo-chip svg { width: 14px; height: 14px; }

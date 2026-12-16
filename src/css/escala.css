@@ -67,8 +67,8 @@
 
 /* Paleta de tipos (cores com bom contraste no escuro e no claro) */
 .esc-janela, .esc-dlg {
-  --e-M: #3b82f6; --e-T: #f59e0b; --e-N: #8b5cf6; --e-P: #ef4444; --e-TR: #14b8a6;
-  --e-BP: #06b6d4; --e-F: #94a3b8; --e-FE: #22c55e; --e-A: #ec4899;
+  --e-M: #3b82f6; --e-T: #f59e0b; --e-N: #8b5cf6; --e-P: #94a3b8; --e-TR: #14b8a6;
+  --e-BP: #06b6d4; --e-F: #ef4444; --e-FE: #22c55e; --e-A: #ec4899;
   --e-AJ: #f97316; --e-ANJ: #dc2626;
 }
 .esc-c-M   { --e: var(--e-M); }   .esc-c-T   { --e: var(--e-T); }   .esc-c-N   { --e: var(--e-N); }
@@ -135,8 +135,11 @@
 .esc-tabela thead th { position: sticky; top: 0; z-index: 3; background: var(--bg-elevated, var(--bg-panel)); border-bottom: 1px solid var(--line); }
 .esc-th-d { width: 34px; min-width: 34px; padding: 4px 0; font-weight: 700; text-align: center; color: var(--text-main); }
 .esc-th-d span { display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); }
-.esc-fds { background: color-mix(in srgb, var(--text-main) 4%, transparent); }
-thead .esc-fds { background: color-mix(in srgb, var(--text-main) 7%, var(--bg-elevated, var(--bg-panel))); }
+/* v250: sábado e domingo com faixa suave na coluna inteira */
+.esc-fds { background: color-mix(in srgb, #60a5fa 9%, transparent); }
+thead .esc-fds { background: color-mix(in srgb, #60a5fa 16%, var(--bg-elevated, var(--bg-panel))); }
+.esc-cel.esc-fds { box-shadow: inset 1px 0 0 color-mix(in srgb, #60a5fa 18%, transparent), inset -1px 0 0 color-mix(in srgb, #60a5fa 18%, transparent); }
+.esc-cel.esc-fds[class*="esc-c-"] { box-shadow: inset 0 -3px 0 var(--e), inset 0 0 0 1px color-mix(in srgb, #60a5fa 22%, transparent); }
 .esc-hoje-col { box-shadow: inset 1px 0 0 var(--accent, #e50914), inset -1px 0 0 var(--accent, #e50914); }
 thead .esc-hoje-col { background: var(--accent, #e50914); color: #fff; }
 thead .esc-hoje-col span { color: #fff; }
@@ -877,3 +880,14 @@ button.esc-ag-item:hover {
 /* v249: ordem dos técnicos por turno (A–Z / Manhã ↑ / Tarde ↑) */
 .esc-ordem-seg { margin-left: 4px; }
 .esc-pm-fixo { margin: 6px 0 0; }
+
+/* v250: falta do técnico / falta do auxiliar (técnico solo) */
+.esc-falta-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.esc-dlg .esc-falta-btn { min-height: 38px; padding: 0 12px; border-color: color-mix(in srgb, var(--e-ANJ) 45%, var(--line)); color: var(--text-main); }
+.esc-dlg .esc-falta-btn:hover { background: color-mix(in srgb, var(--e-ANJ) 14%, transparent); }
+.esc-falta-btn svg { width: 15px; height: 15px; }
+.esc-solo-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 10px; border-radius: 8px;
+  background: color-mix(in srgb, #f59e0b 18%, transparent); border: 1px solid color-mix(in srgb, #f59e0b 55%, transparent);
+  color: color-mix(in srgb, #f59e0b 55%, var(--text-main)); font: 800 11.5px/1 var(--font-sans); letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
+.esc-solo-chip svg { width: 14px; height: 14px; }
+.esc-solo-txt { color: color-mix(in srgb, #f59e0b 60%, var(--text-main)); }

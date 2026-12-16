@@ -1268,6 +1268,46 @@ async function avisarDecisao(env, alvo, decisao) {
   return n;
 }
 
+/* v250 — falta registrada na escala (do técnico ou do auxiliar): avisa o celular/PC dos gestores
+   da área do técnico (Gestor e Gestor Master que têm a área do técnico). */
+async function avisarFalta(env, autor, b) {
+  const cf = String(b.cf || '').slice(0, 12), tipo = b.tipo === 'aux' ? 'aux' : 'tec';
+  const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const dia = /^\d\d\/\d\d\/\d{4}$/.test(String(b.dia || '')) ? String(b.dia) : '';
+  if (!cf || !nome || !dia) return { n: 0, erro: 'dados' };
+  const tudo = autor.nivel === 'dev' || autor.nivel === 'gerencia';
+  if (!tudo && !(autor.areas || []).map(String).includes(cf)) return { n: 0, erro: 'area' };
+  /* no máximo 1 aviso por técnico, dia e tipo a cada 2 min (cliques repetidos viram um aviso só) */
+  const lim = 'falta:' + (await sha256Hex([cf, nome, dia, tipo].join('|'))).slice(0, 24);
+  if (await env.SIR_KV.get(lim)) return { n: 0, repetido: true };
+  await env.SIR_KV.put(lim, '1', { expirationTtl: 120 });
+  const gestores = await gestoresEscala(env);
+  /* só gestores que têm a área do técnico (o gestor vinculado entra se também tiver a área) */
+  const quem = new Set(gestores.filter(g => {
+    if (g.email === autor.email) return false;
+    const areas = (g.areas || []).map(String);
+    return (g.nivel === 'gestor' && areas.includes(cf)) || (g.nivel === 'gmaster' && (!areas.length || areas.includes(cf)));
+  }).map(g => g.email));
+  if (!quem.size) return { n: 0 };
+  const list = await env.SIR_KV.list({ prefix: 'sub:' });
+  if (!list.keys.length) return { n: 0 };
+  const vapid = await getVapid(env);
+  const por = autor.chamado || autor.nome || '';
+  const payload = tipo === 'aux'
+    ? { title: `Falta do auxiliar · ${cf}`, body: `${nome} está como TÉCNICO SOLO em ${dia}.${por ? '\nRegistrado por ' + por : ''}`, data: { escala: true, cf } }
+    : { title: `Falta do técnico · ${cf}`, body: `${nome} faltou em ${dia}.${por ? '\nRegistrado por ' + por : ''}`, data: { escala: true, cf } };
+  let n = 0;
+  for (const k of list.keys) {
+    const rec = await env.SIR_KV.get(k.name, 'json');
+    if (!rec || !rec.email || !quem.has(rec.email) || rec.soAcompanhar) continue;
+    try {
+      const st = await sendPush(env, vapid, rec.subscription, payload);
+      if (st === 404 || st === 410) await env.SIR_KV.delete(k.name); else if (st < 300) n++;
+    } catch (e) {}
+  }
+  return { n };
+}
+
 /* ─────────────────────────── API ─────────────────────────── */
 /* v142: a chave compartilhada (acesso sem conta) deixa de valer em 03/12/2026 às 23:59 (Brasília).
    Depois disso só entra quem tem conta aprovada (e-mail + senha + autenticador). */
@@ -1668,6 +1708,11 @@ function mergeCsvFeeds(feedsList, field) {
         return json(dados, 200, h);
       }
       if (!['gestor', 'gmaster', 'gerencia', 'dev'].includes(sess.nivel)) return json({ error: 'nivel' }, 403, h);
+      if (body.op === 'falta') {   /* v250: aviso de falta para os gestores da área */
+        const r = await avisarFalta(env, sess, body);
+        if (r.erro) return json({ error: r.erro }, r.erro === 'area' ? 403 : 400, h);
+        return json({ ok: true, avisados: r.n, repetido: !!r.repetido }, 200, h);
+      }
       const pl = { op: body.op, id: body.id, mes: body.mes, ano: body.ano, tec: body.tec, itens: body.itens, nome: body.nome, apagar: body.apagar,
         ids: body.ids, gestor: body.gestor, gestorEmail: body.gestorEmail, deGestor: body.deGestor, deGestorEmail: body.deGestorEmail, deSemGestor: body.deSemGestor, cf: body.cf,
         _u: { tudo: sess.nivel === 'dev' || sess.nivel === 'gerencia', areas: (sess.areas || []).map(String), nome: sess.chamado || sess.nome } };

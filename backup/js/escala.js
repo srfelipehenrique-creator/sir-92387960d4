@@ -27,6 +27,10 @@
     { c: 'AJ',  nome: 'Aus. justificada',   curto: 'AJ',  trab: false },
     { c: 'ANJ', nome: 'Aus. injustificada', curto: 'ANJ', trab: false }
   ];
+  /* v250: falta do auxiliar no dia = técnico trabalha sozinho (gravado no campo auxiliar do dia) */
+  const SOLO = 'TÉCNICO SOLO';
+  const ehSolo = v => String(v || '').trim().toUpperCase() === SOLO;
+  const axTxt = ax => ehSolo(ax) ? 'técnico solo' : ax;
   /* turnos de trabalho regular (usado para badge e agrupamento) */
   const TURNOS_BADGE = ['M', 'T', 'N', 'P'];
   /* helpers de turno por técnico (servidor + fallback localStorage) */
@@ -410,7 +414,7 @@
       linhas.push('', `*${tp.nome.toUpperCase()} (${grp.length})*`);
       grp.forEach(({ t, cel, h }) => {
         const jn = cel.j ? justNome(cel.j) : '';
-        linhas.push(`• [${t.cf}] ${t.nome}${h ? ` · ${h.hi}–${h.hf}` : ''}${jn ? ` · ${jn}` : ''}`);
+        linhas.push(`• [${t.cf}] ${t.nome}${h ? ` · ${h.hi}–${h.hf}` : ''}${jn ? ` · ${jn}` : ''}${ehSolo(cel.ax) ? ' · *TÉCNICO SOLO*' : ''}`);
       });
     });
     copiarTexto(linhas.join('\n'))
@@ -774,7 +778,7 @@
           if (tp && tp.trab) trab++;
           const hr = horario(cel, t), jn = cel && cel.j ? justNome(cel.j) : '';
           if (hr) minTot += hr.min;
-          const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? ` · auxiliar ${cel.ax}` : ''}${cel.ob ? ` · ${cel.ob}` : ''}` : `${d}: sem marcação`;
+          const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? (ehSolo(cel.ax) ? ' · técnico solo (falta do auxiliar)' : ` · auxiliar ${cel.ax}`) : ''}${cel.ob ? ` · ${cel.ob}` : ''}` : `${d}: sem marcação`;
           tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}</td>`;
         }
         const subPartes = [];
@@ -831,11 +835,12 @@
         <div class="esc-live-mid">
           <b title="${esc(t.nome)}">${esc(t.nome)}</b>
           <span class="esc-live-meta"><em>${esc(t.cf)}</em>${gn ? ` · ${esc(gn)}` : ''} · ${esc(tp.nome)}</span>
-          <small>${h ? `${h.hi}–${h.hf} (${fmtH(h.min)})` : ''}${ax ? ` · ↳ ${esc(ax)}` : ''}</small>
+          <small>${h ? `${h.hi}–${h.hf} (${fmtH(h.min)})` : ''}${ax && !ehSolo(ax) ? ` · ↳ ${esc(ax)}` : ''}</small>
         </div>
-        ${wa ? `<div class="esc-live-acts">
-          <a class="esc-wa-btn" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" title="Abrir conversa no WhatsApp com ${esc(t.nome)}"><i data-lucide="message-circle"></i>WhatsApp</a>
-          <button type="button" class="esc-tel-btn" data-esc="copiar-tel" data-tel="${esc(t.tel)}" data-nome="${esc(t.nome)}" title="Copiar telefone: ${esc(t.tel)}"><i data-lucide="phone"></i></button>
+        ${wa || ehSolo(ax) ? `<div class="esc-live-acts">
+          ${ehSolo(ax) ? `<span class="esc-solo-chip" title="Falta do auxiliar neste dia"><i data-lucide="user-x"></i>Técnico solo</span>` : ''}
+          ${wa ? `<a class="esc-wa-btn" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" title="Abrir conversa no WhatsApp com ${esc(t.nome)}"><i data-lucide="message-circle"></i>WhatsApp</a>
+          <button type="button" class="esc-tel-btn" data-esc="copiar-tel" data-tel="${esc(t.tel)}" data-nome="${esc(t.nome)}" title="Copiar telefone: ${esc(t.tel)}"><i data-lucide="phone"></i></button>` : ''}
         </div>` : ''}
       </div>`;
     };
@@ -862,9 +867,9 @@
       const tp = TIPO[cel.c];
       const curta = (fim - a) < 200;   /* barra curta (ex.: noite que vira o dia): horário do lado de fora */
       const txt = `<span class="esc-tl-txt" aria-hidden="true">${h.hi}–${h.hf}${vira ? '⁺¹' : ''} · ${fmtH(h.min)}</span>`;
-      const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${fmtH(h.min)} trabalhadas${jn ? ', ' + jn : ''}${ax ? ', auxiliar ' + ax : ''}`;
+      const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${fmtH(h.min)} trabalhadas${jn ? ', ' + jn : ''}${ax ? (ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
       return `<div class="esc-tl-linha" role="listitem">
-        <div class="esc-tl-quem"><div class="esc-tl-quem-top">${btnFav(t.id)}<b>${esc(t.nome)}</b></div><small><span class="esc-cf">${esc(t.cf)}</span>${E.agrupar !== 'gestor' && gn ? ' · ' + esc(gn) : ''}${ax ? ' ↳ ' + esc(ax) : ''}${cel.ax ? ' <em>(troca)</em>' : ''}</small></div>
+        <div class="esc-tl-quem"><div class="esc-tl-quem-top">${btnFav(t.id)}<b>${esc(t.nome)}</b></div><small><span class="esc-cf">${esc(t.cf)}</span>${E.agrupar !== 'gestor' && gn ? ' · ' + esc(gn) : ''}${ehSolo(ax) ? ' · <b class="esc-solo-txt">Técnico solo</b>' : `${ax ? ' ↳ ' + esc(ax) : ''}${cel.ax ? ' <em>(troca)</em>' : ''}`}</small></div>
         <div class="esc-tl-trilha">
           <${ed ? 'button type="button"' : 'div'} class="esc-tl-barra esc-c-${cel.c}${vira ? ' esc-tl-vira' : ''}" style="left:${pct(a)};width:${pct(fim - a)}"
             ${ed ? `data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${E.ano}" data-m="${E.mes}" data-d="${E.dia}"` : ''} title="${esc(desc)}" aria-label="${esc(desc)}${ed ? '. Editar' : ''}">
@@ -945,7 +950,7 @@
         return `<${tag} class="esc-ag-item esc-c-${cel.c}${h ? '' : ' esc-ag-aus'}" ${ed ? `data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${a}" data-m="${m}" data-d="${d}"` : ''}>
           <span class="esc-ag-hora">${h ? `${h.hi}–${h.hf}` : tp.nome}</span>
           <b>${esc(t.nome)}</b>
-          <small>${esc(t.cf)}${h && ax ? ' ↳ ' + esc(ax) : ''}${h ? ' · ' + fmtH(h.min) : ''}</small>
+          <small>${esc(t.cf)}${h && ax ? (ehSolo(ax) ? ' · técnico solo' : ' ↳ ' + esc(ax)) : ''}${h ? ' · ' + fmtH(h.min) : ''}</small>
           ${jn ? `<span class="esc-ag-just">${esc(jn)}</span>` : ''}
         </${fim}>`;
       };
@@ -1605,6 +1610,13 @@
       <label class="esc-campo"><span>Observação</span><input name="ob" maxlength="140" value="${esc(hv('ob'))}" autocomplete="off" placeholder="Opcional"></label>
       <label class="esc-campo esc-campo-ax"><span>Auxiliar neste dia</span>
         <input name="ax" value="${esc(hv('ax'))}" placeholder="${esc(t.aux ? 'Vazio = ' + t.aux : 'Vazio = sem auxiliar')}" maxlength="60" autocomplete="off"></label>
+      <fieldset class="esc-fs esc-falta"><legend>Notificar falta neste dia</legend>
+        <div class="esc-falta-btns">
+          <button type="button" class="esc-falta-btn" data-a="falta-tec" title="Marca o dia como ausência injustificada (ANJ)"><i data-lucide="user-x"></i>Falta do técnico</button>
+          <button type="button" class="esc-falta-btn" data-a="falta-aux" title="O técnico trabalha sem auxiliar neste dia"><i data-lucide="user-minus"></i>Falta do auxiliar</button>
+        </div>
+        <p class="esc-dica">Registra o dia e avisa no celular os gestores da área. Falta do auxiliar: o cartão do técnico mostra "Técnico solo".</p>
+      </fieldset>
       <div class="esc-dlg-acoes"><span class="esc-pal-esp"></span>
         <button type="button" data-a="cancelar">Cancelar</button><button type="submit" class="esc-ok">Salvar</button></div></form>`;
     const form = dlg.querySelector('form');
@@ -1640,6 +1652,29 @@
         ['hi', 'ai', 'af', 'hf'].forEach(k => { if (fm[k]) fm[k].value = ''; });
         atualizar();
         return false;
+      }
+      /* v250: avisa no celular os gestores da área (não trava o diálogo se o aviso falhar) */
+      const avisarFaltaGestores = tipo => {
+        api('falta', { tipo, cf: t.cf, nome: t.nome, gestorEmail: t.gestorEmail || '', dia: `${pad(d)}/${pad(m + 1)}/${a}` })
+          .then(j => { if (j && j.avisados) toast(`Gestor${j.avisados > 1 ? 'es' : ''} da área avisado${j.avisados > 1 ? 's' : ''} no celular (${j.avisados})`, 'info'); })
+          .catch(e => toast('Falta registrada, mas o aviso aos gestores não saiu: ' + msgErro(e), 'error'));
+      };
+      if (acao === 'falta-tec') {
+        const ob = fm.ob.value.trim() || 'Falta do técnico';
+        marcarEm(a, m, id, d, { c: 'ANJ', j: '', ob, ax: '' });
+        desenhar();
+        toast(`Falta de ${t.nome} registrada em ${pad(d)}/${pad(m + 1)}`, 'success');
+        avisarFaltaGestores('tec');
+        return true;
+      }
+      if (acao === 'falta-aux') {
+        const atual = celEm(id, a, m, d);
+        const c = atual && TIPO[atual.c] && TIPO[atual.c].trab ? atual.c : (getTurnoTec(id) || 'M');
+        marcarEm(a, m, id, d, { c, ax: SOLO });
+        desenhar();
+        toast(`${t.nome}: técnico solo em ${pad(d)}/${pad(m + 1)} (falta do auxiliar)`, 'success');
+        avisarFaltaGestores('aux');
+        return true;
       }
       if (acao === 'addjust') {
         const nome = fm.jnova.value.trim();

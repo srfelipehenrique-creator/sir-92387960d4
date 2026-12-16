@@ -795,6 +795,7 @@
     const liveCard = ({ t, cel, h, st, fav }) => {
       const tp = TIPO_ESC[cel.c];
       const ax = cel.ax || t.aux;
+      const solo = String(cel.ax || '').trim().toUpperCase() === 'TÉCNICO SOLO';   /* v250: falta do auxiliar */
       const wa = waUrl(t.tel);
       const gn = gestorNomeEscala(t);
       const btnFav = `<button type="button" class="esc-fav-btn${fav ? ' on' : ''}" data-cfh="fav-tec" data-id="${esc(t.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Desafixar' : 'Fixar'} técnico ${esc(t.nome)}" title="${fav ? 'Desafixar técnico' : 'Fixar técnico'}"><span aria-hidden="true">★</span></button>`;
@@ -807,12 +808,13 @@
         <div class="esc-live-mid">
           <b title="${esc(t.nome)}">${esc(t.nome)}</b>
           <span class="esc-live-meta"><em>${esc(t.cf)}</em>${gn ? ` · ${esc(gn)}` : ''} · ${esc(tp.nome)}</span>
-          <small>${h && h.hi && h.hf ? `${esc(h.hi)}–${esc(h.hf)} (${esc(_fmtH(h.min))})` : esc(tp.nome)}${ax ? ` · ↳ ${esc(ax)}` : ''}</small>
+          <small>${h && h.hi && h.hf ? `${esc(h.hi)}–${esc(h.hf)} (${esc(_fmtH(h.min))})` : esc(tp.nome)}${ax && !solo ? ` · ↳ ${esc(ax)}` : ''}</small>
         </div>
         ${wa ? `<div class="esc-live-acts">
+          ${solo ? `<span class="esc-solo-chip" title="Falta do auxiliar neste dia"><i data-lucide="user-x"></i>Técnico solo</span>` : ''}
           <a class="esc-wa-btn" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" title="Abrir conversa no WhatsApp com ${esc(t.nome)}"><i data-lucide="message-circle"></i>WhatsApp</a>
           <button type="button" class="esc-tel-btn" data-cfh="copiar-tel" data-tel="${esc(t.tel)}" data-nome="${esc(t.nome)}" title="Copiar telefone: ${esc(t.tel)}" aria-label="Copiar telefone de ${esc(t.nome)}"><i data-lucide="phone"></i></button>
-        </div>` : `<div class="esc-live-acts cfh-no-tel"><span>Sem telefone cadastrado</span></div>`}
+        </div>` : `<div class="esc-live-acts cfh-no-tel">${solo ? `<span class="esc-solo-chip" title="Falta do auxiliar neste dia"><i data-lucide="user-x"></i>Técnico solo</span>` : ''}<span>Sem telefone cadastrado</span></div>`}
       </article>`;
     };
 
