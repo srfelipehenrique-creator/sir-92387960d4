@@ -631,6 +631,28 @@ export class NotesStore {
         if (v.exp && v.exp < agora) { await st.put(K, { del: true }); return jsonPlain({ found: true, del: true }, 200); }
         return jsonPlain({ found: true, s: v.s }, 200);
       }
+      if (b.op === 'listv') {   /* v252: lista COM os valores numa chamada só (antes: 1 chamada por conta → estourava o limite de 50 subpedidos do plano grátis) */
+        const pre = String(b.prefix || ''), m = await st.list({ prefix: 'kv:' + pre }), items = {}, dels = new Set();
+        for (const [k, v] of m) { const nome = k.slice(3); if (v.del || (v.exp && v.exp < agora)) dels.add(nome); else items[nome] = v.s; }
+        /* Migra para cá o que ainda só existe no KV antigo (até 30 por chamada; o resto na próxima) */
+        let pend = false, gets = 0, c;
+        do {
+          const r = await this.env.SIR_KV.list({ prefix: pre, cursor: c });
+          for (const x of r.keys) {
+            if (items[x.name] !== undefined || dels.has(x.name)) continue;
+            if (gets >= 30) { pend = true; continue; }
+            gets++;
+            const s = await this.env.SIR_KV.get(x.name);
+            if (s === null) continue;
+            const exp = x.expiration ? x.expiration * 1000 : 0;
+            await st.put('kv:' + x.name, { s, exp });
+            items[x.name] = s;
+          }
+          c = r.list_complete ? null : r.cursor;
+        } while (c && gets < 30);
+        if (c) pend = true;
+        return jsonPlain({ items, pend }, 200);
+      }
       if (b.op === 'list') {
         const m = await st.list({ prefix: 'kv:' + (b.prefix || '') }), keys = [], dels = [];
         for (const [k, v] of m) { const nome = k.slice(3); (v.del || (v.exp && v.exp < agora) ? dels : keys).push(nome); }
@@ -1328,7 +1350,7 @@ async function authorizedNivel(env, key, niveis) {
   return !!(u && niveis.includes(u.nivel));
 }
 
-export default {
+const app = {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(check(env).catch(async e => {
       console.log('check error', e && e.message);
@@ -1802,5 +1824,19 @@ function mergeCsvFeeds(feedsList, field) {
       }
     }
     return json({ error: 'not found' }, 404, h);
+  },
+};
+
+/* v252 — rede de segurança: qualquer erro interno volta como JSON legível e COM os cabeçalhos
+   de permissão (antes o navegador só mostrava "CORS" e a tela dizia "não foi possível falar com o servidor"). */
+export default {
+  scheduled: (event, env, ctx) => app.scheduled(event, env, ctx),
+  async fetch(req, env, ctx) {
+    try { return await app.fetch(req, env, ctx); }
+    catch (e) {
+      const url = new URL(req.url), msg = String(e && e.message || e).slice(0, 200);
+      try { ctx.waitUntil(hotPut(env, 'lasterr_req', { at: Date.now(), rota: url.pathname, msg }).catch(() => {})); } catch (err) {}
+      return json({ error: 'servidor', detalhe: msg }, 500, cors(env, req, url.pathname));
+    }
   },
 };

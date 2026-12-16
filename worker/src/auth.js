@@ -132,12 +132,15 @@ function KV(env) {
 const getU = async (env, e) => { const u = await KV(env).get('user:' + e, 'json'); if (u && u.status === 'bloqueado') u.status = 'suspenso'; return u; };
 const putU = (env, u) => KV(env).put('user:' + u.email, JSON.stringify(u));
 async function listarUsuarios(env) {
-  const out = []; let cursor;
-  do {
-    const r = await KV(env).list({ prefix: 'user:', cursor });
-    for (const k of r.keys) { const u = await KV(env).get(k.name, 'json'); if (u) { if (u.status === 'bloqueado') u.status = 'suspenso'; out.push(u); } }
-    cursor = r.list_complete ? null : r.cursor;
-  } while (cursor);
+  /* v252: uma chamada só ao armazenamento (antes era 1 por conta: com a equipe crescendo passou
+     do limite de 50 subpedidos do plano grátis e login/escala davam erro 500) */
+  let j = { items: {} };
+  for (let i = 0; i < 5; i++) { j = await _kvDo(env, { op: 'listv', prefix: 'user:' }); if (!j.pend) break; }
+  const out = [];
+  for (const s of Object.values(j.items || {})) {
+    let u; try { u = JSON.parse(s); } catch (e) { continue; }
+    if (u) { if (u.status === 'bloqueado') u.status = 'suspenso'; out.push(u); }
+  }
   return out;
 }
 async function auditar(env, quem, acao, alvo, extra) {
