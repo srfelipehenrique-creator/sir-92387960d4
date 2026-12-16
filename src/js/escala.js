@@ -107,6 +107,13 @@
         return v === 'cf' || v === 'gestor' ? v : 'turno';
       } catch (e) { window._sirIgnora?.(e, 'escala:agrupar'); return 'turno'; }
     })(),
+    /* ordem dos técnicos dentro de cada grupo: 'nome' (A–Z), 'mt' (manhã primeiro), 'tm' (tarde primeiro) */
+    ordem: (() => {
+      try {
+        const v = localStorage.getItem('sir_esc_ordem');
+        return v === 'mt' || v === 'tm' ? v : 'nome';
+      } catch (e) { window._sirIgnora?.(e, 'escala:ordem'); return 'nome'; }
+    })(),
     tec: {}, gestores: [], cache: {}, just: [], rev: 0, carregando: false, erro: '',
     pend: new Map(), tPend: 0, tAuto: 0, seq: 0, salvando: false
   };
@@ -516,6 +523,27 @@
     });
     return [...g.values()].sort((a, b) => a.cf.localeCompare(b.cf) || (a.sem - b.sem) || a.gNome.localeCompare(b.gNome, 'pt-BR'));
   }
+  /* turno do técnico para ordenar: badge M/T/N/P; sem badge, deduz pelo horário fixo (antes de 12h = manhã) */
+  function turnoParaOrdem(t) {
+    const c = getTurnoTec(t.id);
+    if (c) return c;
+    const h = min(t.hi);
+    if (h === null) return '';
+    return h < 720 ? 'M' : h < 1080 ? 'T' : 'N';
+  }
+  const RANK_ORDEM = {
+    mt: { M: 0, T: 1, N: 2, P: 3, '': 4 },
+    tm: { T: 0, M: 1, N: 2, P: 3, '': 4 }
+  };
+  /* ordena uma lista de técnicos conforme E.ordem (não mexe na ordem A–Z quando E.ordem = 'nome') */
+  function ordenarPorTurno(ts) {
+    const r = RANK_ORDEM[E.ordem];
+    if (!r) return ts;
+    return ts.slice().sort((a, b) =>
+      (r[turnoParaOrdem(a)] ?? 4) - (r[turnoParaOrdem(b)] ?? 4)
+      || (min(a.hi) ?? 9999) - (min(b.hi) ?? 9999)
+      || a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
   function opcoesFiltroGestor() {
     const ativos = Object.values(E.tec).filter(t => t && t.ativo);
     const cnt = new Map();
@@ -579,6 +607,10 @@
     const grpSeg = (E.vista === 'mes' || E.vista === 'dia' || E.vista === 'ano')
       ? `<div class="esc-grp-seg" role="group" aria-label="Agrupar por"><button type="button" class="esc-grp-opt${E.agrupar === 'turno' ? ' on' : ''}" data-esc="agrupar" data-g="turno" aria-pressed="${E.agrupar === 'turno'}">Turno</button><button type="button" class="esc-grp-opt${E.agrupar === 'cf' ? ' on' : ''}" data-esc="agrupar" data-g="cf" aria-pressed="${E.agrupar === 'cf'}">Área</button><button type="button" class="esc-grp-opt${E.agrupar === 'gestor' ? ' on' : ''}" data-esc="agrupar" data-g="gestor" aria-pressed="${E.agrupar === 'gestor'}">Gestor</button></div>`
       : '';
+    const ordOpt = (o, t, tit) => `<button type="button" class="esc-grp-opt${E.ordem === o ? ' on' : ''}" data-esc="ordem" data-o="${o}" aria-pressed="${E.ordem === o}" title="${tit}">${t}</button>`;
+    const ordSeg = (E.vista === 'mes' || E.vista === 'ano')
+      ? `<div class="esc-grp-seg esc-ordem-seg" role="group" aria-label="Ordem dos técnicos">${ordOpt('nome', 'A–Z', 'Ordem alfabética')}${ordOpt('mt', 'Manhã ↑', 'Manhã primeiro, depois tarde')}${ordOpt('tm', 'Tarde ↑', 'Tarde primeiro, depois manhã')}</div>`
+      : '';
     return `
       <div class="esc-barra">
         <div class="esc-nav">
@@ -591,6 +623,7 @@
         ${pílulasFiltro()}
         <div class="esc-filtros">
           ${grpSeg}
+          ${ordSeg}
           <select class="esc-sel" data-esc="filtro" aria-label="Área">${opcoesFiltro()}</select>
           <select class="esc-sel esc-sel-gestor" data-esc="filtro-gestor" aria-label="Filtrar por gestor">${opcoesFiltroGestor()}</select>
           <input class="esc-busca" type="search" data-esc="busca" placeholder="Buscar técnico, gestor ou auxiliar" value="${esc(E.busca)}" aria-label="Buscar técnico, gestor ou auxiliar">
@@ -711,7 +744,7 @@
         sem: g.sem, titulo: `${g.gNome} · ${g.cf}`, subtitulo: nomeCf(g.cf), ts: g.ts
       }));
     } else {
-      ['M', 'T', 'N', 'P', ''].forEach(k => grupos.set(k, { key: k, tipo: 'turno', titulo: TURNO_LABEL[k], ts: [] }));
+      (E.ordem === 'tm' ? ['T', 'M', 'N', 'P', ''] : ['M', 'T', 'N', 'P', '']).forEach(k => grupos.set(k, { key: k, tipo: 'turno', titulo: TURNO_LABEL[k], ts: [] }));
       lista.forEach(t => {
         const k = getTurnoTec(t.id);
         (grupos.get(k) || grupos.get('')).ts.push(t);
@@ -725,7 +758,7 @@
     const btnFav = id => `<button type="button" class="esc-fav-btn${favSet.has(id) ? ' on' : ''}" data-esc="fav-tec" data-id="${esc(id)}" aria-pressed="${favSet.has(id)}" title="${favSet.has(id) ? 'Desafixar técnico' : 'Fixar técnico'}">★</button>`;
     let corpo = '';
     grupos.forEach(grp => {
-      const ts = grp.ts;
+      const ts = ordenarPorTurno(grp.ts);
       if (!ts.length) return;
       const badgeHd = grp.tipo === 'turno' && grp.key ? `<b class="esc-badge-turno-hd esc-c-${grp.key}">${grp.key}</b>` : '';
       const rotCls = grp.tipo === 'turno' && grp.key ? ` esc-grupo-${grp.key}` : '';
@@ -934,7 +967,7 @@
       : [...porCf(lista).entries()].map(([cf, ts]) => ({ titulo: cf, sub: nomeCf(cf), ts }));
     gruposAno.forEach(grp => {
       corpo += `<tr class="esc-grupo"><th colspan="14" scope="rowgroup"><span class="esc-grupo-rot"><b>${esc(grp.titulo)}</b> ${esc(grp.sub)}</span></th></tr>`;
-      grp.ts.forEach(t => {
+      ordenarPorTurno(grp.ts).forEach(t => {
         let totT = 0, totF = 0, totFE = 0;
         const cels = MESES.map((_, i) => {
           const row = (E.meses[chaveMes(E.ano, i)] || {})[t.id] || {};
@@ -1711,6 +1744,7 @@
             <label>Fim<input id="pm-hf" type="time" class="esc-h"></label>
           </div>
         </div>
+        <p class="esc-dica esc-pm-fixo">Técnicos com horário fixo no cadastro mantêm o horário deles. Para mudar um dia, edite o dia na visão Mês.</p>
         <p id="esc-pm-previa" class="esc-pm-previa" aria-live="polite" hidden></p>
         <p id="esc-pm-err" class="esc-pm-err" role="alert" aria-live="polite" hidden></p>
         <div class="esc-acoes">
@@ -1807,19 +1841,24 @@
         }
         const comCiclo = trab && cicloSel !== 'todos';
         const marcarFolga = comCiclo && fChk && fChk.checked;
-        let marcados = 0, folgas = 0;
+        let marcados = 0, folgas = 0, fixosMantidos = 0;
+        /* técnico com horário fixo no cadastro: mantém o horário do cadastro (troca só manual, no dia) */
+        const soTurno = { c: campos.c };
         alvo.forEach(t => {
           const dias = E.dias[t.id] || {};
+          const temFixo = !!(t.hi && t.hf);
+          const camposTec = temFixo ? soTurno : campos;
+          if (temFixo && camposTec !== campos && (campos.hi || campos.hf)) fixosMantidos++;
           for (let d = 1; d <= nd; d++) {
             if (dias[d]) continue;
-            if (!trab || ehDiaTrabalho(d)) { marcarEm(E.ano, E.mes, t.id, d, campos); marcados++; }
+            if (!trab || ehDiaTrabalho(d)) { marcarEm(E.ano, E.mes, t.id, d, camposTec); marcados++; }
             else if (marcarFolga) { marcarEm(E.ano, E.mes, t.id, d, { c: 'F' }); folgas++; }
           }
         });
         ov.remove();
         desenhar();
         clearTimeout(E.tPend); enviarPendentes();
-        toast(`${marcados} dia(s) preenchidos como ${TIPO[turnoSel].nome}${folgas ? ` + ${folgas} folga(s)` : ''}`, 'ok');
+        toast(`${marcados} dia(s) preenchidos como ${TIPO[turnoSel].nome}${folgas ? ` + ${folgas} folga(s)` : ''}${fixosMantidos ? ` · ${fixosMantidos} técnico(s) mantiveram o horário fixo do cadastro` : ''}`, 'ok');
       }
       if (!e.target.closest('.esc-preencher-dlg')) ov.remove();
     });
@@ -1933,6 +1972,12 @@
           const g = b.dataset.g;
           E.agrupar = (g === 'cf' || g === 'gestor') ? g : 'turno';
           try { localStorage.setItem('sir_esc_agrupar', E.agrupar); } catch (err) { window._sirIgnora?.(err, 'escala:agrupar'); }
+          desenhar();
+        }
+        else if (a === 'ordem') {
+          const o = b.dataset.o;
+          E.ordem = (o === 'mt' || o === 'tm') ? o : 'nome';
+          try { localStorage.setItem('sir_esc_ordem', E.ordem); } catch (err) { window._sirIgnora?.(err, 'escala:ordem'); }
           desenhar();
         }
         else if (a === 'ir-furo') {

@@ -185,7 +185,7 @@ function fetchLimite(url, opt, ms = 30000) {
   }, e => { clearTimeout(t); throw e; });
 }
 
-function needsAreaSupplement(ralRes, recRes) {
+function needsAreaSupplement(ralRes, recRes, src) {
   const covered = new Set();
   for (const p of Object.keys(patternToCF)) {
     const qLen = (ralRes.qualidadeDetails && ralRes.qualidadeDetails[p]) ? ralRes.qualidadeDetails[p].length : 0;
@@ -194,7 +194,18 @@ function needsAreaSupplement(ralRes, recRes) {
     }
   }
   const hasRegion = reg => Object.keys(REGIONS[reg] || {}).some(cf => covered.has(cf));
-  const needs = covered.size < 8 || !hasRegion('ES') || !hasRegion('INTERIOR') || !hasRegion('CAPITAL');
+  const missingRegs = Object.keys(REGIONS).filter(reg => !hasRegion(reg));
+  if (src === 'coletor') {
+    if (!missingRegs.length) return { needs: false, covered };
+    /* Quando o coletor está ativo, mantém TODAS as CFs das regiões que ele enxerga (mesmo as zeradas)
+       e só completa regiões inteiras invisíveis ao login (ex.: ES quando o login é só RJ). */
+    const keep = new Set();
+    for (const reg of Object.keys(REGIONS)) {
+      if (hasRegion(reg)) for (const cf of Object.keys(REGIONS[reg])) keep.add(cf);
+    }
+    return { needs: true, covered: keep };
+  }
+  const needs = covered.size < 8 || missingRegs.length > 0;
   return { needs, covered };
 }
 
@@ -306,6 +317,10 @@ self.onmessage = async function(e) {
 
       /* 3º (reserva): fonte pública do Pralon (se falhar e houver cópia do Worker >15min, usa ela em vez de derrubar) */
       const fbRal = fallbackRalUrl || ralUrl, fbRec = fallbackRecUrl || recUrl;
+      if (ralText === null && (!fbRal || !fbRec)) {
+        if (staleOwn) { ralText = staleOwn.ral; recText = staleOwn.rec; src = staleOwn.src; srcAt = staleOwn.at; }
+        else throw new Error('servidor do SIR indisponível');
+      }
       if (ralText === null) {
         try {
           const [ralResp, recResp] = await Promise.all([
@@ -326,10 +341,10 @@ self.onmessage = async function(e) {
       let ralRes = parseRaw(ralText, true);
       let recRes = parseRaw(recText, false);
 
-      /* Complemento automático: só atua quando a fonte NÃO é o coletor ao vivo (evita injetar tickets
-         antigos da reserva pública em áreas que legitimamente estão zeradas no SIR real). */
-      if (src !== 'publica' && src !== 'coletor' && fbRal && fbRec) {
-        const chk = needsAreaSupplement(ralRes, recRes);
+      /* Complemento automático: se o login no SIR não enxerga alguma região inteira (ex.: ES),
+         mantém 100% dos dados ao vivo nas regiões coletadas e completa apenas a região ausente com a reserva. */
+      if (src !== 'publica' && fbRal && fbRec) {
+        const chk = needsAreaSupplement(ralRes, recRes, src);
         if (chk.needs) {
           try {
             const [fbRalResp, fbRecResp] = await Promise.all([

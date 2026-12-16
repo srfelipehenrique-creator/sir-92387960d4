@@ -208,7 +208,7 @@ function setDataSource(src, at, merged) {
       ? 'Dados coletados no SIR com o seu login (Worker)'
       : src === 'espelho'
         ? 'Dados lidos do seu servidor (Cloudflare Worker)'
-        : 'Seu repositório GitHub e servidor não responderam. Usando a fonte pública (Pralon) como reserva.';
+        : 'O servidor do SIR não respondeu. Mostrando a última cópia disponível.';
   const extraMerge = merged ? ' · demais áreas complementadas pela reserva (Pralon)' : '';
   el.title = desc + extraMerge + (at ? ' · última mudança ' + new Date(at).toLocaleString('pt-BR') : '') + ' — toque para ver detalhes';
   el.setAttribute('role', 'button'); el.tabIndex = 0;
@@ -225,14 +225,23 @@ function _fetchLimite(url, opt, ms = 30000) {
   }, e => { clearTimeout(t); throw e; });
 }
 
-function _needsAreaSupplementInline(ralRes, recRes) {
+function _needsAreaSupplementInline(ralRes, recRes, src) {
   const covered = new Set();
   for (const p of Object.keys(patternToCF)) {
     const qLen = (ralRes.qualidadeDetails && ralRes.qualidadeDetails[p]) ? ralRes.qualidadeDetails[p].length : 0;
     if ((ralRes.counts[p] || 0) > 0 || (recRes.counts[p] || 0) > 0 || qLen > 0) covered.add(patternToCF[p]);
   }
   const hasRegion = reg => Object.keys(REGIONS[reg] || {}).some(cf => covered.has(cf));
-  return { needs: covered.size < 8 || !hasRegion('ES') || !hasRegion('INTERIOR') || !hasRegion('CAPITAL'), covered };
+  const missingRegs = Object.keys(REGIONS).filter(reg => !hasRegion(reg));
+  if (src === 'coletor') {
+    if (!missingRegs.length) return { needs: false, covered };
+    const keep = new Set();
+    for (const reg of Object.keys(REGIONS)) {
+      if (hasRegion(reg)) for (const cf of Object.keys(REGIONS[reg])) keep.add(cf);
+    }
+    return { needs: true, covered: keep };
+  }
+  return { needs: covered.size < 8 || missingRegs.length > 0, covered };
 }
 
 function _mergeWithFallbackInline(primary, fallback, coveredCFs) {
@@ -372,6 +381,10 @@ async function fetchAndParseInline(userSavedAreas) {
   }
   /* 3º (reserva): repositório público do Pralon (se falhar e houver cópia do Worker >15min, usa ela em vez de derrubar) */
   const fbRal = URLS.fallbackRal || URLS.ral, fbRec = URLS.fallbackRec || URLS.rec;
+  if (ralText === null && (!fbRal || !fbRec)) {
+    if (staleOwn) { ralText = staleOwn.ral; recText = staleOwn.rec; src = staleOwn.src; srcAt = staleOwn.at; }
+    else throw new Error('servidor do SIR indisponível');
+  }
   if (ralText === null) {
     try {
       const [ralResp, recResp] = await Promise.all([
@@ -391,8 +404,8 @@ async function fetchAndParseInline(userSavedAreas) {
   }
   let ralRes = parseRawInline(ralText, true);
   let recRes = parseRawInline(recText, false);
-  if (src !== 'publica' && src !== 'coletor' && fbRal && fbRec) {
-    const chk = _needsAreaSupplementInline(ralRes, recRes);
+  if (src !== 'publica' && fbRal && fbRec) {
+    const chk = _needsAreaSupplementInline(ralRes, recRes, src);
     if (chk.needs) {
       try {
         const [fbRalResp, fbRecResp] = await Promise.all([

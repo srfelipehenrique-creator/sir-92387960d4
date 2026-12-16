@@ -873,3 +873,7 @@ button.esc-ag-item:hover {
 @media (max-width: 760px) {
   .esc-mini-clear { min-height: 44px; padding: 0 14px; }
 }
+
+/* v249: ordem dos técnicos por turno (A–Z / Manhã ↑ / Tarde ↑) */
+.esc-ordem-seg { margin-left: 4px; }
+.esc-pm-fixo { margin: 6px 0 0; }
