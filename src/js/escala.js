@@ -31,6 +31,27 @@
   const SOLO = 'TÉCNICO SOLO';
   const ehSolo = v => String(v || '').trim().toUpperCase() === SOLO;
   const axTxt = ax => ehSolo(ax) ? 'técnico solo' : ax;
+  /* v251: ocorrência = falta do técnico (ANJ) ou falta do auxiliar (técnico solo) */
+  const ocorrencia = cel => !cel ? '' : cel.c === 'ANJ' ? 'falta do técnico' : ehSolo(cel.ax) ? 'técnico solo' : '';
+  /* v251: feriados nacionais (lei federal) — fixos + Sexta-feira Santa (Páscoa − 2) */
+  const _ferCache = {};
+  function feriadosAno(a) {
+    if (_ferCache[a]) return _ferCache[a];
+    const A = a % 19, B = Math.floor(a / 100), C = a % 100, D = Math.floor(B / 4), Ee = B % 4, F = Math.floor((B + 8) / 25),
+      G = Math.floor((B - F + 1) / 3), H = (19 * A + B - D - G + 15) % 30, I = Math.floor(C / 4), K = C % 4,
+      L = (32 + 2 * Ee + 2 * I - H - K) % 7, M = Math.floor((A + 11 * H + 22 * L) / 451),
+      mes = Math.floor((H + L - 7 * M + 114) / 31), dia = ((H + L - 7 * M + 114) % 31) + 1;
+    const pascoa = new Date(a, mes - 1, dia), sexta = new Date(a, mes - 1, dia - 2);
+    void pascoa;
+    const m = new Map([
+      ['0-1', 'Confraternização Universal'], ['3-21', 'Tiradentes'], ['4-1', 'Dia do Trabalho'],
+      ['8-7', 'Independência do Brasil'], ['9-12', 'Nossa Senhora Aparecida'], ['10-2', 'Finados'],
+      ['10-15', 'Proclamação da República'], ['10-20', 'Dia da Consciência Negra'], ['11-25', 'Natal']
+    ]);
+    m.set(`${sexta.getMonth()}-${sexta.getDate()}`, 'Sexta-feira Santa');
+    return (_ferCache[a] = m);
+  }
+  const feriado = (a, m, d) => feriadosAno(a).get(`${m}-${d}`) || '';
   /* turnos de trabalho regular (usado para badge e agrupamento) */
   const TURNOS_BADGE = ['M', 'T', 'N', 'P'];
   /* helpers de turno por técnico (servidor + fallback localStorage) */
@@ -632,6 +653,11 @@
           <select class="esc-sel esc-sel-gestor" data-esc="filtro-gestor" aria-label="Filtrar por gestor">${opcoesFiltroGestor()}</select>
           <input class="esc-busca" type="search" data-esc="busca" placeholder="Buscar técnico, gestor ou auxiliar" value="${esc(E.busca)}" aria-label="Buscar técnico, gestor ou auxiliar">
           ${E.vista === 'dia' ? `<button type="button" class="esc-link esc-btn-wpp" data-esc="copiar-dia" title="Copiar resumo da escala do dia para colar no WhatsApp"><i data-lucide="copy"></i>Copiar escala</button>` : ''}
+          ${E.vista === 'mes' ? `<details class="esc-exp"><summary class="esc-link" title="Exportar a escala do mês (respeita filtros)"><i data-lucide="download"></i>Exportar</summary><div class="esc-exp-menu" role="group" aria-label="Exportar escala">
+            <button type="button" data-esc="exp" data-f="pdf"><i data-lucide="file-text"></i>PDF (imprimir)</button>
+            <button type="button" data-esc="exp" data-f="xlsx"><i data-lucide="file-spreadsheet"></i>Excel (.xlsx)</button>
+            <button type="button" data-esc="exp" data-f="csv"><i data-lucide="file"></i>CSV</button></div></details>` : ''}
+          ${E.vista === 'mes' && edita ? `<button type="button" class="esc-link" data-esc="importar" title="Ler uma escala em Excel, CSV ou PDF e atualizar este mês"><i data-lucide="upload"></i>Importar</button>` : ''}
           ${E.vista === 'mes' && edita ? `<button type="button" class="esc-btn-pintar${pintandoOn ? ' on' : ''}" data-esc="toggle-pincel" aria-pressed="${pintandoOn}"><i data-lucide="paintbrush"></i>Pintar</button>` : ''}
           ${edita ? `<button type="button" class="esc-link esc-btn-equipes" data-esc="equipes" title="Editar cadastro de técnicos por gestor e transferir equipes (férias)"><i data-lucide="users"></i><span>Equipes</span></button>` : ''}
           ${edita ? `<button type="button" class="esc-btn-novo" data-esc="novo"><i data-lucide="user-plus"></i>Novo técnico</button>` : ''}
@@ -703,9 +729,12 @@
     return { dias, ok, alerta, zero, primeiroFuro };
   }
 
-  function coberturaBarraHtml(cov) {
+  function coberturaBarraHtml(cov, nOc, primeiroOc) {
     const temFuro = cov.primeiroFuro > 0;
+    const fers = [...feriadosAno(E.ano).entries()].filter(([k]) => +k.split('-')[0] === E.mes).map(([k, n]) => `${k.split('-')[1]} ${n}`);
     return `<div class="esc-cov-bar" id="esc-cov-bar">
+      ${nOc ? `<button type="button" class="esc-cov-pill is-oc" data-esc="ir-furo" data-d="${primeiroOc}" title="Ir ao primeiro dia com ocorrência"><i class="esc-oc-dot" aria-hidden="true"></i><b>${nOc}</b> ocorrência(s) no mês</button>` : ''}
+      ${fers.length ? `<span class="esc-cov-pill is-fer" title="Feriados nacionais">Feriado: ${esc(fers.join(' · '))}</span>` : ''}
       <span class="esc-cov-pill is-ok"><b>${cov.ok}</b> dia(s) completos</span>
       ${cov.alerta ? `<span class="esc-cov-pill is-alerta"><b>${cov.alerta}</b> com turno descoberto</span>` : ''}
       ${cov.zero ? `<span class="esc-cov-pill is-zero"><b>${cov.zero}</b> sem escala</span>` : ''}
@@ -720,7 +749,7 @@
       const bar = x.total
         ? `<span class="esc-cov-mini" aria-hidden="true">${x.por.M ? `<i class="esc-c-M" style="flex:${x.por.M}"></i>` : ''}${x.por.T ? `<i class="esc-c-T" style="flex:${x.por.T}"></i>` : ''}${x.por.N ? `<i class="esc-c-N" style="flex:${x.por.N}"></i>` : ''}${(x.por.P + x.por.TR + x.por.BP) ? `<i class="esc-c-P" style="flex:${x.por.P + x.por.TR + x.por.BP}"></i>` : ''}</span>`
         : '';
-      return `<td class="esc-cov-cel is-${x.st}${w === 0 || w === 6 ? ' esc-fds' : ''}${ehHoje(x.d) ? ' esc-hoje-col' : ''}" data-cov-d="${x.d}" title="${esc(x.detalhe)}"><b>${x.total}</b>${bar}</td>`;
+      return `<td class="esc-cov-cel is-${x.st}${w === 0 || w === 6 ? ' esc-fds' : ''}${feriado(E.ano, E.mes, x.d) ? ' esc-fer' : ''}${ehHoje(x.d) ? ' esc-hoje-col' : ''}" data-cov-d="${x.d}" title="${esc(x.detalhe)}"><b>${x.total}</b>${bar}</td>`;
     }).join('');
     const media = Math.round(cov.dias.reduce((a, x) => a + x.total, 0) / Math.max(1, cov.dias.length));
     return `<tfoot><tr class="esc-cov-row"><th scope="row" class="esc-nome esc-cov-lbl"><span>Cobertura do dia</span><small>M / T / N</small></th>${tds}<td class="esc-tot esc-cov-avg" title="Média diária de técnicos trabalhando">~${media}<small class="esc-tot-h">/dia</small></td></tr></tfoot>`;
@@ -732,9 +761,13 @@
     const ehHoje = d => E.ano === hoje.getFullYear() && E.mes === hoje.getMonth() && d === hoje.getDate();
     const semana = d => new Date(E.ano, E.mes, d).getDay();
     let th = `<th class="esc-th-nome" scope="col">Técnico / auxiliar</th>`;
+    /* v251: ocorrências (falta do técnico / técnico solo) por dia, para o aviso no cabeçalho */
+    const ocDia = {};
+    lista.forEach(t => { const row = E.dias[t.id] || {}; for (let d = 1; d <= nd; d++) { const o = ocorrencia(row[d]); if (o) (ocDia[d] = ocDia[d] || []).push(`${t.nome} (${o})`); } });
     for (let d = 1; d <= nd; d++) {
-      const w = semana(d);
-      th += `<th scope="col" class="esc-th-d${w === 0 || w === 6 ? ' esc-fds' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}" title="${SEM_LONGO[w]}"><span aria-hidden="true">${SEM[w]}</span>${d}<span class="sr-only"> ${SEM_LONGO[w]}${ehHoje(d) ? ' (hoje)' : ''}</span></th>`;
+      const w = semana(d), fer = feriado(E.ano, E.mes, d), oc = ocDia[d];
+      const tit = `${SEM_LONGO[w]}${fer ? ' · feriado: ' + fer : ''}${oc ? ` · ${oc.length} ocorrência(s): ${oc.join(', ')}` : ''}`;
+      th += `<th scope="col" class="esc-th-d${w === 0 || w === 6 ? ' esc-fds' : ''}${fer ? ' esc-fer' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}" title="${esc(tit)}"><span aria-hidden="true">${SEM[w]}</span>${d}${oc ? `<b class="esc-oc-hd" aria-hidden="true">${oc.length}</b>` : ''}<span class="sr-only"> ${esc(tit)}${ehHoje(d) ? ' (hoje)' : ''}</span></th>`;
     }
     th += `<th scope="col" class="esc-th-tot" title="Dias de trabalho e horas trabalhadas no mês">Dias<small>horas</small></th>`;
     if (!lista.length) return vazio();
@@ -778,8 +811,9 @@
           if (tp && tp.trab) trab++;
           const hr = horario(cel, t), jn = cel && cel.j ? justNome(cel.j) : '';
           if (hr) minTot += hr.min;
-          const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? (ehSolo(cel.ax) ? ' · técnico solo (falta do auxiliar)' : ` · auxiliar ${cel.ax}`) : ''}${cel.ob ? ` · ${cel.ob}` : ''}` : `${d}: sem marcação`;
-          tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}</td>`;
+          const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? (ehSolo(cel.ax) ? ' · técnico solo (falta do auxiliar)' : ` · auxiliar ${cel.ax}`) : ''}${cel.ob ? ` · ${cel.ob}` : ''}${ocorrencia(cel) ? ' · OCORRÊNCIA' : ''}` : `${d}: sem marcação`;
+          const oc = ocorrencia(cel);
+          tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${feriado(E.ano, E.mes, d) ? ' esc-fer' : ''}${oc ? ' esc-tem-oc' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}</td>`;
         }
         const subPartes = [];
         if (E.agrupar !== 'cf' && E.agrupar !== 'gestor') subPartes.push(`<em>${esc(t.cf)}</em>`);
@@ -800,7 +834,9 @@
       });
     });
     const cov = resumoCoberturaMes(lista, nd);
-    return `${coberturaBarraHtml(cov)}<div class="esc-tabela-wrap${E.pincel ? ' esc-pintando' : ''}"><table class="esc-tabela" aria-label="Escala de ${MESES[E.mes]} ${E.ano}"><thead><tr>${th}</tr></thead><tbody>${corpo}</tbody>${coberturaFootHtml(cov, ehHoje, semana)}</table></div>`;
+    const diasOc = Object.keys(ocDia).map(Number).sort((x, y) => x - y);
+    const nOc = diasOc.reduce((acc, d) => acc + ocDia[d].length, 0);
+    return `${coberturaBarraHtml(cov, nOc, diasOc[0] || 0)}<div class="esc-tabela-wrap${E.pincel ? ' esc-pintando' : ''}"><table class="esc-tabela" aria-label="Escala de ${MESES[E.mes]} ${E.ano}"><thead><tr>${th}</tr></thead><tbody>${corpo}</tbody>${coberturaFootHtml(cov, ehHoje, semana)}</table></div>`;
   }
 
   /* ── Dia: linha do tempo (00h–24h) com início, almoço e fim de cada técnico ── */
@@ -1926,6 +1962,279 @@
     desenhar(); clearTimeout(E.tPend); enviarPendentes();
   }
 
+  /* ── v251: exportar a escala do mês (PDF, Excel, CSV) — mesmos técnicos e ordem da tela ── */
+  function linhasExport() {
+    const lista = tecnicosVisiveis(), nd = diasNoMes(E.ano, E.mes);
+    const grupos = [];
+    if (E.agrupar === 'cf') porCf(lista).forEach((ts, cf) => grupos.push({ titulo: `${cf} · ${nomeCf(cf)}`, ts }));
+    else if (E.agrupar === 'gestor') porGestorCf(lista).forEach(g => grupos.push({ titulo: `${g.gNome} · ${g.cf}`, ts: g.ts }));
+    else {
+      const ROT = { M: 'Manhã', T: 'Tarde', N: 'Noite', P: 'Plantão', '': 'Sem turno' };
+      (E.ordem === 'tm' ? ['T', 'M', 'N', 'P', ''] : ['M', 'T', 'N', 'P', '']).forEach(k => {
+        const ts = lista.filter(t => (getTurnoTec(t.id) || '') === k || (k === '' && !ROT[getTurnoTec(t.id)]));
+        if (ts.length) grupos.push({ titulo: ROT[k], ts });
+      });
+    }
+    const dias = Array.from({ length: nd }, (_, i) => i + 1);
+    const cab = ['Grupo', 'Técnico', 'CF', 'Turno', 'Horário fixo', 'Auxiliar', ...dias.map(d => `${d} ${SEM[new Date(E.ano, E.mes, d).getDay()]}`), 'Dias trab.', 'Horas'];
+    const linhas = [];
+    grupos.forEach(g => ordenarPorTurno(g.ts).forEach(t => {
+      const row = E.dias[t.id] || {};
+      let trab = 0, mins = 0;
+      const cels = dias.map(d => {
+        const cel = row[d], tp = cel && TIPO[cel.c];
+        if (!tp) return '';
+        if (tp.trab) { trab++; mins += (horario(cel, t) || {}).min || 0; }
+        return tp.curto + (ocorrencia(cel) ? '*' : '');
+      });
+      linhas.push({ t, cels, vals: [g.titulo, t.nome, t.cf, getTurnoTec(t.id) || '', t.hi && t.hf ? `${t.hi}-${t.hf}` : '', t.aux || '', ...cels, trab, fmtH(mins)] });
+    }));
+    return { cab, linhas, dias, nd };
+  }
+  const nomeArqExp = ext => `Escala-${MESES[E.mes]}-${E.ano}${E.filtro !== 'todas' ? '-' + E.filtro.replace(/^g:|^cf:/, '').replace(/[^\w-]+/g, '') : ''}.${ext}`;
+  function baixar(blob, nome) {
+    const u = URL.createObjectURL(blob), aEl = document.createElement('a');
+    aEl.href = u; aEl.download = nome; document.body.appendChild(aEl); aEl.click(); aEl.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 4000);
+  }
+  function carregarScript(src, pronto) {
+    if (pronto()) return Promise.resolve();
+    return new Promise((ok, falha) => {
+      const sc = document.createElement('script'); sc.src = src; sc.onload = () => pronto() ? ok() : falha(new Error('lib'));
+      sc.onerror = () => falha(new Error('lib')); document.head.appendChild(sc);
+    });
+  }
+  async function exportarMes(f) {
+    const { cab, linhas, dias } = linhasExport();
+    if (!linhas.length) { toast('Nenhum técnico neste filtro para exportar', 'info'); return; }
+    const titulo = `Escala ${MESES[E.mes]} ${E.ano}`;
+    const legenda = 'Legenda: ' + TIPOS.map(t => `${t.curto}=${t.nome}`).join(', ') + ' · * = ocorrência (falta do técnico ou técnico solo)';
+    const fers = dias.filter(d => feriado(E.ano, E.mes, d)).map(d => `${d} ${feriado(E.ano, E.mes, d)}`);
+    try {
+      if (f === 'csv') {
+        const q = v => { const x = String(v ?? ''); return /[;"\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+        const txt = [titulo, legenda, fers.length ? 'Feriados: ' + fers.join(', ') : '', '', cab.map(q).join(';'), ...linhas.map(l => l.vals.map(q).join(';'))].join('\r\n');
+        baixar(new Blob(['\uFEFF' + txt], { type: 'text/csv;charset=utf-8;' }), nomeArqExp('csv'));
+      } else if (f === 'xlsx') {
+        toast('Gerando Excel…', 'info');
+        await carregarScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', () => typeof XLSX !== 'undefined');
+        const aoa = [[titulo], [legenda], fers.length ? ['Feriados: ' + fers.join(', ')] : [], [], cab, ...linhas.map(l => l.vals)];
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws['!cols'] = [{ wch: 22 }, { wch: 24 }, { wch: 6 }, { wch: 6 }, { wch: 12 }, { wch: 16 }, ...dias.map(() => ({ wch: 5 })), { wch: 9 }, { wch: 8 }];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, `${MESES[E.mes].slice(0, 3)} ${E.ano}`);
+        const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        baixar(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nomeArqExp('xlsx'));
+      } else if (f === 'pdf') {
+        toast('Gerando PDF…', 'info');
+        await carregarScript('assets/vendor/jspdf-2.5.2.umd.min.js', () => !!(window.jspdf && window.jspdf.jsPDF));
+        const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+        const W = 297, mg = 8, nomeW = 46, totW = 14, dW = (W - 2 * mg - nomeW - totW) / dias.length, rh = 6;
+        const COR = { M: [59, 130, 246], T: [245, 158, 11], N: [139, 92, 246], P: [148, 163, 184], TR: [20, 184, 166], BP: [6, 182, 212], F: [239, 68, 68], FE: [34, 197, 94], A: [236, 72, 153], AJ: [249, 115, 22], ANJ: [220, 38, 38] };
+        let y = 0;
+        const cabeca = () => {
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(20);
+          doc.text(titulo, mg, 11);
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(90);
+          doc.text(doc.splitTextToSize(legenda + (fers.length ? ' · Feriados: ' + fers.join(', ') : ''), W - 2 * mg), mg, 15);
+          y = 22;
+          doc.setFontSize(6.5); doc.setTextColor(30);
+          dias.forEach((d, i) => {
+            const x = mg + nomeW + i * dW, w = new Date(E.ano, E.mes, d).getDay();
+            if (feriado(E.ano, E.mes, d)) { doc.setFillColor(253, 215, 170); doc.rect(x, y, dW, rh * 1.4, 'F'); }
+            else if (w === 0 || w === 6) { doc.setFillColor(214, 228, 250); doc.rect(x, y, dW, rh * 1.4, 'F'); }
+            doc.text(`${SEM[w]}`, x + dW / 2, y + 3, { align: 'center' }); doc.text(String(d), x + dW / 2, y + 7, { align: 'center' });
+          });
+          doc.setFont('helvetica', 'bold'); doc.text('Técnico', mg + 1, y + 5); doc.text('Dias', mg + nomeW + dias.length * dW + totW / 2, y + 5, { align: 'center' });
+          y += rh * 1.4;
+        };
+        cabeca();
+        let grpAnt = null;
+        linhas.forEach(l => {
+          if (y > 200) { doc.addPage(); cabeca(); grpAnt = null; }
+          const g = l.vals[0];
+          if (g !== grpAnt) {
+            doc.setFillColor(235, 235, 240); doc.rect(mg, y, W - 2 * mg, rh - 1, 'F');
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(40); doc.text(String(g), mg + 1, y + 3.6);
+            y += rh - 1; grpAnt = g;
+          }
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(20);
+          doc.text(doc.splitTextToSize(`${l.t.nome}${l.vals[4] ? ' · ' + l.vals[4] : ''}`, nomeW - 2)[0], mg + 1, y + 4);
+          l.cels.forEach((v, i) => {
+            const x = mg + nomeW + i * dW, d = dias[i], w = new Date(E.ano, E.mes, d).getDay(), c = v.replace('*', ''), tp = TIPOS.find(tt => tt.curto === c);
+            if (tp && COR[tp.c]) { const k = COR[tp.c]; doc.setFillColor(k[0] + (255 - k[0]) * .55, k[1] + (255 - k[1]) * .55, k[2] + (255 - k[2]) * .55); doc.rect(x + .2, y + .2, dW - .4, rh - .4, 'F'); }
+            else if (feriado(E.ano, E.mes, d)) { doc.setFillColor(254, 236, 214); doc.rect(x, y, dW, rh, 'F'); }
+            else if (w === 0 || w === 6) { doc.setFillColor(232, 240, 252); doc.rect(x, y, dW, rh, 'F'); }
+            if (v) { doc.setFont('helvetica', 'bold'); doc.setFontSize(6); doc.setTextColor(v.includes('*') ? 180 : 30, 20, 20); doc.text(v, x + dW / 2, y + 4, { align: 'center' }); }
+          });
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(20);
+          doc.text(`${l.vals[l.vals.length - 2]} · ${l.vals[l.vals.length - 1]}`, mg + nomeW + dias.length * dW + totW / 2, y + 4, { align: 'center' });
+          doc.setDrawColor(220); doc.line(mg, y + rh, W - mg, y + rh);
+          y += rh;
+        });
+        doc.save(nomeArqExp('pdf'));
+      }
+    } catch (e) {
+      window._sirIgnora?.(e, 'escala:exportar');
+      toast('Não foi possível exportar agora (sem internet para carregar o Excel/PDF?)', 'error');
+    }
+  }
+
+  /* ── v251: importar escala (Excel, CSV ou PDF com texto) ──
+     Lê a grade: uma coluna com o nome do técnico e colunas com o número do dia.
+     Células: M, T, N, P, TR, BP, F, FÉ/FE, A, AJ, ANJ (ou FOLGA, FÉRIAS, MANHÃ, TARDE…); * no fim é ignorado.
+     No Excel, célula vazia com fundo vermelho = folga. Célula vazia sem cor = trabalho (opcional). */
+  const normN = v => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const PALAVRA_TIPO = { FOLGA: 'F', FERIAS: 'FE', FE: 'FE', ATESTADO: 'A', MANHA: 'M', TARDE: 'T', NOITE: 'N', PLANTAO: 'P', TREINAMENTO: 'TR', FALTA: 'ANJ', X: 'F', FOL: 'F' };
+  function codigoDe(v) {
+    const n = normN(String(v ?? '').replace(/\*/g, ''));
+    if (!n) return '';
+    if (TIPO[n]) return n;
+    return PALAVRA_TIPO[n] || PALAVRA_TIPO[n.split(' ')[0]] || null;   /* null = texto que não é tipo */
+  }
+  function lev(a, b) {
+    const m = a.length, n = b.length; if (Math.abs(m - n) > 2) return 9;
+    let p = Array.from({ length: n + 1 }, (_, j) => j);
+    for (let i = 1; i <= m; i++) { const q = [i]; for (let j = 1; j <= n; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; }
+    return p[n];
+  }
+  /* acha o técnico pelo nome escrito na planilha (nome completo, primeiro nome, apelido "-inho", erro de digitação) */
+  function acharTec(nomeArq, cands) {
+    let n = normN(nomeArq); if (!n || n.length < 3) return null;
+    const ex = cands.filter(t => normN(t.nome) === n); if (ex.length === 1) return ex[0];
+    const ini = cands.filter(t => normN(t.nome).startsWith(n + ' ') || n.startsWith(normN(t.nome) + ' ')); if (ini.length === 1) return ini[0];
+    const p1 = n.split(' ')[0].replace(/(ZINHO|INHO|ZINHA|INHA)$/, '');
+    const por1 = cands.filter(t => normN(t.nome).split(' ')[0] === p1); if (por1.length === 1) return por1[0];
+    const quase = cands.filter(t => lev(normN(t.nome).split(' ')[0], p1) <= (p1.length > 5 ? 2 : 1)); if (quase.length === 1) return quase[0];
+    return null;
+  }
+  /* grade genérica: linhas de células { v, verm } → plano { mes: [[tec, d, c]] } */
+  function lerGrade(rows, vazioTrab) {
+    let hIdx = -1, colsDia = [];
+    for (let i = 0; i < Math.min(rows.length, 40) && hIdx < 0; i++) {
+      const nums = rows[i].map((c, j) => ({ j, n: /^\s*(\d{1,2})(\s+\S+)?\s*$/.test(String(c.v ?? '')) ? +String(c.v).trim().split(/\s+/)[0] : 0 })).filter(x => x.n >= 1 && x.n <= 31);
+      if (nums.length >= 5) { hIdx = i; colsDia = nums; }
+    }
+    if (hIdx < 0) return { erro: 'Não achei a linha com os números dos dias (1, 2, 3…).' };
+    /* dias que "voltam" (… 30, 31, 1, 2) são do mês seguinte */
+    let off = 0, ant = 0; const dCol = colsDia.map(x => { if (x.n < ant) off++; ant = x.n; return { j: x.j, d: x.n, off }; });
+    const primCol = Math.min(...dCol.map(x => x.j));
+    /* procura primeiro nos técnicos do filtro da tela (ex.: a equipe do gestor), depois em todos que você edita */
+    const vis = tecnicosVisiveis().filter(t => podeEditar(t.cf)), todos = Object.values(E.tec).filter(t => t.ativo && podeEditar(t.cf));
+    const acha = nome => acharTec(nome, vis) || acharTec(nome, todos);
+    const plano = [], semPar = [], achados = new Set();
+    for (let i = hIdx + 1; i < rows.length; i++) {
+      const r = rows[i]; let tec = null, nomeLido = '';
+      for (let j = primCol - 1; j >= 0 && !tec; j--) { const v = String((r[j] || {}).v ?? '').trim(); if (v && !/^\d+$/.test(v) && codigoDe(v) === null) { nomeLido = nomeLido || v; tec = acha(v); } }
+      if (!tec) { if (nomeLido && dCol.some(x => String((r[x.j] || {}).v ?? '').trim() || (r[x.j] || {}).verm)) semPar.push(nomeLido); continue; }
+      achados.add(tec.id);
+      dCol.forEach(x => {
+        const cel = r[x.j] || {}; let c = codigoDe(cel.v);
+        if (c === null) return;
+        if (!c && cel.verm) c = 'F';
+        if (!c && vazioTrab) c = getTurnoTec(tec.id) || 'M';
+        if (!c) return;
+        const dt = new Date(E.ano, E.mes + x.off, x.d);
+        if (dt.getDate() !== x.d) return;
+        plano.push({ tec, a: dt.getFullYear(), m: dt.getMonth(), d: x.d, c });
+      });
+    }
+    return { plano, semPar: [...new Set(semPar)], nTec: achados.size };
+  }
+  const ehVermelho = rgb => { const h = String(rgb || '').replace(/^FF(?=[0-9A-F]{6}$)/i, ''); if (!/^[0-9A-F]{6}$/i.test(h)) return false; const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16); return r > 180 && g < 120 && b < 120; };
+  async function lerArquivoEscala(file, vazioTrab) {
+    const nome = file.name.toLowerCase();
+    if (nome.endsWith('.pdf')) {
+      await carregarScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', () => !!window.pdfjsLib);
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+      const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      const rows = [];
+      for (let pg = 1; pg <= pdf.numPages; pg++) {
+        const tc = await (await pdf.getPage(pg)).getTextContent();
+        const itens = tc.items.filter(it => String(it.str).trim()).map(it => ({ v: String(it.str).trim(), x: it.transform[4], y: Math.round(it.transform[5]) }));
+        const linhas = new Map();
+        itens.forEach(it => { const k = [...linhas.keys()].find(y => Math.abs(y - it.y) <= 2); const kk = k ?? it.y; if (!linhas.has(kk)) linhas.set(kk, []); linhas.get(kk).push(it); });
+        const ord = [...linhas.entries()].sort((a, b) => b[0] - a[0]).map(([, l]) => l.sort((a, b) => a.x - b.x));
+        /* colunas pelas posições dos números do cabeçalho */
+        const cab = ord.find(l => l.filter(it => /^\d{1,2}$/.test(it.v) && +it.v <= 31).length >= 5);
+        if (!cab) continue;
+        const xs = cab.filter(it => /^\d{1,2}$/.test(it.v)).map(it => it.x);
+        const passo = xs.length > 1 ? (xs[xs.length - 1] - xs[0]) / (xs.length - 1) : 10;
+        const colDe = x => { let melhor = -1, dist = 1e9; xs.forEach((cx, k) => { const dd = Math.abs(cx - x); if (dd < dist) { dist = dd; melhor = k; } }); return dist <= passo * .6 ? melhor + 1 : 0; };
+        ord.forEach(l => {
+          const row = [{ v: '' }];
+          l.forEach(it => { const k = colDe(it.x); if (k) row[k] = { v: it.v }; else if (it.x < xs[0] - passo * .6) row[0] = { v: (row[0].v ? row[0].v + ' ' : '') + it.v }; });
+          rows.push(l === cab ? [{ v: '' }, ...cab.filter(it => /^\d{1,2}$/.test(it.v)).map(it => ({ v: it.v }))] : row);
+        });
+      }
+      if (!rows.length) return { erro: 'O PDF não tem texto legível (parece ser imagem ou foto). Use Excel ou CSV.' };
+      return lerGrade(rows, vazioTrab);
+    }
+    await carregarScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', () => typeof XLSX !== 'undefined');
+    const wb = nome.endsWith('.csv')
+      ? XLSX.read(await file.text(), { type: 'string', FS: (await file.slice(0, 2000).text()).split(';').length > (await file.slice(0, 2000).text()).split(',').length ? ';' : ',' })
+      : XLSX.read(await file.arrayBuffer(), { type: 'array', cellStyles: true, sheetStubs: true });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    if (!ws || !ws['!ref']) return { erro: 'Planilha vazia.' };
+    const rg = XLSX.utils.decode_range(ws['!ref']), rows = [];
+    for (let r = rg.s.r; r <= Math.min(rg.e.r, 400); r++) {
+      const row = [];
+      for (let c = rg.s.c; c <= Math.min(rg.e.c, 80); c++) {
+        const cel = ws[XLSX.utils.encode_cell({ r, c })];
+        const fill = cel && cel.s && (cel.s.fgColor || (cel.s.fill && cel.s.fill.fgColor)) || null;
+        row.push({ v: cel ? (cel.w ?? cel.v) : '', verm: !!(fill && ehVermelho(fill.rgb)) });
+      }
+      rows.push(row);
+    }
+    return lerGrade(rows, vazioTrab);
+  }
+  function importarEscala() {
+    const dlg = document.createElement('div');
+    dlg.className = 'esc-dlg-fundo';
+    dlg.innerHTML = `<form class="esc-dlg esc-dlg-imp" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-imp-t">
+      <h3 id="esc-imp-t">Importar escala <small>${MESES[E.mes]} ${E.ano}</small></h3>
+      <p class="esc-dica">Dica: filtre a tela pela equipe (gestor) antes, para nomes curtos serem achados certo. Excel (.xlsx), CSV ou PDF com texto. A planilha precisa ter o nome do técnico numa coluna e os dias (1, 2, 3…) no cabeçalho. Use letras (M, T, F, FÉ, A…) ou, no Excel, fundo vermelho para folga. Dias que passam do dia 31 (1, 2, 3…) entram no mês seguinte.</p>
+      <label class="esc-campo"><span>Arquivo</span><input type="file" name="arq" accept=".xlsx,.xls,.csv,.pdf"></label>
+      <label class="esc-pm-folga-chk"><input type="checkbox" name="vazio"><span>Célula vazia = dia de trabalho no turno do técnico</span></label>
+      <div class="esc-imp-res" aria-live="polite"></div>
+      <div class="esc-dlg-acoes"><span class="esc-pal-esp"></span>
+        <button type="button" data-a="cancelar">Cancelar</button><button type="button" data-a="ler">Ler arquivo</button><button type="submit" class="esc-ok" disabled>Aplicar na escala</button></div></form>`;
+    const form = dlg.querySelector('form'), res = form.querySelector('.esc-imp-res'), ok = form.querySelector('.esc-ok');
+    let plano = null;
+    const invalida = () => { plano = null; ok.disabled = true; res.textContent = ''; };
+    form.arq.addEventListener('change', invalida); form.vazio.addEventListener('change', invalida);
+    abrirDialogo(dlg, async (fm, acao) => {
+      if (acao === 'ler') {
+        const f = fm.arq.files && fm.arq.files[0];
+        if (!f) { toast('Escolha o arquivo da escala', 'info'); return false; }
+        if (f.size > 8 * 1024 * 1024) { toast('Arquivo grande demais (máx. 8 MB)', 'error'); return false; }
+        res.textContent = 'Lendo…';
+        try {
+          const r = await lerArquivoEscala(f, fm.vazio.checked);
+          if (r.erro) { res.innerHTML = `<p class="esc-imp-err">${esc(r.erro)}</p>`; return false; }
+          plano = r.plano;
+          const porTec = new Map();
+          plano.forEach(x => { const k = x.tec.id; if (!porTec.has(k)) porTec.set(k, { nome: x.tec.nome, n: 0, f: 0 }); const o = porTec.get(k); o.n++; if (x.c === 'F') o.f++; });
+          const mudam = plano.filter(x => { const at = celEm(x.tec.id, x.a, x.m, x.d); return (at ? at.c : '') !== x.c; }).length;
+          res.innerHTML = `<p><b>${r.nTec}</b> técnico(s) reconhecido(s) · <b>${plano.length}</b> dia(s) lidos · <b>${mudam}</b> mudam a escala atual.</p>
+            <ul class="esc-imp-lista">${[...porTec.values()].map(o => `<li>${esc(o.nome)}: ${o.n} dia(s), ${o.f} folga(s)</li>`).join('')}</ul>
+            ${r.semPar.length ? `<p class="esc-imp-err">Não reconhecidos (ficam de fora): ${esc(r.semPar.join(', '))}</p>` : ''}`;
+          ok.disabled = !plano.length;
+        } catch (e) {
+          window._sirIgnora?.(e, 'escala:importar');
+          res.innerHTML = '<p class="esc-imp-err">Não consegui ler o arquivo (sem internet para carregar o leitor, ou formato diferente).</p>';
+        }
+        return false;
+      }
+      if (!plano || !plano.length) return false;
+      plano.forEach(x => marcarEm(x.a, x.m, x.tec.id, x.d, { c: x.c }));
+      clearTimeout(E.tPend); enviarPendentes();
+      desenhar();
+      toast(`${plano.length} dia(s) importados na escala`, 'success');
+      return true;
+    });
+  }
+
   /* ── Eventos ── */
   let pintando = false, ultimaCel = null;
   function pintar(td) {
@@ -2008,6 +2317,11 @@
           E.agrupar = (g === 'cf' || g === 'gestor') ? g : 'turno';
           try { localStorage.setItem('sir_esc_agrupar', E.agrupar); } catch (err) { window._sirIgnora?.(err, 'escala:agrupar'); }
           desenhar();
+        }
+        else if (a === 'importar') importarEscala();
+        else if (a === 'exp') {
+          const det = b.closest('details'); if (det) det.open = false;
+          exportarMes(b.dataset.f);
         }
         else if (a === 'ordem') {
           const o = b.dataset.o;
