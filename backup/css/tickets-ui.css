@@ -552,3 +552,17 @@ html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] 
 .trash-more-btn { font: inherit; font-weight: 600; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 999px; padding: 3px 10px; min-height: 28px; cursor: pointer; opacity: .9; }
 .trash-more-btn:hover { opacity: 1; }
 .trash-more-btn:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+
+/* v253 — Nota e localização para todos os tickets do evento */
+.ev-btn-lote { white-space: nowrap; }
+.evl-box { max-width: 520px; width: calc(100% - 24px); }
+.evl-corpo .obs-input-wrap { margin: 0; }
+@media (max-width: 600px) {
+  .ev-btn-lote { min-height: 44px; }
+}
+
+/* v253 — Minha conta › Avisos */
+.md-aviso { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; min-height: 44px; }
+.md-aviso input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--accent, #34d399); }
+.md-aviso b { display: block; }
+.md-aviso small { display: block; opacity: .75; font-size: 12px; margin-top: 2px; }

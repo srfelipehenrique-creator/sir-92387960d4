@@ -91,6 +91,7 @@ function layoutEventGroups() {
           <span class="ev-count">${members.length} ticket${members.length === 1 ? '' : 's'}</span>
           <span class="ev-sp"></span>
           <button type="button" class="ev-btn" data-evact="copy" title="Copiar só os tickets deste ${e.k === 'vide' ? 'vínculo' : 'evento'}">Copiar</button>
+          ${evLoteBotoesHTML(members.length)}
           ${e.auto ? `<span class="ev-auto" title="Vínculo automático: RECs associadas a esta RAL no SIR">automático</span>` : `<button type="button" class="ev-btn" data-evact="edit" title="Incluir ou tirar tickets">Editar</button>
           <button type="button" class="ev-btn ev-btn-del" data-evact="del" title="Desfazer a associação (os tickets voltam para a lista)">Desfazer</button>`}
         </div></td>`;
@@ -309,8 +310,65 @@ window.addEventListener('click', e => {
   if (!b || evSel) return;
   e.stopPropagation();
   const id = b.closest('tr').dataset.ev;
-  ({ copy: () => copyEvent(id, b), edit: () => editEvent(id), del: () => dissolveEvent(id) })[b.dataset.evact]();
+  ({ copy: () => copyEvent(id, b), edit: () => editEvent(id), del: () => dissolveEvent(id), nota: () => evNotaLote(id), local: () => evLocalLote(id) })[b.dataset.evact]();
 }, true);
+
+/* ══════════ v253 — Nota e localização únicas para todos os tickets do evento ══════════
+   Vale para evento criado à mão, VIDE e vínculo automático. A nota entra em cada ticket
+   (mesmo autor e texto); o endereço vai para o mapa de calor em todos de uma vez. */
+function evLoteBotoesHTML(n) {
+  const q = n > 1 ? `os ${n} tickets` : 'o ticket';
+  return `<button type="button" class="ev-btn ev-btn-lote" data-evact="nota" title="Inserir a mesma nota em ${q} deste evento"><span aria-hidden="true">📝</span> Nota p/ todos</button>
+          <button type="button" class="ev-btn ev-btn-lote" data-evact="local" title="Inserir a mesma localização (mapa de calor) em ${q} deste evento"><span aria-hidden="true">📍</span> Local p/ todos</button>`;
+}
+function _evMembros(evId) {
+  const g = evInList().get(evId);
+  const ids = g ? g.ids : _evRows().filter(r => r.dataset.ev === evId).map(r => r.dataset.identity);
+  return { ev: g ? g.ev : null, ids };
+}
+function _evFecharLote() { document.getElementById('ev-nota-lote')?.remove(); }
+function evNotaLote(evId) {
+  const { ev, ids } = _evMembros(evId);
+  if (!ids.length) return _evToast('Nenhum ticket neste evento', false);
+  _evFecharLote();
+  const ov = document.createElement('div');
+  ov.className = 'modal-overlay mpe-overlay active'; ov.id = 'ev-nota-lote';
+  ov.innerHTML = `<div class="modal-content mpe-box evl-box" role="dialog" aria-modal="true" aria-labelledby="evl-tit" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div><div class="modal-title" id="evl-tit"><span aria-hidden="true">📝</span> Nota para todos · ${escapeHtml(ev ? ev.n : 'Evento')}</div>
+      <div class="mpe-sub">A mesma nota entra nos ${ids.length} ticket${ids.length === 1 ? '' : 's'} do evento</div></div>
+      <button type="button" class="modal-close-btn" aria-label="Fechar">&times;</button>
+    </div>
+    <div class="mpe-body evl-corpo"></div>
+  </div>`;
+  const fechar = () => ov.remove();
+  ov.addEventListener('click', fechar);
+  ov.querySelector('.modal-close-btn').addEventListener('click', fechar);
+  document.body.appendChild(ov);
+  _snOpenInput(ov.querySelector('.evl-corpo'), '', async (text, by) => {
+    const btn = ov.querySelector('.btn-obs-confirm'); if (btn) { btn.disabled = true; btn.textContent = 'Salvando…'; }
+    for (const [i, id] of ids.entries())   /* um por vez: não sobrecarrega o servidor; o gestor recebe 1 aviso só */
+      await notesOp(id, 'add', { text, by, ...(i === 0 ? { lote: ids.length } : { semAviso: true }) });
+    fechar();
+    _evToast(`Nota inserida em ${ids.length} ticket${ids.length === 1 ? '' : 's'}`);
+  }, fechar, true);
+}
+function evLocalLote(evId) {
+  const { ev, ids } = _evMembros(evId);
+  if (typeof mapaEventoLote !== 'function') return _evToast('Mapa de calor indisponível', false);
+  const lista = (typeof _waCurrentList === 'function' ? _waCurrentList().list : []) || [];
+  const alvos = [];
+  for (const identity of ids) {
+    const row = document.querySelector(`#modal-tbody tr.ticket-row[data-identity="${CSS.escape(identity)}"]`);
+    const b = row && row.querySelector('[data-mapa-id]');
+    if (!b) continue;
+    const mid = b.dataset.mapaId, tk = mid.split(':')[0];
+    const item = lista.find(i => makeIdentity(_evTk(), i) === identity) || { ticket: row.dataset.ticket || mid.slice(mid.indexOf(':') + 1), designacao: '', cfOrigem: '', abertura: '' };
+    alvos.push({ id: mid, tk, item });
+  }
+  if (!alvos.length) return _evToast('Nenhum ticket deste evento aceita localização', false);
+  mapaEventoLote(alvos, ev ? ev.n : 'Evento');
+}
 
 /* ══════════ Integração com "Filtrar status" e cópias ══════════ */
 document.addEventListener('DOMContentLoaded', () => {

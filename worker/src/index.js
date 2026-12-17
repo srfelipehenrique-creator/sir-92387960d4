@@ -12,7 +12,7 @@
    - Chaves VAPID geradas no primeiro uso e guardadas no KV.
    ══════════════════════════════════════════════════════════════ */
 
-import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, gestoresEscala, nomeNivel } from './auth.js';
+import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, gestoresEscala, nomeNivel, avisoLiberado, usuariosAtivos } from './auth.js';
 
 const CSV_URLS = {
   ral: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
@@ -722,6 +722,7 @@ export class NotesStore {
       const nid = String(body.nid || '').replace(/[^a-z0-9]/gi, '').slice(0, 20);
       const txt = String(body.text || '').trim().slice(0, 300);
       const op  = String(body.op || '');
+      const tagAntes = cur.tag;   /* v251: para avisar só quando a classificação MUDA para VALIDAR */
 
       if (op === 'add') {
         if (!txt) return jsonPlain({ error: 'texto' }, 400);
@@ -753,7 +754,7 @@ export class NotesStore {
       if (!cur.list.length && cur.st === 'none' && cur.tag === 'none' && !cur.ev) delete notes[id];
       else notes[id] = cur;
       await this.state.storage.put('notesmap', notes);
-      return jsonPlain({ ok: true, note: notes[id] || null }, 200);
+      return jsonPlain({ ok: true, note: notes[id] || null, ...(op === 'meta' || !op ? { tagAntes } : {}) }, 200);
   }
 
   /* ── Mapa de calor (v71): endereço de cada evento RAL/REC, guardado por 60 dias ──
@@ -1248,7 +1249,9 @@ async function avisarNotaCopRede(env, autor, id, texto) {
   const lim = 'crav:' + (await sha256Hex(autor.email + '|' + id)).slice(0, 24);
   if (await env.SIR_KV.get(lim)) return 0;
   await env.SIR_KV.put(lim, '1', { expirationTtl: 60 });
-  const quem = new Set((await equipeDaArea(env, cf)).filter(e => e !== autor.email));
+  const ativos = await usuariosAtivos(env);
+  /* v251: Gestor/Gestor Master que desligou ou silenciou os avisos de nota não recebe */
+  const quem = new Set((await equipeDaArea(env, cf)).filter(e => e !== autor.email && (ativos.get(e)?.nivel === 'apoio' || avisoLiberado(ativos.get(e), 'notas'))));
   if (!quem.size) return 0;
   const list = await env.SIR_KV.list({ prefix: 'sub:' });
   if (!list.keys.length) return 0;
@@ -1265,6 +1268,61 @@ async function avisarNotaCopRede(env, autor, id, texto) {
     } catch (e) {}
   }
   return n;
+}
+
+/* v253 — envia o mesmo aviso para os aparelhos de um conjunto de e-mails (com filtro opcional por inscrição) */
+async function _pushPara(env, quem, payload, filtroSub) {
+  if (!quem.size) return 0;
+  const list = await env.SIR_KV.list({ prefix: 'sub:' });
+  if (!list.keys.length) return 0;
+  const vapid = await getVapid(env);
+  let n = 0;
+  for (const k of list.keys) {
+    const rec = await env.SIR_KV.get(k.name, 'json');
+    if (!rec || !rec.email || !quem.has(rec.email) || rec.soAcompanhar) continue;
+    if (filtroSub && !filtroSub(rec)) continue;
+    try {
+      const st = await sendPush(env, vapid, rec.subscription, payload);
+      if (st === 404 || st === 410) await env.SIR_KV.delete(k.name); else if (st < 300) n++;
+    } catch (e) {}
+  }
+  return n;
+}
+/* v253 — nota nova (de qualquer pessoa): avisa o Gestor e o Gestor Master da área do CF.
+   A nota do Cop Rede já avisa a equipe toda (avisarNotaCopRede), então não repete aqui.
+   lote: nota inserida em todos os tickets de um evento — um aviso só. */
+async function avisarNotaGestor(env, autor, id, texto, lote) {
+  const p = id.split('::'), tk = p[0] === 'rec' ? 'REC' : 'RAL', ticket = p[1] || '', cf = p[2] || '';
+  if (!cf) return 0;
+  const lim = 'ngav:' + (await sha256Hex(autor.email + '|' + id)).slice(0, 24);
+  if (await env.SIR_KV.get(lim)) return 0;
+  await env.SIR_KV.put(lim, '1', { expirationTtl: 60 });
+  const ativos = await usuariosAtivos(env);
+  const quem = new Set();
+  for (const [e, u] of ativos) {
+    if (e === autor.email || !avisoLiberado(u, 'notas')) continue;
+    const areas = (u.areas || []).map(String);
+    if ((u.nivel === 'gestor' && areas.includes(cf)) || (u.nivel === 'gmaster' && (!areas.length || areas.includes(cf)))) quem.add(e);
+  }
+  const nome = autor.chamado || autor.nome || '';
+  const payload = lote > 1
+    ? { title: `Nota nova em ${lote} tickets · ${cf}`, body: `${nome}: ${texto.slice(0, 180)}`, data: { cf, tk: tk.toLowerCase(), ticket, notaNova: true } }
+    : { title: `Nota nova · ${cf}`, body: `${tk} ${ticket} — ${nome}:\n${texto.slice(0, 180)}`, data: { cf, tk: tk.toLowerCase(), ticket, notaNova: true } };
+  return _pushPara(env, quem, payload);
+}
+/* v253 — ticket passou para VALIDAR: avisa o Cop Rede que está monitorando o CF
+   (áreas escolhidas no "Áreas do Dia", gravadas na inscrição do aparelho). */
+async function avisarValidar(env, autor, id) {
+  const p = id.split('::'), tk = p[0] === 'rec' ? 'REC' : 'RAL', ticket = p[1] || '', cf = p[2] || '';
+  if (!cf) return 0;
+  const lim = 'vlav:' + (await sha256Hex(id)).slice(0, 24);
+  if (await env.SIR_KV.get(lim)) return 0;
+  await env.SIR_KV.put(lim, '1', { expirationTtl: 60 });
+  const ativos = await usuariosAtivos(env);
+  const quem = new Set([...ativos].filter(([e, u]) => u.nivel === 'coprede' && e !== (autor && autor.email) && avisoLiberado(u, 'validar')).map(([e]) => e));
+  const nome = autor ? (autor.chamado || autor.nome || '') : '';
+  const payload = { title: `Ticket para VALIDAR · ${cf}`, body: `${tk} ${ticket}${nome ? ' — marcado por ' + nome : ''}`, data: { cf, tk: tk.toLowerCase(), ticket, validar: true } };
+  return _pushPara(env, quem, payload, rec => rec.enabled !== false && Array.isArray(rec.areas) && rec.areas.includes(cf));
 }
 
 /* v145 — avisa a pessoa (no aparelho em que fez o cadastro) que o acesso foi aprovado ou recusado */
@@ -1290,7 +1348,7 @@ async function avisarDecisao(env, alvo, decisao) {
   return n;
 }
 
-/* v250 — falta registrada na escala (do técnico ou do auxiliar): avisa o celular/PC dos gestores
+/* v253 — falta registrada na escala (do técnico ou do auxiliar): avisa o celular/PC dos gestores
    da área do técnico (Gestor e Gestor Master que têm a área do técnico). */
 async function avisarFalta(env, autor, b) {
   const cf = String(b.cf || '').slice(0, 12), tipo = b.tipo === 'aux' ? 'aux' : 'tec';
@@ -1630,8 +1688,18 @@ function mergeCsvFeeds(feedsList, field) {
       const stub = env.NOTES.get(env.NOTES.idFromName('notes'));
       const r = await stub.fetch('https://notes' + url.pathname, { method: 'POST', body: JSON.stringify(body) });
       /* v149: nota nova do Cop Rede → aviso no celular/PC da equipe da área do CF (Apoio técnico ao Gestor Master) */
-      if (sess && body._cr && body.op === 'add' && r.status === 200 && String(body.text || '').trim())
+      if (sess && body._cr && body.op === 'add' && r.status === 200 && String(body.text || '').trim() && !body.semAviso)   /* v253: nota em lote avisa 1 vez */
         ctx.waitUntil(avisarNotaCopRede(env, sess, String(body.id || ''), String(body.text).trim()).catch(() => {}));
+      /* v251: nota nova de outra pessoa → Gestor/Gestor Master da área (nota em lote: só o 1º pedido avisa) */
+      if (sess && !body._cr && body.op === 'add' && r.status === 200 && String(body.text || '').trim() && !body.semAviso)
+        ctx.waitUntil(avisarNotaGestor(env, sess, String(body.id || ''), String(body.text).trim(), Math.min(200, Number(body.lote) || 0)).catch(() => {}));
+      /* v251: classificação mudou para VALIDAR → Cop Rede que monitora o CF */
+      if (sess && (body.op === 'meta' || !body.op) && body.tag === 'validacao' && r.status === 200) {
+        const txt = await r.text();
+        let j = {}; try { j = JSON.parse(txt); } catch (e) {}
+        if (j.ok && j.tagAntes !== 'validacao') ctx.waitUntil(avisarValidar(env, sess, String(body.id || '')).catch(() => {}));
+        return new Response(txt, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+      }
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }
 

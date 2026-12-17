@@ -78,6 +78,7 @@
 
       const e = g.ev;
       const toolbar = `<button type="button" class="ev-btn" data-evact="copy" title="Copiar os tickets deste VIDE">Copiar</button>` +
+        (typeof evLoteBotoesHTML === 'function' ? evLoteBotoesHTML(assoc.length + 1) : '') +
         (e.auto
           ? `<span class="ev-auto" title="Vínculo automático: RECs associadas a esta RAL no SIR">automático</span>`
           : `<button type="button" class="ev-btn" data-evact="edit" title="Incluir ou tirar tickets">Editar</button>
@@ -92,7 +93,7 @@
            <span class="vide-pilha-sp"></span>${toolbar}
          </div>
          <div class="vide-pilha-lista">${assoc.map(r => _linhaHTML(r, isRal)).join('')}</div>
-         <div class="vide-pilha-pe">Nota, evento e classificação abaixo valem para os ${assoc.length + 1} tickets.</div>`;
+         <div class="vide-pilha-pe">Use “Nota p/ todos” e “Local p/ todos” para inserir nos ${assoc.length + 1} tickets de uma vez.</div>`;
       const host = principal.querySelector('td:nth-child(4)') || principal.querySelector('td.obs-cell');
       if (host) host.appendChild(bloco);
 

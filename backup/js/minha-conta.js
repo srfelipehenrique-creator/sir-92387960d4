@@ -200,6 +200,8 @@ function _mcRender() {
         <p class="md-nota">Permissões do navegador (notificações, área de transferência) podem ser retiradas também no cadeado ao lado do endereço do site.</p>
       </section>
 
+      ${u ? _mcAvisosHTML(u, quando) : ''}
+
       ${u ? _mcAutenticadorHTML(u, quando) : ''}
 
       <section class="md-sec md-perigo">
@@ -220,6 +222,55 @@ function _mcRender() {
     apl.addEventListener('focus', () => { fs.querySelector('input[value="apelido"]').checked = true; });   /* digitar o apelido já marca a opção */
     apl.addEventListener('keydown', e => { if (e.key === 'Enter') salvarComoChamado(); });
   }
+}
+
+/* v253 — Avisos: nota nova na área (Gestor para cima) e ticket em VALIDAR (Cop Rede).
+   Cada um pode ser desligado; "Silenciar" pausa os dois até a hora escolhida. */
+function _mcAvisos(u) {
+  const a = (u && u.avisos) || {};
+  return { notas: a.notas !== false, validar: a.validar !== false, silencioAte: a.silencioAte > Date.now() ? a.silencioAte : 0 };
+}
+function _mcAvisosHTML(u, quando) {
+  const gestor = ['gestor', 'gmaster', 'gerencia', 'dev'].includes(u.nivel), cr = u.nivel === 'coprede' || u.nivel === 'dev';
+  if (!gestor && !cr) return '';
+  const a = _mcAvisos(u);
+  const chk = (k, rot, dica) => `<label class="md-aviso"><input type="checkbox" ${a[k] ? 'checked' : ''} onchange="salvarAvisos({ ${k}: this.checked })">
+      <span><b>${rot}</b><small>${dica}</small></span></label>`;
+  return `<section class="md-sec">
+    <h3 class="md-h">Avisos</h3>
+    ${gestor ? chk('notas', 'Nota nova nas minhas áreas', 'Quando alguém insere uma nota em ticket da sua área') : ''}
+    ${cr ? chk('validar', 'Ticket marcado VALIDAR', 'Quando um ticket das áreas que você monitora passa para VALIDAR') : ''}
+    ${a.silencioAte
+      ? `<p class="md-nota" role="status">🔕 Silenciado até ${quando(a.silencioAte)}</p>
+         <div class="md-inline"><button type="button" class="md-btn md-pri" onclick="salvarAvisos({ silencioAte: 0 })">Retomar avisos agora</button></div>`
+      : `<p class="md-nota">Silenciar por um tempo:</p>
+         <div class="md-inline">
+           <button type="button" class="md-btn" onclick="silenciarAvisos(1)">1 h</button>
+           <button type="button" class="md-btn" onclick="silenciarAvisos(4)">4 h</button>
+           <button type="button" class="md-btn" onclick="silenciarAvisos(8)">8 h</button>
+           <button type="button" class="md-btn" onclick="silenciarAvisos('amanha')">Até amanhã 07:00</button>
+         </div>`}
+    <p class="md-nota">Vale para todos os seus aparelhos. As notificações de RAL/REC novas continuam como estão neste aparelho.</p>
+  </section>`;
+}
+async function salvarAvisos(mud) {
+  const u = _mcUser(); if (!u) return;
+  const atual = _mcAvisos(u), novo = { ...atual, ...mud };
+  try {
+    const j = await _mcApi('eu-avisos', { avisos: novo });
+    if (j.usuario) _mcSalvarUsuario(j.usuario);
+    else _mcSalvarUsuario({ ...u, avisos: j.avisos || novo });
+    if (typeof showActionToast === 'function') showActionToast(novo.silencioAte ? 'Avisos silenciados' : 'Avisos atualizados', 'success');
+  } catch (e) {
+    if (typeof showActionToast === 'function') showActionToast('Não consegui salvar: ' + e.message, 'error');
+  }
+  _mcRender();
+}
+function silenciarAvisos(h) {
+  let ate;
+  if (h === 'amanha') { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(7, 0, 0, 0); ate = d.getTime(); }
+  else ate = Date.now() + h * 3600000;
+  salvarAvisos({ silencioAte: ate });
 }
 
 /* v146 — "Como quer ser chamado" */

@@ -286,7 +286,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(() => { if (!document.hidden) sirConferirSessao(); }, (sirPode('usuarios') ? 5 : 10) * 60000);   /* v176: pausa com a aba oculta */
   let _sirUltConf = Date.now();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - _sirUltConf > 60000) { _sirUltConf = Date.now(); sirConferirSessao(); } });
-  /* Sessão vence no fim do turno (12 h): volta para o login */
+  /* Sessão vence (12 h para Apoio/Cop Rede, 96 h de Gestor para cima): volta para o login */
   const s = sirSessao();
   if (s) setTimeout(() => sirSair('expirou'), Math.max(0, s.expira - Date.now()) + 1000);
 });

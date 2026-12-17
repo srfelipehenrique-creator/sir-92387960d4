@@ -28,7 +28,22 @@ const TERMOS_VERSAO = '2026-12-03.2';   /* v141: lixeira no servidor entrou nos 
 const TERMOS_ANTERIOR = '2026-12-03';   /* telas ainda em cache: cadastra, e o novo aceite é pedido no 1º acesso */
 /* 'bloqueado' (até a v129) passa a valer como 'suspenso' */
 const statusDe = u => (u && u.status === 'bloqueado') ? 'suspenso' : (u ? u.status : '');
-const SESS_TTL = 12 * 3600;            /* segundos */
+/* v253 — avisos de nota nova (Gestor para cima) e de ticket em VALIDAR (Cop Rede):
+   cada pessoa pode desligar cada um ou silenciar tudo até uma hora. */
+const avisosDe = u => {
+  const a = (u && u.avisos) || {};
+  return { notas: a.notas !== 'off', validar: a.validar !== 'off', silencioAte: a.silencioAte > Date.now() ? a.silencioAte : 0 };
+};
+/* tipo: 'notas' | 'validar' */
+export const avisoLiberado = (u, tipo) => { const a = avisosDe(u); return !!a[tipo] && !a.silencioAte; };
+export async function usuariosAtivos(env) {
+  const m = new Map();
+  for (const u of await listarUsuarios(env)) if (statusDe(u) === 'ativo' && u.totpAtivo) m.set(u.email, u);
+  return m;
+}
+const SESS_TTL = 12 * 3600;            /* segundos — Apoio técnico / Cop Rede */
+const SESS_TTL_GESTOR = 96 * 3600;     /* v250: Gestor para cima fica conectado até 96 h */
+const sessTtlDe = u => (u && (RANK[u.nivel] || 0) >= RANK.gestor) ? SESS_TTL_GESTOR : SESS_TTL;
 const INV_TTL = 48 * 3600;
 const MAX_TENT = 5, BLOQ_S = 15 * 60;  /* 5 erros → 15 min parado */
 const SAL_FALSO = '00112233445566778899aabbccddeeff';
@@ -156,14 +171,15 @@ const publico = u => ({ email: u.email, nome: u.nome, chamado: u.chamado || '', 
   codigosRecup: (u.recup || []).length, totpTrocado: u.totpTrocado || 0, restrito2fa: restrito2fa(u) ? u.restrito2fa + RESTRITO_MS : 0,
   termosAtualizar: !u.termos || u.termos.v !== TERMOS_VERSAO,
   apoioFavs: Array.isArray(u.apoioFavs) ? u.apoioFavs : null,
-  escalaFavs: Array.isArray(u.escalaFavs) ? u.escalaFavs : null });
+  escalaFavs: Array.isArray(u.escalaFavs) ? u.escalaFavs : null,
+  avisos: avisosDe(u) });
 
 /* ── Sessão ── */
 /* Cria a sessão e mantém a pessoa em até MAX_IPS (ou MAX_IPS_GESTOR de Gestor para cima) redes:
    ao exceder, as sessões do IP usado há mais tempo são encerradas. Devolve { token, encerrados } */
 async function criarSessao(env, u, ipReq) {
   const token = 'S1.' + b64u(rand(32)), hTok = await sha256Hex(token), ip = ipReq || '?';
-  const lim = now() - SESS_TTL * 1000;
+  const lim = now() - sessTtlDe(u) * 1000;
   let ses = (u.sessoes || []).filter(s => s.at > lim);
   const ips = [...new Set(ses.map(s => s.ip))].filter(x => x !== ip);
   const maxIps = maxRedesDe(u);
@@ -181,13 +197,13 @@ async function criarSessao(env, u, ipReq) {
   /* guarda as 12 mais novas; as que saem da lista são encerradas também */
   for (const s of ses.slice(0, Math.max(0, ses.length - 12))) await KV(env).delete('sess:' + s.h);
   u.sessoes = ses.slice(-12);
-  await KV(env).put('sess:' + hTok, JSON.stringify({ email: u.email, ip, at: now() }), { expirationTtl: SESS_TTL });
+  await KV(env).put('sess:' + hTok, JSON.stringify({ email: u.email, ip, at: now() }), { expirationTtl: sessTtlDe(u) });
   await putU(env, u);
   if (encerrados.length) await auditar(env, u.email, `sessão encerrada (limite de ${maxIps} aparelhos/redes)`, u.email, encerrados.map(mascaraIp).join(', '));
   return { token, encerrados: encerrados.length };
 }
 const mascaraIp = ip => String(ip).includes(':') ? String(ip).split(':').slice(0, 3).join(':') + ':…' : String(ip).replace(/\.\d+$/, '.x');
-const ipsAtivos = u => [...new Set((u.sessoes || []).filter(s => s.at > now() - SESS_TTL * 1000).map(s => s.ip))];
+const ipsAtivos = u => [...new Set((u.sessoes || []).filter(s => s.at > now() - sessTtlDe(u) * 1000).map(s => s.ip))];
 export async function usuarioDaSessao(env, token) {
   if (typeof token !== 'string' || !token.startsWith('S1.')) return null;
   const s = await KV(env).get('sess:' + await sha256Hex(token), 'json');
@@ -473,7 +489,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     }
     u.ultimoAcesso = now();
     const ss = await criarSessao(env, u, ip);
-    return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + SESS_TTL * 1000, codigos });
+    return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + sessTtlDe(u) * 1000, codigos });
   }
 
   /* ── Entrar ── */
@@ -515,7 +531,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     u.ultimoAcesso = now();
     await auditar(env, email, 'entrou', email);
     const ss = await criarSessao(env, u, ip);
-    return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + SESS_TTL * 1000 });
+    return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + sessTtlDe(u) * 1000 });
   }
 
   /* v145 — situação do cadastro (pendente / aprovado / recusado) pelo código de acompanhamento */
@@ -585,7 +601,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     await auditar(env, email, via === 'gestor' ? 'trocou o autenticador (liberado pelo gestor)' : 'trocou o autenticador (código de recuperação)', email, `restam ${(u.recup || []).length} códigos`);
     if (typeof aoDecidir === 'function') { try { await aoDecidir(u, 'autenticador'); } catch (e) {} }
     const ss = await criarSessao(env, u, ip);
-    return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + SESS_TTL * 1000, restamCodigos: (u.recup || []).length, restrito: via === 'gestor' });
+    return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + sessTtlDe(u) * 1000, restamCodigos: (u.recup || []).length, restrito: via === 'gestor' });
   }
 
   /* v214 — quem ainda está pendente (sem acesso a Minha conta) gera códigos novos:
@@ -741,6 +757,17 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     }
     return J({ ok: true, apoioFavs: eu.apoioFavs });
   }
+  if (rota === 'eu-avisos') {   /* v251 */
+    const a = b.avisos || {};
+    const ate = Number(a.silencioAte) || 0;
+    const novo = {
+      notas: a.notas === false ? 'off' : 'on',
+      validar: a.validar === false ? 'off' : 'on',
+      silencioAte: ate > now() ? Math.min(ate, now() + 7 * 86400000) : 0,
+    };
+    if (JSON.stringify(eu.avisos || null) !== JSON.stringify(novo)) { eu.avisos = novo; await putU(env, eu); }
+    return J({ ok: true, avisos: avisosDe(eu), usuario: publico(eu) });
+  }
   if (rota === 'eu-escala-favs') {
     const raw = Array.isArray(b.favs) ? b.favs : null;
     if (!raw) return J({ error: 'favs' }, 400);
@@ -775,7 +802,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     const reg = ((await KV(env).get('audit', 'json')) || []).filter(a => a.quem === eu.email || a.alvo === eu.email).slice(0, 100);
     return J({ ok: true, dados: {
       conta: publico(eu), origemCadastro: eu.origem || '', termosAceitos: eu.termos || null, termosVersaoAtual: TERMOS_VERSAO,
-      sessoes: (eu.sessoes || []).filter(s => s.at > now() - SESS_TTL * 1000).map(s => ({ id: s.h.slice(0, 12), rede: mascaraIp(s.ip), inicio: s.at, esta: s.h === hTok })),
+      sessoes: (eu.sessoes || []).filter(s => s.at > now() - sessTtlDe(eu) * 1000).map(s => ({ id: s.h.slice(0, 12), rede: mascaraIp(s.ip), inicio: s.at, esta: s.h === hTok })),
       registro: reg,
       guardadoNoServidor: ['nome', 'e-mail', 'nível de acesso', 'área de origem', 'situação da conta', 'quem aprovou',
         'senha (só cifrada, irreversível)', 'segredo do autenticador (só no servidor)', 'códigos de recuperação do autenticador (só cifrados)', 'sessões abertas (rede/IP parcial e horário, por até 12 h)',

@@ -270,7 +270,7 @@ async function notesOp(identity, op, args = {}) {
     const legacy = nid === 'legacy';
     const r = legacy
       ? await _snPost('/note', { key, id: identity, op: op === 'del' ? 'meta' : 'add', text: args.text, by: user })
-      : await _snPost('/note', { key, id: identity, op, nid, text: args.text, by: user });
+      : await _snPost('/note', { key, id: identity, op, nid, text: args.text, by: user, ...(args.lote ? { lote: args.lote } : {}), ...(args.semAviso ? { semAviso: true } : {}) });   /* v251: nota em lote avisa o gestor uma vez só */
     if (r.status === 403) { try { localStorage.removeItem('sir_push_key'); } catch (e) { window._sirIgnora?.(e, 'shared-notes:200'); } _snKeyAsked = false; _snAskKey(); return; }
     if (r.status === 409 && r.body && r.body.error === 'autor') {     /* servidor recusou: nota de outra pessoa */
       if (typeof showActionToast === 'function') showActionToast('Esta nota é de outra pessoa: só o autor pode mudar', 'error');

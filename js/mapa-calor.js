@@ -154,6 +154,27 @@ function abrirEnderecoEvento(btn) {
   ov.classList.add('active');
   setTimeout(() => ov.querySelector('#mpe-q').focus(), 60);
 }
+/* v253 — Mesma localização para todos os tickets de um evento (botão "Local p/ todos").
+   alvos: [{ id, tk, item }]. Usa a janela de sempre; ao salvar grava em cada ticket. */
+function mapaEventoLote(alvos, nome) {
+  const ref = alvos.find(a => _mp.itens[a.id]) || alvos[0], salvo = _mp.itens[ref.id];
+  _mpAtual = { id: ref.id, tk: ref.tk, item: ref.item, lote: alvos, escolhido: salvo ? { lat: salvo.lat, lon: salvo.lon, achado: salvo.achado } : null };
+  const ov = _mpJanela();
+  ov.querySelector('.mpe-avul').hidden = true;
+  ov.querySelector('.mpe-tit').textContent = `${nome} · ${alvos.length} ticket${alvos.length === 1 ? '' : 's'}`;
+  ov.querySelector('.mpe-sub').textContent = 'A localização vale para todos: ' + alvos.map(a => a.item.ticket).filter(Boolean).slice(0, 6).join(', ') + (alvos.length > 6 ? '…' : '');
+  ov.querySelector('#mpe-q').value = salvo ? salvo.end : '';
+  ov.querySelector('#mpe-cidade').value = '';
+  ov.querySelector('#mpe-uf').value = 'RJ';
+  _mpCidadeUF();
+  ov.querySelector('#mpe-classe').value = (salvo && salvo.classe) || '';
+  ov.querySelector('.mpe-res').innerHTML = salvo ? '' : '<div class="mpe-dica">Digite o endereço do evento (ou o CEP) e toque em Buscar. Ele será gravado em todos os tickets do evento.</div>';
+  ov.querySelector('.mpe-del').hidden = true;
+  ov.querySelector('.mpe-quem').textContent = salvo ? `Endereço atual de ${ref.item.ticket}, salvo em ${_mpDataTxt(salvo.at)}${salvo.by ? ' por ' + salvo.by : ''}` : '';
+  _mpMostrarEscolha();
+  ov.classList.add('active');
+  setTimeout(() => ov.querySelector('#mpe-q').focus(), 60);
+}
 /* v178 — Evento avulso: inserido direto no mapa, sem ticket. Mesma janela e mesmas funções
    (busca de endereço, cidade, classificação, prévia, remover); pede descrição e CF opcional. */
 function mapaNovoEvento(idExistente) {
@@ -358,6 +379,22 @@ async function _mpSalvarAtual() {
     return;
   }
   btn.disabled = true; btn.textContent = 'Salvando…';
+  if (a.lote) {   /* v250: mesmo endereço em todos os tickets do evento */
+    const base = { end: ov.querySelector('#mpe-q').value.trim(), achado: a.escolhido.achado || '',
+                   lat: a.escolhido.lat, lon: a.escolhido.lon, classe: ov.querySelector('#mpe-classe').value || '' };
+    let ok = 0;
+    for (const t of a.lote) {
+      try {
+        await _mpSalvar(t.id, { ...base, ticket: t.item.ticket, desig: t.item.designacao || '', cf: t.item.cfOrigem || '',
+          dt: (typeof parseAbertura === 'function' && parseAbertura(t.item.abertura || '')) || (_mp.itens[t.id] && _mp.itens[t.id].dt) || Date.now() });
+        ok++;
+      } catch (e) { window._sirIgnora?.(e, 'mapa-calor:lote'); }
+    }
+    btn.textContent = 'Salvar no mapa'; btn.disabled = false;
+    if (ok) { fecharEnderecoEvento(); mapaFocar(a.lote[0].id); }
+    if (typeof showActionToast === 'function') showActionToast(ok === a.lote.length ? `Localização inserida em ${ok} ticket${ok === 1 ? '' : 's'}` : `Salvo em ${ok} de ${a.lote.length} tickets`, ok === a.lote.length ? 'success' : 'error');
+    return;
+  }
   try {
     await _mpSalvar(a.id, {
       ticket: a.item.ticket, desig: a.item.designacao || '', cf: a.item.cfOrigem || '',
