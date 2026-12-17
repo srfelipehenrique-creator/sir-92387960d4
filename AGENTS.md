@@ -24,6 +24,9 @@
    sempre com o mesmo número.
 7. As duas versões estão no mesmo endereço de site, então compartilham as preferências salvas no aparelho
    (localStorage) e a chave de acesso. Mudanças no formato de dados salvos precisam continuar lendo o formato antigo.
+7. **Pacote (desde a v255):** o `index.html` carrega `css/pacote.css` e `js/pacote.js`, gerados pelo `scripts/gerar.mjs`
+   juntando os arquivos listados em `scripts/pacote.json` (na mesma ordem). Edite os arquivos de origem, nunca o pacote.
+   Arquivo novo do painel: incluir em `scripts/pacote.json` (não no `index.html`). Sem rodar o `gerar.mjs`, a mudança não aparece.
 
 ## Outras regras do usuário
 - Não publicar na principal sem o pedido "publique na principal" (ou "publique").

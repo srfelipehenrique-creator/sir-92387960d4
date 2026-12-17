@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Gera a principal (raiz) e a backup/ a partir da pasta src/ (fonte única).
 // Uso: node scripts/gerar.mjs   → atualiza raiz e backup/ e confere se ficaram iguais à src/.
-import { cpSync, readdirSync, rmSync, existsSync, mkdirSync } from 'node:fs';
+import { cpSync, readdirSync, rmSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -14,6 +14,24 @@ const SAIDAS = [RAIZ, join(RAIZ, 'backup')];
 const SO_RAIZ = new Set(['.git', '.github', '.claude', '.nojekyll', '.gitignore', 'AGENTS.md', 'CLAUDE.md',
   'docs', 'worker', 'scripts', 'src', 'backup']);
 const soRaiz = nome => SO_RAIZ.has(nome) || (nome.startsWith('.') && !itens.includes(nome));
+
+// v255: junta os estilos e os scripts do painel em 2 arquivos (css/pacote.css e js/pacote.js).
+// Abrir o painel pedia ~100 arquivos ao GitHub Pages; com o cache do servidor vencido (10 min),
+// cada um ia até a origem e a primeira abertura levava vários segundos. A lista fica em scripts/pacote.json.
+// Os arquivos separados continuam em src/ para editar; o pacote é refeito a cada geração.
+{
+  const lista = JSON.parse(readFileSync(join(RAIZ, 'scripts', 'pacote.json'), 'utf8'));
+  const juntar = (arqs, coment) => arqs.map(a => {
+    const p = join(FONTE, a);
+    if (!existsSync(p)) throw new Error('pacote: arquivo não existe: ' + a);
+    return coment(a) + '\n' + readFileSync(p, 'utf8').replace(/\s*$/, '\n');
+  }).join('');
+  const aviso = '/* GERADO por scripts/gerar.mjs — não edite aqui; edite os arquivos de origem listados em scripts/pacote.json */\n';
+  writeFileSync(join(FONTE, 'css', 'pacote.css'), aviso + juntar(lista.css, a => `/* ── ${a} ── */`));
+  writeFileSync(join(FONTE, 'js', 'pacote.js'), aviso + juntar(lista.js, a => `;/* ── ${a} ── */`));
+  execFileSync(process.execPath, ['--check', join(FONTE, 'js', 'pacote.js')], { stdio: 'pipe' });
+  console.log(`✓ pacote: ${lista.css.length} estilos → css/pacote.css · ${lista.js.length} scripts → js/pacote.js`);
+}
 const itens = readdirSync(FONTE);
 
 for (const destino of SAIDAS) {

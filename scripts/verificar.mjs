@@ -83,7 +83,7 @@ for (const h of htmls) {
     erro(`${h}: sem política de segurança (CSP)`);
   inline += (s.match(/\son[a-z]+\s*=\s*"/g) || []).length;
 }
-for (const f of jss) inline += (ler(f).match(/\son[a-z]+\s*=\s*\\?["']/g) || []).length;
+for (const f of jss.filter(f => !/pacote\.js$/.test(f))) inline += (ler(f).match(/\son[a-z]+\s*=\s*\\?["']/g) || []).length;
 if (inline > TETO_INLINE) erro(`Handlers inline (onclick=...) aumentaram: ${inline} > ${TETO_INLINE}. Use addEventListener / data-acao.`);
 else aviso(`Handlers inline restantes: ${inline} (teto ${TETO_INLINE}) — meta: 0 para tirar 'unsafe-inline' da CSP`);
 
@@ -97,13 +97,13 @@ const SEGREDOS = [
   [/\bxox[bpa]-[A-Za-z0-9-]{10,}/, 'token do Slack'],
   [/(senha|password|secret|api_?key|token)\s*[:=]\s*['"][A-Za-z0-9+/=_-]{16,}['"]/i, 'senha/segredo em texto'],
 ];
-for (const f of jss.concat(htmls)) {
+for (const f of jss.filter(f => !/pacote\.js$/.test(f)).concat(htmls)) {   /* v255: pacote.js repete os arquivos de origem */
   const s = ler(f);
   for (const [rx, nome] of SEGREDOS) if (rx.test(s)) erro(`${f}: possível ${nome} no código`);
 }
 
 /* 6. Erro esquecido de depuração */
-for (const f of jss) {
+for (const f of jss.filter(f => !/pacote\.js$/.test(f))) {
   const s = ler(f);
   if (/\bdebugger\s*;/.test(s)) erro(`${f}: 'debugger;' esquecido`);
   if (/catch\s*(\(\s*\w*\s*\))?\s*\{\s*\}/.test(s) && !/worker\.js$/.test(f) && f !== 'sw.js') aviso(`${f}: catch vazio — use window._sirIgnora?.(e, 'onde')`);
