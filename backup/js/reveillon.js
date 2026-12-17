@@ -161,8 +161,8 @@
   }
 
   function createBurst(x, y) {
-    if (particles.length > 420) return;
-    const count = 65;
+    if (particles.length > 260) return;
+    const count = 48;
     const mainColor = FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)];
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -173,11 +173,12 @@
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
         alpha: 1,
-        decay: Math.random() * 0.015 + 0.008,
+        decay: Math.random() * 0.018 + 0.010,
         gravity: 0.06,
-        size: Math.random() * 2.5 + 1.2
+        size: Math.random() * 2.2 + 1.1
       });
     }
+    ligarCanvas();
   }
 
   function launchFireworksBurst(n = 3) {
@@ -211,8 +212,12 @@
   }
 
   function animarFogos() {
+    if (!cv || !ctx || particles.length === 0) {
+      raf = 0;
+      if (cv) { if (ctx) ctx.clearRect(0, 0, cv.width, cv.height); cv.hidden = true; }
+      return;
+    }
     raf = requestAnimationFrame(animarFogos);
-    if (!cv || !ctx) return;
     ctx.clearRect(0, 0, cv.width, cv.height);
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -223,20 +228,22 @@
       p.y += p.vy;
       p.alpha -= p.decay;
       if (p.alpha <= 0) { particles.splice(i, 1); continue; }
-      ctx.save();
-      ctx.globalAlpha = Math.max(p.alpha, 0);
+      const a = Math.max(p.alpha, 0);
       ctx.fillStyle = p.color;
-      ctx.shadowBlur = 10;
-      ctx.shadowColor = p.color;
+      ctx.globalAlpha = a * 0.24;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = a;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
   }
 
   function ligarCanvas() {
-    if (raf || menosMov.matches || document.hidden || document.body.classList.contains('high-contrast')) return;
+    if (particles.length === 0 || raf || menosMov.matches || document.hidden || document.body.classList.contains('high-contrast')) return;
     if (!cv) {
       cv = document.createElement('canvas');
       cv.id = 'reveillon-fx';

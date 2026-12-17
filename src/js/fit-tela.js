@@ -33,19 +33,26 @@
     const fit = !!(MQ && MQ.matches) && body.classList.contains('layout-v2') && !hasExpanded();
     applying = true;
     body.classList.toggle('fit-tela', fit);
-    col.style.zoom = '';
-    if (fit) {
-      /* espaço livre = do topo do painel até a margem de baixo da página
-         (essa margem já reserva o rodapé fixo) */
-      const r = col.getBoundingClientRect();
-      const shell = document.querySelector('.page-shell');
-      const padB = shell ? parseFloat(getComputedStyle(shell).paddingBottom) || 0 : 0;
-      const avail = window.innerHeight - (r.top + window.scrollY) - padB - 2;
-      if (r.height > avail && avail > 0) col.style.zoom = Math.max(MIN_ZOOM, avail / r.height).toFixed(3);
+    if (!fit) {
+      if (col.style.zoom) col.style.zoom = '';
+      applying = false;
+      return;
     }
+    const prevZoom = parseFloat(col.style.zoom) || 1;
+    const r = col.getBoundingClientRect();
+    const natH = prevZoom !== 1 ? (r.height / prevZoom) : r.height;
+    const shell = document.querySelector('.page-shell');
+    const padB = shell ? parseFloat(getComputedStyle(shell).paddingBottom) || 0 : 0;
+    const avail = window.innerHeight - (r.top + window.scrollY) - padB - 2;
+    const next = (natH > avail && avail > 0) ? Math.max(MIN_ZOOM, avail / natH).toFixed(3) : '';
+    if (col.style.zoom !== next) col.style.zoom = next;
     applying = false;
   }
-  function schedule() { if (!applying && !raf) raf = requestAnimationFrame(apply); }
+  let _fitT = 0;
+  function schedule() {
+    if (applying || _fitT) return;
+    _fitT = setTimeout(() => { _fitT = 0; if (!raf) raf = requestAnimationFrame(apply); }, 80);
+  }
   window.sirFitTela = schedule;
 
   function start() {

@@ -5731,7 +5731,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v259';
+const SIR_APP_VERSION = 'v260';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -6467,18 +6467,30 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
   /* ── 2. Número que mudou ── */
   const NUM = '.animate-num, .v2-cell-val, .v2-region-count';
   const num = t => { const n = parseInt(String(t).replace(/\D+/g, ''), 10); return isNaN(n) ? null : n; };
-  function marca(el, sobe) {
-    const alvo = el.closest('.v2-cell, .v2-kpi-btn, button') || el;
-    el.classList.remove('sir-tick-up', 'sir-tick-down');
-    alvo.classList.remove('sir-glow-up', 'sir-glow-down');
-    void el.offsetWidth;   /* reinicia a animação se mudar de novo */
-    el.classList.add(sobe ? 'sir-tick-up' : 'sir-tick-down');
-    alvo.classList.add(sobe ? 'sir-glow-up' : 'sir-glow-down');
-    clearTimeout(alvo._sirT);
-    alvo._sirT = setTimeout(() => {
+  let _pendingMarks = [], _markRaf = 0;
+  function flushMarks() {
+    _markRaf = 0;
+    const items = _pendingMarks;
+    _pendingMarks = [];
+    for (const { el, alvo, sobe } of items) {
       el.classList.remove('sir-tick-up', 'sir-tick-down');
       alvo.classList.remove('sir-glow-up', 'sir-glow-down');
-    }, 1300);
+    }
+    if (items.length) void items[0].el.offsetWidth;
+    for (const { el, alvo, sobe } of items) {
+      el.classList.add(sobe ? 'sir-tick-up' : 'sir-tick-down');
+      alvo.classList.add(sobe ? 'sir-glow-up' : 'sir-glow-down');
+      clearTimeout(alvo._sirT);
+      alvo._sirT = setTimeout(() => {
+        el.classList.remove('sir-tick-up', 'sir-tick-down');
+        alvo.classList.remove('sir-glow-up', 'sir-glow-down');
+      }, 1300);
+    }
+  }
+  function marca(el, sobe) {
+    const alvo = el.closest('.v2-cell, .v2-kpi-btn, button') || el;
+    _pendingMarks.push({ el, alvo, sobe });
+    if (!_markRaf) _markRaf = requestAnimationFrame(flushMarks);
   }
   let pronto = false;   /* ignora a contagem inicial (0 → valor) da primeira carga */
   const obs = new MutationObserver(lista => {
@@ -14256,8 +14268,9 @@ async function _usAcao(e) {
   if (document.body) obsBody(); else document.addEventListener('DOMContentLoaded', obsBody);
   document.addEventListener('visibilitychange', () => { if (document.hidden) desligarNeve(); else sincronizar(); });
   if (menosMov.addEventListener) menosMov.addEventListener('change', () => { desligarNeve(); sincronizar(); });
-  /* o destaque é redesenhado a cada atualização: recoloca o fio de luzes se sumir */
-  setInterval(() => { if (ativo() && !document.hidden) luzes(); }, 4000);
+  /* o destaque é redesenhado a cada atualização: recoloca o fio de luzes quando dados chegam */
+  addEventListener('sir:data-ready', () => { if (ativo() && !document.hidden) luzes(); });
+  setInterval(() => { if (ativo() && !document.hidden) luzes(); }, 15000);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sincronizar); else sincronizar();
   addEventListener('load', sincronizar);
 })();
@@ -14425,8 +14438,8 @@ async function _usAcao(e) {
   }
 
   function createBurst(x, y) {
-    if (particles.length > 420) return;
-    const count = 65;
+    if (particles.length > 260) return;
+    const count = 48;
     const mainColor = FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)];
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -14437,11 +14450,12 @@ async function _usAcao(e) {
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
         alpha: 1,
-        decay: Math.random() * 0.015 + 0.008,
+        decay: Math.random() * 0.018 + 0.010,
         gravity: 0.06,
-        size: Math.random() * 2.5 + 1.2
+        size: Math.random() * 2.2 + 1.1
       });
     }
+    ligarCanvas();
   }
 
   function launchFireworksBurst(n = 3) {
@@ -14475,8 +14489,12 @@ async function _usAcao(e) {
   }
 
   function animarFogos() {
+    if (!cv || !ctx || particles.length === 0) {
+      raf = 0;
+      if (cv) { if (ctx) ctx.clearRect(0, 0, cv.width, cv.height); cv.hidden = true; }
+      return;
+    }
     raf = requestAnimationFrame(animarFogos);
-    if (!cv || !ctx) return;
     ctx.clearRect(0, 0, cv.width, cv.height);
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -14487,20 +14505,22 @@ async function _usAcao(e) {
       p.y += p.vy;
       p.alpha -= p.decay;
       if (p.alpha <= 0) { particles.splice(i, 1); continue; }
-      ctx.save();
-      ctx.globalAlpha = Math.max(p.alpha, 0);
+      const a = Math.max(p.alpha, 0);
       ctx.fillStyle = p.color;
-      ctx.shadowBlur = 10;
-      ctx.shadowColor = p.color;
+      ctx.globalAlpha = a * 0.24;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = a;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
   }
 
   function ligarCanvas() {
-    if (raf || menosMov.matches || document.hidden || document.body.classList.contains('high-contrast')) return;
+    if (particles.length === 0 || raf || menosMov.matches || document.hidden || document.body.classList.contains('high-contrast')) return;
     if (!cv) {
       cv = document.createElement('canvas');
       cv.id = 'reveillon-fx';
@@ -16951,19 +16971,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const fit = !!(MQ && MQ.matches) && body.classList.contains('layout-v2') && !hasExpanded();
     applying = true;
     body.classList.toggle('fit-tela', fit);
-    col.style.zoom = '';
-    if (fit) {
-      /* espaço livre = do topo do painel até a margem de baixo da página
-         (essa margem já reserva o rodapé fixo) */
-      const r = col.getBoundingClientRect();
-      const shell = document.querySelector('.page-shell');
-      const padB = shell ? parseFloat(getComputedStyle(shell).paddingBottom) || 0 : 0;
-      const avail = window.innerHeight - (r.top + window.scrollY) - padB - 2;
-      if (r.height > avail && avail > 0) col.style.zoom = Math.max(MIN_ZOOM, avail / r.height).toFixed(3);
+    if (!fit) {
+      if (col.style.zoom) col.style.zoom = '';
+      applying = false;
+      return;
     }
+    const prevZoom = parseFloat(col.style.zoom) || 1;
+    const r = col.getBoundingClientRect();
+    const natH = prevZoom !== 1 ? (r.height / prevZoom) : r.height;
+    const shell = document.querySelector('.page-shell');
+    const padB = shell ? parseFloat(getComputedStyle(shell).paddingBottom) || 0 : 0;
+    const avail = window.innerHeight - (r.top + window.scrollY) - padB - 2;
+    const next = (natH > avail && avail > 0) ? Math.max(MIN_ZOOM, avail / natH).toFixed(3) : '';
+    if (col.style.zoom !== next) col.style.zoom = next;
     applying = false;
   }
-  function schedule() { if (!applying && !raf) raf = requestAnimationFrame(apply); }
+  let _fitT = 0;
+  function schedule() {
+    if (applying || _fitT) return;
+    _fitT = setTimeout(() => { _fitT = 0; if (!raf) raf = requestAnimationFrame(apply); }, 80);
+  }
   window.sirFitTela = schedule;
 
   function start() {
@@ -18014,7 +18041,20 @@ document.addEventListener('DOMContentLoaded', () => {
   loadAll(getUserSavedAreas());
 
   if (typeof lucide !== 'undefined') {
-    const _runIcons = () => { try { lucide.createIcons(); } catch (e) { window._sirIgnora?.(e, 'app:lucide'); } };
+    const _runIcons = () => {
+      try {
+        const vis = document.querySelectorAll('header [data-lucide], .page-footer [data-lucide], .app-menu-btn [data-lucide]');
+        if (vis.length) lucide.createIcons({ nodes: Array.from(vis) });
+        const rest = () => {
+          try {
+            const rem = document.querySelectorAll('[data-lucide]');
+            if (rem.length) lucide.createIcons({ nodes: Array.from(rem) });
+          } catch (e) { window._sirIgnora?.(e, 'app:lucide-idle'); }
+        };
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(rest, { timeout: 1200 });
+        else setTimeout(rest, 500);
+      } catch (e) { window._sirIgnora?.(e, 'app:lucide'); }
+    };
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(_runIcons);
     else _runIcons();
   }
