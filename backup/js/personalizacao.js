@@ -45,7 +45,7 @@ const TOOL_GROUPS = {
 
 const THEMES = [
   { id: 'natal',     label: 'Natal',            color: '#D7263D', bg: '#0F211A', dark: true  },
-  { id: 'reveillon', label: 'Virada 2026→2027', color: '#F5D061', bg: '#0E1324', dark: true  },
+  { id: 'reveillon', label: 'Virada 2026→2027', color: '#9A7B2C', bg: '#F4F2EC', dark: false },
   { id: 'dark',      label: 'Escuro',           color: '#E50914', bg: '#141414', dark: true  },
   { id: 'light',     label: 'Claro suave',      color: '#B8252E', bg: '#ECE8E1', dark: false },
 ];
