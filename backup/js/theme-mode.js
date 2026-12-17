@@ -57,7 +57,7 @@
 
   function apply() {
     var pref = getPref();
-    var mode = (pref === 'light' || pref === 'reveillon') ? 'light' : 'dark';
+    var mode = pref === 'light' ? 'light' : 'dark';
     var root = document.documentElement;
     root.setAttribute('data-mode', mode);
     root.setAttribute('data-mode-pref', pref);
@@ -66,7 +66,7 @@
     else root.removeAttribute('data-skin');
     root.style.colorScheme = mode;
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', pref === 'reveillon' ? '#F4F2EC' : pref === 'natal' ? '#08140F' : mode === 'light' ? '#ECE8E1' : '#141414');
+    if (meta) meta.setAttribute('content', pref === 'reveillon' ? '#09090b' : pref === 'natal' ? '#08140F' : mode === 'light' ? '#ECE8E1' : '#141414');
     updateButton();
   }
 
