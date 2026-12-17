@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '255';
+const CACHE_NAME = CACHE_PREFIX + '256';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
@@ -48,15 +48,25 @@ const SHELL_ASSETS = [
 
 /* Fica na raiz da pasta para controlar index.html e pages/ */
 
+/* Desembrulha respostas redirecionadas (ex.: 308 clean-URL do Cloudflare Pages):
+   Chrome recusa com ERR_FAILED quando um SW devolve resp.redirected === true para navegação. */
+function _cleanResp(resp) {
+  if (!resp || !resp.redirected) return resp;
+  return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: new Headers(resp.headers) });
+}
+
 /* Install — pré-carrega em lotes de 8 para não congestionar a abertura inicial do painel */
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     const LOTE = 8;
     for (let i = 0; i < SHELL_ASSETS.length; i += LOTE) {
-      await Promise.all(SHELL_ASSETS.slice(i, i + LOTE).map(u =>
-        cache.add(new Request(u, { cache: 'reload' })).catch(() => { })
-      ));
+      await Promise.all(SHELL_ASSETS.slice(i, i + LOTE).map(async u => {
+        try {
+          const r = await fetch(new Request(u, { cache: 'reload' }));
+          if (r && r.ok) await cache.put(u, _cleanResp(r));
+        } catch (err) { /* ativo individual falhou; busca na rede quando abrir */ }
+      }));
     }
     await self.skipWaiting();
   })());
@@ -111,10 +121,13 @@ self.addEventListener('fetch', e => {
      então abre na hora, sem esperar a rede. Versão nova = sw.js novo = cache novo + recarga (app.js). */
   if (sameOrigin && (req.mode === 'navigate' || /\.html?$/.test(path) || path.endsWith('/'))) {
     e.respondWith(
-      caches.match(req, { ignoreSearch: true }).then(cached => cached || fetch(req, { cache: 'no-cache' }).then(resp => {
-        if (resp && resp.ok) { const clone = resp.clone(); caches.open(CACHE_NAME).then(c => c.put(req, clone)); }
-        return resp;
-      }).catch(() => (req.mode === 'navigate' ? caches.match('index.html') : null).then(r => r || Response.error())))
+      caches.match(req, { ignoreSearch: true })
+        .then(cached => cached ? _cleanResp(cached) : fetch(req, { cache: 'no-cache' }).then(resp => {
+          const clean = _cleanResp(resp);
+          if (clean && clean.ok) { const clone = clean.clone(); caches.open(CACHE_NAME).then(c => c.put(req, clone)); }
+          return clean;
+        }))
+        .catch(() => (req.mode === 'navigate' ? caches.match('index.html') : Promise.resolve(null)).then(r => (r ? _cleanResp(r) : Response.error())))
     );
     return;
   }
