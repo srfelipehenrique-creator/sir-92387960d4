@@ -26,7 +26,8 @@
   "css/campo.css",
   "css/reconnect-video.css",
   "css/telas.css",
-  "css/tema-natal.css"
+  "css/tema-natal.css",
+  "css/tema-reveillon.css"
  ],
  "js": [
   "js/acoes-index.js",
@@ -90,6 +91,7 @@
   "js/minha-conta.js",
   "js/usuarios.js",
   "js/natal.js",
+  "js/reveillon.js",
   "js/presenca.js",
   "js/lista-abas.js",
   "js/tickets-ui.js",

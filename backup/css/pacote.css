@@ -9335,3 +9335,229 @@ html[data-skin="natal"] .nf-tk-viewport { --natal-ini: 1400px; }
 }
 html[data-skin="natal"] body.high-contrast .natal-luzes,
 html[data-skin="natal"] body.high-contrast #natal-neve { display: none !important; }
+/* ── css/tema-reveillon.css ── */
+/* ══════════════════════════════════════════════════════════════
+   v257 — Tema "Virada 2026→2027" (Exclusivo do Desenvolvedor)
+   Noite de Gala Obsidian + Índigo Galáctico + Champanhe Dourado + Platina.
+   Ativo quando <html data-skin="reveillon"> (js/theme-mode.js).
+   Extras: fogos suaves & pó dourado (js/reveillon.js), cintilação
+   champanhe e selo animado de transição 2026 → 2027 no destaque.
+   ══════════════════════════════════════════════════════════════ */
+
+html[data-skin="reveillon"],
+html.rec-netflix[data-skin="reveillon"]:not([data-mode="light"]) {
+  --rev-gold:      #F5D061;
+  --rev-gold-2:    #FFEAA7;
+  --rev-platinum:  #E2E8F0;
+  --rev-indigo:    #6366F1;
+  --rev-cyan:      #38BDF8;
+
+  --nf-red:        #4F46E5;
+  --nf-red-hover:  #6366F1;
+  --nf-red-soft:   rgba(99, 102, 241, 0.20);
+  --nf-red-glow:   rgba(99, 102, 241, 0.38);
+  --nf-green:      #34D399;
+
+  --bg-dark:       #070913;
+  --bg-panel:      #0E1324;
+  --bg-panel-2:    #141B33;
+  --bg-panel-3:    #05070F;
+  --bg-elevated:   #1A2342;
+  --bg-float:      #12182E;
+  --bg-hover:      rgba(245, 208, 97, 0.10);
+
+  --text-main:     #F8FAFC;
+  --text-soft:     #E2E8F0;
+  --text-muted:    #94A3B8;
+  --text-dim:      rgba(226, 232, 240, 0.48);
+
+  --line:          rgba(245, 208, 97, 0.14);
+  --line-strong:   rgba(245, 208, 97, 0.28);
+
+  --accent:        #4F46E5;
+  --accent-soft:   rgba(99, 102, 241, 0.20);
+  --accent-glow:   rgba(99, 102, 241, 0.38);
+
+  --v2-ok:         #34D399;
+  --v2-ok-bg:      rgba(52, 211, 153, 0.14);
+  --v2-warn:       #FBBF24;
+  --v2-warn-bg:    rgba(251, 191, 36, 0.16);
+  --v2-crit:       #FB7185;
+  --v2-crit-bg:    rgba(251, 113, 133, 0.20);
+
+  --hud:           #4F46E5;
+  --hud-line:      rgba(245, 208, 97, 0.16);
+
+  --sk-card:       #0E1324;
+  --sk-card-line:  rgba(245, 208, 97, 0.15);
+  --sk-inner:      #141B33;
+  --sk-inner-line: rgba(226, 232, 240, 0.10);
+  --sk-header:     rgba(5, 7, 15, 0.94);
+  --sk-zero-bg:    #10162B;
+}
+
+/* Céu de Ano Novo: aurora índigo + brilho champanhe + estrelas */
+html[data-skin="reveillon"] body,
+html.rec-netflix[data-skin="reveillon"]:not([data-mode="light"]) body {
+  background-color: #070913 !important;
+  background-image:
+    radial-gradient(1.2px 1.2px at 10% 16%, rgba(255, 234, 167, .70) 50%, transparent 51%),
+    radial-gradient(1px 1px at 28% 8%,  rgba(255, 255, 255, .48) 50%, transparent 51%),
+    radial-gradient(1.4px 1.4px at 54% 12%, rgba(245, 208, 97, .65) 50%, transparent 51%),
+    radial-gradient(1px 1px at 74% 7%,  rgba(226, 232, 240, .55) 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 90% 19%, rgba(56, 189, 248, .55) 50%, transparent 51%),
+    radial-gradient(ellipse 75% 42% at 14% -6%, rgba(99, 102, 241, 0.24) 0%, transparent 62%),
+    radial-gradient(ellipse 68% 40% at 88% 0%, rgba(245, 208, 97, 0.15) 0%, transparent 60%),
+    linear-gradient(180deg, #090D1C 0%, #070913 48%, #04060D 100%) !important;
+  background-attachment: fixed !important;
+}
+
+html[data-skin="reveillon"] header,
+html[data-skin="reveillon"] .app-bar {
+  border-bottom-color: rgba(245, 208, 97, 0.24) !important;
+}
+
+/* ── Destaque (Hero) ── */
+html.rec-netflix[data-skin="reveillon"] body.layout-v2 .nf-hero {
+  background:
+    radial-gradient(ellipse 62% 120% at 94% 0%, rgba(245, 208, 97, 0.22) 0%, rgba(245, 208, 97, 0.05) 50%, transparent 74%),
+    radial-gradient(ellipse 52% 95% at 0% 100%, rgba(99, 102, 241, 0.26) 0%, transparent 70%),
+    linear-gradient(125deg, #131A33 0%, #0E1324 55%, #090D1B 100%);
+  border: 1px solid rgba(245, 208, 97, 0.30);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 234, 167, 0.14);
+  padding-top: 20px;
+}
+html.rec-netflix[data-skin="reveillon"] body.layout-v2 .nf-hero.nf-hero-crit {
+  border-color: rgba(251, 113, 133, 0.55);
+}
+html.rec-netflix[data-skin="reveillon"] .nf-hero::before {
+  width: 5px;
+  background: linear-gradient(180deg, #F5D061 0%, #FFEAA7 45%, #38BDF8 75%, #6366F1 100%);
+}
+html.rec-netflix[data-skin="reveillon"] .nf-n-mark {
+  background: linear-gradient(155deg, #F5D061, #B7791F);
+  color: #070913;
+  box-shadow: 0 0 0 1px rgba(255, 234, 167, 0.65);
+}
+html.rec-netflix[data-skin="reveillon"] .nf-top-hd b,
+html.rec-netflix[data-skin="reveillon"] .nf-top-rank { color: var(--rev-gold); }
+html.rec-netflix[data-skin="reveillon"] .nf-hero-top {
+  background: rgba(5, 7, 15, 0.52);
+  border-color: rgba(245, 208, 97, 0.18);
+}
+html.rec-netflix[data-skin="reveillon"] .nf-top-item { background: rgba(248, 250, 252, 0.04); }
+html.rec-netflix[data-skin="reveillon"] .nf-top-item:hover {
+  background: rgba(245, 208, 97, 0.10);
+  border-color: rgba(245, 208, 97, 0.34);
+}
+html.rec-netflix[data-skin="reveillon"] .nf-btn-play {
+  background: linear-gradient(135deg, #F5D061, #FFEAA7);
+  color: #070913;
+}
+html.rec-netflix[data-skin="reveillon"] .nf-btn-play:hover {
+  background: #FFF3C4;
+}
+html.rec-netflix[data-skin="reveillon"] .nf-btn-info {
+  background: rgba(99, 102, 241, 0.34);
+  color: #F8FAFC;
+  border: 1px solid rgba(165, 180, 252, 0.35);
+}
+html.rec-netflix[data-skin="reveillon"] .nf-btn-info:hover {
+  background: rgba(99, 102, 241, 0.52);
+}
+html.rec-netflix[data-skin="reveillon"] .nf-chip {
+  background: rgba(248, 250, 252, 0.05);
+  border-color: rgba(245, 208, 97, 0.24);
+}
+html.rec-netflix[data-skin="reveillon"] .nf-chip:hover {
+  background: rgba(245, 208, 97, 0.12);
+}
+
+/* Selo de transição 2026 → 2027 (injetado por js/reveillon.js no hero) */
+.rev-badge-2027 { display: none; }
+html[data-skin="reveillon"] .rev-badge-2027 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(245, 208, 97, 0.14), rgba(99, 102, 241, 0.18));
+  border: 1px solid rgba(245, 208, 97, 0.38);
+  font-size: 12px;
+  font-weight: 800;
+  color: #FFEAA7;
+  letter-spacing: 0.03em;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+.rev-year-old { opacity: 0.65; text-decoration: line-through; text-decoration-color: rgba(245, 208, 97, 0.6); }
+.rev-year-arrow { color: #38BDF8; font-weight: 900; }
+.rev-year-new {
+  background: linear-gradient(90deg, #FFEAA7, #F5D061, #E2E8F0, #FFEAA7);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: revShimmer 4s linear infinite;
+}
+.rev-countdown {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  color: #CBD5E1;
+  padding-left: 8px;
+  border-left: 1px solid rgba(245, 208, 97, 0.28);
+}
+@keyframes revShimmer { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+
+/* Fio de luzes champanhe & diamante no topo do hero */
+.rev-luzes { display: none; }
+html[data-skin="reveillon"] .rev-luzes {
+  display: flex; justify-content: space-around; align-items: flex-start;
+  position: absolute; left: 10px; right: 10px; top: 0; height: 14px;
+  pointer-events: none; z-index: 1;
+}
+html[data-skin="reveillon"] .rev-luzes::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 8px;
+  border-bottom: 1px solid rgba(245, 208, 97, 0.24); border-radius: 50%;
+}
+html[data-skin="reveillon"] .rev-luzes i {
+  width: 6px; height: 6px; border-radius: 50%; margin-top: 3px;
+  background: var(--c); color: var(--c);
+  box-shadow: 0 0 8px currentColor;
+  animation: revTwinkle 2.6s ease-in-out var(--d) infinite;
+}
+@keyframes revTwinkle {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+/* Cards com filete sutil ouro-platina */
+html[data-skin="reveillon"] .v2-tile,
+html[data-skin="reveillon"] .v2-total-card {
+  border-color: rgba(245, 208, 97, 0.16);
+}
+html[data-skin="reveillon"] .v2-tile:hover {
+  border-color: rgba(245, 208, 97, 0.42);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(245, 208, 97, 0.14);
+}
+
+#reveillon-fx {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+html:not([data-skin="reveillon"]) #reveillon-fx { display: none; }
+body.high-contrast #reveillon-fx,
+body.high-contrast .rev-luzes,
+body.high-contrast .rev-badge-2027 { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  #reveillon-fx { display: none !important; }
+  .rev-year-new,
+  html[data-skin="reveillon"] .rev-luzes i { animation: none !important; }
+}
