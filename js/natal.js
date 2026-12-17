@@ -90,8 +90,9 @@
   if (document.body) obsBody(); else document.addEventListener('DOMContentLoaded', obsBody);
   document.addEventListener('visibilitychange', () => { if (document.hidden) desligarNeve(); else sincronizar(); });
   if (menosMov.addEventListener) menosMov.addEventListener('change', () => { desligarNeve(); sincronizar(); });
-  /* o destaque é redesenhado a cada atualização: recoloca o fio de luzes se sumir */
-  setInterval(() => { if (ativo() && !document.hidden) luzes(); }, 4000);
+  /* o destaque é redesenhado a cada atualização: recoloca o fio de luzes quando dados chegam */
+  addEventListener('sir:data-ready', () => { if (ativo() && !document.hidden) luzes(); });
+  setInterval(() => { if (ativo() && !document.hidden) luzes(); }, 15000);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sincronizar); else sincronizar();
   addEventListener('load', sincronizar);
 })();

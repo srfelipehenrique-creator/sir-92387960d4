@@ -10,8 +10,8 @@
   var KEY = 'sir_mode';
   var NATAL_DE = new Date(2026, 11, 24, 0, 1, 0);   /* v165: Natal só a partir de 24/12/2026 00:01 (hora do aparelho) */
   var KEY_AUTO = 'sir_natal_auto';                  /* ano em que o Natal já virou tema padrão */
-  var LABEL = { dark: 'Escuro', light: 'Claro suave', natal: 'Natal' };
-  var ICON  = { dark: 'moon', light: 'sun', natal: 'snowflake' };
+  var LABEL = { dark: 'Escuro', light: 'Claro suave', natal: 'Natal', reveillon: 'Virada 2026→2027' };
+  var ICON  = { dark: 'moon', light: 'sun', natal: 'snowflake', reveillon: 'sparkles' };
   var LIGHT_LEGACY = { light: 1, sepia: 1, lavanda: 1 };
 
   function ehDev() {
@@ -20,7 +20,8 @@
   }
   /* Tema Natalino liberado como padrão para todos; demais temas seguem ativos */
   function natalLiberado() { return true; }
-  function ordem() { return ['natal', 'dark', 'light']; }
+  function reveillonLiberado() { return ehDev(); }
+  function ordem() { return reveillonLiberado() ? ['natal', 'reveillon', 'dark', 'light'] : ['natal', 'dark', 'light']; }
   function natalPadrao() {
     var marcador = '2026-on';
     try {
@@ -31,6 +32,7 @@
   }
 
   function normalize(v) {
+    if (v === 'reveillon' && reveillonLiberado()) return 'reveillon';
     if (!v || v === 'natal') return 'natal';
     return LIGHT_LEGACY[v] ? 'light' : 'dark';
   }
@@ -59,15 +61,18 @@
     var root = document.documentElement;
     root.setAttribute('data-mode', mode);
     root.setAttribute('data-mode-pref', pref);
-    if (pref === 'natal') root.setAttribute('data-skin', 'natal'); else root.removeAttribute('data-skin');
+    if (pref === 'natal') root.setAttribute('data-skin', 'natal');
+    else if (pref === 'reveillon' && reveillonLiberado()) root.setAttribute('data-skin', 'reveillon');
+    else root.removeAttribute('data-skin');
     root.style.colorScheme = mode;
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', pref === 'natal' ? '#08140F' : mode === 'light' ? '#ECE8E1' : '#141414');
+    if (meta) meta.setAttribute('content', pref === 'reveillon' ? '#09090b' : pref === 'natal' ? '#08140F' : mode === 'light' ? '#ECE8E1' : '#141414');
     updateButton();
   }
 
   window.getThemeModePref = getPref;
   window.sirNatalLiberado = natalLiberado;
+  window.sirReveillonLiberado = reveillonLiberado;
   window.setThemeMode = function (mode, silent) {
     var next = normalize(mode);
     try { localStorage.setItem(KEY, next); } catch (e) { window._sirIgnora?.(e, 'theme-mode:75'); }

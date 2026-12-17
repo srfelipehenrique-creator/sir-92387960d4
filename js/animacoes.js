@@ -61,18 +61,30 @@
   /* ── 2. Número que mudou ── */
   const NUM = '.animate-num, .v2-cell-val, .v2-region-count';
   const num = t => { const n = parseInt(String(t).replace(/\D+/g, ''), 10); return isNaN(n) ? null : n; };
-  function marca(el, sobe) {
-    const alvo = el.closest('.v2-cell, .v2-kpi-btn, button') || el;
-    el.classList.remove('sir-tick-up', 'sir-tick-down');
-    alvo.classList.remove('sir-glow-up', 'sir-glow-down');
-    void el.offsetWidth;   /* reinicia a animação se mudar de novo */
-    el.classList.add(sobe ? 'sir-tick-up' : 'sir-tick-down');
-    alvo.classList.add(sobe ? 'sir-glow-up' : 'sir-glow-down');
-    clearTimeout(alvo._sirT);
-    alvo._sirT = setTimeout(() => {
+  let _pendingMarks = [], _markRaf = 0;
+  function flushMarks() {
+    _markRaf = 0;
+    const items = _pendingMarks;
+    _pendingMarks = [];
+    for (const { el, alvo, sobe } of items) {
       el.classList.remove('sir-tick-up', 'sir-tick-down');
       alvo.classList.remove('sir-glow-up', 'sir-glow-down');
-    }, 1300);
+    }
+    if (items.length) void items[0].el.offsetWidth;
+    for (const { el, alvo, sobe } of items) {
+      el.classList.add(sobe ? 'sir-tick-up' : 'sir-tick-down');
+      alvo.classList.add(sobe ? 'sir-glow-up' : 'sir-glow-down');
+      clearTimeout(alvo._sirT);
+      alvo._sirT = setTimeout(() => {
+        el.classList.remove('sir-tick-up', 'sir-tick-down');
+        alvo.classList.remove('sir-glow-up', 'sir-glow-down');
+      }, 1300);
+    }
+  }
+  function marca(el, sobe) {
+    const alvo = el.closest('.v2-cell, .v2-kpi-btn, button') || el;
+    _pendingMarks.push({ el, alvo, sobe });
+    if (!_markRaf) _markRaf = requestAnimationFrame(flushMarks);
   }
   let pronto = false;   /* ignora a contagem inicial (0 → valor) da primeira carga */
   const obs = new MutationObserver(lista => {

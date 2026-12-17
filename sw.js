@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '256';
+const CACHE_NAME = CACHE_PREFIX + '261';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
@@ -52,7 +52,11 @@ const SHELL_ASSETS = [
    Chrome recusa com ERR_FAILED quando um SW devolve resp.redirected === true para navegação. */
 function _cleanResp(resp) {
   if (!resp || !resp.redirected) return resp;
-  return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: new Headers(resp.headers) });
+  /* O fetch já entrega resp.body descomprimido; manter content-encoding/content-length causa ERR_CONTENT_DECODING_FAILED */
+  const hdrs = new Headers(resp.headers);
+  hdrs.delete('content-encoding');
+  hdrs.delete('content-length');
+  return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: hdrs });
 }
 
 /* Install — pré-carrega em lotes de 8 para não congestionar a abertura inicial do painel */

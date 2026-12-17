@@ -113,7 +113,20 @@ document.addEventListener('DOMContentLoaded', () => {
   loadAll(getUserSavedAreas());
 
   if (typeof lucide !== 'undefined') {
-    const _runIcons = () => { try { lucide.createIcons(); } catch (e) { window._sirIgnora?.(e, 'app:lucide'); } };
+    const _runIcons = () => {
+      try {
+        const vis = document.querySelectorAll('header [data-lucide], .page-footer [data-lucide], .app-menu-btn [data-lucide]');
+        if (vis.length) lucide.createIcons({ nodes: Array.from(vis) });
+        const rest = () => {
+          try {
+            const rem = document.querySelectorAll('[data-lucide]');
+            if (rem.length) lucide.createIcons({ nodes: Array.from(rem) });
+          } catch (e) { window._sirIgnora?.(e, 'app:lucide-idle'); }
+        };
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(rest, { timeout: 1200 });
+        else setTimeout(rest, 500);
+      } catch (e) { window._sirIgnora?.(e, 'app:lucide'); }
+    };
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(_runIcons);
     else _runIcons();
   }
