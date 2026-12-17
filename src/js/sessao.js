@@ -88,12 +88,16 @@ function sirPode(acao) {
 /* v171: computador compartilhado — sai e apaga tudo o que o SIR guardou neste navegador
    (preferências, notas locais, scripts, históricos, torpedos, cópia dos tickets e cache offline).
    Vale para a principal e a backup, que dividem o mesmo armazenamento. */
+/* Avisa o servidor que a sessão acabou (usado por sair e sair-limpar) */
+function sirAvisarSaidaServidor(s) {
+  if (!s || typeof SIR_PUSH_URL !== 'string') return Promise.resolve();
+  return fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/sair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }), keepalive: true });
+}
+
 async function sirSairLimpar() {
   if (!confirm('Sair e apagar TODOS os dados do SIR guardados neste aparelho?\n\nScripts, históricos, torpedos, máscaras, preferências e a cópia dos tickets serão apagados daqui (vale também para a versão principal). O que fica no servidor (conta, notas compartilhadas, lixeira) não muda.\n\nSe quiser guardar algo, exporte o backup antes.')) return;
   const s = sirSessao();
-  if (s && typeof SIR_PUSH_URL === 'string') {
-    try { await fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/sair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }), keepalive: true }); } catch (e) { window._sirIgnora?.(e, 'sessao:94'); }
-  }
+  try { await sirAvisarSaidaServidor(s); } catch (e) { window._sirIgnora?.(e, 'sessao:94'); }
   try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { window._sirIgnora?.(e, 'sessao:96'); }
   try { localStorage.clear(); } catch (e) { window._sirIgnora?.(e, 'sessao:97'); }
   try { sessionStorage.clear(); } catch (e) { window._sirIgnora?.(e, 'sessao:98'); }
@@ -104,10 +108,8 @@ async function sirSairLimpar() {
 
 function sirSair(motivo) {
   const s = sirSessao();
-  if (s && typeof SIR_PUSH_URL === 'string') {
-    try { fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/auth/sair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: s.token }), keepalive: true }); } catch (e) { window._sirIgnora?.(e, 'sessao:107'); }
-  }
-  try { localStorage.removeItem(LS_SESS); localStorage.removeItem('sir_auth_v1'); localStorage.removeItem('sir_conta_fila_v1'); } catch (e) { window._sirIgnora?.(e, 'sessao:109'); }   /* Sair também tira o acesso pela chave */
+  sirAvisarSaidaServidor(s).catch(e => window._sirIgnora?.(e, 'sessao:107'));
+  try { localStorage.removeItem(LS_SESS); localStorage.removeItem('sir_auth_v1'); localStorage.removeItem('sir_conta_fila_v1'); localStorage.removeItem('sir_tela_v1'); localStorage.removeItem('sir_tela_v1_bk'); } catch (e) { window._sirIgnora?.(e, 'sessao:109'); }   /* Sair também tira o acesso pela chave */
   location.replace('pages/login.html?sair=1' + (motivo ? '&motivo=' + encodeURIComponent(motivo) : ''));
 }
 

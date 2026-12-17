@@ -174,6 +174,14 @@ function parseWithSep(lines, headerIdx, cfIdx, sep, isRal, headers) {
   return { counts, details, total, qualidadeDetails, dpDetails };
 }
 
+/* v249: assinatura rápida (FNV-1a) do texto recebido — se for igual à da última
+   atualização, o painel não precisa reprocessar nem redesenhar nada. */
+function assinatura(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36) + ':' + str.length;
+}
+
 /* v82: fetch com limite de tempo */
 function fetchLimite(url, opt, ms = 30000) {
   /* v83: o limite cobre também a leitura do conteúdo (.text/.json) */
@@ -257,7 +265,7 @@ self.onmessage = async function(e) {
   const { type } = e.data;
 
   if (type === 'FETCH_PARSE') {
-    const { ralUrl, recUrl, statusUrl, fallbackRalUrl, fallbackRecUrl, own } = e.data;
+    const { ralUrl, recUrl, statusUrl, fallbackRalUrl, fallbackRecUrl, own, lastSig } = e.data;
     try {
       let ralText = null, recText = null, src = 'publica', srcAt = 0, merged = false, staleOwn = null;
       const ts = Date.now();
@@ -338,6 +346,12 @@ self.onmessage = async function(e) {
           }
         }
       }
+      /* v249: dados iguais aos da última atualização → não reprocessa (sem complemento da reserva) */
+      const sig = assinatura(src + '\u0001' + ralText + '\u0001' + recText);
+      if (lastSig && sig === lastSig && !(src !== 'publica' && fbRal && fbRec)) {
+        self.postMessage({ type: 'SAME', src, srcAt, merged: false, sig });
+        return;
+      }
       let ralRes = parseRaw(ralText, true);
       let recRes = parseRaw(recText, false);
 
@@ -363,7 +377,7 @@ self.onmessage = async function(e) {
           } catch (err) { /* mantém apenas os dados já coletados */ }
         }
       }
-      self.postMessage({ type: 'RESULT', ralRes, recRes, ralText, recText, src, srcAt, merged });
+      self.postMessage({ type: 'RESULT', ralRes, recRes, ralText, recText, src, srcAt, merged, sig });
     } catch(err) {
       self.postMessage({ type: 'ERROR', message: err.message });
     }

@@ -4,8 +4,11 @@ const URLS = {
   ral:         '',
   rec:         '',
   status:      '',
-  fallbackRal: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
-  fallbackRec: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_rec.csv'
+  /* v247: reserva pública de terceiros removida. Para voltar, restaure estes endereços:
+     fallbackRal: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv'
+     fallbackRec: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_rec.csv' */
+  fallbackRal: '',
+  fallbackRec: ''
 };
 
 const INTERVAL   = 120000; /* 2 min */

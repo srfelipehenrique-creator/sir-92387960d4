@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '251';
+const CACHE_NAME = CACHE_PREFIX + '252';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
@@ -135,6 +135,9 @@ const SHELL_ASSETS = [
   'js/escala.js', 'js/cf-hub.js', 'js/apoio-tecnico.js', 'js/sir-visao.js',
   'js/painel-geral.js', 'js/tratamento-ops.js', 'js/bfm-dash.js',
   'assets/vendor/lucide-1.81.0.min.js',
+  /* v249: telas abertas sob demanda também ficam guardadas (abrem sem rede e mais rápido) */
+  'js/sir-regras.js', 'js/gestao-shared.js', 'js/mapa-calor-dash.js', 'js/relatorios.js', 'css/relatorios.css',
+  'js/buscador-dev.js', 'css/buscador-dev.css', 'js/export-dev.js',
 ];
 
 /* Fica na raiz da pasta para controlar index.html e pages/ */
@@ -191,6 +194,40 @@ self.addEventListener('fetch', e => {
         });
       })
     );
+    return;
+  }
+
+  /* v249: aviso de versão nova — sempre da rede, nunca guardado */
+  if (sameOrigin && /\/data\/versao\.json$/.test(path)) return;
+
+  /* v249: páginas (index, login…) — CACHE PRIMEIRO dentro da mesma versão.
+     A cópia guardada é a desta versão (pré-carregada na instalação, junto com os js/css dela),
+     então abre na hora, sem esperar a rede. Versão nova = sw.js novo = cache novo + recarga (app.js). */
+  if (sameOrigin && (req.mode === 'navigate' || /\.html?$/.test(path) || path.endsWith('/'))) {
+    e.respondWith(
+      caches.match(req, { ignoreSearch: true }).then(cached => cached || fetch(req, { cache: 'no-cache' }).then(resp => {
+        if (resp && resp.ok) { const clone = resp.clone(); caches.open(CACHE_NAME).then(c => c.put(req, clone)); }
+        return resp;
+      }).catch(() => (req.mode === 'navigate' ? caches.match('index.html') : null).then(r => r || Response.error())))
+    );
+    return;
+  }
+
+  /* v249: dados de apoio do app (/data/: siglas, nodes, ots, seeds) — mostra o guardado na hora
+     e atualiza a cópia em segundo plano para a próxima vez (stale-while-revalidate) */
+  if (sameOrigin && path.includes('/data/')) {
+    e.respondWith(caches.open(CACHE_NAME).then(async c => {
+      const cached = await c.match(req, { ignoreSearch: true });
+      /* cópia com menos de 6 h: nem consulta a rede (siglas.json tem 11 MB) */
+      const idade = cached ? Date.now() - (Date.parse(cached.headers.get('date') || '') || 0) : Infinity;
+      if (cached && idade < 6 * 3600000) return cached;
+      const rede = fetch(req, { cache: 'no-cache' }).then(resp => {
+        if (resp && resp.ok) c.put(req, resp.clone());
+        return resp;
+      });
+      if (cached) { e.waitUntil(rede.catch(() => { })); return cached; }
+      return rede.catch(() => Response.error());
+    }));
     return;
   }
 

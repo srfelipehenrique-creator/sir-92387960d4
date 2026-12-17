@@ -50,7 +50,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 function applySettings() {
-  saveSettings(() => { resetForReload(); loadAll(getUserSavedAreas()); });
+  /* v249: redesenha na hora com os dados já recebidos (sem esperar a rede) */
+  saveSettings(() => { resetForReload(); if (!reprocessarLocal(getUserSavedAreas())) loadAll(getUserSavedAreas()); });
 }
 
 /* Keyboard shortcuts */

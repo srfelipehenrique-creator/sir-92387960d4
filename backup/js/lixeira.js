@@ -27,37 +27,67 @@ const TRASH_MAX      = 150000;                  /* teto de segurança do armazen
 let _trash = [];          /* [{ id, tk: 'ral'|'rec'|'qual', item, st, at }] */
 let _trashBlocked = 0;
 
+/* ── v249: velocidade da lixeira ──
+   - índice por id (antes cada linha procurava na lista inteira: lento com 2 anos de tickets)
+   - gravação no aparelho agrupada e em momento ocioso (antes a lista inteira a cada 2 min)
+   - limpeza dos vencidos no máximo 1 vez por hora
+   - abre em blocos: os 300 mais recentes de cada tipo, com "Mostrar mais" e "Todos";
+     a busca da tela procura na lixeira inteira
+   - notas/status de quando o ticket saiu não são mais copiados para o armazenamento
+     dos tickets em tela (deixava toda gravação de nota mais lenta) */
+const TRASH_BLOCO = 300;
+let _trashIdx = null, _trashVer = 0, _trashVisCache = null, _trashUltLimpeza = 0;
+let _trashLimite = TRASH_BLOCO, _trashBusca = '', _trashTotais = { ral: 0, rec: 0, qual: 0 }, _trashModalSujo = true;
+function _trashMudou() { _trashIdx = null; _trashVisCache = null; _trashVer++; _trashModalSujo = true; }
+function _trashMapa() {
+  if (!_trashIdx) { _trashIdx = new Map(); for (const e of _trash) if (e && e.id) _trashIdx.set(e.id, e); }
+  return _trashIdx;
+}
+
 function _trashRead(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
 function _trashWrite(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { window._sirIgnora?.(e, 'lixeira:31'); } }
 let _trashLoaded = false, _trashDirty = false;
 /* Guarda no IndexedDB (cabe muito mais que o localStorage). Até a leitura
    inicial terminar, só marca que precisa salvar — para não apagar o que já estava lá. */
+let _trashSaveT = 0;
 function _trashSave() {
   if (!_trashLoaded || typeof tx !== 'function') { _trashDirty = true; if (typeof tx !== 'function') _trashWrite(LS_TRASH, _trash); return; }
+  /* v249: junta várias alterações seguidas numa gravação só, quando o aparelho estiver livre */
+  clearTimeout(_trashSaveT);
+  _trashSaveT = setTimeout(() => {
+    _trashSaveT = 0;
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(_trashSaveAgora, { timeout: 5000 }); else _trashSaveAgora();
+  }, 1500);
+}
+function _trashSaveAgora() {
   tx('snapshots', 'readwrite', st => st.put({ key: 'trash_v1', list: _trash, ts: Date.now() }))
     .then(() => { try { localStorage.removeItem(LS_TRASH); } catch (e) { window._sirIgnora?.(e, 'lixeira:38'); } })
     .catch(() => _trashWrite(LS_TRASH, _trash));
 }
-function _trashPurge() {
+function _trashPurge(forcar) {
+  /* v249: com prazo de 2 anos, conferir 1 vez por hora basta */
+  if (!forcar && Date.now() - _trashUltLimpeza < 3600000) return;
+  _trashUltLimpeza = Date.now();
   const cut = Date.now() - TRASH_TTL, n = _trash.length;
   _trash = _trash.filter(e => e && e.id && e.item && e.at > cut);
   if (_trash.length > TRASH_MAX) _trash = _trash.sort((a, b) => b.at - a.at).slice(0, TRASH_MAX);
-  if (_trash.length !== n && _trashLoaded) _trashSave();
+  if (_trash.length !== n) { _trashMudou(); if (_trashLoaded) _trashSave(); }
 }
 function _trashLoad() {
   const v = _trashRead(LS_TRASH, []);
   _trash = Array.isArray(v) ? v : [];
   const done = () => {
-    _trashLoaded = true; _trashPurge(); if (_trashDirty || _trash.length) _trashSave(); _trashDirty = false;
+    _trashLoaded = true; _trashMudou(); _trashPurge(true); if (_trashDirty) _trashSave(); _trashDirty = false;
     if (typeof updateTrashBadge === 'function') updateTrashBadge();
     try { window.dispatchEvent(new CustomEvent('sir:trash-ready')); } catch (e) { window._sirIgnora?.(e, 'lixeira:53'); }
   };
   /* v140: 2 anos guardados — pede ao navegador para não apagar este armazenamento quando faltar espaço */
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); } catch (e) { window._sirIgnora?.(e, 'lixeira:56'); }
-  if (typeof tx !== 'function') { _trashLoaded = true; _trashPurge(); return; }
+  if (typeof tx !== 'function') { _trashLoaded = true; _trashMudou(); _trashPurge(true); return; }
   tx('snapshots', 'readonly', st => st.get('trash_v1')).then(rec => {
     const saved = rec && Array.isArray(rec.list) ? rec.list : [];
     const ids = new Set(_trash.map(e => e && e.id));
+    if (_trash.length) _trashDirty = true;   /* entrou algo antes da leitura: grava a junção */
     for (const e of saved) if (e && !ids.has(e.id)) { _trash.push(e); ids.add(e.id); }   /* junta com o que já entrou nesta sessão */
     done();
   }).catch(done);
@@ -90,18 +120,21 @@ function trashTrack() {
   const cur = _trashCurrent();
   if (!cur.size) return;                       /* fonte vazia ou com erro: não mexe */
   const prev = _trashRead(LS_TRASH_LAST, null);
+  let entrou = false;
   if (prev && typeof prev === 'object') {
     const ids = Object.keys(prev), gone = ids.filter(id => !cur.has(id));
     /* Mais da metade sumiu de uma vez: pode ser um arquivo incompleto. Espera
        duas atualizações seguidas antes de aceitar. */
     if (ids.length >= 30 && gone.length > ids.length * 0.5 && _trashBlocked < 2) { _trashBlocked++; return; }
     _trashBlocked = 0;
-    const have = new Set(_trash.map(e => e.id)), now = Date.now();
+    const have = _trashMapa(), now = Date.now();
     gone.forEach(id => {
       if (have.has(id) || !prev[id] || !prev[id].item) return;
       const st = appState.ticketStates[id];
       _trash.push({ id, tk: prev[id].tk, item: prev[id].item, st: st ? JSON.parse(JSON.stringify(st)) : null, at: now });
+      entrou = true;
     });
+    if (entrou) _trashMudou();
   }
   /* voltou para a tela: sai da lixeira (e do servidor, se já estava lá) */
   const voltou = _trash.filter(e => cur.has(e.id) && e.srv).map(e => e.id);
@@ -109,9 +142,18 @@ function trashTrack() {
     const sy = _trashRead(LS_TRASH_SYNC, {});
     if (sy && sy.email) { sy.del = [...new Set([...(sy.del || []), ...voltou])].slice(-5000); _trashWrite(LS_TRASH_SYNC, sy); }
   }
-  _trash = _trash.filter(e => !cur.has(e.id));
+  let saiu = false;
+  const sts = appState.ticketStates;
+  for (const id of cur.keys()) {
+    if (!_trashMapa().has(id)) continue;
+    saiu = true;
+    /* voltou para a tela: a nota/status de quando saiu passa a ser gravada normalmente */
+    const d = Object.getOwnPropertyDescriptor(sts, id);
+    if (d && !d.enumerable) { delete sts[id]; sts[id] = d.value; }
+  }
+  if (saiu) { _trash = _trash.filter(e => !cur.has(e.id)); _trashMudou(); }
   _trashPurge();
-  _trashSave();
+  if (saiu || entrou) _trashSave();
   const last = {};
   cur.forEach((v, id) => { last[id] = v; });
   _trashWrite(LS_TRASH_LAST, last);
@@ -164,18 +206,18 @@ async function trashSync() {
     let mais = true, novos = 0, seq = sy.seq || 0;
     while (mais) {
       const j = await _trashApi(s, 'list', { desde: seq });
-      const idx = new Map(_trash.map(e => [e.id, e]));   /* refeito a cada página: o _trash pode ter mudado */
+      const idx = _trashMapa();   /* v249: índice mantido; refeito só se o _trash mudou */
       for (const e of j.itens || []) {
         if (!e || !e.id || !e.item) continue;
         const l = idx.get(e.id);
         if (l) { l.srv = email; if (!l.st && e.st) l.st = e.st; if (e.at < l.at) l.at = e.at; }
-        else if (!(emTela && emTela.has(e.id))) { const n = { id: e.id, tk: e.tk, item: e.item, st: e.st || null, at: e.at, srv: email }; _trash.push(n); idx.set(e.id, n); novos++; }
+        else if (!(emTela && emTela.has(e.id))) { const n = { id: e.id, tk: e.tk, item: e.item, st: e.st || null, at: e.at, srv: email }; _trash.push(n); idx.set(e.id, n); novos++; _trashMudou(); }
       }
       seq = Math.max(seq, j.seq || 0); mais = !!j.mais;
       _trashSyncSalvar(email, x => { x.seq = Math.max(x.seq || 0, seq); });
     }
-    _trashPurge(); _trashSave();
-    if (novos) updateTrashBadge();
+    _trashPurge(); if (novos || pend.length) _trashSave();
+    if (novos) { updateTrashBadge(); if (trashModeActive()) _trashReabrir(); }
     if (_trash.some(e => e.srv !== email) && pend.length === 3000) _trashSyncAgain = true;   /* ainda falta enviar parte */
   } catch (e) { /* sem servidor ou limite do dia: tenta de novo na próxima atualização */ }
   finally {
@@ -192,19 +234,56 @@ function trashScope() {
   try { return localStorage.getItem(LS_TRASH_SCOPE) === 'all' ? 'all' : 'mine'; } catch (e) { return 'mine'; }
 }
 function _trashVisible() {
-  const areas = getUserSavedAreas();
-  return trashScope() === 'mine' ? _trash.filter(e => areas.includes(e.item.cfOrigem)) : _trash;
+  const areas = getUserSavedAreas(), sc = trashScope(), chave = _trashVer + '|' + sc + '|' + areas.join(',');
+  if (_trashVisCache && _trashVisCache.chave === chave) return _trashVisCache.lista;
+  const set = new Set(areas);
+  const lista = sc === 'mine' ? _trash.filter(e => set.has(e.item.cfOrigem)) : _trash;
+  _trashVisCache = { chave, lista };
+  return lista;
 }
-function trashEntry(id) { return _trash.find(e => e.id === id) || null; }
+function trashEntry(id) { return _trashMapa().get(id) || null; }
 
 /* Listas da lixeira para a tela de tickets (chave 'LIXO') */
+function _trashCombina(e, q) {
+  const i = e.item || {};
+  return (String(i.ticket || '') + ' ' + (i.designacao || '') + ' ' + (i.extra || '') + ' ' + (i.cfOrigem || '')).toLowerCase().includes(q);
+}
+/* v249: em blocos — os mais recentes primeiro; com busca, procura na lixeira inteira */
 function buildTrashModalData() {
-  const list = _trashVisible();
-  modalData.ral[TRASH_KEY] = list.filter(e => e.tk === 'ral').map(e => e.item);
-  modalData.rec[TRASH_KEY] = list.filter(e => e.tk === 'rec').map(e => e.item);
-  modalData.ral[QKEY + TRASH_KEY] = list.filter(e => e.tk === 'qual').map(e => e.item);
-  /* Notas, classificação e status de quando o ticket saiu */
-  list.forEach(e => { if (e.st && !appState.ticketStates[e.id]) appState.ticketStates[e.id] = { ...e.st, ts: Date.now() }; });
+  const vis = _trashVisible();
+  const q = _trashBusca.length >= 3 ? _trashBusca.toLowerCase() : '';
+  const ord = vis.slice().sort((a, b) => b.at - a.at);
+  const por = { ral: [], rec: [], qual: [] }, tot = { ral: 0, rec: 0, qual: 0 };
+  for (const e of ord) {
+    if (!por[e.tk]) continue;
+    tot[e.tk]++;
+    if (q && !_trashCombina(e, q)) continue;
+    if (por[e.tk].length < _trashLimite) por[e.tk].push(e);
+  }
+  _trashTotais = tot;
+  modalData.ral[TRASH_KEY] = por.ral.map(e => e.item);
+  modalData.rec[TRASH_KEY] = por.rec.map(e => e.item);
+  modalData.ral[QKEY + TRASH_KEY] = por.qual.map(e => e.item);
+  /* Notas, classificação e status de quando o ticket saiu — só dos que vão aparecer, e sem
+     entrar na gravação dos tickets em tela (propriedade não enumerável: JSON.stringify ignora) */
+  const sts = appState.ticketStates;
+  for (const k of ['ral', 'rec', 'qual']) for (const e of por[k]) {
+    if (!e.st || Object.prototype.hasOwnProperty.call(sts, e.id)) continue;
+    try { Object.defineProperty(sts, e.id, { value: { ...e.st }, enumerable: false, configurable: true, writable: true }); } catch (err) { window._sirIgnora?.(err, 'lixeira:st'); }
+  }
+  _trashModalSujo = false;
+}
+/* Redesenha a lixeira aberta mantendo a rolagem e o texto da busca */
+function _trashReabrir() {
+  if (!trashModeActive()) return;
+  const sc = document.getElementById('modal-body-scroll'), y = sc ? sc.scrollTop : 0;
+  const inp = document.getElementById('modal-filter-input'), txt = inp ? inp.value : '', foco = inp && document.activeElement === inp;
+  buildTrashModalData();
+  openList(currentListKind(), TRASH_KEY);
+  const inp2 = document.getElementById('modal-filter-input');
+  if (inp2 && txt) { inp2.value = txt; if (typeof filterModalTable === 'function') filterModalTable(); }
+  if (inp2 && foco) { inp2.focus(); try { inp2.setSelectionRange(txt.length, txt.length); } catch (e) { window._sirIgnora?.(e, 'lixeira:foco'); } }
+  if (sc && y) sc.scrollTop = y;
 }
 
 function updateTrashBadge() {
@@ -219,9 +298,10 @@ function trashModeActive() {
 
 function openTrash(kind) {
   _trashPurge();
+  _trashLimite = TRASH_BLOCO; _trashBusca = '';
   buildTrashModalData();
   updateTrashBadge();
-  const n = { ral: modalData.ral[TRASH_KEY].length, rec: modalData.rec[TRASH_KEY].length, qual: modalData.ral[QKEY + TRASH_KEY].length };
+  const n = _trashTotais;
   const k = kind || ['ral', 'rec', 'qual'].find(x => n[x]) || 'ral';
   openList(k, TRASH_KEY);
 }
@@ -263,8 +343,9 @@ document.addEventListener('DOMContentLoaded', () => {
   onDataReady = function (ralRes, recRes, ralText, recText) {
     const r = _odr.apply(this, arguments);
     try {
-      if (ralText && recText) trashTrack();
-      buildTrashModalData();
+      if (ralText && recText && !window._sirReproc) trashTrack();
+      /* v249: a lista da lixeira só é montada quando ela está aberta (ou ao abrir) */
+      if (trashModeActive()) buildTrashModalData(); else _trashModalSujo = true;
       updateTrashBadge();
     } catch (e) { console.warn('lixeira:', e && e.message); }
     return r;
@@ -312,13 +393,28 @@ document.addEventListener('DOMContentLoaded', () => {
     const box = document.getElementById('list-bar-extra');
     if (!box || ev.detail.base !== TRASH_KEY) return;
     const hasMine = getUserSavedAreas().length > 0, sc = trashScope();
+    /* v249: abas com o total real; botões para carregar o próximo bloco */
+    const bar = document.getElementById('list-bar');
+    if (bar) bar.querySelectorAll('.list-tabs [data-kind]').forEach(t => { const b = t.querySelector('b'); if (b && _trashTotais[t.dataset.kind] != null) b.textContent = _trashTotais[t.dataset.kind]; });
+    const kind = ev.detail.kind, tot = _trashTotais[kind] || 0;
+    const mostrados = ((kind === 'qual' ? modalData.ral[QKEY + TRASH_KEY] : modalData[kind === 'rec' ? 'rec' : 'ral'][TRASH_KEY]) || []).length;
+    const blocos = (!_trashBusca || _trashBusca.length < 3) && mostrados < tot
+      ? `<span class="trash-more">Mostrando ${mostrados} de ${tot} · <button type="button" class="trash-more-btn" data-tmais="1">Mostrar mais ${Math.min(TRASH_BLOCO, tot - mostrados)}</button> <button type="button" class="trash-more-btn" data-ttodos="1">Todos</button></span>`
+      : '';
     box.innerHTML =
       (hasMine ? `<div class="v2-seg trash-scope" role="group" aria-label="Áreas">
          <button type="button" data-tscope="mine" class="${sc === 'mine' ? 'on' : ''}">Minhas áreas</button>
          <button type="button" data-tscope="all" class="${sc === 'all' ? 'on' : ''}">Todas</button>
        </div>` : '') +
-      `<span class="trash-note">Somente consulta e cópia · cada ticket fica 2 anos (salvo na sua conta)</span>`;
+      `<span class="trash-note">Somente consulta e cópia · cada ticket fica 2 anos (salvo na sua conta)</span>` + blocos;
   });
+  /* v249: "Mostrar mais" / "Todos" (fase de captura: a janela de tickets barra a propagação do clique) */
+  document.addEventListener('click', e => {
+    const m = e.target.closest && e.target.closest('#list-bar [data-tmais], #list-bar [data-ttodos]');
+    if (!m) return;
+    _trashLimite = m.dataset.ttodos ? Infinity : _trashLimite + TRASH_BLOCO;
+    _trashReabrir();
+  }, true);
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('#list-bar [data-tscope]');
     if (!b || b.classList.contains('on')) return;
@@ -326,5 +422,27 @@ document.addEventListener('DOMContentLoaded', () => {
     openTrash(currentListKind());
   });
 
+  /* v249: busca na lixeira inteira (não só no bloco carregado), a partir de 3 letras */
+  let _trashBuscaT = 0;
+  document.addEventListener('input', e => {
+    if (!e.target || e.target.id !== 'modal-filter-input' || !trashModeActive()) return;
+    clearTimeout(_trashBuscaT);
+    _trashBuscaT = setTimeout(() => {
+      const v = (e.target.value || '').trim();
+      const antes = _trashBusca.length >= 3 ? _trashBusca : '';
+      const agora = v.length >= 3 ? v : '';
+      if (antes === agora) return;
+      const tudoCarregado = ['ral', 'rec', 'qual'].every(k => {
+        const arr = (k === 'qual' ? modalData.ral[QKEY + TRASH_KEY] : modalData[k === 'rec' ? 'rec' : 'ral'][TRASH_KEY]) || [];
+        return arr.length >= (_trashTotais[k] || 0);
+      });
+      _trashBusca = v;
+      if (tudoCarregado && !antes) return;   /* já está tudo na tela: o filtro normal resolve */
+      _trashReabrir();
+    }, 350);
+  });
+
   setInterval(() => { if (document.hidden) return; _trashPurge(); updateTrashBadge(); if (trashModeActive()) trashDecorate(); }, 60000);
+  /* v249: grava a lixeira pendente antes de fechar/esconder o app */
+  document.addEventListener('visibilitychange', () => { if (document.hidden && _trashSaveT) { clearTimeout(_trashSaveT); _trashSaveT = 0; if (_trashLoaded) _trashSaveAgora(); } });
 });

@@ -7,9 +7,73 @@ let csvWorker      = null;
 const IS_FILE = location.protocol === 'file:';
 const LS_LAST_FETCH = 'sir_last_fetch_ts';
 
-function resetForReload() { isFirstLoad = true; }
+function resetForReload() { isFirstLoad = true; _sirForcar = true; }
+
+/* ── v249: velocidade ──
+   - _sirUltimaSig: assinatura dos últimos dados processados. Se a próxima busca trouxer
+     exatamente os mesmos dados, o painel não reprocessa nem redesenha (só atualiza a hora).
+   - _sirUltimoBruto: cópia dos últimos dados recebidos. Trocar "Todas/Minhas", o layout ou
+     as áreas redesenha na hora com eles, sem esperar a rede.
+   - Tela pronta: o HTML do painel fica guardado no aparelho e aparece na abertura seguinte
+     antes mesmo dos dados (ver index.html, logo depois de #main-grid). */
+let _sirUltimaSig = '', _sirForcar = false, _sirUltimoBruto = null;
+const LS_TELA = 'sir_tela_v1' + (/\/backup\//.test(location.pathname) ? '_bk' : '');
+function _sirClonar(o) {
+  try { return typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)); }
+  catch (e) { return null; }
+}
+let _sirTelaT = 0;
+function _sirGuardarTela() {
+  clearTimeout(_sirTelaT);
+  _sirTelaT = setTimeout(() => {
+    const salvar = () => {
+      try {
+        const g = document.getElementById('main-grid');
+        if (!g || g.classList.contains('sir-pre')) return;
+        const html = g.innerHTML;
+        if (!html || html.length > 600000) return;
+        localStorage.setItem(LS_TELA, JSON.stringify({ v: typeof SIR_APP_VERSION === 'string' ? SIR_APP_VERSION : '', at: Date.now(), html }));
+      } catch (e) { window._sirIgnora?.(e, 'data-loader:tela'); }
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(salvar, { timeout: 4000 }); else salvar();
+  }, 2500);
+}
+/* Tira a tela guardada (pré-pintada) antes do primeiro desenho de verdade */
+function _sirLimparPrePintura() {
+  const g = document.getElementById('main-grid');
+  if (!g || !g.classList.contains('sir-pre')) return;
+  g.innerHTML = '';
+  g.classList.remove('sir-pre');
+  document.querySelectorAll('#nf-hero-kpis > .v2-kpis').forEach(n => n.remove());
+}
+/* Redesenha com os últimos dados recebidos, sem ir à rede. Devolve false se ainda não há dados. */
+function reprocessarLocal(userSavedAreas) {
+  if (!_sirUltimoBruto) return false;
+  const b = _sirClonar(_sirUltimoBruto);
+  if (!b) return false;
+  if (!userSavedAreas) userSavedAreas = getUserSavedAreas();
+  window._sirReproc = true;
+  try {
+    onDataReady(b.ralRes, b.recRes, b.ralText, b.recText, userSavedAreas);
+    setDataSource(b.src, b.srcAt, b.merged);
+    _sirForcar = false;
+    return true;
+  } catch (e) { console.warn('reprocessarLocal', e); return false; }
+  finally { window._sirReproc = false; }
+}
+/* Busca trouxe os mesmos dados: só confirma que está ao vivo */
+function _sirDadosIguais(src, srcAt, merged) {
+  const now = Date.now();
+  appState.isOffline = false;
+  setOfflineBanner(false);
+  try { localStorage.setItem(LS_LAST_FETCH, now); localStorage.setItem('sir_rc_last_ok', String(now)); } catch (e) { window._sirIgnora?.(e, 'data-loader:igual'); }
+  document.getElementById('status-dot').style.background = '#2e7d32';
+  document.getElementById('last-update').textContent = `Última atualização: ${new Date(now).toLocaleTimeString('pt-BR')}`;
+  setDataSource(src, srcAt, merged);
+}
 
 function loadNow(userSavedAreas) {
+  _sirForcar = true;
   if (!userSavedAreas) userSavedAreas = getUserSavedAreas();
   if (countdownTimer) clearInterval(countdownTimer);
   document.getElementById('countdown').textContent = 'Atualizando...';
@@ -437,12 +501,24 @@ async function fetchAndParseWorker(userSavedAreas) {
   return new Promise((resolve, reject) => {
     worker.onmessage = msg => {
       if (msg.data.type === 'ERROR') { clearTimeout(limite); reject(new Error(msg.data.message)); return; }
+      if (msg.data.type === 'SAME') {
+        clearTimeout(limite);
+        try { _sirDadosIguais(msg.data.src, msg.data.srcAt, msg.data.merged); resolve(); }
+        catch (e) { console.warn('dados iguais', e); reject(e); }
+        return;
+      }
       if (msg.data.type === 'RESULT') {
         clearTimeout(limite);
-        const { ralRes, recRes, ralText, recText, src, srcAt, merged } = msg.data;
+        const { ralRes, recRes, ralText, recText, src, srcAt, merged, sig } = msg.data;
+        /* v249: guarda uma cópia para redesenhar sem rede (escopo, layout, áreas) */
+        _sirUltimoBruto = _sirClonar({ ralRes, recRes, ralText, recText, src, srcAt, merged });
         /* v82: erro em qualquer módulo não pode deixar a atualização presa para sempre */
-        try { onDataReady(ralRes, recRes, ralText, recText, userSavedAreas); setDataSource(src, srcAt, merged); resolve(); }
-        catch (e) { console.warn('onDataReady', e); reject(e); }
+        try {
+          onDataReady(ralRes, recRes, ralText, recText, userSavedAreas); setDataSource(src, srcAt, merged);
+          _sirUltimaSig = sig || ''; _sirForcar = false;
+          resolve();
+        }
+        catch (e) { _sirUltimaSig = ''; console.warn('onDataReady', e); reject(e); }
       }
     };
     worker.onerror = err => { clearTimeout(limite); if (csvWorker === worker) csvWorker = null; reject(err); };
@@ -456,7 +532,9 @@ async function fetchAndParseWorker(userSavedAreas) {
       type: 'FETCH_PARSE',
       ralUrl: URLS.ral, recUrl: URLS.rec, statusUrl: URLS.status || '',
       fallbackRalUrl: URLS.fallbackRal || '', fallbackRecUrl: URLS.fallbackRec || '',
-      own: _ownSource()
+      own: _ownSource(),
+      /* v249: só pula o reprocessamento em atualização automática, com o painel ao vivo */
+      lastSig: (_sirForcar || isFirstLoad || appState.isOffline) ? '' : _sirUltimaSig
     });
   });
 }
@@ -524,7 +602,9 @@ function onDataReady(ralRes, recRes, ralText, recText, userSavedAreas) {
     });
   }
 
+  _sirLimparPrePintura();
   renderDashboard(ralRes, ralR, recRes, recR, userSavedAreas);
+  _sirGuardarTela();
 
   if (isFirstLoad) {
     loadInboxState();
@@ -554,7 +634,7 @@ function onDataReady(ralRes, recRes, ralText, recText, userSavedAreas) {
   const flashEl = document.getElementById('status-flash');
   if (flashEl) { flashEl.classList.add('show'); setTimeout(() => flashEl.classList.remove('show'), 2200); }
 
-  if (ralText && recText) dbSaveSnapshot(ralText, recText).catch(() => {});
+  if (ralText && recText && !window._sirReproc) dbSaveSnapshot(ralText, recText).catch(() => {});
 
   _refreshOpenTicketModal();
 
@@ -627,6 +707,11 @@ async function loadAll(userSavedAreas) {
   let snapTs = 0;
 
   if (isFirstLoad) {
+    /* v249: tela guardada de outra versão do app → descarta */
+    try {
+      const g = document.getElementById('main-grid');
+      if (g && g.classList.contains('sir-pre') && typeof SIR_APP_VERSION === 'string' && window.__sirTelaV !== SIR_APP_VERSION) _sirLimparPrePintura();
+    } catch (e) { window._sirIgnora?.(e, 'data-loader:prepint'); }
     try {
       const snap = await dbGetSnapshot().catch(() => null);
       if (snap && snap.ralText && snap.recText) {
@@ -640,7 +725,7 @@ async function loadAll(userSavedAreas) {
       }
     } catch (e) { window._sirIgnora?.(e, 'data-loader:snap'); }
 
-    if (!mostrouSnap) {
+    if (!mostrouSnap && !document.getElementById('main-grid').classList.contains('sir-pre')) {
       document.getElementById('main-grid').innerHTML =
         `<div class="dashboard-col">
           <div class="skeleton-card" style="height:68px;margin-bottom:18px;"></div>

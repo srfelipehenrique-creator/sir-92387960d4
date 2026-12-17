@@ -47,6 +47,7 @@
 <link rel="stylesheet" href="css/reconnect-video.css">
 <link rel="stylesheet" href="css/telas.css">
 <link rel="stylesheet" href="css/tema-natal.css">
+<style>#main-grid.sir-pre{pointer-events:none}</style>
 <script src="js/erros.js"></script>
 <script src="js/theme-mode.js"></script>
 <script src="js/recursos.js"></script>
@@ -188,6 +189,8 @@
   <div id="v2-bar"></div>
   <div class="v2-dash-col">
     <main id="main-grid"></main>
+    <!-- v249: tela pronta — mostra na hora o último painel guardado neste aparelho, enquanto o resto carrega -->
+    <script>(function(){try{var k='sir_tela_v1'+(/\/backup\//.test(location.pathname)?'_bk':'');var se=JSON.parse(localStorage.getItem('sir_sess_v1')||'null');if(!(se&&se.token&&se.expira>Date.now()))return;var t=JSON.parse(localStorage.getItem(k)||'null');var g=document.getElementById('main-grid');if(t&&t.html&&g&&!g.firstChild&&Date.now()-(t.at||0)<864e5){g.innerHTML=t.html;g.classList.add('sir-pre');window.__sirTelaV=t.v;}}catch(e){}})();</script>
     <div class="pinned-modules-area" id="pinned-modules-area"></div>
   </div>
 </div>

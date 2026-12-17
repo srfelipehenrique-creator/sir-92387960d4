@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   Camada de proteção da interface (v209)
+   Dissuasão visual (v209) — NÃO é segurança: quem usa o navegador contorna isto. O controle de acesso fica no servidor.
    - Exibe aviso de propriedade intelectual e acesso monitorado no console.
    - Bloqueia atalhos de download/inspeção de código (F12, Ctrl+U, Ctrl+S,
      Ctrl+Shift+I/J/C) e clique direito estrutural para usuários não-dev.
