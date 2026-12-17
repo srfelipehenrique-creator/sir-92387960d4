@@ -234,7 +234,7 @@ function _mcAvisosHTML(u, quando) {
   const gestor = ['gestor', 'gmaster', 'gerencia', 'dev'].includes(u.nivel), cr = u.nivel === 'coprede' || u.nivel === 'dev';
   if (!gestor && !cr) return '';
   const a = _mcAvisos(u);
-  const chk = (k, rot, dica) => `<label class="md-aviso"><input type="checkbox" ${a[k] ? 'checked' : ''} onchange="salvarAvisos({ ${k}: this.checked })">
+  const chk = (k, rot, dica) => `<label class="md-aviso"><input type="checkbox" ${a[k] ? 'checked' : ''} data-aviso="${k}">
       <span><b>${rot}</b><small>${dica}</small></span></label>`;
   return `<section class="md-sec">
     <h3 class="md-h">Avisos</h3>
@@ -242,13 +242,13 @@ function _mcAvisosHTML(u, quando) {
     ${cr ? chk('validar', 'Ticket marcado VALIDAR', 'Quando um ticket das áreas que você monitora passa para VALIDAR') : ''}
     ${a.silencioAte
       ? `<p class="md-nota" role="status">🔕 Silenciado até ${quando(a.silencioAte)}</p>
-         <div class="md-inline"><button type="button" class="md-btn md-pri" onclick="salvarAvisos({ silencioAte: 0 })">Retomar avisos agora</button></div>`
+         <div class="md-inline"><button type="button" class="md-btn md-pri" data-silenciar="0">Retomar avisos agora</button></div>`
       : `<p class="md-nota">Silenciar por um tempo:</p>
          <div class="md-inline">
-           <button type="button" class="md-btn" onclick="silenciarAvisos(1)">1 h</button>
-           <button type="button" class="md-btn" onclick="silenciarAvisos(4)">4 h</button>
-           <button type="button" class="md-btn" onclick="silenciarAvisos(8)">8 h</button>
-           <button type="button" class="md-btn" onclick="silenciarAvisos('amanha')">Até amanhã 07:00</button>
+           <button type="button" class="md-btn" data-silenciar="1">1 h</button>
+           <button type="button" class="md-btn" data-silenciar="4">4 h</button>
+           <button type="button" class="md-btn" data-silenciar="8">8 h</button>
+           <button type="button" class="md-btn" data-silenciar="amanha">Até amanhã 07:00</button>
          </div>`}
     <p class="md-nota">Vale para todos os seus aparelhos. As notificações de RAL/REC novas continuam como estão neste aparelho.</p>
   </section>`;
@@ -266,6 +266,17 @@ async function salvarAvisos(mud) {
   }
   _mcRender();
 }
+/* cliques da seção Avisos (sem onclick embutido) */
+document.addEventListener('change', e => {
+  const c = e.target.closest && e.target.closest('#meus-dados-modal [data-aviso]');
+  if (c) salvarAvisos({ [c.dataset.aviso]: c.checked });
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('#meus-dados-modal [data-silenciar]');
+  if (!b) return;
+  const v = b.dataset.silenciar;
+  if (v === '0') salvarAvisos({ silencioAte: 0 }); else silenciarAvisos(v === 'amanha' ? 'amanha' : Number(v));
+});
 function silenciarAvisos(h) {
   let ate;
   if (h === 'amanha') { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(7, 0, 0, 0); ate = d.getTime(); }
