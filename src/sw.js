@@ -1,41 +1,135 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '255';
+const CACHE_NAME = CACHE_PREFIX + '252';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
   './',
   'index.html',
-  /* v255: estilos e scripts do painel juntos (2 arquivos em vez de ~100) */
-  'css/pacote.css',
-  'js/pacote.js',
   'pages/lock.html',
   'assets/manifest.json',
   'assets/icon-192.png',
   'assets/icon-512.png',
   'assets/apple-touch-icon.png',
+  'css/layout-v2.css',
+  'css/mobile.css',
+  'css/tickets-ui.css',
+  'css/theme-light.css',
+  'css/theme-neon.css',
+  'css/ajustes.css',
+  'css/temas.css',
+  'css/tickets-compact.css',
+  'css/visual-3d.css',
+  'css/menu.css',
+  'css/pressable.css',
+  'css/acessibilidade.css',
+  'css/mapa-calor.css',
+  'css/rec-contraste.css',
   'assets/fonts/barlow-condensed-latin-600-normal.woff2',
   'assets/fonts/barlow-condensed-latin-700-normal.woff2',
-  'assets/natal-treno.svg',
+  'css/rec-hud.css',
+  'css/rec-mini.css',
+  'css/rec-comando.css',
+  'css/rec-navcel.css',
+  'css/rec-fhd.css',
+  'css/rec-gravidade.css',
+  'css/rec-netflix.css',
+  'css/campo.css',
+  'css/reconnect-video.css',
+  'css/telas.css',
+  'css/tema-natal.css', 'assets/natal-treno.svg',
   'js/theme-mode.js',
   'assets/icon.svg',
   'assets/icon-backup.svg',
   'assets/icon-192-backup.png',
   'assets/apple-touch-icon-backup.png',
   'assets/manifest-backup.json',
+  'css/styles.css',
+  'js/config.js',
+  'js/store.js',
+  'js/morph.js',
+  'js/utils.js',
+  'js/db.js',
+  'js/state.js',
   'js/csv-worker.js',
+  'js/ui.js',
+  'js/persistence.js',
+  'js/dashboard.js',
+  'js/modal.js',
+  'js/whatsapp-copy.js',
+  'js/ticket-tags.js',
+  'js/push-config.js',
+  'js/notify.js',
+  'js/shared-notes.js',
+  'js/inbox.js',
+  'js/settings.js',
+  'js/torpedos.js',
+  'js/mascaras.js',
+  'js/scripts.js',
+  'js/historico.js',
+  'js/timer.js',
+  'js/desig-cache.js',
+  'js/data-loader.js',
+  'js/componentes/celula.js',
+  'js/componentes/card-cf.js',
+  'js/componentes/card-total.js',
+  'js/componentes/grupo.js',
+  'js/layout-v2.js',
+  'js/charts-v2.js',
+  'js/timeline.js',
+  'js/animacoes.js',
   'js/recursos.js',
+  'js/mini-grafico.js',
+  'js/hud.js',
+  'js/clima.js',
+  'js/netflix.js',
+  'js/comando.js',
+  'js/nav-celular.js',
+  'js/janelas.js',
+  'js/events.js',
+  'js/vide-stack.js',
+  'js/rec-assoc.js',
+  'js/offline-feed.js',
+  'js/manual-tickets.js',
+  'js/hfc.js',
+  'js/sessao.js',
+  'js/coprede-areas.js',
+  'js/minha-conta.js',
+  'js/usuarios.js',
+  'js/natal.js',
+  'js/presenca.js',
   'js/qrcode.js',
   'pages/login.html',
-  /* usados também pelas páginas de entrada (pages/) */
-  'js/config.js', 'js/push-config.js', 'js/pressable.js', 'css/pressable.css',
   'pages/termos.html',
+  'js/lista-abas.js',
+  'js/tickets-ui.js',
+  'js/pdf-cf.js',
+  'js/lixeira.js',
+  'js/menu.js',
+  'js/fit-tela.js',
+  'js/mapa-calor.js',
+  'js/stale.js',
+  'js/reconnect-video.js',
   'js/intro-fx.js',
+  'js/siglas.js',
+  'js/siglas-busca.js',
   'js/siglas-worker.js',
+  'js/nodes.js',
+  'js/coletor-ui.js',
+  'js/personalizacao.js',
+  'js/lazy-modulos.js',
+  'js/pinned.js',
+  'js/qualidade.js',
+  'js/backup.js',
+  'js/pressable.js',
+  'js/ibge.js',
   'js/erros.js',
   'js/porta.js',
   'js/protecao.js',
+  'js/acoes-index.js',
+  'js/acoes.js',
+  'js/app.js',
   'css/escala.css', 'css/cf-hub.css', 'css/apoio-tecnico.css', 'css/sir-visao.css',
   'css/gestao-dash.css', 'css/painel-geral.css',
   'js/escala.js', 'js/cf-hub.js', 'js/apoio-tecnico.js', 'js/sir-visao.js',
@@ -48,15 +142,25 @@ const SHELL_ASSETS = [
 
 /* Fica na raiz da pasta para controlar index.html e pages/ */
 
+/* Desembrulha respostas redirecionadas (ex.: 308 clean-URL do Cloudflare Pages):
+   Chrome recusa com ERR_FAILED quando um SW devolve resp.redirected === true para navegação. */
+function _cleanResp(resp) {
+  if (!resp || !resp.redirected) return resp;
+  return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: new Headers(resp.headers) });
+}
+
 /* Install — pré-carrega em lotes de 8 para não congestionar a abertura inicial do painel */
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     const LOTE = 8;
     for (let i = 0; i < SHELL_ASSETS.length; i += LOTE) {
-      await Promise.all(SHELL_ASSETS.slice(i, i + LOTE).map(u =>
-        cache.add(new Request(u, { cache: 'reload' })).catch(() => { })
-      ));
+      await Promise.all(SHELL_ASSETS.slice(i, i + LOTE).map(async u => {
+        try {
+          const r = await fetch(new Request(u, { cache: 'reload' }));
+          if (r && r.ok) await cache.put(u, _cleanResp(r));
+        } catch (err) { /* ativo individual falhou; busca na rede quando abrir */ }
+      }));
     }
     await self.skipWaiting();
   })());
@@ -111,10 +215,13 @@ self.addEventListener('fetch', e => {
      então abre na hora, sem esperar a rede. Versão nova = sw.js novo = cache novo + recarga (app.js). */
   if (sameOrigin && (req.mode === 'navigate' || /\.html?$/.test(path) || path.endsWith('/'))) {
     e.respondWith(
-      caches.match(req, { ignoreSearch: true }).then(cached => cached || fetch(req, { cache: 'no-cache' }).then(resp => {
-        if (resp && resp.ok) { const clone = resp.clone(); caches.open(CACHE_NAME).then(c => c.put(req, clone)); }
-        return resp;
-      }).catch(() => (req.mode === 'navigate' ? caches.match('index.html') : null).then(r => r || Response.error())))
+      caches.match(req, { ignoreSearch: true })
+        .then(cached => cached ? _cleanResp(cached) : fetch(req, { cache: 'no-cache' }).then(resp => {
+          const clean = _cleanResp(resp);
+          if (clean && clean.ok) { const clone = clean.clone(); caches.open(CACHE_NAME).then(c => c.put(req, clone)); }
+          return clean;
+        }))
+        .catch(() => (req.mode === 'navigate' ? caches.match('index.html') : Promise.resolve(null)).then(r => (r ? _cleanResp(r) : Response.error())))
     );
     return;
   }

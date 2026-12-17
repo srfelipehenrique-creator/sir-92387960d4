@@ -3,7 +3,7 @@
   "name": "SIR Dashboard BACKUP — COP REDE",
   "short_name": "SIR Backup",
   "description": "Dashboard de RAL/REC para COP REDE FIBRA RJ/ES",
-  "start_url": "../pages/lock.html",
+  "start_url": "../index.html",
   "scope": "../",
   "display": "standalone",
   "background_color": "#141416",
