@@ -15,6 +15,8 @@
   let celebrationActive = false, autoLaunch = null, cdTimer = 0, subMode = 'transition';
 
   const ativo = () => document.documentElement.getAttribute('data-skin') === 'reveillon';
+  /* v262: liga/desliga uma classe sem reescrever o atributo quando já está como deveria */
+  const _cls = (el, nome, on) => { if (el.classList.contains(nome) !== !!on) el.classList.toggle(nome, !!on); };
 
   try {
     const saved = localStorage.getItem('sir_rev_submode');
@@ -25,11 +27,10 @@
     subMode = mode;
     try { localStorage.setItem('sir_rev_submode', mode); } catch (e) { window._sirIgnora?.(e, 'reveillon:sub'); }
     if (!document.body) return;
-    document.body.classList.remove('theme-silver', 'theme-gold');
-    if (ativo()) {
-      if (mode === 'silver') document.body.classList.add('theme-silver');
-      if (mode === 'gold') document.body.classList.add('theme-gold');
-    }
+    /* v262: só mexe na classe do body se mudar de verdade — classList.remove/add sempre reescreve o
+       atributo "class" e dispara o observador abaixo, que chamava esta função de novo (loop infinito) */
+    _cls(document.body, 'theme-silver', ativo() && mode === 'silver');
+    _cls(document.body, 'theme-gold', ativo() && mode === 'gold');
     document.querySelectorAll('.rev-submode-btn').forEach(b => {
       const on = b.getAttribute('data-rev-mode') === mode;
       b.classList.toggle('on', on);
@@ -265,8 +266,19 @@
     if (cv) { if (ctx) ctx.clearRect(0, 0, cv.width, cv.height); cv.hidden = true; }
   }
 
+  /* v262: o observador da classe do body só age quando o que importa aqui mudou
+     (tema Virada ligado/desligado ou alto contraste) — qualquer outra troca de classe é ignorada */
+  let _ultimoEstado = '';
+  function sincronizarSeMudou() {
+    if (!document.body) return;
+    const estado = (ativo() ? 'on' : 'off') + (document.body.classList.contains('high-contrast') ? '-hc' : '');
+    if (estado === _ultimoEstado) return;
+    sincronizar();
+  }
+
   function sincronizar() {
     if (!document.body) return;
+    _ultimoEstado = (ativo() ? 'on' : 'off') + (document.body.classList.contains('high-contrast') ? '-hc' : '');
     if (ativo() && !document.body.classList.contains('high-contrast')) {
       aplicarSubModo(subMode);
       ligarCanvas();
@@ -275,7 +287,8 @@
         cdTimer = setInterval(() => { if (ativo() && !document.hidden) atualizarRelogio(); }, 1000);
       }
     } else {
-      document.body.classList.remove('theme-silver', 'theme-gold');
+      _cls(document.body, 'theme-silver', false);
+      _cls(document.body, 'theme-gold', false);
       stopCelebration();
       desligarCanvas();
       if (cdTimer) { clearInterval(cdTimer); cdTimer = 0; }
@@ -283,8 +296,8 @@
     }
   }
 
-  new MutationObserver(sincronizar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] });
-  const obsBody = () => new MutationObserver(sincronizar).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(sincronizarSeMudou).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] });
+  const obsBody = () => new MutationObserver(sincronizarSeMudou).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   if (document.body) obsBody(); else document.addEventListener('DOMContentLoaded', obsBody);
   document.addEventListener('visibilitychange', () => { if (document.hidden) desligarCanvas(); else sincronizar(); });
   if (menosMov.addEventListener) menosMov.addEventListener('change', () => { desligarCanvas(); sincronizar(); });

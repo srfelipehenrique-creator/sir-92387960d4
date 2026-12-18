@@ -19,5 +19,3 @@ jobs:
           node-version: 22
       - name: Verificar fonte
         run: node scripts/verificar.mjs
-      - name: Verificar principal (só informativo)
-        run: node scripts/verificar.mjs --raiz || echo "::warning::A principal tem pendências — somem quando a fonte for gerada e publicada"

@@ -1,18 +1,23 @@
 # SIR Dashboard — regras de trabalho
 
-## Duas versões no mesmo site (desde a v70) — fonte única desde a v184
+## Endereço único: Cloudflare Pages (desde a v262)
 
-| Versão | Pasta no repositório | Endereço |
+| Versão | Endereço | De onde vem |
 |---|---|---|
-| **Principal** (usada no dia a dia) | raiz do repositório (gerada) | `…/sir-92387960d4/` |
-| **Backup** (testes) | `backup/` (gerada) | `…/sir-92387960d4/backup/` |
-| **Fonte** (onde se edita) | `src/` | — (também publicada em `/src/`) |
+| **Principal** (usada no dia a dia) | `https://sir-coprede.pages.dev/` | `src/` → build `scripts/build-protegido.mjs` → `dist/` |
+| **Backup** (testes) | `https://sir-coprede.pages.dev/backup/` | mesma `src/` → `dist/backup/` |
+| **Fonte** (onde se edita) | — | `src/` |
 
-1. **Toda alteração no dashboard é feita SÓ dentro de `src/`.** Não editar `backup/` nem a raiz: são geradas.
-2. Para testar: rodar `node scripts/gerar.mjs`. Ele copia `src/` para a raiz e para `backup/` e confere que ficaram iguais.
-   Testar em `…/backup/`.
-3. Quando o usuário disser **"publique na principal"** (ou "publique"): rodar `node scripts/gerar.mjs`, conferir
-   que a saída diz ✓ nas duas, e então commitar e enviar ao ramo `main`.
+O endereço antigo do GitHub Pages (`…github.io/sir-92387960d4/` e `/backup/`) só ENCAMINHA para o Cloudflare:
+a raiz e `backup/` do repositório têm apenas `index.html`/`404.html` (redirecionam mantendo o caminho) e um `sw.js`
+que desinstala o service worker antigo. `data/` continua na raiz porque o Worker lê `nodes.enc.json` e `ots.enc.json`
+pelo raw.githubusercontent.com.
+
+1. **Toda alteração no dashboard é feita SÓ dentro de `src/`.** Não editar a raiz nem `backup/`: são geradas.
+2. Depois de editar: rodar `node scripts/gerar.mjs` (refaz `css/pacote.css` e `js/pacote.js` em `src/` e o encaminhamento)
+   e `node scripts/verificar.mjs` (confere a `src/`). Para testar o build: `node scripts/build-protegido.mjs`.
+3. Quando o usuário disser **"publique na principal"** (ou "publique"): rodar os dois comandos acima, commitar e enviar
+   ao ramo `main` — o workflow "Publicar SIR (Cloudflare Pages)" publica Principal e Backup juntas.
 4. Ficam fora da geração (existem só na raiz e servem às duas versões):
    `worker/` (servidor de notificações/nodes no Cloudflare), `.github/` (publicações automáticas),
    `docs/`, `scripts/`, `CLAUDE.md`, `AGENTS.md`, `.nojekyll`.

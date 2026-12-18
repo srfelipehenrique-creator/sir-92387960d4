@@ -12,7 +12,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const RAIZ_REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ALVO = process.argv.includes('--raiz') ? RAIZ_REPO : join(RAIZ_REPO, 'backup');
+/* v262: confere a fonte (src/) — a raiz e a backup/ do repositório só encaminham para o Cloudflare Pages */
+const ALVO = join(RAIZ_REPO, 'src');
 const erros = [], avisos = [];
 const erro = m => erros.push(m), aviso = m => avisos.push(m);
 const ler = p => readFileSync(join(ALVO, p), 'utf8');
@@ -110,7 +111,7 @@ for (const f of jss.filter(f => !/pacote\.js$/.test(f))) {
 }
 
 /* Resultado */
-const nome = ALVO === RAIZ_REPO ? 'principal (raiz)' : 'backup';
+const nome = 'fonte (src/)';
 console.log(`\nVerificação do SIR — ${nome}: ${jss.length} scripts, ${htmls.length} páginas`);
 for (const a of avisos) console.log('  AVISO  ' + a);
 for (const e of erros) console.log('  ERRO   ' + e);
