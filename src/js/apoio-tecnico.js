@@ -386,7 +386,7 @@
 
   async function _syncFavsPull() {
     const token = _sessToken(), base = _pushUrlBase();
-    if (!token || !base || !navigator.onLine) return;
+    if (!token || !base || !navigator.onLine) { _favPullAt = 0; return; }   /* v269: sem rede → tenta na próxima abertura */
     try {
       if (localStorage.getItem(_favDirtyKey()) === '1') {
         await _enviarFavsServidor(_loadFavs());
@@ -397,7 +397,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token }),
       });
-      if (!r.ok) return;
+      if (!r.ok) { _favPullAt = 0; return; }   /* v269: falhou → tenta de novo na próxima abertura */
       const j = await r.json();
       if (!j || !j.usuario) return;
       if (j.usuario.apoioFavs === null) {
@@ -416,7 +416,7 @@
           _updateSessFavs(remoto);
         }
       }
-    } catch (e) { window._sirIgnora?.(e, 'apoio-tecnico:pull'); }
+    } catch (e) { _favPullAt = 0; window._sirIgnora?.(e, 'apoio-tecnico:pull'); }
   }
 
   function _saveFavs(ids, opts) {
@@ -898,6 +898,7 @@
     }
   }
 
+  let _favPullAt = 0;   /* v269: última consulta dos favoritos ao servidor */
   window.openApoioTecnico = function () {
     if (!_podeAbrir()) return;
     if (typeof closeAppMenu === 'function') closeAppMenu();
@@ -907,7 +908,9 @@
     hub.classList.add('active');
     document.body.style.overflow = 'hidden';
     if (typeof pushModalHistory === 'function') pushModalHistory('apoio-tecnico');
-    _syncFavsPull();
+    /* v269: os favoritos já vêm do aparelho; o servidor só é consultado na 1ª abertura
+       e depois no máximo a cada 10 min (antes: /auth/eu completo a cada abertura) */
+    if (Date.now() - _favPullAt > 600000) { _favPullAt = Date.now(); _syncFavsPull(); }
   };
 
   window.addEventListener('online', () => { _syncFavsPull(); });

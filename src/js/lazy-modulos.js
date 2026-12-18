@@ -57,8 +57,12 @@
     await cssTask;
   }
 
+  /* v269: mapa função → arquivos, usado pelo aquecimento por intenção (abaixo) */
+  const registro = new Map();
+
   function registerLazy(fnName, cssList, jsList) {
     if (typeof global[fnName] === 'function') return;
+    registro.set(fnName, [cssList, jsList]);
     const stub = async function () {
       const args = arguments;
       try {
@@ -87,6 +91,23 @@
   registerLazy('openSirVisao', ['css/sir-visao.css'], ['js/sir-regras.js', 'js/sir-visao.js']);
   registerLazy('openPainelGeral', ['css/painel-geral.css'], ['js/sir-regras.js', 'js/painel-geral.js']);
   registerLazy('openExportDev', [], ['js/export-dev.js']);
+
+  /* v269 — Aquecimento por intenção: ao passar o mouse, focar com o teclado ou encostar o dedo
+     num botão de módulo sob demanda, os arquivos começam a baixar. Até o clique (~150–300 ms)
+     eles já chegaram, então a tela abre na hora — e quem nunca chega perto do botão não baixa nada. */
+  const aquecidos = new Set();
+  function aquecer(e) {
+    const el = e.target && e.target.closest ? e.target.closest('[onclick]') : null;
+    if (!el) return;
+    const m = /^\s*(?:window\.)?([A-Za-z_$][\w$]*)\s*\(/.exec(el.getAttribute('onclick') || '');
+    if (!m || aquecidos.has(m[1]) || !registro.has(m[1])) return;
+    aquecidos.add(m[1]);
+    const [css, js] = registro.get(m[1]);
+    loadBundle(css, js).catch(() => aquecidos.delete(m[1]));   /* falhou: tenta de novo no próximo gesto */
+  }
+  document.addEventListener('pointerover', aquecer, { passive: true });
+  document.addEventListener('focusin', aquecer, { passive: true });
+  document.addEventListener('touchstart', aquecer, { passive: true });
 
   global.SirLazy = { loadCss, loadJs, loadBundle };
 })(window);
