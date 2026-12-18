@@ -48,6 +48,7 @@ const THEMES = [
   { id: 'reveillon', label: 'Virada 2026→2027', color: '#D4AF37', bg: '#0E0E12', dark: true  },
   { id: 'dark',      label: 'Escuro',           color: '#E50914', bg: '#141414', dark: true  },
   { id: 'light',     label: 'Claro suave',      color: '#B8252E', bg: '#ECE8E1', dark: false },
+  { id: 'claro',     label: 'Claro Telecom',    color: '#D52B1E', bg: '#0A0A0A', dark: true  },   /* v265: só na backup */
 ];
 
 const VIEW_MODES = [
@@ -185,7 +186,7 @@ function openGestaoRedeExterna() {
 
 /* ── Tema (v94: apenas Escuro com vermelho principal e Claro suave) ── */
 function applyTheme(themeId) {
-  const mode = (themeId === 'light' || themeId === 'natal' || themeId === 'reveillon') ? themeId : 'dark';
+  const mode = (themeId === 'light' || themeId === 'natal' || themeId === 'reveillon' || themeId === 'claro') ? themeId : 'dark';
   if (typeof window.setThemeMode === 'function') window.setThemeMode(mode, true);
   else {
     try { localStorage.setItem('sir_mode', mode); } catch (e) { window._sirIgnora?.(e, 'personalizacao:141'); }
@@ -301,6 +302,7 @@ function renderThemePicker() {
   container.innerHTML = THEMES.filter(t => {
     if (t.id === 'natal') return typeof window.sirNatalLiberado === 'function' && window.sirNatalLiberado();
     if (t.id === 'reveillon') return typeof window.sirReveillonLiberado === 'function' && window.sirReveillonLiberado();
+    if (t.id === 'claro') return typeof window.sirClaroLiberado === 'function' && window.sirClaroLiberado();
     return true;
   }).map(t => `
     <button type="button" class="theme-swatch${t.id === current ? ' theme-active' : ''}"

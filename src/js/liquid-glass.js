@@ -1,6 +1,9 @@
 /* ══════════════════════════════════════════════════════════════
-   v263/v264 — Visual Claro da versão BACKUP (css/claro.css + css/liquid-glass.css)
-   Liga SÓ na versão BACKUP (SIR_IS_BACKUP). Vale para todos os temas.
+   v263–v265 — Menu de vidro + entrada em foco (versão BACKUP)
+   Liga SÓ na versão BACKUP (SIR_IS_BACKUP).
+   • Natal, Escuro, Claro suave e Virada: efeito da v263 (pílula com bordas
+     easeOutCubic 300/70+480 ms; painel entra em foco em 550 ms).
+   • Tema "Claro Telecom" (4º tema, css/claro.css): o que vem abaixo.
    • Uma única pílula de vidro atrás do item ativo do menu, que DESLIZA com
      física de mola (stiffness 420, damping 34); a borda de trás sai 70 ms
      depois, então a gota estica e se recolhe. Cliques rápidos continuam da
@@ -28,6 +31,9 @@
   const clamp = t => t < 0 ? 0 : t > 1 ? 1 : t;
   const lerp = (a, b, p) => a + (b - a) * p;
   const DUR = 550, LEAD = 300, TRAIL_D = 70, TRAIL = 480;
+  /* v265: o visual novo (mola, transição curta, menu fixo) vale só no tema "Claro Telecom";
+     os outros temas seguem o efeito da v263 (bordas easeOutCubic, foco em 550 ms) */
+  const ehClaro = () => document.documentElement.getAttribute('data-skin') === 'claro';
 
   let body = null, pill = null, rimT = null, rimB = null;
   let cur = null;          /* {top, bot, left, w} posição atual da pílula */
@@ -119,6 +125,27 @@
       animando = false; mola = null; aplicar(alvo, 0, true); pill.classList.add('on');
       cobertura(comR, alvo.top, alvo.bot); return;
     }
+    if (!ehClaro()) {                               /* v263: borda da frente 300 ms, a de trás 70 + 480 ms */
+      mola = null;
+      const de = { ...cur };
+      const desce = (alvo.top + alvo.bot) >= (de.top + de.bot);
+      const t0 = performance.now();
+      animando = true;
+      const passo = now => {
+        const e = now - t0;
+        const pL = ease(clamp(e / LEAD)), pT = ease(clamp((e - TRAIL_D) / TRAIL));
+        const p = desce
+          ? { bot: lerp(de.bot, alvo.bot, pL), top: lerp(de.top, alvo.top, pT) }
+          : { top: lerp(de.top, alvo.top, pL), bot: lerp(de.bot, alvo.bot, pT) };
+        p.left = lerp(de.left, alvo.left, pL); p.w = lerp(de.w, alvo.w, pL);
+        aplicar(p, Math.abs(pL - pT), desce);
+        cobertura(comR, p.top, p.bot);
+        if (e < DUR) raf = requestAnimationFrame(passo);
+        else { animando = false; aplicar(alvo, 0, desce); cobertura(comR, alvo.top, alvo.bot); }
+      };
+      raf = requestAnimationFrame(passo);
+      return;
+    }
     /* continua da posição e da velocidade atuais (cliques rápidos não saltam) */
     if (!mola) mola = { top: { x: cur.top, v: 0 }, bot: { x: cur.bot, v: 0 }, left: { x: cur.left, v: 0 }, w: { x: cur.w, v: 0 } };
     const desce = (alvo.top + alvo.bot) >= (mola.top.x + mola.bot.x);
@@ -190,9 +217,17 @@
     { opacity: 1, transform: 'translateY(0)', filter: 'blur(0px)' }
   ];
   const EASE_IN = 'cubic-bezier(.22,1,.36,1)';
+  const QUADROS_263 = [
+    { opacity: 0.35, filter: 'blur(16px) saturate(0.8)' },
+    { opacity: 1, filter: 'blur(0px) saturate(1)' }
+  ];
   function foco(el, atraso, semBlur) {
     if (!el || !el.animate || !el.getClientRects().length) return;
     if (rm.matches) { el.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' }); return; }
+    if (!ehClaro()) {                               /* v263: opacity .35 + blur 16px → nítido em 550 ms */
+      el.animate(QUADROS_263, { duration: DUR, delay: atraso || 0, easing: 'cubic-bezier(.215,.61,.355,1)', fill: 'backwards' });
+      return;
+    }
     const q = semBlur ? QUADROS.map(f => ({ opacity: f.opacity, transform: f.transform })) : QUADROS;
     el.animate(q, { duration: 350, delay: atraso || 0, easing: EASE_IN, fill: 'backwards' });
   }
@@ -201,6 +236,13 @@
   function focoPainel() {
     const shell = document.querySelector('.page-shell');
     if (!shell) return;
+    if (!ehClaro()) {                               /* v263: topo 0, KPIs 60, conteúdo 120, resto 180 ms */
+      const atrasos = [0, 60, 120, 180];
+      foco(document.querySelector('header'), 0);
+      let j = 0;
+      for (const c of shell.children) { if (c.getClientRects().length) foco(c, atrasos[Math.min(j++, 3)]); }
+      return;
+    }
     const altura = window.innerHeight || 900;
     let i = 0;
     for (const el of shell.querySelectorAll(UNIDADES)) {
@@ -214,7 +256,7 @@
   }
   function sairRapido(fn) {
     const shell = document.querySelector('.page-shell');
-    if (!shell || rm.matches || !shell.animate) { fn(); return; }
+    if (!shell || rm.matches || !shell.animate || !ehClaro()) { fn(); return; }
     const a = shell.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-in', fill: 'forwards' });
     let feito = false;
     const rodar = () => { if (feito) return; feito = true; try { fn(); } finally { a.cancel(); } };
@@ -227,7 +269,7 @@
   function aplicarDock() {
     const menu = document.getElementById('app-menu');
     if (!menu || !mqDock) return;
-    const dock = mqDock.matches;
+    const dock = mqDock.matches && ehClaro();
     document.documentElement.classList.toggle('sir-dock', dock);
     if (dock) {
       document.body.classList.remove('app-menu-open');
@@ -296,7 +338,7 @@
       let primeira = true;
       window.onDataReady = function () {
         const r = origDados.apply(this, arguments);
-        if (primeira) { primeira = false; requestAnimationFrame(focoPainel); }
+        if (primeira) { primeira = false; if (ehClaro()) requestAnimationFrame(focoPainel); }
         return r;
       };
     }
@@ -317,7 +359,11 @@
       }
     }).observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
 
-    foco(document.querySelector('header'), 0);   /* abertura inicial; os cards entram quando os dados chegam */
+    /* abertura inicial: no tema Claro os cards entram quando os dados chegam; nos outros, como na v263 */
+    if (ehClaro()) foco(document.querySelector('header'), 0); else focoPainel();
+    /* trocou de tema: menu fixo/gaveta e pílula se ajustam sem animar */
+    new MutationObserver(() => { aplicarDock(); agendar(); })
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
