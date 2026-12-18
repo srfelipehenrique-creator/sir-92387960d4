@@ -9709,3 +9709,150 @@ body.high-contrast .rev-hud-bar { display: none !important; }
   #reveillon-fx { display: none !important; }
   html.rec-netflix[data-skin="reveillon"] .nf-hero::before { animation: none !important; }
 }
+/* ── css/liquid-glass.css ── */
+/* ══════════════════════════════════════════════════════════════
+   v263 — Menu lateral "Liquid Glass" + entrada em foco do painel
+   Só vale quando <html> tem a classe .sir-lg (ligada por js/liquid-glass.js
+   apenas na versão BACKUP). Vale para todos os temas (claro, escuro, neon,
+   Natal, Réveillon…): as cores do menu são fixas e não dependem do tema.
+   Não muda rotas, nomes, ordem nem a função de nenhum botão.
+   ══════════════════════════════════════════════════════════════ */
+
+html.sir-lg #app-menu {
+  /* variáveis locais: o menu fica igual em qualquer tema */
+  --lg-ina: rgba(220, 255, 220, 0.45);
+  --lg-lime: #C6F542;
+  --lg-lime2: #B8E62E;
+  --text-main: #ffffff;
+  --text-muted: rgba(220, 255, 220, 0.45);
+  --line: rgba(255, 255, 255, 0.06);
+  --bg-hover: rgba(255, 255, 255, 0.035);
+  --accent-soft: rgba(198, 245, 66, 0.08);
+  --accent: #C6F542;
+  width: min(248px, 86vw) !important;
+  background: #02080B !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+  box-shadow: 0 0 40px rgba(0, 0, 0, .45);
+  color-scheme: dark;
+}
+html.sir-lg #app-menu::before { display: none !important; }
+html.sir-lg #app-menu .app-menu-foot { background: #02080B !important; }
+html.sir-lg #app-menu .menu-perfil { background: rgba(255, 255, 255, .03); }
+
+/* corpo da gaveta: referência da pílula */
+html.sir-lg #app-menu .app-menu-body { position: relative; padding: 6px 10px 10px; }
+
+/* ── Itens ── */
+html.sir-lg #app-menu #header-action-btns .tool-bar-grouped,
+html.sir-lg #app-menu .menu-sec-sistema,
+html.sir-lg #app-menu .menu-gestao-sub,
+html.sir-lg #app-menu .menu-avancado-sub,
+html.sir-lg #app-menu .menu-conta { gap: 4px !important; }
+
+html.sir-lg #app-menu #header-action-btns .tool-group-btn,
+html.sir-lg #app-menu .btn-offline-feed,
+html.sir-lg #app-menu .menu-layout-opt {
+  --lg-cov: 0;
+  position: relative; z-index: 1;
+  height: 42px !important; min-height: 42px;
+  padding: 0 14px !important; border-radius: 12px !important;
+  background: transparent !important; border-color: transparent !important;
+  color: color-mix(in srgb, #ffffff calc(var(--lg-cov) * 100%), rgba(220, 255, 220, 0.45)) !important;
+  font: 500 14px/1.2 var(--font-sans, system-ui, sans-serif) !important;
+  transition: background .18s ease !important;
+}
+html.sir-lg #app-menu #header-action-btns .tool-group-btn svg,
+html.sir-lg #app-menu #header-action-btns .tool-group-btn i,
+html.sir-lg #app-menu .menu-layout-opt svg,
+html.sir-lg #app-menu .menu-layout-opt i,
+html.sir-lg #app-menu .btn-offline-feed span {
+  width: 18px !important; height: 18px !important; stroke-width: 1.6;
+  color: inherit !important;
+}
+/* submenus seguem a mesma medida */
+html.sir-lg #app-menu #header-action-btns .menu-gestao-item,
+html.sir-lg #app-menu .menu-avancado-item { height: 42px !important; min-height: 42px; font-size: 14px !important; }
+
+/* ativo: branco + semibold (a pílula fica atrás) */
+html.sir-lg #app-menu .lg-ativo { font-weight: 600 !important; }
+
+/* hover discreto (sem fundo forte); o ativo não ganha fundo próprio */
+html.sir-lg #app-menu #header-action-btns .tool-group-btn:hover,
+html.sir-lg #app-menu .btn-offline-feed:hover,
+html.sir-lg #app-menu .menu-layout-opt:hover { background: rgba(255, 255, 255, .035) !important; }
+html.sir-lg #app-menu #header-action-btns .tool-group-btn:active,
+html.sir-lg #app-menu .btn-offline-feed:active,
+html.sir-lg #app-menu .menu-layout-opt:active { background: rgba(198, 245, 66, .06) !important; }
+html.sir-lg #app-menu .lg-ativo:hover { background: transparent !important; }
+
+/* foco de teclado bem visível */
+html.sir-lg #app-menu button:focus-visible {
+  outline: 2px solid var(--lg-lime) !important; outline-offset: 2px; border-radius: 12px;
+}
+
+/* Apoio Técnico perde o fundo vermelho próprio (só a pílula tem fundo) */
+html.sir-lg #app-menu #header-action-btns .menu-item-destaque {
+  background: transparent !important; border-color: transparent !important; font-weight: 500 !important;
+}
+html.sir-lg #app-menu #header-action-btns .menu-item-destaque svg { color: inherit !important; }
+html.sir-lg #app-menu .menu-item-perigo { color: #fca5a5 !important; }
+html.sir-lg #app-menu .menu-item-perigo svg { color: #f87171 !important; }
+
+/* Contadores: pílula verde-lima translúcida, número escuro */
+html.sir-lg #app-menu .ql-tb-badge,
+html.sir-lg #app-menu .tool-trash-btn .trash-count,
+html.sir-lg #app-menu .menu-sub-cnt {
+  background: rgba(198, 245, 66, 0.78) !important; color: #0b1406 !important;
+  border: 0 !important; box-shadow: none !important;
+  height: 18px; min-width: 22px; padding: 0 6px !important; border-radius: 999px;
+  font: 700 10.5px/18px var(--font-mono, monospace) !important;
+}
+
+/* ── Pílula de vidro líquido (uma só) ── */
+.lg-pill {
+  position: absolute; left: 10px; top: 0; height: 42px; width: 0;
+  z-index: 0; pointer-events: none; opacity: 0;
+  border-radius: 12px;
+  background:
+    radial-gradient(120% 70% at 10% 0%, rgba(255, 255, 255, .10), transparent 55%),
+    linear-gradient(135deg, rgba(32, 40, 29, .92) 0%, rgba(5, 21, 19, .92) 100%);
+  backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),          /* sombra interna superior */
+    inset 1.12px 0 0 rgba(255, 70, 70, .10),          /* aberração: vermelho 1.12 */
+    inset -0.88px 0 0 rgba(70, 130, 255, .12),        /* aberração: azul 0.88 */
+    inset 0 -1px 0 rgba(198, 245, 66, .10),
+    0 6px 18px -8px rgba(198, 245, 66, .22);          /* sombra externa verde sutil */
+  will-change: top, height;
+  contain: layout paint;
+}
+.lg-pill.on { opacity: 1; }
+.lg-pill::before { /* bevel/refração de borda */
+  content: ''; position: absolute; inset: 1px; border-radius: 11px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .07), transparent 35%, transparent 70%, rgba(198, 245, 66, .05));
+}
+.lg-rim {
+  position: absolute; left: 8%; right: 8%; height: 1px; border-radius: 2px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #C6F542 30%, #B8E62E 70%, transparent);
+  box-shadow: 0 0 6px rgba(198, 245, 66, .55);
+  opacity: 0;
+}
+.lg-rim.t { top: -1px; }
+.lg-rim.b { bottom: -1px; }
+
+/* versão horizontal (Layout: Painel / Grafana) */
+html.sir-lg #app-menu .menu-layout-seg { position: relative; }
+html.sir-lg #app-menu .menu-layout-seg-opt { position: relative; z-index: 1; background: transparent !important; }
+html.sir-lg #app-menu .menu-layout-seg-opt.on { color: #fff !important; font-weight: 600; }
+.lg-pill.h { left: 0; top: 0; height: 100%; border-radius: 9px; opacity: 1; will-change: left, width; }
+.lg-pill.h::before { border-radius: 8px; }
+
+/* Entrada em foco: o JS anima opacity/filter; aqui só garante o estado final */
+html.sir-lg .lg-foco { will-change: opacity, filter; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-pill, .lg-pill.h { transition: none !important; will-change: auto; }
+  .lg-rim { display: none; }
+}

@@ -27,7 +27,8 @@
   "css/reconnect-video.css",
   "css/telas.css",
   "css/tema-natal.css",
-  "css/tema-reveillon.css"
+  "css/tema-reveillon.css",
+  "css/liquid-glass.css"
  ],
  "js": [
   "js/acoes-index.js",
@@ -104,6 +105,7 @@
   "js/mapa-calor.js",
   "js/pressable.js",
   "js/ibge.js",
-  "js/app.js"
+  "js/app.js",
+  "js/liquid-glass.js"
  ]
 }
