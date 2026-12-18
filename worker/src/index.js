@@ -64,6 +64,9 @@ function cors(env, req, pathname = '') {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
+    /* v275: respostas com dados pessoais não ficam guardadas em cache; só HTTPS */
+    'Cache-Control': 'no-store',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   };
 }
 const json = (obj, status, headers) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', ...headers } });
@@ -1433,7 +1436,8 @@ const app = {
       catch (e) {
         const msg = String(e && e.message || e).slice(0, 200);
         try { await hotPut(env, 'lasterr_auth', { at: Date.now(), rota: url.pathname, msg }); } catch (err) {}
-        return new Response(JSON.stringify({ error: 'Falha no servidor de login. Tente de novo em instantes.', detalhe: msg }), { status: 500, headers: { ...h, 'Content-Type': 'application/json' } });
+        /* v275: o detalhe técnico fica só no registro interno (Desenvolvedor), não vai para o navegador */
+        return new Response(JSON.stringify({ error: 'Falha no servidor de login. Tente de novo em instantes.' }), { status: 500, headers: { ...h, 'Content-Type': 'application/json' } });
       }
     }
 
@@ -1447,16 +1451,18 @@ const app = {
     if (req.method === 'POST' && url.pathname === '/') {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
+      /* v275: registros (erros, envios de notificação, nº de aparelhos) só para o Desenvolvedor */
+      const ehDev = await authorizedNivel(env, body.key, ['dev']);
       const st = await hotGet(env, 'state');
-      const le = await hotGet(env, 'lasterr');
-      const subs = (await env.SIR_KV.list({ prefix: 'sub:' })).keys.length;
+      const le = ehDev ? await hotGet(env, 'lasterr') : null;
+      const subs = ehDev ? (await env.SIR_KV.list({ prefix: 'sub:' })).keys.length : 0;
       const hb = await hotGet(env, 'data_hb');
       const tk = await hotGet(env, 'ingest_tok');
       return json({ ok: true, coletorConfigurado: !!tk, ultimaMudanca: st ? new Date(st.at).toISOString() : null, ticketsConhecidos: st ? st.ids.length : 0,
                     fonte: st ? (st.src || 'espelho') : null, dadosGuardados: !!(st && st.dfp),
                     coletor: hb ? { ultimoEnvio: new Date(hb.at).toISOString(), ativo: Date.now() - hb.at < OWN_FRESH_MS, por: hb.by || '' } : null,
-                    aparelhos: subs, ultimoErro: le ? { em: new Date(le.at).toISOString(), msg: le.msg } : null,
-                    envios: ((await hotGet(env, 'pushlog')) || []).map(x => ({ em: new Date(x.at).toISOString(), servico: x.host, status: x.status, motivo: x.reason, titulo: x.title })) }, 200, h);
+                    ...(ehDev ? { aparelhos: subs, ultimoErro: le ? { em: new Date(le.at).toISOString(), msg: le.msg } : null,
+                    envios: ((await hotGet(env, 'pushlog')) || []).map(x => ({ em: new Date(x.at).toISOString(), servico: x.host, status: x.status, motivo: x.reason, titulo: x.title })) } : {}) }, 200, h);
     }
     /* Diagnóstico: roda a verificação agora e devolve só contagens (sem dados de tickets) */
     /* v168: diagnóstico e reimportação dos nodes só para o Desenvolvedor (POST {key}) */
@@ -1904,7 +1910,7 @@ export default {
     catch (e) {
       const url = new URL(req.url), msg = String(e && e.message || e).slice(0, 200);
       try { ctx.waitUntil(hotPut(env, 'lasterr_req', { at: Date.now(), rota: url.pathname, msg }).catch(() => {})); } catch (err) {}
-      return json({ error: 'servidor', detalhe: msg }, 500, cors(env, req, url.pathname));
+      return json({ error: 'servidor' }, 500, cors(env, req, url.pathname));   /* v275: sem detalhe interno na resposta */
     }
   },
 };

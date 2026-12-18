@@ -473,7 +473,9 @@
     ov.querySelector('#imp-pick-btn').addEventListener('click', () => fileInp.click());
     fileInp.addEventListener('change', async () => {
       if (!fileInp.files || !fileInp.files.length) return;
-      _impParsed = await _analisarArquivosImport(fileInp.files);
+      const arqs = [...fileInp.files].filter(f => window.sirArquivoOk(f, 40, ['.csv', '.txt']));   /* v275 */
+      if (!arqs.length) { fileInp.value = ''; return; }
+      _impParsed = await _analisarArquivosImport(arqs);
       const desc = _impParsed.map(f => {
         if (f.kind === 'completo') return `${_esc(f.name)}: Base Completa (${f.items.length} tickets, ${f.notesTotal} notas)`;
         if (f.kind === 'ral_raw') return `${_esc(f.name)}: RAL Bruto (${f.count} linhas)`;

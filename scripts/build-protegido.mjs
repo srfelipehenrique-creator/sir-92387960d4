@@ -82,10 +82,13 @@ if (esbuild) {
 /* Cabeçalhos HTTP de segurança e bloqueio de IAs/buscadores para Cloudflare Pages */
 const headersTxt = `/*
   X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai
-  X-Frame-Options: DENY
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Permissions-Policy: geolocation=(self), camera=(), microphone=(), interest-cohort=()
+  Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=(), interest-cohort=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
 
 # v273 (só BACKUP por enquanto): o navegador guarda os estáticos que quase não mudam
 # (ícones, imagens, bibliotecas próprias) e o arquivo grande de siglas, sem perguntar

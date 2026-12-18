@@ -420,6 +420,12 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
 
   /* ── Cadastro (passo 1): cria a conta e devolve o segredo do autenticador ── */
   if (rota === 'cadastro') {
+    /* v275: proteção contra robôs — no máximo 6 cadastros começados por IP a cada hora */
+    if (ip) {
+      const kc = 'cadip:' + ip, c = (await KV(env).get(kc, 'json')) || { n: 0 };
+      if (c.n >= 6) return J({ error: 'Muitos cadastros a partir desta rede. Tente de novo em 1 hora.' }, 429);
+      c.n++; await KV(env).put(kc, JSON.stringify(c), { expirationTtl: 3600 });
+    }
     const email = normEmail(b.email), nome = String(b.nome || '').trim().slice(0, 60), senha = String(b.senha || '');
     if (!emailOk(email)) return J({ error: ERRO_DOMINIO }, 400);
     if (nome.length < 3) return J({ error: 'Informe seu nome' }, 400);

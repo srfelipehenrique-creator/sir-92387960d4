@@ -2250,6 +2250,7 @@
         const f = fm.arq.files && fm.arq.files[0];
         if (!f) { toast('Escolha o arquivo da escala', 'info'); return false; }
         if (f.size > 8 * 1024 * 1024) { toast('Arquivo grande demais (máx. 8 MB)', 'error'); return false; }
+        if (!window.sirArquivoOk(f, 8, ['.xlsx', '.xls', '.csv', '.pdf'])) return false;   /* v275 */
         res.textContent = 'Lendo…';
         try {
           const r = await lerArquivoEscala(f, fm.vazio.checked);

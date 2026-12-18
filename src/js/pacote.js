@@ -532,6 +532,14 @@ const fixMojibake = s => {
   if (!/[ÃÂ][\u0080-\u00BF]/.test(s)) return s;
   try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
 };
+/* v275: confere tamanho e extensão de arquivo escolhido pelo usuário antes de ler */
+window.sirArquivoOk = (f, maxMB, exts) => {
+  if (!f) return false;
+  const ext = (String(f.name || '').toLowerCase().match(/\.[a-z0-9]+$/) || [''])[0];
+  if (exts && exts.length && !exts.includes(ext)) { try { typeof showActionToast === 'function' ? showActionToast(`Tipo de arquivo não aceito (${ext || 'sem extensão'})`, 'error') : alert(`Tipo de arquivo não aceito (${ext || 'sem extensão'})`); } catch (e) { window._sirIgnora?.(e, 'arquivo'); } return false; }
+  if (f.size > maxMB * 1024 * 1024) { try { typeof showActionToast === 'function' ? showActionToast(`Arquivo grande demais (máx. ${maxMB} MB)`, 'error') : alert(`Arquivo grande demais (máx. ${maxMB} MB)`); } catch (e) { window._sirIgnora?.(e, 'arquivo'); } return false; }
+  return true;
+};
 const escapeHtml   = s => String(s??'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 /* v176 — Montagem de HTML segura por padrão (use em código novo no lugar de `...${x}...`):
      el.innerHTML = sirHtml`<b>${ticket.designacao}</b> ${sirSeguro(iconeSvg)}`;
@@ -5853,7 +5861,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v274';
+const SIR_APP_VERSION = 'v275';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -8940,7 +8948,7 @@ function _ndModal() {
   let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(renderNodeResults, 120); });
   q.addEventListener('keydown', e => { if (e.key === 'Escape') closeNodes(); });
   ov.querySelector('#nodes-update-btn').addEventListener('click', () => ov.querySelector('#nodes-file').click());
-  ov.querySelector('#nodes-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadNodesXlsx(f); });
+  ov.querySelector('#nodes-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f && window.sirArquivoOk(f, 40, ['.xlsx', '.xls'])) uploadNodesXlsx(f); });
   ov.querySelector('#nodes-results').addEventListener('click', e => {
     const b = e.target.closest('[data-map]');
     if (b) { openNodeMap(Number(b.dataset.map)); return; }
@@ -12163,11 +12171,11 @@ function _offModal() {
       </div>
     </div>`;
   document.body.appendChild(ov);
-  ov.querySelectorAll('[data-input]').forEach(inp => inp.addEventListener('change', () => _offReadFiles(inp.dataset.input, [...inp.files])));
+  ov.querySelectorAll('[data-input]').forEach(inp => inp.addEventListener('change', () => _offReadFiles(inp.dataset.input, [...inp.files].filter(f => window.sirArquivoOk(f, 40)))));
   ov.querySelectorAll('.off-zone').forEach(z => {
     z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('drag'); });
     z.addEventListener('dragleave', () => z.classList.remove('drag'));
-    z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('drag'); _offReadFiles(z.dataset.zone, [...e.dataTransfer.files]); });
+    z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('drag'); _offReadFiles(z.dataset.zone, [...e.dataTransfer.files].filter(f => window.sirArquivoOk(f, 40))); });
   });
   ov.addEventListener('change', e => {
     const cb = e.target.closest('[data-off-pick]'); if (cb) { const it = _offFound[+cb.dataset.offPick]; if (it) it.on = cb.checked; _offPaintApply(); }

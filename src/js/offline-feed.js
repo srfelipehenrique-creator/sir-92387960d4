@@ -296,11 +296,11 @@ function _offModal() {
       </div>
     </div>`;
   document.body.appendChild(ov);
-  ov.querySelectorAll('[data-input]').forEach(inp => inp.addEventListener('change', () => _offReadFiles(inp.dataset.input, [...inp.files])));
+  ov.querySelectorAll('[data-input]').forEach(inp => inp.addEventListener('change', () => _offReadFiles(inp.dataset.input, [...inp.files].filter(f => window.sirArquivoOk(f, 40)))));
   ov.querySelectorAll('.off-zone').forEach(z => {
     z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('drag'); });
     z.addEventListener('dragleave', () => z.classList.remove('drag'));
-    z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('drag'); _offReadFiles(z.dataset.zone, [...e.dataTransfer.files]); });
+    z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('drag'); _offReadFiles(z.dataset.zone, [...e.dataTransfer.files].filter(f => window.sirArquivoOk(f, 40))); });
   });
   ov.addEventListener('change', e => {
     const cb = e.target.closest('[data-off-pick]'); if (cb) { const it = _offFound[+cb.dataset.offPick]; if (it) it.on = cb.checked; _offPaintApply(); }

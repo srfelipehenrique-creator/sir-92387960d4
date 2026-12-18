@@ -205,7 +205,7 @@ function _ndModal() {
   let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(renderNodeResults, 120); });
   q.addEventListener('keydown', e => { if (e.key === 'Escape') closeNodes(); });
   ov.querySelector('#nodes-update-btn').addEventListener('click', () => ov.querySelector('#nodes-file').click());
-  ov.querySelector('#nodes-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadNodesXlsx(f); });
+  ov.querySelector('#nodes-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f && window.sirArquivoOk(f, 40, ['.xlsx', '.xls'])) uploadNodesXlsx(f); });
   ov.querySelector('#nodes-results').addEventListener('click', e => {
     const b = e.target.closest('[data-map]');
     if (b) { openNodeMap(Number(b.dataset.map)); return; }

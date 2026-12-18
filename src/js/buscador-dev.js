@@ -228,7 +228,7 @@
     q.addEventListener('keydown', e => { if (e.key === 'Escape') { if (q.value) { q.value = ''; S.q = ''; _render(); } else closeBuscadorDev(); } });
     ov.querySelector('.bdev-tabs').addEventListener('click', e => { const b = e.target.closest('[data-bdev-tab]'); if (b) _trocarAba(b.dataset.bdevTab); });
     ov.querySelector('#bdev-load').addEventListener('click', () => ov.querySelector('#bdev-file').click());
-    ov.querySelector('#bdev-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) _importar(f); });
+    ov.querySelector('#bdev-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f && window.sirArquivoOk(f, 40, ['.xlsx', '.xls', '.csv', '.txt', '.json'])) _importar(f); });
     ov.querySelector('#bdev-export').addEventListener('click', _exportar);
     ov.querySelector('#bdev-wa').addEventListener('click', _copiarWA);
     ov.addEventListener('keydown', e => {

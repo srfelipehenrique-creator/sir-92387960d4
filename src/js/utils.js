@@ -5,6 +5,14 @@ const fixMojibake = s => {
   if (!/[ÃÂ][\u0080-\u00BF]/.test(s)) return s;
   try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
 };
+/* v275: confere tamanho e extensão de arquivo escolhido pelo usuário antes de ler */
+window.sirArquivoOk = (f, maxMB, exts) => {
+  if (!f) return false;
+  const ext = (String(f.name || '').toLowerCase().match(/\.[a-z0-9]+$/) || [''])[0];
+  if (exts && exts.length && !exts.includes(ext)) { try { typeof showActionToast === 'function' ? showActionToast(`Tipo de arquivo não aceito (${ext || 'sem extensão'})`, 'error') : alert(`Tipo de arquivo não aceito (${ext || 'sem extensão'})`); } catch (e) { window._sirIgnora?.(e, 'arquivo'); } return false; }
+  if (f.size > maxMB * 1024 * 1024) { try { typeof showActionToast === 'function' ? showActionToast(`Arquivo grande demais (máx. ${maxMB} MB)`, 'error') : alert(`Arquivo grande demais (máx. ${maxMB} MB)`); } catch (e) { window._sirIgnora?.(e, 'arquivo'); } return false; }
+  return true;
+};
 const escapeHtml   = s => String(s??'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 /* v176 — Montagem de HTML segura por padrão (use em código novo no lugar de `...${x}...`):
      el.innerHTML = sirHtml`<b>${ticket.designacao}</b> ${sirSeguro(iconeSvg)}`;
