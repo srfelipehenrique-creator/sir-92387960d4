@@ -11,6 +11,11 @@ const URLS = {
   fallbackRec: ''
 };
 
+/* v267: regiões que o login do coletor ainda não enxerga no SIR (liberação pendente).
+   Enquanto a região vier toda zerada, o cabeçalho dela mostra um aviso discreto "sem fonte".
+   Quando o acesso ao ES for liberado, basta deixar a lista vazia: [] */
+const REGIOES_SEM_FONTE = ['ES'];
+
 const INTERVAL   = 120000; /* 2 min */
 const CF_COL     = 'CF Exec.';
 

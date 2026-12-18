@@ -2293,6 +2293,12 @@ body.layout-v2.sir-previa .v2-tile:has(.v2-cell.v2-crit):not(.hud-crit-novo) {
   .v2-tile[data-v2card] .v2-chev-hub { transition: none; }
   .v2-tile[data-v2card] .v2-tile-head:hover .v2-chev-hub { transform: rotate(-45deg); }
 }
+
+/* v267: aviso discreto de região sem fonte de dados (ex.: ES com acesso pendente no SIR) */
+.v2-region-nofonte {
+  font-size: 9px; font-weight: 600; letter-spacing: .4px; text-transform: lowercase;
+  color: var(--text-muted); opacity: .7; cursor: help; white-space: nowrap;
+}
 /* ── css/mobile.css ── */
 /* ══════════════════════════════════════════════════════════════
    Responsivo — celular, tablet, janela dividida

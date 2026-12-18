@@ -196,6 +196,11 @@ const URLS = {
   fallbackRec: ''
 };
 
+/* v267: regiões que o login do coletor ainda não enxerga no SIR (liberação pendente).
+   Enquanto a região vier toda zerada, o cabeçalho dela mostra um aviso discreto "sem fonte".
+   Quando o acesso ao ES for liberado, basta deixar a lista vazia: [] */
+const REGIOES_SEM_FONTE = ['ES'];
+
 const INTERVAL   = 120000; /* 2 min */
 const CF_COL     = 'CF Exec.';
 
@@ -5305,12 +5310,13 @@ SirUI.cardTotal = function ({ rotulo, chave, destaque = false, expansivel = fals
    opcionalmente, o botão e a área dos gráficos do grupo.
    props: { nome, qtdCFs, cardsHTML, botaoGraficoHTML, graficosHTML }
    ══════════════════════════════════════════════════════════════ */
-SirUI.grupo = function ({ nome, qtdCFs, cardsHTML, botaoGraficoHTML = '', graficosHTML = '' }) {
+SirUI.grupo = function ({ nome, qtdCFs, cardsHTML, botaoGraficoHTML = '', graficosHTML = '', semFonte = false }) {
   const n = escapeHtml(nome);
   return `<section class="v2-region" data-region="${n}" data-key="reg:${n}">
       <div class="v2-region-head">
         <span class="v2-region-name">${n}</span>
         <span class="v2-region-count">${qtdCFs} CF${qtdCFs > 1 ? 's' : ''}</span>
+        ${semFonte ? '<span class="v2-region-nofonte" title="Sem fonte de dados: acesso a esta região no SIR pendente de liberação. Os zeros não indicam ausência de chamados.">sem fonte</span>' : ''}
         ${botaoGraficoHTML}
       </div>
       <div class="v2-region-body">
@@ -5590,8 +5596,11 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
     ).join('');
     /* Cada grupo traz o seu gráfico (RAL e REC das áreas do grupo) e o botão de encolher */
     const hasCharts = typeof _v2RegionChartsShell === 'function';
+    /* v267: região sem fonte de dados (ex.: ES sem acesso no SIR) e toda zerada → aviso discreto */
+    const semFonte = typeof REGIOES_SEM_FONTE !== 'undefined' && REGIOES_SEM_FONTE.includes(rn)
+      && !(ralR[rn] && ralR[rn].total) && !(recR[rn] && recR[rn].total);
     regions += SirUI.grupo({
-      nome: rn, qtdCFs: cfKeys.length, cardsHTML: tiles,
+      nome: rn, qtdCFs: cfKeys.length, cardsHTML: tiles, semFonte,
       botaoGraficoHTML: hasCharts ? _v2RegionToggleBtn(rn) : '',
       graficosHTML: hasCharts ? _v2RegionChartsShell(rn) : '',
     });
@@ -5731,7 +5740,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v266';
+const SIR_APP_VERSION = 'v267';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 

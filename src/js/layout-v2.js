@@ -268,8 +268,11 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
     ).join('');
     /* Cada grupo traz o seu gráfico (RAL e REC das áreas do grupo) e o botão de encolher */
     const hasCharts = typeof _v2RegionChartsShell === 'function';
+    /* v267: região sem fonte de dados (ex.: ES sem acesso no SIR) e toda zerada → aviso discreto */
+    const semFonte = typeof REGIOES_SEM_FONTE !== 'undefined' && REGIOES_SEM_FONTE.includes(rn)
+      && !(ralR[rn] && ralR[rn].total) && !(recR[rn] && recR[rn].total);
     regions += SirUI.grupo({
-      nome: rn, qtdCFs: cfKeys.length, cardsHTML: tiles,
+      nome: rn, qtdCFs: cfKeys.length, cardsHTML: tiles, semFonte,
       botaoGraficoHTML: hasCharts ? _v2RegionToggleBtn(rn) : '',
       graficosHTML: hasCharts ? _v2RegionChartsShell(rn) : '',
     });
@@ -409,7 +412,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v266';
+const SIR_APP_VERSION = 'v267';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
