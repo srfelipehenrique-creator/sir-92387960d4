@@ -528,7 +528,7 @@
       </button>
       <button type="button" class="nf-tk-pause" data-nf-act="tk-toggle" aria-pressed="${paused}" title="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}" aria-label="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}">${paused ? '▶' : '⏸'}</button>
       <div class="nf-tk-viewport" tabindex="0" role="region" aria-label="${lblTxt} passando — ${n} no total; use Ver todas para a lista completa">
-        <div class="nf-tk-track" style="--nf-tk-dur:${dur}s;animation-delay:-${_tkDur && _tkT0 ? ((((performance.now() - _tkT0) / 1000) % _tkDur)).toFixed(2) : 0}s">
+        <div class="nf-tk-track" style="--nf-tk-dur:${dur}s${_tkDur && _tkT0 ? `;animation-delay:-${(((performance.now() - _tkT0) / 1000) % _tkDur).toFixed(2)}s` : ''}">
           <ul class="nf-tk-run" role="list" aria-label="${lblTxt}">${seq}</ul>
           <ul class="nf-tk-run" role="list" aria-hidden="true">${seq}</ul>
         </div>
@@ -536,7 +536,7 @@
       ${ctrl}
       <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
     const trk = box.querySelector('.nf-tk-track');
-    if (trk) tkAjustar(trk, vel);
+    if (trk && typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) tkAjustar(trk, vel);   /* v272: novo letreiro só na BACKUP */
   }
 
   /* ── Carrossel horizontal estilo Netflix no computador (v95) ── */

@@ -1,0 +1,32 @@
+/* ══════════════════════════════════════════════════════════════
+   v272 — Botões vivos (par de js/botoes-vivos.js) — Principal e Backup
+   Tom executivo: movimento curto, só no ícone, na cor do próprio botão.
+   ══════════════════════════════════════════════════════════════ */
+/* Ícone levanta 1px ao passar o mouse (só com mouse) */
+@media (hover: hover) and (pointer: fine) {
+  html.sir-bv :is(button, [role="button"]) > svg.lucide { transition: transform .18s cubic-bezier(.2,.8,.2,1); }
+  html.sir-bv :is(button, [role="button"]):hover:not(:disabled) > svg.lucide { transform: translateY(-1px); }
+}
+/* Aperto: já feito para todos os botões pelo pressable.css (não duplica aqui) */
+/* ✓ de confirmação (Copiar / Aplicar / Salvar) */
+.bv-rel { position: relative; }
+.bv-check {
+  position: absolute; top: -7px; right: -7px; z-index: 3;
+  width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; pointer-events: none;
+  background: var(--v2-ok, #22c55e); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+  animation: bvPop 1.1s cubic-bezier(.34,1.56,.64,1) both;
+}
+.bv-check path { stroke-dasharray: 22; stroke-dashoffset: 22; animation: bvTraco .34s .12s ease-out forwards; }
+@keyframes bvPop { 0% { transform: scale(0); opacity: 0; } 18% { transform: scale(1.12); opacity: 1; } 30% { transform: scale(1); } 82% { transform: scale(1); opacity: 1; } 100% { transform: scale(.6); opacity: 0; } }
+@keyframes bvTraco { to { stroke-dashoffset: 0; } }
+/* Menu aberto: as três linhas viram seta (o ícone gira 90°) */
+html.sir-bv .app-menu-btn > svg { transition: transform .32s cubic-bezier(.34,1.56,.64,1); }
+html.sir-bv .app-menu-btn[aria-expanded="true"] > svg { transform: rotate(90deg); }
+/* Toque no celular: área mínima de 40px nos botões só de ícone do topo */
+@media (pointer: coarse) {
+  html.sir-bv .hdr-quick .btn-icon, html.sir-bv .app-menu-btn { min-width: 40px; min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.sir-bv :is(button, [role="button"]) > svg.lucide, html.sir-bv .app-menu-btn > svg { transition: none !important; transform: none !important; }
+  .bv-check { animation: none; } .bv-check path { animation: none; stroke-dashoffset: 0; }
+}
