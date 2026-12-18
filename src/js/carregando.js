@@ -85,15 +85,24 @@
   requestAnimationFrame(quadro);
 
   /* Sinais do carregamento de verdade */
-  const temCards = () => { const g = document.getElementById('main-grid'); return !!(g && g.childElementCount); };
+  const temCards = () => temCardsReais();
   const temDados = () => {
     const u = document.getElementById('last-update');
     if (u && /\d{1,2}:\d{2}/.test(u.textContent)) return true;
     const off = document.getElementById('offline-banner');
     return !!(off && off.offsetParent);
   };
-  if (document.readyState !== 'loading') etapa(30);
-  else document.addEventListener('DOMContentLoaded', () => etapa(30), { once: true });
+  /* v273: esqueleto dos cards no painel enquanto os dados não chegam (aparece se a tela de carregamento sair antes) */
+  document.documentElement.classList.add('sir-bk');
+  function esqueletoPainel() {
+    const g = document.getElementById('main-grid');
+    if (!g || g.childElementCount) return;
+    g.innerHTML = '<div class="sk-painel" aria-hidden="true"><div class="sk-kpis">' + '<i class="sk"></i>'.repeat(4) + '</div><div class="sk-tiles">'
+      + '<div class="sk-tile"><i class="sk sk-t1"></i><i class="sk sk-t2"></i><div class="sk-cels"><i class="sk"></i><i class="sk"></i><i class="sk"></i></div></div>'.repeat(8) + '</div></div>';
+  }
+  const temCardsReais = () => { const g = document.getElementById('main-grid'); return !!(g && g.childElementCount && !g.querySelector(':scope > .sk-painel, .skeleton-card')); };
+  if (document.readyState !== 'loading') { esqueletoPainel(); etapa(30); }
+  else document.addEventListener('DOMContentLoaded', () => { esqueletoPainel(); etapa(30); }, { once: true });
   if (document.readyState === 'complete') etapa(55);
   else window.addEventListener('load', () => etapa(55), { once: true });
   const vigia = setInterval(() => {

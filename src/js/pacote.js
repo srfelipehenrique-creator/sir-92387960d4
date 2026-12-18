@@ -1,5 +1,11 @@
 /* GERADO por scripts/gerar.mjs — não edite aqui; edite os arquivos de origem listados em scripts/pacote.json */
 ;/* ── js/acoes-index.js ── */
+/* v273: busca com espera (debounce) — na BACKUP filtra 180 ms depois da última tecla; na Principal continua na hora */
+const _sirDebT = {};
+function _sirDeb(id, fn) {
+  if (!/\/backup\//.test(location.pathname)) { fn(); return; }
+  clearTimeout(_sirDebT[id]); _sirDebT[id] = setTimeout(fn, 180);
+}
 /* v176 — Ações dos botões do index.html (antes eram onclick="..." escritos na página).
    GERADO na migração: cada número corresponde ao atributo data-acao-<evento>="N" no index.html.
    Para um botão novo no index.html: acrescente aqui a próxima ação e use data-acao-click="N".
@@ -54,14 +60,14 @@ const SIR_ACOES_INDEX = {
   47: function (event) { closeScripts(); },   /* click */
   48: function (event) { saveScript(); },   /* click */
   49: function (event) { cancelEditScript(); },   /* click */
-  50: function (event) { renderScriptsGrid(); },   /* input */
+  50: function (event) { _sirDeb('scripts', renderScriptsGrid); },   /* input — v273: espera a pessoa parar de digitar (BACKUP) */
   51: function (event) { closeHistorico(); },   /* click */
   52: function (event) { event.stopPropagation(); },   /* click */
   53: function (event) { exportarHistoricos(); },   /* click */
   54: function (event) { pinModule('historico-modal'); },   /* click */
   55: function (event) { closeHistorico(); },   /* click */
   56: function (event) { salvarHistorico(); },   /* click */
-  57: function (event) { renderHistoricoList(); },   /* input */
+  57: function (event) { _sirDeb('hist', renderHistoricoList); },   /* input */
   58: function (event) { closeModal(); },   /* click */
   59: function (event) { event.stopPropagation(); },   /* click */
   60: function (event) { copyDesignations(); },   /* click */
@@ -69,7 +75,7 @@ const SIR_ACOES_INDEX = {
   62: function (event) { copyAllWA(this); },   /* click */
   63: function (event) { exportModalCSV(); },   /* click */
   64: function (event) { closeModal(); },   /* click */
-  65: function (event) { filterModalTable(); },   /* input */
+  65: function (event) { _sirDeb('modal', filterModalTable); },   /* input */
   66: function (event) { sortModalTable('tag'); },   /* click */
   67: function (event) { sortModalTable('abertura'); },   /* click */
   68: function (event) { sortModalTable('extra'); },   /* click */
@@ -182,6 +188,111 @@ const SirAcoes = (function () {
 })();
 window.SirAcoes = SirAcoes;
 SirAcoes.ligar(document);
+;/* ── js/rede.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v273 — Camada de rede do painel (por enquanto só na BACKUP)
+   Envolve o fetch do navegador, sem mudar nenhuma chamada existente:
+   1. Chamadas duplicadas: o mesmo GET pedido de novo enquanto o primeiro
+      ainda não voltou reaproveita a mesma resposta (uma ida ao servidor só).
+   2. Tempo limite: GET para fora do painel que não tem limite próprio
+      desiste em 12 s (antes podia ficar pendurado para sempre).
+   3. Cache por aparelho dos dados que quase não mudam e são muito
+      consultados: municípios do IBGE (7 dias), endereço por coordenada
+      (7 dias), localização por IP (1 dia) e clima (10 min).
+   4. Rastreio de lentidão: cada chamada que passa de 2,5 s fica registrada
+      (últimas 50) — no console do navegador: sirLentas().
+   O que vai para o nosso servidor (notas, lixeira, login…) só ganha os
+   itens 1 e 4: nada é guardado em cache nem cortado por tempo.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  if (!/\/backup\//.test(location.pathname) || !window.fetch) return;
+  const nativo = window.fetch.bind(window);
+  const voando = new Map();          /* url → Promise<Response> (GET em andamento) */
+  const lentas = [];
+  const LENTA_MS = 2500, TEMPO_MS = 12000;
+  const CACHE = 'sir-api-v1';
+  const TTL = [
+    [/servicodados\.ibge\.gov\.br/, 7 * 864e5],
+    [/nominatim\.openstreetmap\.org/, 7 * 864e5],
+    [/api\.bigdatacloud\.net/, 864e5],
+    [/api\.open-meteo\.com/, 10 * 6e4]
+  ];
+  const ttlDe = url => { const t = TTL.find(([re]) => re.test(url)); return t ? t[1] : 0; };
+
+  function anotar(url, ms, ok) {
+    if (ms < LENTA_MS) return;
+    const u = url.replace(/([?&](key|token|k)=)[^&]+/gi, '$1…');   /* nada de chave no registro */
+    lentas.push({ quando: new Date().toLocaleTimeString('pt-BR'), ms: Math.round(ms), ok, url: u.slice(0, 160) });
+    if (lentas.length > 50) lentas.shift();
+    console.info(`[SIR rede] lenta: ${Math.round(ms)} ms ${ok ? '' : '(falhou) '}— ${u.slice(0, 120)}`);
+  }
+  window.sirLentas = () => { console.table(lentas); return lentas.slice(); };
+
+  async function doCache(url, ttl) {
+    try {
+      const c = await caches.open(CACHE), r = await c.match(url);
+      if (!r) return null;
+      const em = +r.headers.get('x-sir-em') || 0;
+      return Date.now() - em < ttl ? r : null;
+    } catch (e) { return null; }
+  }
+  async function guardar(url, res) {
+    try {
+      if (!res.ok) return;
+      const corpo = await res.clone().blob();
+      const h = new Headers(res.headers); h.set('x-sir-em', String(Date.now()));
+      const c = await caches.open(CACHE);
+      await c.put(url, new Response(corpo, { status: res.status, statusText: res.statusText, headers: h }));
+    } catch (e) { window._sirIgnora?.(e, 'rede:cache'); }
+  }
+
+  window.fetch = function (entrada, opcoes) {
+    let url, metodo;
+    try {
+      url = typeof entrada === 'string' ? entrada : (entrada && entrada.url) || String(entrada);
+      metodo = ((opcoes && opcoes.method) || (entrada && entrada.method) || 'GET').toUpperCase();
+    } catch (e) { return nativo(entrada, opcoes); }
+    const t0 = performance.now();
+    const fora = /^https?:/i.test(url) && new URL(url, location.href).origin !== location.origin;
+    const nossoServidor = typeof SIR_PUSH_URL === 'string' && SIR_PUSH_URL && url.startsWith(SIR_PUSH_URL.replace(/\/+$/, ''));
+
+    if (metodo !== 'GET' || (opcoes && opcoes.body)) {
+      return nativo(entrada, opcoes).then(r => { anotar(url, performance.now() - t0, r.ok); return r; },
+                                          e => { anotar(url, performance.now() - t0, false); throw e; });
+    }
+
+    const ttl = fora && !nossoServidor ? ttlDe(url) : 0;
+    /* só GET simples (URL sem cabeçalhos/credenciais próprias) é deduplicado ou cortado por tempo */
+    const simples = typeof entrada === 'string' && !(opcoes && (opcoes.headers || opcoes.credentials || opcoes.cache));
+    const semLimite = simples && !(opcoes && opcoes.signal);
+    const chave = url;
+    if (voando.has(chave) && semLimite) return voando.get(chave).then(r => r.clone());
+
+    const p = (async () => {
+      if (ttl) { const c = await doCache(url, ttl); if (c) return c; }
+      let op = opcoes, timer = null;
+      if (fora && !nossoServidor && semLimite && typeof AbortController === 'function') {
+        const ac = new AbortController();
+        timer = setTimeout(() => ac.abort(new DOMException('Tempo esgotado (12 s)', 'TimeoutError')), TEMPO_MS);
+        op = Object.assign({}, opcoes, { signal: ac.signal });
+      }
+      try {
+        const r = await nativo(entrada, op);
+        anotar(url, performance.now() - t0, r.ok);
+        if (ttl) guardar(url, r);
+        return r;
+      } catch (e) { anotar(url, performance.now() - t0, false); throw e; }
+      finally { if (timer) clearTimeout(timer); }
+    })();
+    if (semLimite) {
+      voando.set(chave, p);
+      p.then(() => voando.delete(chave), () => voando.delete(chave));
+      return p.then(r => r.clone());
+    }
+    return p;
+  };
+})();
 ;/* ── js/config.js ── */
 const URLS = {
   /* v143: o repositório público sir-dados saiu (está vazio). Os dados vêm do servidor do SIR,
@@ -5070,7 +5181,8 @@ async function loadAll(userSavedAreas) {
       }
     } catch (e) { window._sirIgnora?.(e, 'data-loader:snap'); }
 
-    if (!mostrouSnap && !document.getElementById('main-grid').classList.contains('sir-pre')) {
+    /* v273: na BACKUP o esqueleto novo (carregando.js) já está na tela — não troca por este */
+    if (!mostrouSnap && !document.getElementById('main-grid').classList.contains('sir-pre') && !document.querySelector('#main-grid > .sk-painel')) {
       document.getElementById('main-grid').innerHTML =
         `<div class="dashboard-col">
           <div class="skeleton-card" style="height:68px;margin-bottom:18px;"></div>
@@ -5741,7 +5853,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v272';
+const SIR_APP_VERSION = 'v273';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -10094,6 +10206,17 @@ function updatePreview() {
     await cssTask;
   }
 
+  /* v273: esqueleto de janela (cabeçalho + linhas cinza pulsando) enquanto o módulo baixa */
+  function esqueletoModulo() {
+    if (document.getElementById('sk-modulo')) return;
+    const d = document.createElement('div');
+    d.id = 'sk-modulo'; d.className = 'sk-modulo'; d.setAttribute('role', 'status'); d.setAttribute('aria-label', 'Carregando…');
+    d.innerHTML = '<div class="sk-janela"><div class="sk sk-titulo"></div><div class="sk-linha-btns"><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>'
+      + Array.from({ length: 6 }, () => '<div class="sk sk-linha"></div>').join('') + '</div>';
+    document.body.appendChild(d);
+  }
+  function tirarEsqueleto() { document.getElementById('sk-modulo')?.remove(); }
+
   /* v269: mapa função → arquivos, usado pelo aquecimento por intenção (abaixo) */
   const registro = new Map();
 
@@ -10102,13 +10225,17 @@ function updatePreview() {
     registro.set(fnName, [cssList, jsList]);
     const stub = async function () {
       const args = arguments;
+      /* v273 (BACKUP): se o módulo demorar mais de 150 ms para chegar, mostra um esqueleto da janela */
+      const skT = /\/backup\//.test(location.pathname) ? setTimeout(esqueletoModulo, 150) : 0;
       try {
         await loadBundle(cssList, jsList);
+        clearTimeout(skT); tirarEsqueleto();
         if (typeof global[fnName] === 'function' && global[fnName] !== stub) {
           return global[fnName].apply(this, args);
         }
         throw new Error('fn-missing:' + fnName);
       } catch (e) {
+        clearTimeout(skT); tirarEsqueleto();
         if (typeof global.showActionToast === 'function') {
           global.showActionToast('Não foi possível abrir o módulo agora (verifique sua conexão)', 'error');
         }

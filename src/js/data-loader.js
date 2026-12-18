@@ -725,7 +725,8 @@ async function loadAll(userSavedAreas) {
       }
     } catch (e) { window._sirIgnora?.(e, 'data-loader:snap'); }
 
-    if (!mostrouSnap && !document.getElementById('main-grid').classList.contains('sir-pre')) {
+    /* v273: na BACKUP o esqueleto novo (carregando.js) já está na tela — não troca por este */
+    if (!mostrouSnap && !document.getElementById('main-grid').classList.contains('sir-pre') && !document.querySelector('#main-grid > .sk-painel')) {
       document.getElementById('main-grid').innerHTML =
         `<div class="dashboard-col">
           <div class="skeleton-card" style="height:68px;margin-bottom:18px;"></div>

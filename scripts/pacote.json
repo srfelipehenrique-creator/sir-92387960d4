@@ -14,6 +14,7 @@
   "css/menu.css",
   "css/pressable.css",
   "css/botoes-vivos.css",
+  "css/rapido.css",
   "css/acessibilidade.css",
   "css/mapa-calor.css",
   "css/rec-contraste.css",
@@ -36,6 +37,7 @@
  "js": [
   "js/acoes-index.js",
   "js/acoes.js",
+  "js/rede.js",
   "js/config.js",
   "js/store.js",
   "js/morph.js",

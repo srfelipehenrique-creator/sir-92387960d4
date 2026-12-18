@@ -57,6 +57,17 @@
     await cssTask;
   }
 
+  /* v273: esqueleto de janela (cabeçalho + linhas cinza pulsando) enquanto o módulo baixa */
+  function esqueletoModulo() {
+    if (document.getElementById('sk-modulo')) return;
+    const d = document.createElement('div');
+    d.id = 'sk-modulo'; d.className = 'sk-modulo'; d.setAttribute('role', 'status'); d.setAttribute('aria-label', 'Carregando…');
+    d.innerHTML = '<div class="sk-janela"><div class="sk sk-titulo"></div><div class="sk-linha-btns"><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>'
+      + Array.from({ length: 6 }, () => '<div class="sk sk-linha"></div>').join('') + '</div>';
+    document.body.appendChild(d);
+  }
+  function tirarEsqueleto() { document.getElementById('sk-modulo')?.remove(); }
+
   /* v269: mapa função → arquivos, usado pelo aquecimento por intenção (abaixo) */
   const registro = new Map();
 
@@ -65,13 +76,17 @@
     registro.set(fnName, [cssList, jsList]);
     const stub = async function () {
       const args = arguments;
+      /* v273 (BACKUP): se o módulo demorar mais de 150 ms para chegar, mostra um esqueleto da janela */
+      const skT = /\/backup\//.test(location.pathname) ? setTimeout(esqueletoModulo, 150) : 0;
       try {
         await loadBundle(cssList, jsList);
+        clearTimeout(skT); tirarEsqueleto();
         if (typeof global[fnName] === 'function' && global[fnName] !== stub) {
           return global[fnName].apply(this, args);
         }
         throw new Error('fn-missing:' + fnName);
       } catch (e) {
+        clearTimeout(skT); tirarEsqueleto();
         if (typeof global.showActionToast === 'function') {
           global.showActionToast('Não foi possível abrir o módulo agora (verifique sua conexão)', 'error');
         }

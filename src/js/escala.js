@@ -1595,7 +1595,7 @@
         syncBulk();
       }
     });
-    elBusca.addEventListener('input', () => { S.busca = elBusca.value; renderEq(true); });
+    elBusca.addEventListener('input', () => { S.busca = elBusca.value; clearTimeout(elBusca._t); elBusca._t = setTimeout(() => renderEq(true), /\/backup\//.test(location.pathname) ? 180 : 0); });   /* v273: na BACKUP espera parar de digitar */
     dlg.addEventListener('click', e => {
       const b = e.target.closest('[data-eq]');
       if (!b) return;

@@ -1,3 +1,9 @@
+/* v273: busca com espera (debounce) — na BACKUP filtra 180 ms depois da última tecla; na Principal continua na hora */
+const _sirDebT = {};
+function _sirDeb(id, fn) {
+  if (!/\/backup\//.test(location.pathname)) { fn(); return; }
+  clearTimeout(_sirDebT[id]); _sirDebT[id] = setTimeout(fn, 180);
+}
 /* v176 — Ações dos botões do index.html (antes eram onclick="..." escritos na página).
    GERADO na migração: cada número corresponde ao atributo data-acao-<evento>="N" no index.html.
    Para um botão novo no index.html: acrescente aqui a próxima ação e use data-acao-click="N".
@@ -52,14 +58,14 @@ const SIR_ACOES_INDEX = {
   47: function (event) { closeScripts(); },   /* click */
   48: function (event) { saveScript(); },   /* click */
   49: function (event) { cancelEditScript(); },   /* click */
-  50: function (event) { renderScriptsGrid(); },   /* input */
+  50: function (event) { _sirDeb('scripts', renderScriptsGrid); },   /* input — v273: espera a pessoa parar de digitar (BACKUP) */
   51: function (event) { closeHistorico(); },   /* click */
   52: function (event) { event.stopPropagation(); },   /* click */
   53: function (event) { exportarHistoricos(); },   /* click */
   54: function (event) { pinModule('historico-modal'); },   /* click */
   55: function (event) { closeHistorico(); },   /* click */
   56: function (event) { salvarHistorico(); },   /* click */
-  57: function (event) { renderHistoricoList(); },   /* input */
+  57: function (event) { _sirDeb('hist', renderHistoricoList); },   /* input */
   58: function (event) { closeModal(); },   /* click */
   59: function (event) { event.stopPropagation(); },   /* click */
   60: function (event) { copyDesignations(); },   /* click */
@@ -67,7 +73,7 @@ const SIR_ACOES_INDEX = {
   62: function (event) { copyAllWA(this); },   /* click */
   63: function (event) { exportModalCSV(); },   /* click */
   64: function (event) { closeModal(); },   /* click */
-  65: function (event) { filterModalTable(); },   /* input */
+  65: function (event) { _sirDeb('modal', filterModalTable); },   /* input */
   66: function (event) { sortModalTable('tag'); },   /* click */
   67: function (event) { sortModalTable('abertura'); },   /* click */
   68: function (event) { sortModalTable('extra'); },   /* click */

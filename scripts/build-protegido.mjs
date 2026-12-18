@@ -86,6 +86,14 @@ const headersTxt = `/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: geolocation=(self), camera=(), microphone=(), interest-cohort=()
+
+# v273 (só BACKUP por enquanto): o navegador guarda os estáticos que quase não mudam
+# (ícones, imagens, bibliotecas próprias) e o arquivo grande de siglas, sem perguntar
+# ao servidor a cada abertura. JS/CSS do painel continuam conferidos a cada versão.
+/backup/assets/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+/backup/data/siglas.json
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 `;
 fs.writeFileSync(path.join(DIST, '_headers'), headersTxt, 'utf8');
 

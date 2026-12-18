@@ -5805,6 +5805,50 @@ html.sir-bv .app-menu-btn[aria-expanded="true"] > svg { transform: rotate(90deg)
   html.sir-bv :is(button, [role="button"]) > svg.lucide, html.sir-bv .app-menu-btn > svg { transition: none !important; transform: none !important; }
   .bv-check { animation: none; } .bv-check path { animation: none; stroke-dashoffset: 0; }
 }
+/* ── css/rapido.css ── */
+/* ══════════════════════════════════════════════════════════════
+   v273 — Painel mais rápido (só BACKUP: html.sir-bk, posto por carregando.js)
+   - Esqueletos de carregamento (cards do painel e janela de módulo).
+   - Listas longas: o navegador só desenha os itens que estão na tela
+     (content-visibility), sem mudar nada no comportamento da lista.
+   ══════════════════════════════════════════════════════════════ */
+.sk {
+  display: block; border-radius: 8px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--text-main, #e2e2e2) 7%, transparent) 0%,
+              color-mix(in srgb, var(--text-main, #e2e2e2) 14%, transparent) 50%,
+              color-mix(in srgb, var(--text-main, #e2e2e2) 7%, transparent) 100%);
+  background-size: 200% 100%;
+  animation: skBrilho 1.3s ease-in-out infinite;
+}
+@keyframes skBrilho { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* Painel: 4 totais + 8 cards */
+.sk-painel { display: flex; flex-direction: column; gap: 14px; padding: 4px 0; }
+.sk-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.sk-kpis .sk { height: 74px; border-radius: 12px; }
+.sk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.sk-tile { border: 1px solid var(--line, rgba(255,255,255,.08)); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.sk-t1 { height: 22px; width: 46%; } .sk-t2 { height: 12px; width: 70%; }
+.sk-cels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; }
+.sk-cels .sk { height: 46px; }
+
+/* Janela de módulo enquanto o código chega */
+.sk-modulo { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: rgba(6, 8, 14, .45); animation: skEntra .18s ease-out; }
+.sk-janela { width: min(980px, 94vw); height: min(640px, 86vh); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px;
+  background: var(--bg-panel, #1c1c1f); border: 1px solid var(--line, rgba(255,255,255,.08)); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+.sk-titulo { height: 26px; width: 34%; }
+.sk-linha-btns { display: flex; gap: 8px; } .sk-linha-btns .sk { height: 32px; width: 90px; }
+.sk-linha { height: 44px; }
+@keyframes skEntra { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 760px) { .sk-janela { width: 100vw; height: 100dvh; border-radius: 0; } }
+
+/* Listas longas: desenha só o que está visível */
+html.sir-bk :is(.historico-item, .script-card, .inbox-card, .at-card) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } .sk-modulo { animation: none; } }
 /* ── css/acessibilidade.css ── */
 /* ══════════════════════════════════════════════════════════════
    v68 — Acessibilidade e toque (boa prática do React Native:
