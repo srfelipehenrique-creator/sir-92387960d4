@@ -292,7 +292,8 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
 
   document.querySelectorAll('#main-grid .animate-num, #nf-hero-kpis .animate-num').forEach(el => {
     const v = parseInt(el.getAttribute('data-val'), 10);
-    if (isFirstLoad) { el.textContent = '0'; animateValue(el, 0, v, 700); }
+    /* v271: com a tela de carregamento, o número entra girando (odometro.js) — sem a contagem 0 → valor */
+    if (isFirstLoad) { if (window.SirCarregando) el.textContent = v; else { el.textContent = '0'; animateValue(el, 0, v, 700); } }
   });
 
   renderV2Bar();
@@ -412,7 +413,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v270';
+const SIR_APP_VERSION = 'v271';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 

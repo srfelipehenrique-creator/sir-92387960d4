@@ -10,6 +10,7 @@
    Precisa ser carregado logo após <body>, antes do resto do painel.
    ══════════════════════════════════════════════════════════════ */
 (function () {
+  if (window.SirCarregando) return;   /* v271: a tela de carregamento (carregando.js) substitui esta entrada */
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   try {
     if (sessionStorage.getItem('sir_intro_skip') === '1') { sessionStorage.removeItem('sir_intro_skip'); sessionStorage.setItem('sir_intro_done', '1'); return; }

@@ -66,6 +66,7 @@
   "js/layout-v2.js",
   "js/charts-v2.js",
   "js/timeline.js",
+  "js/odometro.js",
   "js/animacoes.js",
   "js/mini-grafico.js",
   "js/hud.js",

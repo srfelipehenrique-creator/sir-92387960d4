@@ -22,7 +22,7 @@
     const itens = grid.querySelectorAll(':scope > .v2-kpis > *, .v2-regions .v2-region-head, .v2-regions [data-v2card]');
     if (!itens.length) return false;
     itens.forEach((el, i) => {
-      el.style.setProperty('--sir-i', Math.min(i, 24));
+      el.style.setProperty('--sir-i', Math.min(i, document.documentElement.classList.contains('sir-entrada-lenta') ? 36 : 24));
       el.classList.add(cls);
     });
     setTimeout(() => itens.forEach(el => { el.classList.remove(cls); el.style.removeProperty('--sir-i'); }), dur);
@@ -30,7 +30,19 @@
   }
   function entrada() {
     if (entrou || reduz()) return;
-    if (marcarSeq('sir-in', ehGrav() ? 2100 : 1600)) entrou = true;
+    /* v271: com a tela de carregamento, a entrada só começa quando ela some */
+    if (window.SirCarregando && !window.SirCarregando.pronto) {
+      entrou = true;
+      document.addEventListener('sir-carregado', () => { entrou = false; entrada(); }, { once: true });
+      return;
+    }
+    const lenta = !!window.SirCarregando;   /* v271: um item por vez, mais visível */
+    if (lenta) document.documentElement.classList.add('sir-entrada-lenta');
+    if (marcarSeq('sir-in', lenta ? 3400 : (ehGrav() ? 2100 : 1600))) {
+      entrou = true;
+      if (lenta && window.SirOdometro) window.SirOdometro.girar(60);
+      if (lenta) setTimeout(() => document.documentElement.classList.remove('sir-entrada-lenta'), 3400);
+    }
   }
   if (typeof SirStore !== 'undefined' && typeof SirStore.on === 'function') {
     ['scope', 'layout'].forEach(k => SirStore.on(k, () => { trocaManual = true; }));

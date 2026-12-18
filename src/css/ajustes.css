@@ -329,3 +329,6 @@ button.cfg-section-hd { width: 100%; background: transparent; border: 0; color: 
 @media (hover: hover) { .v2-chart-h .g-col:hover .g-hit { fill: color-mix(in srgb, var(--text-main) 6%, transparent); } }
 .v2-chart-h .g-col:focus-visible { outline: none; }
 .v2-chart-h .g-col:focus-visible .g-hit { stroke: var(--accent); stroke-width: 2; }
+
+/* v271: entrada depois da tela de carregamento — um item por vez (60 ms entre cada) */
+html.sir-entrada-lenta .sir-in { animation-delay: calc(var(--sir-i, 0) * 60ms) !important; }

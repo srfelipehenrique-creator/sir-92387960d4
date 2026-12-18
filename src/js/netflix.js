@@ -415,11 +415,28 @@
   let _tickSig = null, _tickLast = [], _tickOpts = {};
   /* v156: letreiro ligado/desligado e velocidade (salvos no aparelho) */
   const LS_TK = 'sir_letreiro_v1';
+  /* v271: velocidade em pixels por segundo (antes era por item: listas longas aceleravam e o laço "pulava") */
   const TK_VEL = [
-    { k: 'lento',   nome: 'Bem devagar', seg: 18 },
-    { k: 'devagar', nome: 'Devagar',     seg: 14 },
-    { k: 'mod',     nome: 'Moderado',    seg: 10 }
+    { k: 'lento',   nome: 'Bem devagar', seg: 18, px: 26 },
+    { k: 'devagar', nome: 'Devagar',     seg: 14, px: 36 },
+    { k: 'mod',     nome: 'Moderado',    seg: 10, px: 50 }
   ];
+  /* v271: fase do letreiro guardada entre redesenhos — a lista muda e o texto continua de onde estava */
+  let _tkT0 = 0, _tkDur = 0;
+  function tkAjustar(track, vel) {
+    requestAnimationFrame(() => {
+      const run = track.firstElementChild;
+      const w = run ? run.getBoundingClientRect().width : 0;
+      if (!w) return;
+      const dur = Math.max(6, w / vel.px);
+      const agora = performance.now();
+      const frac = _tkDur && _tkT0 ? (((agora - _tkT0) / 1000) % _tkDur) / _tkDur : 0;
+      _tkDur = dur; _tkT0 = agora - frac * dur * 1000;
+      track.style.setProperty('--nf-tk-dur', dur.toFixed(2) + 's');
+      track.style.animationDelay = `-${(frac * dur).toFixed(2)}s`;
+      track.classList.add('nf-tk-pronto');
+    });
+  }
   const tkPrevia = () => typeof sirPrevia !== 'function' || sirPrevia();
   function tkPref() {
     if (!tkPrevia()) return { on: true, vel: 'mod', fixo: true };   /* fora da prévia: como na v155 */
@@ -511,13 +528,15 @@
       </button>
       <button type="button" class="nf-tk-pause" data-nf-act="tk-toggle" aria-pressed="${paused}" title="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}" aria-label="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}">${paused ? '▶' : '⏸'}</button>
       <div class="nf-tk-viewport" tabindex="0" role="region" aria-label="${lblTxt} passando — ${n} no total; use Ver todas para a lista completa">
-        <div class="nf-tk-track" style="--nf-tk-dur:${dur}s">
+        <div class="nf-tk-track" style="--nf-tk-dur:${dur}s;animation-delay:-${_tkDur && _tkT0 ? ((((performance.now() - _tkT0) / 1000) % _tkDur)).toFixed(2) : 0}s">
           <ul class="nf-tk-run" role="list" aria-label="${lblTxt}">${seq}</ul>
           <ul class="nf-tk-run" role="list" aria-hidden="true">${seq}</ul>
         </div>
       </div>
       ${ctrl}
       <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
+    const trk = box.querySelector('.nf-tk-track');
+    if (trk) tkAjustar(trk, vel);
   }
 
   /* ── Carrossel horizontal estilo Netflix no computador (v95) ── */

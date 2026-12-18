@@ -553,7 +553,7 @@ function renderDashboard(ralRes, ralR, recRes, recR, userSavedAreas) {
 
   document.querySelectorAll('.animate-num').forEach(el => {
     const v = parseInt(el.getAttribute('data-val'), 10);
-    isFirstLoad ? animateValue(el, 0, v, 320) : (el.innerHTML = v);
+    isFirstLoad && !window.SirCarregando ? animateValue(el, 0, v, 320) : (el.innerHTML = v);
   });
 }
 

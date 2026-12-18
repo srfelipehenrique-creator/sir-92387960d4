@@ -4577,6 +4577,9 @@ button.cfg-section-hd { width: 100%; background: transparent; border: 0; color: 
 @media (hover: hover) { .v2-chart-h .g-col:hover .g-hit { fill: color-mix(in srgb, var(--text-main) 6%, transparent); } }
 .v2-chart-h .g-col:focus-visible { outline: none; }
 .v2-chart-h .g-col:focus-visible .g-hit { stroke: var(--accent); stroke-width: 2; }
+
+/* v271: entrada depois da tela de carregamento — um item por vez (60 ms entre cada) */
+html.sir-entrada-lenta .sir-in { animation-delay: calc(var(--sir-i, 0) * 60ms) !important; }
 /* ── css/temas.css ── */
 /* ══════════════════════════════════════════════════════════════
    v49 — Temas extras (botão de tema no rodapé)
@@ -6981,6 +6984,10 @@ html.rec-netflix[data-mode="light"] .nf-ticker { background: rgba(20, 20, 20, 0.
 .nf-tk-viewport { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; display: flex; align-items: center; }
 .nf-tk-viewport:focus-visible { outline: 2px solid var(--nf-red); outline-offset: -2px; }
 .nf-tk-track { display: flex; width: max-content; margin: 0; padding: 0; list-style: none; will-change: transform; animation: nf-tk-scroll var(--nf-tk-dur, 40s) linear infinite; }
+/* v271: passada lisa — camada própria na placa de vídeo, sem repintar o resto do Hero a cada quadro */
+.nf-tk-viewport { contain: layout paint; }
+.nf-tk-track { backface-visibility: hidden; transform: translate3d(0, 0, 0); }
+.nf-tk-run { flex: none; }
 /* parar para ler: ponteiro, foco de teclado ou botão de pausa */
 .nf-tk-viewport:hover .nf-tk-track,
 .nf-tk-viewport:focus-within .nf-tk-track,
@@ -7000,7 +7007,7 @@ html.rec-netflix[data-mode="light"] .nf-ticker { background: rgba(20, 20, 20, 0.
   background: transparent; color: var(--text-soft); font: 700 11.5px/1 var(--font-sans);
 }
 .nf-tk-all:hover { background: var(--nf-red-soft); color: var(--text-main); }
-@keyframes nf-tk-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes nf-tk-scroll { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
 @keyframes nf-tk-pulse { 0% { box-shadow: 0 0 0 0 rgba(229, 9, 20, 0.5); } 70% { box-shadow: 0 0 0 7px rgba(229, 9, 20, 0); } 100% { box-shadow: 0 0 0 0 rgba(229, 9, 20, 0); } }
 @media (prefers-reduced-motion: reduce) {
   .nf-tk-track { animation: none; transform: none; }

@@ -4898,7 +4898,7 @@ function renderDashboard(ralRes, ralR, recRes, recR, userSavedAreas) {
 
   document.querySelectorAll('.animate-num').forEach(el => {
     const v = parseInt(el.getAttribute('data-val'), 10);
-    isFirstLoad ? animateValue(el, 0, v, 320) : (el.innerHTML = v);
+    isFirstLoad && !window.SirCarregando ? animateValue(el, 0, v, 320) : (el.innerHTML = v);
   });
 }
 
@@ -5620,7 +5620,8 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
 
   document.querySelectorAll('#main-grid .animate-num, #nf-hero-kpis .animate-num').forEach(el => {
     const v = parseInt(el.getAttribute('data-val'), 10);
-    if (isFirstLoad) { el.textContent = '0'; animateValue(el, 0, v, 700); }
+    /* v271: com a tela de carregamento, o número entra girando (odometro.js) — sem a contagem 0 → valor */
+    if (isFirstLoad) { if (window.SirCarregando) el.textContent = v; else { el.textContent = '0'; animateValue(el, 0, v, 700); } }
   });
 
   renderV2Bar();
@@ -5740,7 +5741,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v270';
+const SIR_APP_VERSION = 'v271';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -6412,6 +6413,67 @@ if (typeof renderDashboardV2 === 'function') {
 let _tlRz = 0;
 window.addEventListener('resize', () => { clearTimeout(_tlRz); _tlRz = setTimeout(renderTimeline, 160); });
 setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
+;/* ── js/odometro.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v271 — Números que giram até o valor real (estilo roleta/odômetro)
+   Usado na entrada do painel, logo depois da tela de carregamento.
+   - Cada dígito vira uma fita 0–9 que dá uma volta e para no dígito certo.
+   - Só transform (placa de vídeo) e por pouco tempo: depois volta a ser
+     texto simples, então as atualizações normais (morph) não mudam nada.
+   - Cada número começa junto com o card dele (mesmo atraso da entrada).
+   - "Reduzir movimento": não gira.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  const ALVOS = '#main-grid .v2-cell-val, #main-grid .animate-num, #nf-hero-kpis .animate-num';
+  const DUR = 900;            /* ms do giro de cada dígito */
+  const reduz = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const st = document.createElement('style');
+  st.textContent = `
+.sir-odo{display:inline-flex;vertical-align:top;line-height:1;height:1em;overflow:hidden}
+.sir-odo-d{display:inline-block;height:1em;overflow:hidden;line-height:1}
+.sir-odo-f{display:flex;flex-direction:column;transform:translate3d(0,0,0);will-change:transform;
+  transition:transform ${DUR}ms cubic-bezier(.16,.9,.24,1.04)}
+.sir-odo-f>span{display:block;height:1em;line-height:1;text-align:center}
+.sir-odo-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}`;
+  document.head.appendChild(st);
+
+  const FITA = Array.from({ length: 20 }, (_, i) => `<span>${i % 10}</span>`).join('');
+
+  function girarEl(el, atraso) {
+    const txt = el.textContent;
+    if (!/\d/.test(txt) || el.querySelector('.sir-odo')) return;
+    const escapa = c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] || c);
+    /* o leitor de tela lê o valor real num texto oculto enquanto a fita gira */
+    el.innerHTML = `<span class="sir-odo-sr">${[...txt].map(escapa).join('')}</span><span class="sir-odo" aria-hidden="true">${[...txt].map(c =>
+      /\d/.test(c) ? `<span class="sir-odo-d"><span class="sir-odo-f" data-d="${c}">${FITA}</span></span>` : `<span>${c === ' ' ? '&nbsp;' : escapa(c)}</span>`
+    ).join('')}</span>`;
+    const fitas = el.querySelectorAll('.sir-odo-f');
+    setTimeout(() => {
+      fitas.forEach((f, i) => {
+        f.style.transitionDelay = `${i * 70}ms`;          /* dígitos param um depois do outro */
+        f.style.transform = `translate3d(0,${-(10 + +f.dataset.d)}em,0)`;
+      });
+    }, atraso);
+    setTimeout(() => {                                   /* volta a ser texto puro (se uma atualização já trocou o conteúdo, não mexe) */
+      const sr = el.querySelector(':scope > .sir-odo-sr');
+      if (el.querySelector(':scope > .sir-odo') && sr) el.textContent = sr.textContent;
+    }, atraso + DUR + fitas.length * 70 + 120);
+  }
+
+  /* passo = ms entre um card e o próximo (o mesmo da entrada item por item) */
+  function girar(passo) {
+    if (reduz()) return;
+    document.querySelectorAll(ALVOS).forEach(el => {
+      if (el.closest('.v2-timeline, .v2-chart-body, svg')) return;
+      const item = el.closest('[style*="--sir-i"]');
+      const i = item ? parseInt(item.style.getPropertyValue('--sir-i'), 10) || 0 : 0;
+      girarEl(el, 120 + i * (passo || 60));
+    });
+  }
+
+  window.SirOdometro = { girar, girarEl };
+})();
 ;/* ── js/animacoes.js ── */
 /* ══════════════════════════════════════════════════════════════
    Animações sutis (v81)
@@ -6437,7 +6499,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     const itens = grid.querySelectorAll(':scope > .v2-kpis > *, .v2-regions .v2-region-head, .v2-regions [data-v2card]');
     if (!itens.length) return false;
     itens.forEach((el, i) => {
-      el.style.setProperty('--sir-i', Math.min(i, 24));
+      el.style.setProperty('--sir-i', Math.min(i, document.documentElement.classList.contains('sir-entrada-lenta') ? 36 : 24));
       el.classList.add(cls);
     });
     setTimeout(() => itens.forEach(el => { el.classList.remove(cls); el.style.removeProperty('--sir-i'); }), dur);
@@ -6445,7 +6507,19 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
   }
   function entrada() {
     if (entrou || reduz()) return;
-    if (marcarSeq('sir-in', ehGrav() ? 2100 : 1600)) entrou = true;
+    /* v271: com a tela de carregamento, a entrada só começa quando ela some */
+    if (window.SirCarregando && !window.SirCarregando.pronto) {
+      entrou = true;
+      document.addEventListener('sir-carregado', () => { entrou = false; entrada(); }, { once: true });
+      return;
+    }
+    const lenta = !!window.SirCarregando;   /* v271: um item por vez, mais visível */
+    if (lenta) document.documentElement.classList.add('sir-entrada-lenta');
+    if (marcarSeq('sir-in', lenta ? 3400 : (ehGrav() ? 2100 : 1600))) {
+      entrou = true;
+      if (lenta && window.SirOdometro) window.SirOdometro.girar(60);
+      if (lenta) setTimeout(() => document.documentElement.classList.remove('sir-entrada-lenta'), 3400);
+    }
   }
   if (typeof SirStore !== 'undefined' && typeof SirStore.on === 'function') {
     ['scope', 'layout'].forEach(k => SirStore.on(k, () => { trocaManual = true; }));
@@ -7586,11 +7660,28 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
   let _tickSig = null, _tickLast = [], _tickOpts = {};
   /* v156: letreiro ligado/desligado e velocidade (salvos no aparelho) */
   const LS_TK = 'sir_letreiro_v1';
+  /* v271: velocidade em pixels por segundo (antes era por item: listas longas aceleravam e o laço "pulava") */
   const TK_VEL = [
-    { k: 'lento',   nome: 'Bem devagar', seg: 18 },
-    { k: 'devagar', nome: 'Devagar',     seg: 14 },
-    { k: 'mod',     nome: 'Moderado',    seg: 10 }
+    { k: 'lento',   nome: 'Bem devagar', seg: 18, px: 26 },
+    { k: 'devagar', nome: 'Devagar',     seg: 14, px: 36 },
+    { k: 'mod',     nome: 'Moderado',    seg: 10, px: 50 }
   ];
+  /* v271: fase do letreiro guardada entre redesenhos — a lista muda e o texto continua de onde estava */
+  let _tkT0 = 0, _tkDur = 0;
+  function tkAjustar(track, vel) {
+    requestAnimationFrame(() => {
+      const run = track.firstElementChild;
+      const w = run ? run.getBoundingClientRect().width : 0;
+      if (!w) return;
+      const dur = Math.max(6, w / vel.px);
+      const agora = performance.now();
+      const frac = _tkDur && _tkT0 ? (((agora - _tkT0) / 1000) % _tkDur) / _tkDur : 0;
+      _tkDur = dur; _tkT0 = agora - frac * dur * 1000;
+      track.style.setProperty('--nf-tk-dur', dur.toFixed(2) + 's');
+      track.style.animationDelay = `-${(frac * dur).toFixed(2)}s`;
+      track.classList.add('nf-tk-pronto');
+    });
+  }
   const tkPrevia = () => typeof sirPrevia !== 'function' || sirPrevia();
   function tkPref() {
     if (!tkPrevia()) return { on: true, vel: 'mod', fixo: true };   /* fora da prévia: como na v155 */
@@ -7682,13 +7773,15 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
       </button>
       <button type="button" class="nf-tk-pause" data-nf-act="tk-toggle" aria-pressed="${paused}" title="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}" aria-label="${paused ? 'Retomar o letreiro' : 'Pausar o letreiro'}">${paused ? '▶' : '⏸'}</button>
       <div class="nf-tk-viewport" tabindex="0" role="region" aria-label="${lblTxt} passando — ${n} no total; use Ver todas para a lista completa">
-        <div class="nf-tk-track" style="--nf-tk-dur:${dur}s">
+        <div class="nf-tk-track" style="--nf-tk-dur:${dur}s;animation-delay:-${_tkDur && _tkT0 ? ((((performance.now() - _tkT0) / 1000) % _tkDur)).toFixed(2) : 0}s">
           <ul class="nf-tk-run" role="list" aria-label="${lblTxt}">${seq}</ul>
           <ul class="nf-tk-run" role="list" aria-hidden="true">${seq}</ul>
         </div>
       </div>
       ${ctrl}
       <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
+    const trk = box.querySelector('.nf-tk-track');
+    if (trk) tkAjustar(trk, vel);
   }
 
   /* ── Carrossel horizontal estilo Netflix no computador (v95) ── */
