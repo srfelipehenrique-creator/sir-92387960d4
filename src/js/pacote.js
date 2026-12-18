@@ -5731,7 +5731,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v263';
+const SIR_APP_VERSION = 'v264';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -18083,15 +18083,17 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 ;/* ── js/liquid-glass.js ── */
 /* ══════════════════════════════════════════════════════════════
-   v263 — Menu lateral "Liquid Glass" + entrada em foco do painel
+   v263/v264 — Visual Claro da versão BACKUP (css/claro.css + css/liquid-glass.css)
    Liga SÓ na versão BACKUP (SIR_IS_BACKUP). Vale para todos os temas.
-   • Uma única pílula de vidro atrás do item ativo; ao trocar de item a borda
-     da frente anda primeiro (300 ms) e a de trás persegue (70 ms + 480 ms),
-     easeOutCubic, 550 ms no total, sem bounce. Cliques rápidos continuam da
-     posição atual (sem salto, sem pílula duplicada).
-   • Painel / janelas entram em foco: opacity .35 + blur(16px) → nítido em
-     550 ms, escalonado 0/60/120/180 ms, sem mudar a posição de nada.
-   • prefers-reduced-motion: sem esticar e sem blur (troca imediata / fade curto).
+   • Uma única pílula de vidro atrás do item ativo do menu, que DESLIZA com
+     física de mola (stiffness 420, damping 34); a borda de trás sai 70 ms
+     depois, então a gota estica e se recolhe. Cliques rápidos continuam da
+     posição e velocidade atuais (sem salto, sem pílula duplicada).
+   • Troca de tela/janela: o painel novo entra com fade + sobe 14px + blur 8px
+     → nítido em ~350 ms; o antigo sai com fade rápido (120 ms). Cards em
+     cascata, 60 ms um após o outro.
+   • Telas largas (≥ 1280px): o menu fica fixo à esquerda; no celular continua gaveta.
+   • prefers-reduced-motion: sem mola, sem blur e sem subida (troca imediata / fade curto).
    Não muda rotas, nomes, ordem nem a função de nenhum botão.
    ══════════════════════════════════════════════════════════════ */
 (function () {
@@ -18099,16 +18101,21 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return;
   document.documentElement.classList.add('sir-lg');
 
-  const DUR = 550, LEAD = 300, TRAIL_D = 70, TRAIL = 480;
+  /* v264: a pílula desliza com física de mola (stiffness 420, damping 34, massa 1).
+     A borda da frente parte na hora; a de trás só troca de alvo 70 ms depois,
+     então a gota estica um pouco e se recolhe ao assentar. */
+  const K = 420, C = 34, ATRASO_TRAS = 70;
   const KEY = 'sir-lg-ativo';
   const SEL = '#header-action-btns .tool-group-btn, .btn-offline-feed, .menu-layout-opt';
   const rm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-  const ease = t => 1 - Math.pow(1 - t, 3);                     /* easeOutCubic */
+  const ease = t => 1 - Math.pow(1 - t, 3);                     /* easeOutCubic (pílula horizontal) */
   const clamp = t => t < 0 ? 0 : t > 1 ? 1 : t;
   const lerp = (a, b, p) => a + (b - a) * p;
+  const DUR = 550, LEAD = 300, TRAIL_D = 70, TRAIL = 480;
 
   let body = null, pill = null, rimT = null, rimB = null;
   let cur = null;          /* {top, bot, left, w} posição atual da pílula */
+  let mola = null;         /* {top,bot,left,w: {x,v,alvo}} */
   let raf = 0, animando = false;
 
   const lerKey = () => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
@@ -18160,15 +18167,13 @@ document.addEventListener('DOMContentLoaded', () => {
     cur = p;
     const h = Math.max(1, p.bot - p.top);
     pill.style.top = p.top + 'px'; pill.style.height = h + 'px';
-    pill.style.left = p.left + 'px'; pill.style.width = p.w + 'px';
-    const pinch = estica * 6;
+    pill.style.left = p.left + 'px'; pill.style.width = Math.max(1, p.w) + 'px';
+    const pinch = Math.min(1, estica) * 6;
     pill.style.clipPath = pinch > 0.25 ? cintura(p.w, h, pinch) : '';
-    /* rim da borda líder mais grosso e brilhante; o inferior brilha no movimento */
     const lider = desce ? rimB : rimT, outro = desce ? rimT : rimB;
     lider.style.opacity = estica > 0.01 ? Math.min(1, 0.35 + estica * 2.4).toFixed(2) : '0';
-    lider.style.height = (1 + estica * 3).toFixed(2) + 'px';
-    outro.style.opacity = estica > 0.01 && !desce ? (estica * 1.2).toFixed(2) : '0';
-    outro.style.height = '1px';
+    lider.style.height = (1 + Math.min(1, estica) * 3).toFixed(2) + 'px';
+    outro.style.opacity = '0'; outro.style.height = '1px';
   }
 
   /* posiciona sem animar (abrir menu, redimensionar, recolher/expandir) */
@@ -18178,9 +18183,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const el = ativo();
     const lista = itens();
     lista.forEach(x => x.classList.toggle('lg-ativo', x === el));
-    if (!el) { pill.classList.remove('on'); cur = null; lista.forEach(x => x.style.setProperty('--lg-cov', '0')); return; }
+    if (!el) { pill.classList.remove('on'); cur = null; mola = null; lista.forEach(x => x.style.setProperty('--lg-cov', '0')); return; }
     const r = medir(el);
-    aplicar(r, 0, true);
+    aplicar(r, 0, true); mola = null;
     pill.classList.add('on');
     cobertura(lista.map(x => ({ el: x, r: medir(x) })), r.top, r.bot);
     posicionarSeg();
@@ -18195,24 +18200,39 @@ document.addEventListener('DOMContentLoaded', () => {
     const comR = lista.map(x => ({ el: x, r: medir(x) }));
     cancelAnimationFrame(raf);
     if (!cur || rm.matches || !pill.classList.contains('on')) {
-      animando = false; aplicar(alvo, 0, true); pill.classList.add('on');
+      animando = false; mola = null; aplicar(alvo, 0, true); pill.classList.add('on');
       cobertura(comR, alvo.top, alvo.bot); return;
     }
-    const de = { ...cur };                      /* continua da posição interpolada atual */
-    const desce = (alvo.top + alvo.bot) >= (de.top + de.bot);
+    /* continua da posição e da velocidade atuais (cliques rápidos não saltam) */
+    if (!mola) mola = { top: { x: cur.top, v: 0 }, bot: { x: cur.bot, v: 0 }, left: { x: cur.left, v: 0 }, w: { x: cur.w, v: 0 } };
+    const desce = (alvo.top + alvo.bot) >= (mola.top.x + mola.bot.x);
+    const frente = desce ? mola.bot : mola.top, tras = desce ? mola.top : mola.bot;
+    frente.alvo = desce ? alvo.bot : alvo.top;
+    mola.left.alvo = alvo.left; mola.w.alvo = alvo.w;
+    if (tras.alvo === undefined) tras.alvo = tras.x;
+    const alvoTras = desce ? alvo.top : alvo.bot;
+    const hAlvo = alvo.bot - alvo.top;
     const t0 = performance.now();
+    let tAnt = t0;
     animando = true;
     const passo = now => {
-      const e = now - t0;
-      const pL = ease(clamp(e / LEAD)), pT = ease(clamp((e - TRAIL_D) / TRAIL));
-      const p = desce
-        ? { bot: lerp(de.bot, alvo.bot, pL), top: lerp(de.top, alvo.top, pT) }
-        : { top: lerp(de.top, alvo.top, pL), bot: lerp(de.bot, alvo.bot, pT) };
-      p.left = lerp(de.left, alvo.left, pL); p.w = lerp(de.w, alvo.w, pL);
-      aplicar(p, Math.abs(pL - pT), desce);
+      if (now - t0 >= ATRASO_TRAS) tras.alvo = alvoTras;
+      let dt = Math.min(0.064, (now - tAnt) / 1000); tAnt = now;
+      while (dt > 0) {                     /* sub-passos de até 4 ms: estável em qualquer taxa de quadros */
+        const h = Math.min(dt, 0.004); dt -= h;
+        for (const e of [mola.top, mola.bot, mola.left, mola.w]) {
+          const a = -K * (e.x - e.alvo) - C * e.v;
+          e.v += a * h; e.x += e.v * h;
+        }
+      }
+      if (mola.bot.x < mola.top.x + 4) mola.bot.x = mola.top.x + 4;
+      const p = { top: mola.top.x, bot: mola.bot.x, left: mola.left.x, w: mola.w.x };
+      const estica = Math.abs((p.bot - p.top) - hAlvo) / Math.max(1, hAlvo);
+      aplicar(p, estica, desce);
       cobertura(comR, p.top, p.bot);
-      if (e < DUR) raf = requestAnimationFrame(passo);
-      else { animando = false; aplicar(alvo, 0, desce); cobertura(comR, alvo.top, alvo.bot); }
+      const parado = [mola.top, mola.bot, mola.left, mola.w].every(e => Math.abs(e.x - e.alvo) < 0.3 && Math.abs(e.v) < 4);
+      if (!parado || now - t0 < ATRASO_TRAS + 20) raf = requestAnimationFrame(passo);
+      else { animando = false; mola = null; aplicar(alvo, 0, desce); cobertura(comR, alvo.top, alvo.bot); }
     };
     raf = requestAnimationFrame(passo);
   }
@@ -18248,27 +18268,56 @@ document.addEventListener('DOMContentLoaded', () => {
     segRaf = requestAnimationFrame(passo);
   }
 
-  /* ── Entrada em foco (painel e janelas) ── */
+  /* ── Entrada em foco (v264): fade + sobe 14px + blur 8px → nítido, ~350 ms ── */
   const QUADROS = [
-    { opacity: 0.35, filter: 'blur(16px) saturate(0.8)' },
-    { opacity: 1, filter: 'blur(0px) saturate(1)' }
+    { opacity: 0, transform: 'translateY(14px)', filter: 'blur(8px)' },
+    { opacity: 1, transform: 'translateY(0)', filter: 'blur(0px)' }
   ];
-  function foco(el, atraso) {
+  const EASE_IN = 'cubic-bezier(.22,1,.36,1)';
+  function foco(el, atraso, semBlur) {
     if (!el || !el.animate || !el.getClientRects().length) return;
     if (rm.matches) { el.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' }); return; }
-    el.classList.add('lg-foco');
-    const a = el.animate(QUADROS, { duration: DUR, delay: atraso || 0, easing: 'cubic-bezier(.215,.61,.355,1)', fill: 'backwards' });
-    a.onfinish = a.oncancel = () => el.classList.remove('lg-foco');
+    const q = semBlur ? QUADROS.map(f => ({ opacity: f.opacity, transform: f.transform })) : QUADROS;
+    el.animate(q, { duration: 350, delay: atraso || 0, easing: EASE_IN, fill: 'backwards' });
   }
+  /* cards em cascata, 60 ms um após o outro (só os que estão na tela) */
+  const UNIDADES = '.nf-hero-grid, #nf-hero-kpis .v2-kpi, .nf-ticker, .v2-kpis:not(#nf-hero-kpis > .v2-kpis) > .v2-kpi, .v2-region-head, .v2-tile, .mapa-calor, .inbox-section, .v2-chart, .v2-timeline';
   function focoPainel() {
-    const atrasos = [0, 60, 120, 180];
     const shell = document.querySelector('.page-shell');
-    foco(document.querySelector('header'), 0);
     if (!shell) return;
+    const altura = window.innerHeight || 900;
     let i = 0;
-    for (const c of shell.children) {
-      if (!c.getClientRects().length) continue;
-      foco(c, atrasos[Math.min(i++, 3)]);
+    for (const el of shell.querySelectorAll(UNIDADES)) {
+      if (!el.getClientRects().length) continue;
+      const r = el.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > altura) continue;
+      foco(el, Math.min(i * 60, 720), i > 14);   /* blur só nos primeiros: mais leve */
+      i++;
+    }
+    if (!i) foco(shell, 0);
+  }
+  function sairRapido(fn) {
+    const shell = document.querySelector('.page-shell');
+    if (!shell || rm.matches || !shell.animate) { fn(); return; }
+    const a = shell.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-in', fill: 'forwards' });
+    let feito = false;
+    const rodar = () => { if (feito) return; feito = true; try { fn(); } finally { a.cancel(); } };
+    a.onfinish = rodar;
+    setTimeout(rodar, 160);   /* aba em segundo plano: a troca acontece mesmo assim */
+  }
+
+  /* ── Menu fixo à esquerda em telas largas ── */
+  const mqDock = window.matchMedia ? matchMedia('(min-width: 1280px)') : null;
+  function aplicarDock() {
+    const menu = document.getElementById('app-menu');
+    if (!menu || !mqDock) return;
+    const dock = mqDock.matches;
+    document.documentElement.classList.toggle('sir-dock', dock);
+    if (dock) {
+      document.body.classList.remove('app-menu-open');
+      menu.removeAttribute('inert'); menu.setAttribute('aria-hidden', 'false');
+    } else if (!document.body.classList.contains('app-menu-open')) {
+      menu.setAttribute('inert', ''); menu.setAttribute('aria-hidden', 'true');
     }
   }
 
@@ -18312,16 +18361,35 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('resize', agendar, { passive: true });
     posicionar();
 
-    /* Layout / escopo: a página nova entra em foco e a pílula horizontal desliza */
+    /* Layout / escopo: o painel antigo some rápido e o novo entra em foco */
     ['setLayout', 'setV2Scope'].forEach(nome => {
       const orig = window[nome];
       if (typeof orig !== 'function') return;
       window[nome] = function () {
-        const r = orig.apply(this, arguments);
-        requestAnimationFrame(() => { focoPainel(); if (nome === 'setLayout') posicionarSeg(true); });
-        return r;
+        const self = this, args = arguments;
+        sairRapido(() => {
+          orig.apply(self, args);
+          requestAnimationFrame(() => { focoPainel(); if (nome === 'setLayout') posicionarSeg(true); });
+        });
       };
     });
+
+    /* primeira chegada dos dados: os cards entram em cascata (as atualizações seguintes não animam) */
+    if (typeof window.onDataReady === 'function') {
+      const origDados = window.onDataReady;
+      let primeira = true;
+      window.onDataReady = function () {
+        const r = origDados.apply(this, arguments);
+        if (primeira) { primeira = false; requestAnimationFrame(focoPainel); }
+        return r;
+      };
+    }
+
+    /* menu fixo em telas largas */
+    if (mqDock) {
+      aplicarDock();
+      (mqDock.addEventListener ? mqDock.addEventListener('change', () => { aplicarDock(); agendar(); }) : mqDock.addListener(aplicarDock));
+    }
 
     /* Janelas (modais) também entram em foco */
     new MutationObserver(ms => {
@@ -18333,7 +18401,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }).observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
 
-    focoPainel();          /* abertura inicial */
+    foco(document.querySelector('header'), 0);   /* abertura inicial; os cards entram quando os dados chegam */
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);

@@ -1,0 +1,287 @@
+/* ══════════════════════════════════════════════════════════════
+   v264 — Visual "Claro Telecomunicações" (vidro escuro + vermelho Claro)
+   Só na versão BACKUP: vale quando <html> tem .sir-lg (js/liquid-glass.js).
+   Fica por cima de TODOS os temas (Netflix, Natal, skins…). Só muda aparência:
+   nenhuma tela, texto, dado ou função foi criada, removida ou escondida.
+   Cores: vermelho Claro #D52B1E, preto, branco e cinza. Verde/âmbar só onde
+   já significam "no prazo"/"atenção" (status SLA) — nada de azul/roxo/turquesa.
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── 1. Tokens (vencem os de qualquer tema por serem !important) ── */
+html.sir-lg {
+  --claro-red: #D52B1E;
+  --claro-red-dark: #B32419;
+  --claro-gray: #ADAFAF;
+  --card-glass: rgba(255, 255, 255, 0.06);
+  --card-border: rgba(255, 255, 255, 0.09);
+  --accent: #D52B1E !important;
+  --accent-soft: rgba(213, 43, 30, 0.14) !important;
+  --accent-glow: rgba(213, 43, 30, 0.35) !important;
+  --nf-red: #D52B1E !important;
+  --nf-red-hover: #B32419 !important;
+  --nf-red-soft: rgba(213, 43, 30, 0.16) !important;
+  --nf-red-glow: rgba(213, 43, 30, 0.34) !important;
+  --mini-ral: #D52B1E !important;
+  --mini-rec: #ADAFAF !important;
+  --mini-hfc: rgba(255, 255, 255, 0.55) !important;
+  --sk-qual-fg: #D9DADA !important;
+  --sk-qual-bg: rgba(255, 255, 255, 0.07) !important;
+}
+html.sir-lg:not([data-mode="light"]) {
+  color-scheme: dark;
+  --bg: #0A0A0A;
+  --bg-dark: #0A0A0A !important;
+  --bg-panel: #141414 !important;
+  --bg-panel-2: #1A1A1A !important;
+  --bg-panel-3: #0F0F0F !important;
+  --bg-elevated: #1C1C1C !important;
+  --bg-float: #141414 !important;
+  --bg-hover: rgba(255, 255, 255, 0.05) !important;
+  --text: #FFFFFF;
+  --text-main: #FFFFFF !important;
+  --text-muted: rgba(255, 255, 255, 0.70) !important;
+  --text-soft: #ADAFAF !important;
+  --text-dim: rgba(255, 255, 255, 0.50) !important;
+  --line: rgba(255, 255, 255, 0.09) !important;
+  --line-strong: rgba(255, 255, 255, 0.16) !important;
+  --v2-crit: #E5483C !important;
+  --v2-crit-bg: rgba(213, 43, 30, 0.16) !important;
+  --tl-le: #D52B1E !important;
+  --tl-le-txt: #FF8A80 !important;
+  --tl-gt: #ADAFAF !important;
+  --tl-gt-txt: #D9DADA !important;
+  --natal-gold: #ADAFAF !important;
+  --natal-pine: #2A2A2A !important;
+}
+html.sir-lg[data-mode="light"] {
+  --tl-le: #B32419 !important;
+  --tl-gt: #6B6D6D !important;
+  --mini-rec: #6B6D6D !important;
+}
+
+/* ── 2. Fundo geral: preto com brilho vermelho sutil no topo ── */
+html.sir-lg.sir-lg:not([data-mode="light"]) body {
+  background: #0A0A0A !important;
+  background-image: radial-gradient(ellipse 80% 42% at 50% -6%, rgba(213, 43, 30, 0.11) 0%, transparent 70%) !important;
+  background-attachment: fixed !important;
+  color: #fff;
+}
+html.sir-lg.sir-lg:not([data-mode="light"]) header {
+  background: rgba(10, 10, 10, 0.72) !important;
+  backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+  box-shadow: none !important;
+}
+html.sir-lg.sir-lg:not([data-mode="light"]) .page-footer {
+  background: rgba(10, 10, 10, 0.82) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.07) !important;
+}
+
+/* ── 3. Cards de vidro ── */
+html.sir-lg.sir-lg body.layout-v2 :is(.nf-hero, .v2-kpi, .v2-tile, .mapa-calor, .inbox-section, .nf-ticker, .v2-chart, .v2-timeline, .nf-hero-top) {
+  border-radius: 20px !important;
+  transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease !important;
+}
+html.sir-lg.sir-lg:not([data-mode="light"]) body.layout-v2 :is(.nf-hero, .v2-kpi, .v2-tile, .mapa-calor, .inbox-section, .nf-ticker, .v2-chart, .v2-timeline) {
+  background: rgba(255, 255, 255, 0.06) !important;
+  background-image: none !important;
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow: 0 18px 48px -18px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+html.sir-lg.sir-lg:not([data-mode="light"]) body.layout-v2 .nf-hero-top {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+html.sir-lg.sir-lg[data-mode="light"] body.layout-v2 :is(.nf-hero, .v2-kpi, .v2-tile, .mapa-calor, .inbox-section, .nf-ticker, .v2-chart, .v2-timeline) {
+  background: rgba(255, 255, 255, 0.82) !important;
+  background-image: none !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 14px 36px -18px rgba(0, 0, 0, 0.22) !important;
+}
+/* hover: sobe 2px e a borda puxa para o vermelho */
+@media (hover: hover) {
+  html.sir-lg.sir-lg body.layout-v2 :is(.nf-hero, .v2-kpi, .v2-tile, .mapa-calor, .inbox-section, .nf-ticker, .v2-chart, .v2-timeline):hover {
+    transform: translateY(-2px);
+    border-color: rgba(213, 43, 30, 0.42) !important;
+  }
+  html.sir-lg.sir-lg body.layout-v2 :is(.nf-hero, .mapa-calor, .inbox-section):hover { transform: none; }
+}
+/* respiro */
+html.sir-lg.sir-lg body.layout-v2 .nf-hero { padding: 24px !important; gap: 20px !important; }
+html.sir-lg.sir-lg body.layout-v2 .v2-kpi { padding: 18px 20px 20px !important; }
+html.sir-lg.sir-lg body.layout-v2 .v2-tile { padding: 18px !important; }
+html.sir-lg.sir-lg body.layout-v2 .v2-kpis { gap: 20px !important; }
+html.sir-lg.sir-lg body.layout-v2 .v2-tiles { gap: 20px !important; }
+html.sir-lg.sir-lg body.layout-v2 .v2-regions { gap: 28px !important; }
+@media (min-width: 900px) {
+  html.sir-lg.sir-lg body.layout-v2 .page-shell { padding-left: 28px !important; padding-right: 28px !important; gap: 24px !important; }
+}
+
+/* título grande, branco, negrito */
+html.sir-lg.sir-lg:not([data-mode="light"]) body.layout-v2 :is(.nf-hero-title, .v2-region-name, .v2-tile-cf, .inbox-title) { color: #fff !important; }
+html.sir-lg.sir-lg body.layout-v2 .nf-hero-title { font-weight: 800 !important; letter-spacing: -0.2px; }
+
+/* rótulo pequeno do card de estatística (14px, branco 70%) */
+html.sir-lg.sir-lg:not([data-mode="light"]) body.layout-v2 .v2-kpi-lbl {
+  color: rgba(255, 255, 255, 0.70) !important; font-size: 14px !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+/* faixa de cor de cada região → cinza; o destaque fica em vermelho */
+html.sir-lg.sir-lg body.layout-v2 .v2-kpi { --kpi-accent: #ADAFAF !important; }
+html.sir-lg.sir-lg body.layout-v2 .v2-kpi[data-key="kpi:ALL"] { --kpi-accent: #FFFFFF !important; }
+html.sir-lg.sir-lg body.layout-v2 .v2-kpi.v2-kpi-accent { --kpi-accent: #D52B1E !important; }
+html.sir-lg.sir-lg body.layout-v2 .v2-kpi::after { height: 2px !important; opacity: .55; border-radius: 20px 20px 0 0; }
+html.sir-lg.sir-lg body.layout-v2 .v2-region-head { border-left-color: #D52B1E !important; }
+
+/* números dos cards: valor grande, branco, negrito */
+html.sir-lg.sir-lg body.layout-v2 .v2-kpi-vals > .v2-kpi-btn > .animate-num { font-size: 30px !important; font-weight: 800 !important; }
+html.sir-lg.sir-lg body.layout-v2 .v2-kpi-vals > .v2-kpi-btn { border-radius: 14px !important; }
+/* REC/QUAL/HFC não têm significado de cor → vidro cinza */
+html.sir-lg.sir-lg:not([data-mode="light"]) body.layout-v2 .v2-kpi-vals > .v2-kpi-btn.v2-kpi-rec.v2-t-ok,
+html.sir-lg.sir-lg:not([data-mode="light"]) body.layout-v2 .v2-kpi-vals > .v2-kpi-btn.v2-kpi-qual,
+html.sir-lg.sir-lg:not([data-mode="light"]) body.layout-v2 .v2-kpi-vals > .v2-kpi-btn.v2-kpi-hfc {
+  --btn-accent: #ADAFAF !important;
+  --btn-bg: rgba(255, 255, 255, 0.06) !important;
+  --btn-lbl: rgba(255, 255, 255, 0.70) !important;
+  --btn-num: #FFFFFF !important;
+}
+html.sir-lg.sir-lg body.layout-v2 .v2-tile:has(.v2-cell.v2-hfc:not(.v2-zero)),
+html.sir-lg.sir-lg body.layout-v2 .v2-tile:has(.v2-cell.v2-qual:not(.v2-zero)) { --tile-sev: #ADAFAF !important; }
+html.sir-lg.sir-lg body.layout-v2 .v2-tile::after { border-radius: 20px 20px 0 0; height: 3px !important; }
+html.sir-lg.sir-lg:not([data-mode="light"]) body.layout-v2 .v2-tile-cf {
+  background: rgba(255, 255, 255, 0.05) !important; border-color: rgba(255, 255, 255, 0.10) !important;
+  border-radius: 12px !important;
+}
+html.sir-lg.sir-lg body.layout-v2 .v2-cell { border-radius: 12px !important; }
+
+/* ── 4. Botões ── */
+html.sir-lg.sir-lg .nf-btn-play,
+html.sir-lg.sir-lg .menu-foot-login {
+  background: #D52B1E !important; color: #fff !important; border-color: #D52B1E !important;
+  border-radius: 12px !important; box-shadow: 0 8px 22px -10px rgba(213, 43, 30, 0.7) !important;
+  transition: background 160ms ease, transform 160ms ease !important;
+}
+html.sir-lg.sir-lg .nf-btn-play svg, html.sir-lg.sir-lg .nf-btn-play i { color: #fff !important; fill: #fff !important; }
+@media (hover: hover) {
+  html.sir-lg.sir-lg .nf-btn-play:hover, html.sir-lg.sir-lg .menu-foot-login:hover { background: #B32419 !important; }
+}
+html.sir-lg.sir-lg .nf-btn-play:active { background: #B32419 !important; }
+html.sir-lg.sir-lg:not([data-mode="light"]) :is(.nf-btn-info, .nf-chip, .mp-novo, .nf-tk-all, .nf-tk-vel, .nf-tk-onoff) {
+  background: rgba(255, 255, 255, 0.06) !important; color: #fff !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important; border-radius: 12px !important;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  transition: background 160ms ease, border-color 160ms ease !important;
+}
+html.sir-lg.sir-lg:not([data-mode="light"]) :is(.nf-tk-all, .nf-tk-vel, .nf-tk-onoff) { border-width: 0 !important; border-radius: 0 !important; background: transparent !important; }
+@media (hover: hover) {
+  html.sir-lg.sir-lg:not([data-mode="light"]) :is(.nf-btn-info, .nf-chip, .mp-novo):hover {
+    background: rgba(255, 255, 255, 0.10) !important; border-color: rgba(213, 43, 30, 0.45) !important;
+  }
+}
+html.sir-lg.sir-lg:not([data-mode="light"]) .nf-top-item { background: rgba(255, 255, 255, 0.04) !important; border-radius: 12px !important; }
+html.sir-lg.sir-lg:not([data-mode="light"]) .mp-sel {
+  background-color: rgba(255, 255, 255, 0.06) !important; border-color: rgba(255, 255, 255, 0.10) !important; color: #fff !important; border-radius: 10px !important;
+}
+html.sir-lg.sir-lg:not([data-mode="light"]) .nf-tk-label { background: rgba(213, 43, 30, 0.16) !important; }
+
+/* links e foco de campos */
+html.sir-lg.sir-lg:not([data-mode="light"]) main a:not([class]) { color: #FF6B5E; }
+html.sir-lg.sir-lg :is(input, select, textarea):focus-visible {
+  outline: 2px solid #D52B1E !important; outline-offset: 1px; border-color: #D52B1E !important;
+}
+html.sir-lg.sir-lg :is(button, [role="button"], a):focus-visible { outline-color: #D52B1E !important; }
+
+/* ── 5. Janelas (modais) também em vidro ── */
+html.sir-lg.sir-lg:not([data-mode="light"]) .modal-overlay { background: rgba(0, 0, 0, 0.62) !important; }
+html.sir-lg.sir-lg:not([data-mode="light"]) .modal-overlay > .modal-content {
+  background: rgba(20, 20, 20, 0.86) !important;
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 30px 80px -24px rgba(0, 0, 0, 0.7) !important;
+}
+
+/* ── 6. Scrollbar fina e discreta ── */
+html.sir-lg { scrollbar-width: thin; scrollbar-color: #2A2A2A transparent; }
+html.sir-lg ::-webkit-scrollbar { width: 8px; height: 8px; }
+html.sir-lg ::-webkit-scrollbar-track { background: transparent; }
+html.sir-lg ::-webkit-scrollbar-thumb { background: #2A2A2A; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+html.sir-lg ::-webkit-scrollbar-thumb:hover { background-color: #3A3A3A; }
+
+/* ── 7. Responsivo: 4 → 2 → 1 cards de estatística ── */
+@media (min-width: 1101px) {
+  html.sir-lg.sir-lg body.layout-v2 .v2-kpis:not(.v2-kpis-mine) { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  html.sir-lg.sir-lg body.layout-v2 .v2-kpis:not(.v2-kpis-mine) > .v2-kpi { width: auto !important; min-width: 0 !important; flex: none !important; }
+}
+@media (min-width: 561px) and (max-width: 1100px) {
+  html.sir-lg.sir-lg body.layout-v2 .v2-kpis:not(.v2-kpis-mine) { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 16px !important; }
+  html.sir-lg.sir-lg body.layout-v2 .v2-kpis:not(.v2-kpis-mine) > .v2-kpi { width: auto !important; min-width: 0 !important; flex: none !important; }
+}
+@media (max-width: 560px) {
+  html.sir-lg.sir-lg body.layout-v2 .v2-kpis:not(.v2-kpis-mine) { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 12px !important; }
+  html.sir-lg.sir-lg body.layout-v2 .v2-kpis:not(.v2-kpis-mine) > .v2-kpi { width: auto !important; min-width: 0 !important; flex: none !important; }
+  html.sir-lg.sir-lg body.layout-v2 .nf-hero { padding: 16px !important; }
+  html.sir-lg.sir-lg body.layout-v2 :is(.v2-kpi, .v2-tile) { padding: 14px !important; }
+  html.sir-lg.sir-lg body.layout-v2 :is(.v2-tiles, .v2-kpis) { gap: 12px !important; }
+  html.sir-lg.sir-lg body.layout-v2 :is(.nf-hero, .v2-kpi, .v2-tile, .mapa-calor, .inbox-section, .nf-ticker, .v2-chart, .v2-timeline) { border-radius: 16px !important; }
+}
+
+/* ── 8. Menu fixo à esquerda em telas largas (no celular continua gaveta) ── */
+@media (min-width: 1280px) {
+  html.sir-lg.sir-dock body { padding-left: 248px !important; }
+  html.sir-lg.sir-dock #app-menu {
+    transform: none !important; visibility: visible !important;
+    z-index: 95 !important; box-shadow: none !important; transition: none !important;
+  }
+  html.sir-lg.sir-dock .app-menu-close,
+  html.sir-lg.sir-dock .app-menu-btn,
+  html.sir-lg.sir-dock .app-menu-backdrop { display: none !important; }
+  html.sir-lg.sir-dock .page-footer { left: 248px !important; }
+  html.sir-lg.sir-dock body.app-menu-open { overflow: auto !important; }
+}
+
+/* ── 9. Movimento reduzido ── */
+@media (prefers-reduced-motion: reduce) {
+  html.sir-lg.sir-lg body.layout-v2 :is(.nf-hero, .v2-kpi, .v2-tile, .mapa-calor, .inbox-section, .nf-ticker, .v2-chart, .v2-timeline) { transition: none !important; }
+  html.sir-lg.sir-lg body.layout-v2 :is(.nf-hero, .v2-kpi, .v2-tile, .mapa-calor, .inbox-section, .nf-ticker, .v2-chart, .v2-timeline):hover { transform: none; }
+}
+
+/* ── 10. Azuis que sobravam (Monitoramento do Dia, Base CSV, caixas de marcar) → Claro ── */
+html.sir-lg.sir-lg :is(.cpr-sub-btn, .cpr-btn-prim) {
+  background: #D52B1E !important; border-color: #D52B1E !important; color: #fff !important; border-radius: 12px !important;
+  transition: background 160ms ease !important;
+}
+@media (hover: hover) { html.sir-lg.sir-lg :is(.cpr-sub-btn, .cpr-btn-prim):hover { background: #B32419 !important; border-color: #B32419 !important; } }
+html.sir-lg.sir-lg .cpr-sub-dot { background: #D52B1E !important; }
+html.sir-lg.sir-lg:not([data-mode="light"]) :is(.cpr-sub-badge, .cpr-btn-sec, .cpr-act-btn) {
+  background: rgba(255, 255, 255, 0.06) !important; color: #fff !important; border-color: rgba(255, 255, 255, 0.12) !important;
+}
+html.sir-lg.sir-lg .cpr-reg-toggle { color: #FF6B5E !important; }
+html.sir-lg.sir-lg .cpr-cf-item:has(input:checked) { border-color: #D52B1E !important; background: rgba(213, 43, 30, 0.12) !important; }
+html.sir-lg.sir-lg :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: #D52B1E; }
+html.sir-lg.sir-lg:not([data-mode="light"]) .menu-sir-sub-opt,
+html.sir-lg.sir-lg:not([data-mode="light"]) #app-menu .cpr-submenu-wrap {
+  background: rgba(255, 255, 255, 0.04) !important; border-color: rgba(255, 255, 255, 0.09) !important; border-radius: 14px !important;
+}
+
+/* ── 11. Ajustes finos: zeros em vidro e modo claro em vermelho/cinza ── */
+html.sir-lg:not([data-mode="light"]) { --sk-zero-bg: rgba(255, 255, 255, 0.04) !important; }
+html.sir-lg[data-mode="light"] { --sk-zero-bg: rgba(0, 0, 0, 0.04) !important; --sk-qual-fg: #4B4D4D !important; --sk-qual-bg: rgba(0, 0, 0, 0.05) !important; }
+html.sir-lg.sir-lg[data-mode="light"] body.layout-v2 .v2-kpi-vals > .v2-kpi-btn.v2-kpi-rec.v2-t-ok,
+html.sir-lg.sir-lg[data-mode="light"] body.layout-v2 .v2-kpi-vals > .v2-kpi-btn.v2-kpi-qual,
+html.sir-lg.sir-lg[data-mode="light"] body.layout-v2 .v2-kpi-vals > .v2-kpi-btn.v2-kpi-hfc {
+  --btn-accent: #6B6D6D !important; --btn-bg: rgba(0, 0, 0, 0.05) !important;
+  --btn-lbl: #4B4D4D !important; --btn-num: #141414 !important;
+}
+html.sir-lg.sir-lg[data-mode="light"] :is(.nf-btn-info, .nf-chip, .mp-novo, .cpr-sub-badge, .cpr-btn-sec, .cpr-act-btn) {
+  background: rgba(255, 255, 255, 0.7) !important; color: #141414 !important;
+  border: 1px solid rgba(0, 0, 0, 0.10) !important; border-radius: 12px !important;
+}
+html.sir-lg.sir-lg[data-mode="light"] body.layout-v2 .nf-hero-top {
+  background: rgba(0, 0, 0, 0.035) !important; border: 1px solid rgba(0, 0, 0, 0.07) !important; box-shadow: none !important;
+}
+html.sir-lg.sir-lg[data-mode="light"] body.layout-v2 .nf-hero-top :is(.nf-top-item) { background: rgba(255, 255, 255, 0.7) !important; border-radius: 12px !important; }
+/* foco visível também nos botões vermelhos */
+html.sir-lg.sir-lg :is(.nf-btn-play, .menu-foot-login, .cpr-sub-btn, .cpr-btn-prim):focus-visible { outline: 2px solid #fff !important; outline-offset: 2px; }

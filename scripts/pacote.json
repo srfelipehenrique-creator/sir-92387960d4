@@ -28,7 +28,8 @@
   "css/telas.css",
   "css/tema-natal.css",
   "css/tema-reveillon.css",
-  "css/liquid-glass.css"
+  "css/liquid-glass.css",
+  "css/claro.css"
  ],
  "js": [
   "js/acoes-index.js",
