@@ -626,6 +626,13 @@
       : E.vista === 'dia' ? `${SEM_LONGO[new Date(E.ano, E.mes, E.dia).getDay()]}, ${E.dia} de ${MESES[E.mes].toLowerCase()} ${E.ano}`
       : E.vista === 'semana' ? `${f.getDate()}${f.getMonth() !== l.getMonth() ? ' ' + MESES[f.getMonth()].slice(0, 3).toLowerCase() : ''} a ${l.getDate()} ${MESES[l.getMonth()].slice(0, 3).toLowerCase()} ${l.getFullYear()}`
       : `${MESES[E.mes]} ${E.ano}`;
+    /* v270: título curto para o celular (cabe na mesma linha dos botões) */
+    const dm = dt => `${dt.getDate()}/${pad(dt.getMonth() + 1)}`;
+    const tituloCurto = E.vista === 'ano' ? String(E.ano)
+      : E.vista === 'dia' ? dm(new Date(E.ano, E.mes, E.dia))
+      : E.vista === 'semana' ? `${f.getDate()}–${dm(l)}`
+      : `${MESES[E.mes].slice(0, 3).toLowerCase()}/${String(E.ano).slice(2)}`;
+    const filtrosAtivos = (E.filtro !== 'todas' ? 1 : 0) + (E.filtroGestor && E.filtroGestor !== 'todos' ? 1 : 0) + (E.busca ? 1 : 0);
     const vis = (v, t, ic) => `<button type="button" role="tab" class="esc-vis${E.vista === v ? ' on' : ''}" aria-selected="${E.vista === v}" data-esc="vista" data-v="${v}"><i data-lucide="${ic}"></i>${t}</button>`;
     const edita = areasEditaveis().length > 0;
     const pintandoOn = !!(E.pincelAberto || E.pincel);
@@ -637,14 +644,15 @@
       ? `<div class="esc-grp-seg esc-ordem-seg" role="group" aria-label="Ordem dos técnicos">${ordOpt('nome', 'A–Z', 'Ordem alfabética')}${ordOpt('mt', 'Manhã ↑', 'Manhã primeiro, depois tarde')}${ordOpt('tm', 'Tarde ↑', 'Tarde primeiro, depois manhã')}</div>`
       : '';
     return `
-      <div class="esc-barra">
+      <div class="esc-barra${E.filtrosAbertos ? ' esc-f-aberto' : ''}">
         <div class="esc-nav">
           <button type="button" class="esc-seta" data-esc="ant" aria-label="Anterior">‹</button>
-          <div class="esc-titulo">${esc(titulo)}</div>
+          <div class="esc-titulo" aria-label="${esc(titulo)}"><span class="esc-tit-longo">${esc(titulo)}</span><span class="esc-tit-curto" aria-hidden="true">${esc(tituloCurto)}</span></div>
           <button type="button" class="esc-seta" data-esc="prox" aria-label="Próximo">›</button>
           <button type="button" class="esc-hoje" data-esc="hoje">Hoje</button>
         </div>
         <div class="esc-vistas" role="tablist" aria-label="Visão">${vis('dia', 'Dia', 'clock')}${vis('semana', 'Semana', 'calendar-range')}${vis('mes', 'Mês', 'calendar-days')}${vis('ano', 'Ano', 'calendar')}</div>
+        <button type="button" class="esc-btn-filtros${filtrosAtivos ? ' tem' : ''}" data-esc="filtros-toggle" aria-expanded="${!!E.filtrosAbertos}" aria-label="Filtros${filtrosAtivos ? ` (${filtrosAtivos} ativo${filtrosAtivos > 1 ? 's' : ''})` : ''}" title="Filtros"><i data-lucide="sliders-horizontal"></i>${filtrosAtivos ? `<b>${filtrosAtivos}</b>` : ''}</button>
         ${pílulasFiltro()}
         <div class="esc-filtros">
           ${grpSeg}
@@ -998,6 +1006,37 @@
     return `<div class="esc-agenda">${cols}</div>`;
   }
 
+  /* v270 — Semana no celular: técnicos nas linhas e os 7 dias nas colunas (3 dias à vista),
+     rolando da direita para a esquerda. No computador continua a agenda em colunas. */
+  const ehCel = () => window.matchMedia('(max-width: 760px)').matches;
+  function vistaSemanaGrade() {
+    const lista = ordenarPorTurno(tecnicosVisiveis());
+    if (!lista.length) return vazio();
+    const dias = diasDaSemana();
+    const ehH = dt => dt.getFullYear() === hoje.getFullYear() && dt.getMonth() === hoje.getMonth() && dt.getDate() === hoje.getDate();
+    const th = `<th class="esc-th-nome" scope="col">Técnico</th>` + dias.map(dt => {
+      const w = dt.getDay(), fer = feriado(dt.getFullYear(), dt.getMonth(), dt.getDate());
+      return `<th scope="col" class="esc-th-d esc-th-sem${w === 0 || w === 6 ? ' esc-fds' : ''}${fer ? ' esc-fer' : ''}${ehH(dt) ? ' esc-hoje-col' : ''}" title="${esc(SEM_LONGO[w] + (fer ? ' · feriado: ' + fer : ''))}"><span>${SEM_LONGO[w].slice(0, 3)}</span>${dt.getDate()}</th>`;
+    }).join('');
+    const linhas = lista.map(t => {
+      const ed = podeEditar(t.cf);
+      const tds = dias.map(dt => {
+        const a = dt.getFullYear(), m = dt.getMonth(), d = dt.getDate(), w = dt.getDay();
+        const cel = celEm(t.id, a, m, d), tp = cel && TIPO[cel.c], hr = tp ? horario(cel, t) : null;
+        const txt = tp ? `<b>${tp.curto}</b><small>${hr ? `${hr.hi}–${hr.hf}` : esc(tp.nome)}</small>` : '<small>—</small>';
+        const rot = `${t.nome}, ${SEM_LONGO[w]} ${d}: ${tp ? tp.nome + (hr ? ` ${hr.hi} às ${hr.hf}` : '') : 'sem marcação'}`;
+        const cls = `esc-sc${w === 0 || w === 6 ? ' esc-fds' : ''}${ehH(dt) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}`;
+        return ed
+          ? `<td class="${cls}"><button type="button" class="esc-sc-btn" data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${a}" data-m="${m}" data-d="${d}" aria-label="${esc(rot)}">${txt}</button></td>`
+          : `<td class="${cls}"><span class="esc-sc-btn" aria-label="${esc(rot)}">${txt}</span></td>`;
+      }).join('');
+      const c = getTurnoTec(t.id);
+      return `<tr><th scope="row" class="esc-nome"><button type="button" class="esc-tec" data-esc="tec" data-id="${esc(t.id)}">
+        <span class="esc-tec-n">${c ? `<b class="esc-badge-turno-hd esc-c-${c}">${c}</b>` : ''}${esc(t.nome)}</span><span class="esc-tec-a">${esc(t.cf)}${t.aux ? ' ↳ ' + esc(t.aux) : ''}</span></button></th>${tds}</tr>`;
+    }).join('');
+    return `<div class="esc-tabela-wrap esc-sem-grade"><table class="esc-tabela" aria-label="Escala da semana"><thead><tr>${th}</tr></thead><tbody>${linhas}</tbody></table></div>`;
+  }
+
   function vistaAno() {
     const lista = tecnicosVisiveis();
     if (!lista.length) return vazio();
@@ -1040,12 +1079,15 @@
     const ov = document.getElementById('escala-modal');
     if (!ov || !ov.classList.contains('active')) return;
     const corpo = ov.querySelector('.esc-corpo');
-    const sx = corpo.querySelector('.esc-tabela-wrap'), scrollX = sx ? sx.scrollLeft : null, scrollY = sx ? sx.scrollTop : null;
+    /* v270: só guarda a rolagem se a visão for a mesma (trocar Mês → Semana volta para hoje) */
+    const chaveVista = E.vista + '|' + E.ano + '|' + E.mes + (E.vista === 'semana' ? '|' + E.dia : '');
+    const mesmaVista = E._vistaDesenhada === chaveVista; E._vistaDesenhada = chaveVista;
+    const sx = mesmaVista ? corpo.querySelector('.esc-tabela-wrap') : null, scrollX = sx ? sx.scrollLeft : null, scrollY = sx ? sx.scrollTop : null;
     const foco = corpo.contains(document.activeElement) ? seletorFoco(document.activeElement) : null;
     let conteudo;
     if (E.carregando) conteudo = `<div class="esc-vazio"><div class="esc-spin" aria-hidden="true"></div><p>Carregando a escala…</p></div>`;
     else if (E.erro) conteudo = `<div class="esc-vazio esc-erro"><i data-lucide="cloud-off"></i><p>${esc(E.erro)}</p><button type="button" class="esc-hoje" data-esc="recarregar">Tentar de novo</button></div>`;
-    else conteudo = E.vista === 'ano' ? vistaAno() : E.vista === 'dia' ? vistaDia() : E.vista === 'semana' ? vistaSemana() : vistaMes();
+    else conteudo = E.vista === 'ano' ? vistaAno() : E.vista === 'dia' ? vistaDia() : E.vista === 'semana' ? (ehCel() ? vistaSemanaGrade() : vistaSemana()) : vistaMes();
     corpo.innerHTML = cabecalho() + (E.carregando || E.erro ? '' : paleta()) + `<div class="esc-conteudo">${conteudo}</div>`;
     const sel = corpo.querySelector('[data-esc="filtro"]'); if (sel) sel.value = E.filtro;
     const selG = corpo.querySelector('[data-esc="filtro-gestor"]');
@@ -1059,9 +1101,9 @@
     }
     const nx = corpo.querySelector('.esc-tabela-wrap');
     if (nx && scrollX !== null) { nx.scrollLeft = scrollX; nx.scrollTop = scrollY; }
-    else if (nx && E.vista === 'mes' && !E.ultCel) {                /* abre com o dia de hoje à vista */
-      const h = nx.querySelector('th.esc-hoje-col');
-      if (h) nx.scrollLeft = Math.max(0, h.offsetLeft - 260);
+    else if (nx && (E.vista === 'mes' || E.vista === 'semana') && !E.ultCel) {   /* abre com o dia de hoje à vista */
+      const h = nx.querySelector('th.esc-hoje-col'), nome = nx.querySelector('thead .esc-th-nome');
+      if (h) nx.scrollLeft = Math.max(0, h.offsetLeft - (nome ? nome.offsetWidth : 0) - (E.vista === 'mes' ? h.offsetWidth : 0));
     } else if (E.vista === 'dia') {                   /* linha do tempo: começa perto do 1º início (ou de agora) */
       const tl = corpo.querySelector('.esc-tl');
       if (tl && tl.scrollWidth > tl.clientWidth + 4) {
@@ -2285,6 +2327,7 @@
         else if (a === 'hoje') { E.ano = hoje.getFullYear(); E.mes = hoje.getMonth(); E.dia = hoje.getDate(); carregar(); }
         else if (a === 'recarregar') carregar();
         else if (a === 'filtro-pill') { E.filtro = b.dataset.f; desenhar(); }
+        else if (a === 'filtros-toggle') { E.filtrosAbertos = !E.filtrosAbertos; desenhar(); }
         else if (a === 'toggle-pincel') { E.pincelAberto = !(E.pincelAberto || E.pincel); if (!E.pincelAberto) E.pincel = null; desenhar(); }
         else if (a === 'pincel') { E.pincel = b.dataset.c || null; if (!E.pincel) E.pincelAberto = false; else E.pincelAberto = true; desenhar(); }
         else if (a === 'legenda') { E.legendaAberta = !E.legendaAberta; sincronizarLegenda(ov); }
@@ -2425,6 +2468,8 @@
 
   /* ── Abrir / fechar ── */
   let _voltaAbrir = null;
+  try { window.matchMedia('(max-width: 760px)').addEventListener('change', () => { if (E.vista === 'semana') desenhar(); }); } catch (e) { window._sirIgnora?.(e, 'escala:mq'); }
+
   function openEscala() {
     _voltaAbrir = document.activeElement;
     if (!podeVer()) { toast('A escala é para Gestor para cima (entre com a sua conta)', 'error'); return; }
