@@ -1,4 +1,4 @@
-# Publica a página ots/ no Cloudflare Pages, num endereço curto e sem nome pessoal:
+# Publica a página src/ots/ (v262: saiu da raiz) no Cloudflare Pages, num endereço curto e sem nome pessoal:
 #   https://ots-fidere.pages.dev
 # Usa os mesmos segredos do servidor de notificações (CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID).
 # O token precisa da permissão "Cloudflare Pages: Edit".
@@ -7,7 +7,7 @@ name: Publicar OTS (Cloudflare Pages)
 on:
   push:
     branches: [main]
-    paths: ['ots/**', '.github/workflows/deploy-ots.yml']
+    paths: ['src/ots/**', '.github/workflows/deploy-ots.yml']
   workflow_dispatch:
 
 jobs:
@@ -25,7 +25,7 @@ jobs:
         run: npx --yes wrangler@3 pages project create ots-fidere --production-branch main || true
       - name: Publicar
         shell: bash
-        run: set -o pipefail; npx --yes wrangler@3 pages deploy ots --project-name ots-fidere --branch main --commit-dirty=true 2>&1 | tee deploy.log
+        run: set -o pipefail; npx --yes wrangler@3 pages deploy src/ots --project-name ots-fidere --branch main --commit-dirty=true 2>&1 | tee deploy.log
       - name: Endereço
         run: |
           for u in $(grep -oE 'https://[a-zA-Z0-9.-]+\.pages\.dev' deploy.log | sort -u); do echo "::notice title=OTS publicada::$u"; done
