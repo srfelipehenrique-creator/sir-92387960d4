@@ -5849,6 +5849,99 @@ html.sir-bk :is(.historico-item, .script-card, .inbox-card, .at-card) {
 }
 
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } .sk-modulo { animation: none; } }
+/* ── css/tickets-cel.css ── */
+/* ══════════════════════════════════════════════════════════════
+   v274 — Lista de tickets no celular (RAL / REC / Qualidade / HFC)
+   Só BACKUP (html.sir-bk) e só em tela de celular (≤ 760px):
+   - Tela inteira (antes era uma folha que subia de baixo).
+   - Cabeçalho, abas e busca em linhas curtas (uma linha cada).
+   - Cards dos chamados com mais destaque: número maior, prazo em
+     evidência, sombra e mais respiro.
+   - Entrada animada dos cards, um por vez, só quando a lista abre.
+   - Listas longas (Lixeira): só desenha os cards que estão na tela.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 760px) {
+  /* Tela inteira */
+  html.sir-bk #modal-overlay { align-items: stretch !important; justify-content: stretch !important; padding: 0 !important; }
+  html.sir-bk #modal-overlay .modal-content {
+    position: fixed !important; inset: 0 !important; width: 100vw !important; max-width: 100vw !important;
+    height: 100dvh !important; max-height: 100dvh !important; margin: 0 !important;
+    border-radius: 0 !important; border: 0 !important; transform: none;
+    display: flex !important; flex-direction: column !important;
+  }
+  html.sir-bk #modal-overlay.active .modal-content { animation: tkcEntra .32s cubic-bezier(.16, 1, .3, 1) both !important; }
+
+  /* Cabeçalho: uma linha (título + ícones) */
+  html.sir-bk #modal-overlay .modal-header {
+    flex-wrap: nowrap !important; gap: 6px !important; flex: none;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 10px 8px !important;
+  }
+  html.sir-bk #modal-overlay .modal-title-group { flex: 1 1 auto !important; min-width: 0; gap: 8px !important; flex-wrap: nowrap !important; }
+  html.sir-bk #modal-overlay .modal-title { font-size: 15px !important; line-height: 1.15; min-width: 0; }
+  html.sir-bk #modal-overlay .modal-title-group #copy-desig-btn { margin-left: 0 !important; min-height: 32px; padding: 4px 10px; }
+  html.sir-bk #modal-overlay .modal-tools { flex: none !important; flex-wrap: nowrap !important; gap: 6px !important; }
+  html.sir-bk #modal-overlay .modal-tools > .modal-csv-btn,
+  html.sir-bk #modal-overlay .modal-close-btn {
+    flex: none !important; width: 38px !important; height: 38px !important; min-height: 38px !important; min-width: 38px !important;
+    padding: 0 !important; border-radius: 11px !important;
+  }
+  html.sir-bk #modal-overlay .modal-close-btn { border-radius: 50% !important; }
+
+  /* Abas: uma linha curta (Cards/Lista já está no botão ao lado da busca) */
+  html.sir-bk #modal-overlay .list-bar { padding: 2px 10px 0 !important; flex: none; }
+  html.sir-bk #modal-overlay .list-bar .list-view { display: none !important; }
+  html.sir-bk #modal-overlay .list-tabs { width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+  html.sir-bk #modal-overlay .list-tabs::-webkit-scrollbar { display: none; }
+  html.sir-bk #modal-overlay .list-bar .v2-seg button { min-height: 38px !important; padding: 4px 10px !important; font-size: 13.5px !important; white-space: nowrap; flex: 1 0 auto; }
+
+  /* Busca + PDF + opções + modo: uma linha só */
+  html.sir-bk #modal-overlay .modal-filter-bar { flex-wrap: nowrap !important; gap: 6px !important; padding: 8px 10px !important; flex: none; align-items: center; }
+  html.sir-bk #modal-overlay .modal-filter-input { flex: 1 1 auto !important; min-width: 0 !important; min-height: 40px; font-size: 16px; }
+  html.sir-bk #modal-overlay .modal-filter-count { display: none; }
+  html.sir-bk #modal-overlay #btn-modal-pdf-tab,
+  html.sir-bk #modal-overlay .btn-tk-opts,
+  html.sir-bk #modal-overlay .btn-tk-view {
+    flex: none !important; width: 40px !important; height: 40px !important; min-width: 40px !important; min-height: 40px !important;
+    padding: 0 !important; border-radius: 12px !important; justify-content: center; font-size: 0 !important; gap: 0 !important; order: initial !important;
+  }
+  html.sir-bk #modal-overlay #btn-modal-pdf-tab svg,
+  html.sir-bk #modal-overlay #btn-modal-pdf-tab::before { margin: 0 !important; }
+  html.sir-bk #modal-overlay .modal-filter-bar .tag-filter-btn { order: 9; }
+
+  /* Corpo: rola sozinho e ocupa o resto da tela */
+  html.sir-bk #modal-overlay .modal-body { flex: 1 1 auto !important; min-height: 0 !important; max-height: none !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  html.sir-bk #modal-overlay .tk-foot { flex: none; min-height: 40px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4px); }
+
+  /* Cards com mais destaque */
+  html.sir-bk #modal-overlay.v2-cards .data-table tbody { padding: 10px 10px 16px !important; gap: 12px !important; }
+  html.sir-bk #modal-overlay.v2-cards tr.ticket-row {
+    padding: 14px 12px 12px 16px !important; border-radius: 18px !important;
+    box-shadow: 0 10px 24px -14px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .05);
+    content-visibility: auto; contain-intrinsic-size: auto 200px;      /* listas longas: só desenha o que está na tela */
+  }
+  html.sir-bk #modal-overlay.v2-cards tr.ticket-row td:nth-child(3),
+  html.sir-bk #modal-overlay.v2-cards tr.ticket-row .ticket-link { font-size: clamp(16px, 4.8vw, 19px) !important; font-weight: 800; letter-spacing: .01em; }
+  html.sir-bk #modal-overlay.v2-cards .sla-badge { font-size: 13px !important; padding: 6px 12px 6px 30px !important; font-weight: 800; }
+  html.sir-bk #modal-overlay.v2-cards .sla-badge > span { font-size: 12px !important; }
+  html.sir-bk #modal-overlay.v2-cards tr.ticket-row td:nth-child(4) { font-size: 13.5px !important; color: var(--text-main) !important; }
+  html.sir-bk #modal-overlay.v2-cards tr.ticket-row td:nth-child(5) { font-size: 12.5px !important; }
+  /* (a faixa colorida da esquerda continua sendo a classificação/evento do ticket) */
+  html.sir-bk #modal-overlay.v2-cards tr.ticket-row.is-new { box-shadow: 0 0 0 1px rgba(245, 158, 11, .45), 0 10px 24px -14px rgba(0, 0, 0, .7); }
+
+  /* Entrada: um card por vez (só ao abrir a lista; ordenar/atualizar não repete) */
+  html.sir-bk #modal-overlay.tkc-entrando.v2-cards tr.ticket-row { animation: tkcCard .42s cubic-bezier(.16, 1, .3, 1) both; }
+  html.sir-bk #modal-overlay.tkc-entrando.v2-cards tr.ticket-row:nth-child(2) { animation-delay: .05s; }
+  html.sir-bk #modal-overlay.tkc-entrando.v2-cards tr.ticket-row:nth-child(3) { animation-delay: .10s; }
+  html.sir-bk #modal-overlay.tkc-entrando.v2-cards tr.ticket-row:nth-child(4) { animation-delay: .15s; }
+  html.sir-bk #modal-overlay.tkc-entrando.v2-cards tr.ticket-row:nth-child(5) { animation-delay: .20s; }
+  html.sir-bk #modal-overlay.tkc-entrando.v2-cards tr.ticket-row:nth-child(6) { animation-delay: .25s; }
+  html.sir-bk #modal-overlay.tkc-entrando.v2-cards tr.ticket-row:nth-child(n+7) { animation-delay: .30s; }
+}
+@keyframes tkcEntra { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; } }
+@keyframes tkcCard { from { opacity: 0; transform: translate3d(0, 16px, 0) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  html.sir-bk #modal-overlay .modal-content, html.sir-bk #modal-overlay tr.ticket-row { animation: none !important; }
+}
 /* ── css/acessibilidade.css ── */
 /* ══════════════════════════════════════════════════════════════
    v68 — Acessibilidade e toque (boa prática do React Native:
