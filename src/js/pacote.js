@@ -5740,7 +5740,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v267';
+const SIR_APP_VERSION = 'v268';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -14693,7 +14693,8 @@ async function presencaAvisar(verNomes) {
     const nome = localStorage.getItem('sir_user_name') || '';
     const r = await fetch(_pushUrl() + '/presenca', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: _pushKey(), dev: document.hidden ? '' : _presDev(), nome, ver: _presVer(), verNomes: !!verNomes })
+      /* v268: aba em segundo plano também conta — "ativo" = SIR aberto (principal ou backup), não só a aba visível */
+      body: JSON.stringify({ key: _pushKey(), dev: _presDev(), nome, ver: _presVer(), verNomes: !!verNomes })
     });
     if (!r.ok) return null;
     const j = await r.json();
@@ -14742,7 +14743,7 @@ async function presencaLista() {
 
 document.addEventListener('DOMContentLoaded', () => {
   setTimeout(() => presencaAvisar(false), 4000);
-  _pres.timer = setInterval(() => { if (!document.hidden) presencaAvisar(false); }, PRES_MS);
+  _pres.timer = setInterval(() => presencaAvisar(false), PRES_MS);   /* v268: avisa mesmo com a aba escondida */
   document.addEventListener('visibilitychange', () => { if (!document.hidden) presencaAvisar(false); });
 });
 ;/* ── js/lista-abas.js ── */

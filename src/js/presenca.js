@@ -26,7 +26,8 @@ async function presencaAvisar(verNomes) {
     const nome = localStorage.getItem('sir_user_name') || '';
     const r = await fetch(_pushUrl() + '/presenca', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: _pushKey(), dev: document.hidden ? '' : _presDev(), nome, ver: _presVer(), verNomes: !!verNomes })
+      /* v268: aba em segundo plano também conta — "ativo" = SIR aberto (principal ou backup), não só a aba visível */
+      body: JSON.stringify({ key: _pushKey(), dev: _presDev(), nome, ver: _presVer(), verNomes: !!verNomes })
     });
     if (!r.ok) return null;
     const j = await r.json();
@@ -75,6 +76,6 @@ async function presencaLista() {
 
 document.addEventListener('DOMContentLoaded', () => {
   setTimeout(() => presencaAvisar(false), 4000);
-  _pres.timer = setInterval(() => { if (!document.hidden) presencaAvisar(false); }, PRES_MS);
+  _pres.timer = setInterval(() => presencaAvisar(false), PRES_MS);   /* v268: avisa mesmo com a aba escondida */
   document.addEventListener('visibilitychange', () => { if (!document.hidden) presencaAvisar(false); });
 });
