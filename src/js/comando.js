@@ -86,12 +86,83 @@ const SirComando = (function () {
         }
       }
     }
+    /* v266: também procura nos tickets da LIXEIRA (inteira, os mais recentes primeiro) — por enquanto só na backup */
+    if (q.length >= 3 && naBackup()) {
+      if (lixoQ === q) r.push(...lixoRes);
+      else {                                   /* procura na lixeira com uma pausa curta: digitar não trava */
+        clearTimeout(lixoT);
+        lixoT = setTimeout(() => { lixoRes = buscaLixeira(q); lixoQ = q; if (inp && norm(inp.value.trim()) === q) busca(); }, 150);
+      }
+    }
     const cmds = comandos().filter(c => c.secreto
       ? (q.length >= 3 && (norm(c.t).includes(q) || norm(c.s).includes(q)))
       : (!q || norm(c.t).includes(q) || norm(c.s).includes(q)));
     itens = r.sort((a, b) => (a.peso || 1) - (b.peso || 1)).slice(0, q ? 12 : 8).concat(cmds.slice(0, q ? 6 : 4));
     if (sel >= itens.length) sel = 0;
     desenha();
+  }
+
+  const naBackup = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+  let lixoQ = '', lixoRes = [], lixoT = 0, lixoIdx = null, lixoIdxVer = -1;
+  /* índice da lixeira com o texto já normalizado — refeito só quando a lixeira muda */
+  function indiceLixeira() {
+    const ver = typeof _trashVer !== 'undefined' ? _trashVer : _trash.length;
+    if (lixoIdx && lixoIdxVer === ver && lixoIdx.length === _trash.length) return lixoIdx;
+    lixoIdx = _trash.filter(e => e && e.item).map(e => ({ e, tk: norm(e.item.ticket).replace(/\s+/g, ''), tx: norm((e.item.designacao || '') + ' ' + (e.item.extra || '')) }));
+    lixoIdx.sort((a, b) => (b.e.at || 0) - (a.e.at || 0));      /* mais recentes primeiro: dá para parar cedo */
+    lixoIdxVer = ver; lixoQ = ''; return lixoIdx;
+  }
+  function buscaLixeira(q) {
+    if (!naBackup() || typeof _trash === 'undefined' || !Array.isArray(_trash) || !_trash.length) return [];
+    const qs = q.replace(/\s+/g, ''), achados = [];
+    let emTela = null;
+    for (const x of indiceLixeira()) {
+      if (!x.tk.includes(qs) && !x.tx.includes(q)) continue;
+      if (!emTela) emTela = new Set(['ral', 'rec'].flatMap(tk => md(tk, 'ALL').map(it => it.ticket)));
+      if (emTela.has(x.e.item.ticket)) continue;
+      achados.push(x.e);
+      if (achados.length >= 6) break;
+    }
+    const quando = ts => { try { return new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ''); } catch (e) { return ''; } };
+    const tipo = { ral: 'RAL', rec: 'REC', qual: 'RAL Qualidade' };
+    return achados.map(e => ({
+      tipo: 'Lixeira', t: e.item.ticket,
+      s: `${tipo[e.tk] || 'RAL'} · ${e.item.cfOrigem || ''} · saiu em ${quando(e.at)}${e.item.designacao ? ' · ' + e.item.designacao : ''}`,
+      lixo: e, peso: 3
+    }));
+  }
+  /* abre a lixeira já filtrada no ticket escolhido (na aba certa e no escopo que mostra a área dele) */
+  function abreNaLixeira(e) {
+    if (typeof openTrash !== 'function') return;
+    let escopoAntes = null;
+    try {
+      const areas = typeof getUserSavedAreas === 'function' ? getUserSavedAreas() : [];
+      if (areas.length && !areas.includes(e.item.cfOrigem) && typeof LS_TRASH_SCOPE !== 'undefined') {
+        escopoAntes = localStorage.getItem(LS_TRASH_SCOPE);
+        localStorage.setItem(LS_TRASH_SCOPE, 'all');
+      }
+    } catch (err) { window._sirIgnora?.(err, 'comando:lixo-escopo'); }
+    try { openTrash(e.tk === 'rec' ? 'rec' : e.tk === 'qual' ? 'qual' : 'ral'); }
+    catch (err) { window._sirIgnora?.(err, 'comando:lixo-abrir'); return; }
+    /* ao fechar a lixeira, o escopo volta a ser o que você usava */
+    const ov = document.getElementById('modal-overlay');
+    if (escopoAntes !== null && ov) {
+      const mo = new MutationObserver(() => {
+        if (ov.classList.contains('active')) return;
+        mo.disconnect();
+        try { localStorage.setItem(LS_TRASH_SCOPE, escopoAntes); } catch (err) { window._sirIgnora?.(err, 'comando:lixo-volta'); }
+      });
+      mo.observe(ov, { attributes: true, attributeFilter: ['class'] });
+    }
+    let tent = 0;
+    const preenche = () => {
+      const f = document.getElementById('modal-filter-input');
+      if (!f) { if (++tent < 10) setTimeout(preenche, 60); return; }
+      f.value = e.item.ticket;
+      f.dispatchEvent(new Event('input', { bubbles: true }));
+      if (typeof filterModalTable === 'function') filterModalTable();
+    };
+    setTimeout(preenche, 60);
   }
 
   function desenha() {
@@ -113,6 +184,7 @@ const SirComando = (function () {
     const x = itens[i];
     if (!x) return;
     if (x.tipo === 'Área') return detalhe(x.cf);
+    if (x.tipo === 'Lixeira') { fecha(); abreNaLixeira(x.lixo); return; }
     if (x.tipo === 'Ticket') { fecha(); if (typeof openModal === 'function') openModal(x.it.cfOrigem, x.isRal, `${x.isRal ? 'RAL' : 'REC'} :: ${x.it.cfOrigem}`, x.it.ticket); return; }
     fecha(); x.f();
   }

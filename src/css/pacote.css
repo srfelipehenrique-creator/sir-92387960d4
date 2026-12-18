@@ -10191,3 +10191,36 @@ html.sir-lg[data-skin="claro"] .lg-pill {
 }
 html.sir-lg[data-skin="claro"] .lg-pill::before { background: linear-gradient(180deg, rgba(255, 255, 255, .07), transparent 35%, transparent 70%, rgba(213, 43, 30, .08)); }
 html.sir-lg[data-skin="claro"] .lg-rim { background: linear-gradient(90deg, transparent, #FF5A4D 30%, #D52B1E 70%, transparent); box-shadow: 0 0 6px rgba(213, 43, 30, .6); }
+/* ── css/micro.css ── */
+/* ══════════════════════════════════════════════════════════════
+   v266 — Microinterações (js/micro.js). Só na versão BACKUP
+   (html.sir-micro). As cores vêm do tema ativo — nada é fixo aqui.
+   ══════════════════════════════════════════════════════════════ */
+
+/* 1. Abas deslizantes: o destaque vira um indicador que desliza */
+html.sir-micro .lg-seg { position: relative; isolation: isolate; }
+html.sir-micro .lg-seg > button { position: relative; z-index: 1; }
+html.sir-micro .lg-seg > button.on:not(.lg-probe) {
+  background-color: transparent !important; background-image: none !important;
+  box-shadow: none !important; border-bottom-color: transparent !important;
+}
+html.sir-micro .lg-seg-ind {
+  position: absolute; z-index: 0; left: 0; width: 0; pointer-events: none;
+  transition: opacity .15s ease, top .2s ease, height .2s ease;
+}
+
+/* 3. Botão ímã: volta suave ao soltar */
+html.sir-micro :is(.nf-btn-play, #btn-cmd) { transition: translate .25s cubic-bezier(.2,.9,.25,1), background .16s ease !important; }
+
+/* 4. Interruptor elástico (Letreiro): a bolinha estica ao apertar */
+html.sir-micro .nf-tk-sw::after { transition: transform .32s cubic-bezier(.34, 1.4, .64, 1), width .18s ease, background .2s !important; }
+html.sir-micro .nf-tk-onoff:active .nf-tk-sw::after { width: 15px; }
+html.sir-micro .nf-tk-onoff[aria-pressed="true"]:active .nf-tk-sw::after { transform: translateX(7px); }
+
+/* 5. Favorito: brilho curto na cor do tema */
+html.sir-micro .at-fav-btn.lg-fav-pop { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent, #E50914) 18%, transparent); transition: box-shadow .5s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  html.sir-micro :is(.nf-btn-play, #btn-cmd) { translate: none !important; }
+  html.sir-micro .nf-tk-sw::after { transition: none !important; }
+}

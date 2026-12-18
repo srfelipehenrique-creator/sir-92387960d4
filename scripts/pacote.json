@@ -29,7 +29,8 @@
   "css/tema-natal.css",
   "css/tema-reveillon.css",
   "css/liquid-glass.css",
-  "css/claro.css"
+  "css/claro.css",
+  "css/micro.css"
  ],
  "js": [
   "js/acoes-index.js",
@@ -107,6 +108,7 @@
   "js/pressable.js",
   "js/ibge.js",
   "js/app.js",
-  "js/liquid-glass.js"
+  "js/liquid-glass.js",
+  "js/micro.js"
  ]
 }
