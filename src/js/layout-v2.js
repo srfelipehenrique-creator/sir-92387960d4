@@ -413,7 +413,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v275';
+const SIR_APP_VERSION = 'v276';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 

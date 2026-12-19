@@ -1546,19 +1546,49 @@ function parseCsvRowsRaw(text) {
   }
   return { header: lines[0], sep, cfIdx, numIdx, byCf };
 }
+/* v276: o coletor do próprio dono do painel (Coletor Windows / extensão dele) tem prioridade.
+   Extensões de outras pessoas chegam como "Extensão SIR (Nome)": elas só completam as CFs
+   que o coletor do dono não trouxer, ou assumem quando ele para (sem envio há 25 min). */
+const ehColetorDoDono = by => !/^extens[aã]o\s+sir/i.test(String(by || '').trim());
+/* Cidade da CF ("RT/RJO /NO1/NET/FO" → "RJO"): a região que aquele login enxerga no SIR */
+const cidadeCf = cf => (String(cf).split('/')[1] || '').trim();
+function cidadesDoDono(feedsList) {
+  const s = new Set();
+  for (const f of feedsList) {
+    if (!ehColetorDoDono(f.by)) continue;
+    for (const field of ['ral', 'rec']) {
+      const p = parseCsvRowsRaw(f[field]);
+      if (p) for (const cf of p.byCf.keys()) s.add(cidadeCf(cf));
+    }
+  }
+  return s;
+}
 function mergeCsvFeeds(feedsList, field) {
-  const ordered = feedsList.slice().sort((a, b) => (a.at || 0) - (b.at || 0));
+  /* aplica do menos importante para o mais importante: outros (mais antigo → mais novo), depois o do dono */
+  const ordered = feedsList.slice().sort((a, b) =>
+    (ehColetorDoDono(a.by) - ehColetorDoDono(b.by)) || ((a.at || 0) - (b.at || 0)));
+  /* Na região que o coletor do dono enxerga (ex.: RJO), vale SÓ o que ele trouxe:
+     CF sem linha no envio dele = sem chamado aberto, e não "falta dado" para completar com outro coletor.
+     Os outros coletores só entram com regiões que o dono não vê (ex.: VTA / ES). */
+  const doDono = cidadesDoDono(feedsList);
+  for (const f of ordered) {
+    if (ehColetorDoDono(f.by) || !doDono.size) continue;
+    const p = parseCsvRowsRaw(f[field]);
+    if (!p) continue;
+    for (const cf of [...p.byCf.keys()]) if (doDono.has(cidadeCf(cf))) p.byCf.delete(cf);
+    f._parsed = f._parsed || {}; f._parsed[field] = p;
+  }
   let header = '';
   const mergedByCf = new Map();
   for (const f of ordered) {
-    const parsed = parseCsvRowsRaw(f[field]);
+    const parsed = (f._parsed && f._parsed[field]) || parseCsvRowsRaw(f[field]);
     if (!parsed) continue;
     header = parsed.header;
     for (const [cf, rows] of parsed.byCf.entries()) {
-      mergedByCf.set(cf, rows);   /* coletor mais recente substitui as linhas daquela CF */
+      mergedByCf.set(cf, rows);   /* quem vem depois na ordem (o dono por último) fica com a CF */
     }
   }
-  if (!header) return ordered[ordered.length - 1][field];
+  if (!header) return ordered[ordered.length - 1][field];   /* sem cabeçalho legível: usa o envio de maior prioridade */
   const seen = new Set();
   const out = [header];
   for (const rows of mergedByCf.values()) {
@@ -1591,7 +1621,7 @@ function mergeCsvFeeds(feedsList, field) {
         const pruned = Object.fromEntries(entries);
         await hotPut(env, 'ingest_feeds', pruned);
         if (entries.length > 1) {
-          const list = entries.map(([, v]) => v);
+          const list = entries.map(([k, v]) => ({ ...v, by: k }));
           ralFinal = mergeCsvFeeds(list, 'ral');
           recFinal = mergeCsvFeeds(list, 'rec');
         }
