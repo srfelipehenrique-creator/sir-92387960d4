@@ -1,7 +1,7 @@
 // Ponto de entrada das ilhas React do SIR.
 // Gera src/js/react-ilhas.js (script normal, sem módulos) com: node scripts/build-react.mjs
 // O resto do SIR continua em JavaScript puro e chama:
-//   SirReact.montarCartoes(elemento, [{ tipo, titulo, valor, vencidos, sub, aoClicar }])
+//   SirReact.montarCartoes(elemento, [{ tipo, titulo, valor, vencidos, sub, classeNum, aoClicar }])
 //   SirReact.desmontar(elemento)
 import { createRoot } from 'react-dom/client';
 import StatsCard from './StatsCard.jsx';
@@ -21,7 +21,7 @@ function GradeCartoes({ cartoes }) {
   return (
     <div className="sr-grade">
       {cartoes.map((c) => (
-        <StatsCard key={c.tipo + c.titulo} {...c} />
+        <StatsCard key={c.tipo} {...c} />
       ))}
     </div>
   );

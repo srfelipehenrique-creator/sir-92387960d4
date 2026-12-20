@@ -28,7 +28,7 @@ function LinhaSla({ vencidos, sub }) {
   );
 }
 
-export default function StatsCard({ tipo, titulo, valor, vencidos = null, sub = '', aoClicar }) {
+export default function StatsCard({ tipo, titulo, valor, vencidos = null, sub = '', classeNum = '', aoClicar }) {
   const reduzir = useReducedMotion();
   const Icone = ICONES[tipo] || PlusCircle;
   const rotuloSla = vencidos == null ? sub : vencidos > 0 ? `${vencidos} com SLA vencido` : 'todos no SLA';
@@ -44,7 +44,7 @@ export default function StatsCard({ tipo, titulo, valor, vencidos = null, sub = 
     >
       <div className="sr-texto">
         <p className="sr-rot">{titulo}</p>
-        <p className="sr-num">{valor}</p>
+        <p className={classeNum ? `sr-num ${classeNum}` : 'sr-num'}>{valor}</p>
         <LinhaSla vencidos={vencidos} sub={sub} />
       </div>
       <span className="sr-ico" style={{ background: DEGRADES[tipo] }} aria-hidden="true">

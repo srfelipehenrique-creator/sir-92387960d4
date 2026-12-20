@@ -171,6 +171,32 @@
       .filter(i => i.id && !ack.has(i.id));
   }
 
+  /* v278: troca os 4 cartões do topo pelos cartões React (js/react-ilhas.js, carregado só aqui).
+     Os botões antigos ficam escondidos no lugar e recebem o clique, então toda a lógica de hoje continua valendo.
+     Se o React não carregar (sem internet, erro), os cartões antigos continuam aparecendo. */
+  let reactEl = null;
+  function cartoesReact(ov, n) {
+    const antigos = ov.querySelector('.pg-kpis');
+    if (!antigos) return;
+    const carregar = window.SirReact ? Promise.resolve()
+      : window.SirLazy ? SirLazy.loadJs('js/react-ilhas.js') : Promise.reject(new Error('sem SirLazy'));
+    carregar.then(() => {
+      if (!window.SirReact || !antigos.isConnected) return;
+      if (reactEl) SirReact.desmontar(reactEl);
+      reactEl = document.createElement('div');
+      reactEl.className = 'pg-kpis-react';
+      antigos.after(reactEl);
+      antigos.hidden = true;
+      const clicar = sel => () => antigos.querySelector(sel)?.click();
+      SirReact.montarCartoes(reactEl, [
+        { tipo: 'ral', titulo: 'RAL em tela', valor: n.ralTotal, vencidos: n.ralVenc, classeNum: n.corRal, aoClicar: clicar('.k-ral') },
+        { tipo: 'rec', titulo: 'REC em tela', valor: n.recTotal, vencidos: n.recVenc, classeNum: n.corRec, aoClicar: clicar('.k-rec') },
+        { tipo: 'dp', titulo: 'Em DP', valor: n.dp, sub: 'na Triagem DP, à direita', aoClicar: clicar('#pg-kpi-dp') },
+        { tipo: 'novas', titulo: 'Novas entradas', valor: n.novas, sub: 'nas suas áreas, na fila à direita', aoClicar: clicar('#pg-kpi-novas') },
+      ]);
+    }).catch(e => window._sirIgnora?.(e, 'painel-geral:react'));
+  }
+
   function render(focusSelector) {
     const ov = ensureOverlay();
     const prevScrollTop = ov.querySelector('.pg-scroll')?.scrollTop || 0;
@@ -382,6 +408,14 @@
 
     bindEvents(ov, dados);
     updateClocks();
+
+    /* v278: parte 2 da migração React — cartões do topo em React, por enquanto só na BACKUP */
+    if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) {
+      cartoesReact(ov, {
+        ralTotal, ralVenc, recTotal, recVenc, dp: dpAtivos.length, novas: novasAll.length,
+        corRal: SirRegrasAE.corVolumeTotal(ralTotal), corRec: SirRegrasAE.corVolumeTotal(recTotal),
+      });
+    }
 
     /* Preserva modal de tickets aberto caso um sir:data-ready re-renderize a tela */
     if (st.activeModal) {

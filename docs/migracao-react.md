@@ -13,7 +13,7 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
 
 ## Partes (marcar [x] quando concluída)
 - [x] 1. Estrutura React + build com esbuild + cartão `StatsCard` + página de teste.
-- [ ] 2. Painel Geral: trocar os 4 cartões (RAL, REC, Em DP, Novas) pelo `StatsCard`, com os dados reais
+- [x] 2. Painel Geral (v278, por enquanto só na BACKUP): trocar os 4 cartões (RAL, REC, Em DP, Novas) pelo `StatsCard`, com os dados reais
        e os mesmos cliques de hoje; carregar `react-ilhas.js` só quando o Painel Geral abrir.
 - [ ] 3. Reduzir o tamanho do pacote React (hoje ~85 KB comprimido): `LazyMotion` do framer-motion.
 - [ ] 4. Cartões de totais (Total RRE, Minhas áreas, regionais) — `componentes/card-total.js`.
