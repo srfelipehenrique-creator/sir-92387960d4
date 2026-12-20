@@ -1,0 +1,30 @@
+# Migração do SIR para React (aos poucos)
+
+Decisão (20/12/2026): o SIR passa para React em partes pequenas ("ilhas"), uma por dia.
+O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a principal sem o pedido "publique".
+
+## Como funciona
+- Código React: `react/src/` (JSX). Dependências: `react/package.json` (React 18, framer-motion, lucide-react).
+- Build: `cd react && npm install` (uma vez) e depois `node scripts/build-react.mjs`.
+  Gera `src/js/react-ilhas.js` (script comum que cria `window.SirReact`), que é commitado.
+- O JavaScript puro do SIR chama `SirReact.montarCartoes(elemento, dados)` e `SirReact.desmontar(elemento)`.
+- Teste isolado: `src/tools/react-teste.html` (na backup: `/backup/tools/react-teste.html`).
+- Cada parte é feita num ramo `react-parte-N` e só entra no `main` quando o usuário aprovar.
+
+## Partes (marcar [x] quando concluída)
+- [x] 1. Estrutura React + build com esbuild + cartão `StatsCard` + página de teste.
+- [ ] 2. Painel Geral: trocar os 4 cartões (RAL, REC, Em DP, Novas) pelo `StatsCard`, com os dados reais
+       e os mesmos cliques de hoje; carregar `react-ilhas.js` só quando o Painel Geral abrir.
+- [ ] 3. Reduzir o tamanho do pacote React (hoje ~85 KB comprimido): `LazyMotion` do framer-motion.
+- [ ] 4. Cartões de totais (Total RRE, Minhas áreas, regionais) — `componentes/card-total.js`.
+- [ ] 5. Células e grupos (`componentes/celula.js`, `card-cf.js`, `grupo.js`).
+- [ ] 6. Lista de tickets (`tickets-ui.js`, `tickets-cel.js`).
+- [ ] 7. Janelas e modais (`modal.js`).
+- [ ] 8. Gráficos (`charts-v2.js`, `mini-grafico.js`, `timeline.js`).
+- [ ] 9. Mapa de calor (`mapa-calor.js`, `mapa-calor-dash.js`).
+- [ ] 10. Escala (`escala.js`).
+- [ ] 11. BFM (`bfm-dash.js`).
+- [ ] 12. CF Hub (`cf-hub.js`).
+- [ ] 13. Apoio técnico, Minha conta e telas restantes.
+- [ ] 14. Estado e dados num lugar só (`store.js`, `state.js`, `data-loader.js`) com hooks React.
+- [ ] 15. Limpeza final: tirar o código antigo que não é mais usado e revisar temas (incluindo o de Natal, sem mudar o visual dele).

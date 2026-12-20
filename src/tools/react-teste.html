@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>SIR · Teste React</title>
+<style>
+  @font-face { font-family: 'Barlow Condensed'; font-weight: 700; src: url('../assets/fonts/barlow-condensed-latin-700-normal.woff2') format('woff2'); }
+  :root { --pg-txt: #e8eaed; --pg-apagado: #a4aab1; --pg-acento: #8ab4f8; --pg-ok: #81c995; --pg-critico: #f28b82; }
+  body { margin: 0; min-height: 100vh; color: var(--pg-txt); font: 16px/1.5 system-ui, sans-serif;
+    background: radial-gradient(60% 70% at 10% 0%, rgba(35,100,199,.45), transparent 70%),
+                radial-gradient(50% 60% at 95% 100%, rgba(176,42,93,.4), transparent 70%), #121316; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font: 700 34px/1.05 'Barlow Condensed', sans-serif; margin: 0 0 4px; }
+  p.nota { color: var(--pg-apagado); margin: 0 0 18px; font-size: 14px; }
+  #clicado { margin-top: 16px; color: var(--pg-apagado); font-size: 14px; min-height: 1.5em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cartões do Painel Geral em React</h1>
+  <p class="nota">Página de teste da migração (parte 1). Os números são exemplos.</p>
+  <div id="cartoes"></div>
+  <p id="clicado" aria-live="polite"></p>
+</main>
+<script src="../js/react-ilhas.js"></script>
+<script>
+(function () {
+  var aviso = document.getElementById('clicado');
+  function clique(t) { return function () { aviso.textContent = 'Abriria a lista: ' + t; }; }
+  if (!window.SirReact) { aviso.textContent = 'Não carregou o react-ilhas.js'; return; }
+  SirReact.montarCartoes(document.getElementById('cartoes'), [
+    { tipo: 'ral', titulo: 'RAL em tela', valor: 37, vencidos: 4, aoClicar: clique('RAL') },
+    { tipo: 'rec', titulo: 'REC em tela', valor: 22, vencidos: 0, aoClicar: clique('REC') },
+    { tipo: 'dp', titulo: 'Em DP', valor: 5, sub: 'na Triagem DP, à direita', aoClicar: clique('DP') },
+    { tipo: 'novas', titulo: 'Novas entradas', valor: 9, sub: 'nas suas áreas, na fila à direita', aoClicar: clique('Novas') }
+  ]);
+})();
+</script>
+</body>
+</html>

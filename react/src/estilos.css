@@ -1,0 +1,25 @@
+/* Estilos das ilhas React do SIR. Usam as variáveis do Painel Geral (--pg-*) quando existem. */
+.sr-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.sr-card {
+  all: unset; box-sizing: border-box; cursor: pointer; min-width: 0;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 18px 20px; border-radius: 18px; color: var(--pg-txt, #e8eaed);
+  background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .14);
+  backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  font-variant-numeric: tabular-nums;
+}
+.sr-card:hover { box-shadow: 0 16px 34px rgba(0, 0, 0, .28); }
+.sr-card:focus-visible { outline: 2px solid var(--pg-acento, #8ab4f8); outline-offset: 3px; }
+.sr-texto { min-width: 0; }
+.sr-rot { margin: 0; font-size: 13px; color: var(--pg-apagado, #a4aab1); }
+.sr-num { margin: 4px 0 6px; font: 700 42px/1 'Barlow Condensed', system-ui, sans-serif; }
+.sr-sla { margin: 0; display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; }
+.sr-sla svg { flex: none; }
+.sr-sla-ok { color: var(--pg-ok, #81c995); }
+.sr-sla-crit { color: var(--pg-critico, #f28b82); }
+.sr-sla-neutra { color: var(--pg-apagado, #a4aab1); font-weight: 400; }
+.sr-ico {
+  flex: none; width: 52px; height: 52px; border-radius: 15px;
+  display: grid; place-items: center; color: #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, .25);
+}

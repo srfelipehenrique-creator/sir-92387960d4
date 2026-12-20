@@ -16,7 +16,7 @@ const FONTE = join(RAIZ, 'src');
 // Itens que existem só na raiz e nunca são gerados (valem para as duas versões).
 // .gitignore e qualquer outro arquivo de configuração começado por "." também ficam (antes o .gitignore era apagado).
 const SO_RAIZ = new Set(['.git', '.github', '.claude', '.nojekyll', '.gitignore', 'AGENTS.md', 'CLAUDE.md',
-  'docs', 'worker', 'scripts', 'src', 'backup']);
+  'docs', 'worker', 'scripts', 'src', 'backup', 'react']);
 
 // v255: junta os estilos e os scripts do painel em 2 arquivos (css/pacote.css e js/pacote.js).
 // Abrir o painel pedia ~100 arquivos ao GitHub Pages; com o cache do servidor vencido (10 min),
