@@ -103,7 +103,7 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
        [x] 10b (v295) grades em `react/src/EscalaGrades.jsx`: mês (com o pincel pintando células), semana, semana-grade do celular, ano e a linha do tempo do dia.
        [x] 10c (v297–v298) janelas em `EscalaGrades.jsx` (dia) e `react/src/EscalaJanelas.jsx`: técnico, equipes (transferência), dia, preencher mês, importar.
 - [x] 11. BFM (`bfm-dash.js`) — v299: abas, as 3 visões e a janela de edição em `react/src/BfmDash.jsx`.
-- [~] 12. CF Hub (`cf-hub.js`). 12a (v300): números do topo, Em Campo Agora e colunas de tickets em `react/src/CfHub.jsx`. Falta 12b: mapa e relatório.
+- [x] 12. CF Hub (`cf-hub.js`). 12a (v300): números do topo, Em Campo Agora e colunas de tickets em `react/src/CfHub.jsx`. 12b (v301): controles e gráficos do mapa (o mapa Leaflet segue em cf-hub.js) e o relatório.
 - [ ] 13. Apoio técnico, Minha conta e telas restantes.
 - [ ] 14. Estado e dados num lugar só (`store.js`, `state.js`, `data-loader.js`) com hooks React.
 - [ ] 15. Limpeza final: tirar o código antigo que não é mais usado e revisar temas (incluindo o de Natal, sem mudar o visual dele).

@@ -775,7 +775,7 @@
   function _cfhPedirReact() {
     if (_cfhPedido || typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS || !global.SirLazy) return;
     _cfhPedido = true;
-    global.SirLazy.loadJs('js/react-ilhas.js').then(() => { if (S.open) { renderKpis(); renderPlantao(); renderTicketsCols(); } }).catch(() => { _cfhPedido = false; });
+    global.SirLazy.loadJs('js/react-ilhas.js').then(() => { if (S.open) renderDynamicParts(); }).catch(() => { _cfhPedido = false; });
   }
   function _cfhMontar(slot, parte, dados) {
     global.SirReact.montarCfHub(slot, { parte, ...dados });
@@ -1297,6 +1297,24 @@
     }
 
     const ctrlsEl = document.getElementById('cfh-mapa-ctrls');
+    const sideEl0 = document.getElementById('cfh-mapa-side');
+    if (_cfhReact() && ctrlsEl && sideEl0) {   /* v301 (parte 12b): controles e gráficos do mapa pelo React; o mapa segue aqui */
+      _cfhMontar(ctrlsEl, 'mapa-ctrls', { f, limpar: !!(f.classe || f.dia || f.tk), completo: typeof openMapaCalorDash === 'function' });
+      const temBar = !!(gObj && typeof gObj.renderBarCard === 'function');
+      _cfhMontar(sideEl0, 'mapa-lado', {
+        list, cf, f, risco: riscoLbl, energ: energLbl, G: gObj, hotspots: hotspots.length, rank: rankList,
+        resumoDe: itens => (typeof _mpResumoTipos === 'function' ? _mpResumoTipos(itens) : `${itens.length} ev.`),
+        cls: temBar ? { title: 'Por Classificação', hint: 'Clique para filtrar o mapa', itemDe: x => x.classe || '(Sem classificação)', filterKey: 'classe',
+          activeVal: f.classe === '-' ? '(Sem classificação)' : f.classe, totalRef: list.length, maxItems: 8,
+          colorFn: k => k === riscoLbl ? '#facc15' : k === energLbl ? '#f59e0b' : '#f97316' } : null,
+        tipo: temBar ? { title: 'Por Tipo no Mapa', hint: 'Clique para filtrar por tipo', itemDe: x => (TK_MAPA_META[x.tk] && TK_MAPA_META[x.tk].nome) || x.tk.toUpperCase(),
+          filterKey: 'tkLabel', activeVal: f.tk ? ((TK_MAPA_META[f.tk] && TK_MAPA_META[f.tk].nome) || '') : '', totalRef: list.length, maxItems: 6,
+          colorFn: k => { const found = Object.values(TK_MAPA_META).find(m => m.nome === k); return found ? found.cor : '#f97316'; } } : null
+      });
+      updateMapaLeaflet(list, grupos);
+      _restoreFocusSel(slot, focoSel);
+      return;
+    }
     if (ctrlsEl) {
       ctrlsEl.innerHTML = `<div class="mc-seg-group" role="group" aria-label="Período do mapa">${periodos.map(([v, l]) => `<button type="button" class="mc-fbtn${f.periodo === v ? ' is-on' : ''}" data-cfh="mp-per" data-v="${v}" aria-pressed="${f.periodo === v}">${l}</button>`).join('')}</div>
         <div class="mc-seg-group" role="group" aria-label="Tipo no mapa">${tipos.map(([v, l]) => `<button type="button" class="mc-fbtn${f.tk === v ? ' is-on' : ''}" data-cfh="mp-tk" data-v="${v}" aria-pressed="${f.tk === v}">${l}</button>`).join('')}</div>
@@ -1449,7 +1467,7 @@
     const focoSel = _saveFocusSel(slot);
 
     /* A. Linha do Tempo (reutilizando _tlData e _tlSVG de timeline.js com rolagem no celular) */
-    let tlHtml = '';
+    let tlHtml = '', tlReact = null;
     if (typeof _tlData === 'function' && typeof _tlSVG === 'function') {
       const tk = S.tl.tk, win = S.tl.win;
       const d = _tlData(tk, cf, cf);
@@ -1465,6 +1483,7 @@
       const svg = _tlSVG(tk, d, win, needScroll ? minW : Math.min(1180, cw), 'cfh' + cf, geo);
       const yAxis = needScroll && typeof _tlYAxis === 'function' ? _tlYAxis(geo) : '';
       const T = tk.toUpperCase();
+      tlReact = { tk, win, d, ph, pv, needScroll, graficoHtml: `${yAxis}${svg}<div class="tl-tip" hidden></div>` };
       tlHtml = `<section class="v2-timeline cfh-timeline" data-cfh-tl="${esc(cf)}">
         <div class="tl-head">
           <div class="tl-title-wrap">
@@ -1509,6 +1528,13 @@
         </div>`
       : '';
 
+    if (_cfhReact()) {   /* v301 (parte 12b): relatório pelo React */
+      _cfhMontar(slot, 'relatorio', { cf, periodo: S.rel.periodo, tl: tlReact, rel, DIA_MS, pad2,
+        gerencial: typeof openRelatorios === 'function' && ['gmaster', 'gerencia', 'dev'].includes(_nivel()),
+        miniHtml: (typeof SirUI !== 'undefined' && typeof SirUI.miniGrafico === 'function') ? SirUI.miniGrafico(cf) : null });
+      _restoreFocusSel(slot, focoSel);
+      return;
+    }
     slot.innerHTML = `<div class="cfh-card">
       <div class="cfh-sec-head">
         <div>
