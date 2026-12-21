@@ -127,6 +127,19 @@ function _usRender() {
   const abas = [['pend', `Pendentes${pend.length ? ' (' + pend.length + ')' : ''}`], ['equipe', vêTudo ? 'Todos' : 'Minha equipe'],
     ...(ehGerencia ? [['gerenciar', 'Gerenciar']] : []), ['convidar', 'Convidar'],
     ...(ehGerencia ? [['pre', 'Pré-autorizados'], ['registro', 'Registro']] : [])];   /* Gerenciar, Pré-autorizados e Registro: Gerência para cima */
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && typeof window.SirReact.montarUsuarios === 'function') {
+    /* v305 (parte 13d da migração React): abas e conteúdo pelo React; as ações continuam em _usAcao */
+    window.SirReact.montarUsuarios({ abas: ov.querySelector('.us-abas'), corpo: ov.querySelector('.us-corpo') }, {
+      rev: (_usRender._rev = (_usRender._rev || 0) + 1), abas, aba: _us.aba, carregando: _us.carregando, erro: _us.erro, d, pend, eu, ehGerencia,
+      recad: _us.recadastro, busca: _us.busca, fNivel: _us.fNivel, fArea: _us.fArea,
+      x: { NIVEIS: SIR_NIVEIS, ORDEM: _US_NIVEIS, quando: _usQuando, semAreas: _usSemAreas, niveisPermitidos: _usNiveisPermitidos(), areasDisponiveis: _usAreasDisponiveis() } });
+    if (_us.aba === 'gerenciar' && ehGerencia && d && !_us.carregando) _usFiltrar();
+    return;
+  }
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirLazy && !_usRender._pedido) {
+    _usRender._pedido = true;
+    window.SirLazy.loadJs('js/react-ilhas.js').then(() => { if (document.getElementById('usuarios-modal')?.classList.contains('active')) _usRender(); }).catch(() => { _usRender._pedido = false; });
+  }
   ov.querySelector('.us-abas').innerHTML = abas.map(([k, t]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${_us.aba === k}">${t}</button>`).join('');
   const c = ov.querySelector('.us-corpo');
   if (_us.carregando) { c.innerHTML = '<div class="mpe-dica">Carregando…</div>'; return; }

@@ -33,6 +33,7 @@ import { CfHubParte } from './CfHub.jsx';
 import { AtalhosApoio, FileirasApoio } from './ApoioTecnico.jsx';
 import { MinhaConta } from './MinhaConta.jsx';
 import { JanelaEndereco } from './MapaEndereco.jsx';
+import { AbasUsuarios, CorpoUsuarios } from './Usuarios.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -214,6 +215,15 @@ function montarJanelaEndereco(el, p) {
   flushSync(() => { raizDe(el).render(<JanelaEndereco {...p} />); });
 }
 
+// parte 13d: Usuários e acessos (o corpo é recriado a cada desenho, como antes, pela `key`)
+function montarUsuarios(els, p) {
+  if (!els) return;
+  flushSync(() => {
+    if (els.abas) raizDe(els.abas).render(<AbasUsuarios abas={p.abas} atual={p.aba} />);
+    if (els.corpo) raizDe(els.corpo).render(<CorpoUsuarios key={p.rev} {...p} />);
+  });
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -223,7 +233,7 @@ function desmontar(el) {
 }
 
 window.SirReact = {
-  versao: 16, montarJanelaEndereco, montarMinhaConta, montarApoio, montarCfHub, montarBfm, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
+  versao: 17, montarUsuarios, montarJanelaEndereco, montarMinhaConta, montarApoio, montarCfHub, montarBfm, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
   montarMenuClassificar, montarMenuStatus, montarTbody, montarEditorNota, montarBarraEvento,
   montarGrafico, montarLinhaTempo, montarMapaPainel, montarDashMapa, montarEscala, desmontar,
 };
