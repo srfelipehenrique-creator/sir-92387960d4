@@ -45,7 +45,7 @@ const TOOL_GROUPS = {
 
 const THEMES = [
   { id: 'natal',     label: 'Natal',            color: '#D7263D', bg: '#0F211A', dark: true  },
-  { id: 'reveillon', label: 'Virada 2026→2027', color: '#D4AF37', bg: '#0E0E12', dark: true  },
+  { id: 'reveillon', label: 'Virada 2026→2027', color: '#D4AF37', bg: '#C9CED6', dark: false },
   { id: 'dark',      label: 'Escuro',           color: '#E50914', bg: '#141414', dark: true  },
   { id: 'light',     label: 'Claro suave',      color: '#B8252E', bg: '#ECE8E1', dark: false },
   { id: 'claro',     label: 'Claro Telecom',    color: '#D52B1E', bg: '#0A0A0A', dark: true  },   /* v265: liberado por sirClaroLiberado() */

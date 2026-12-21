@@ -10,6 +10,11 @@
   var KEY = 'sir_mode';
   var NATAL_DE = new Date(2026, 11, 24, 0, 1, 0);   /* v165: Natal só a partir de 24/12/2026 00:01 (hora do aparelho) */
   var KEY_AUTO = 'sir_natal_auto';                  /* ano em que o Natal já virou tema padrão */
+  /* v315: a partir de 26/12/2026 00:01 (Brasília) o tema Virada (prata 2026 → ouro 2027) vira o
+     principal para TODOS; o Natal sai da lista (fica guardado). Antes disso, Virada só para o Desenvolvedor. */
+  var VIRADA_DE = Date.parse('2026-12-26T00:01:00-03:00');
+  var KEY_AUTO_VIRADA = 'sir_virada_auto';
+  function viradaPublica() { return Date.now() >= VIRADA_DE; }
   var LABEL = { dark: 'Escuro', light: 'Claro suave', natal: 'Natal', reveillon: 'Virada 2026→2027', claro: 'Claro Telecom' };
   var ICON  = { dark: 'moon', light: 'sun', natal: 'snowflake', reveillon: 'sparkles', claro: 'radio-tower' };
   var LIGHT_LEGACY = { light: 1, sepia: 1, lavanda: 1 };
@@ -19,16 +24,26 @@
     catch (e) { return false; }
   }
   /* Tema Natalino liberado como padrão para todos; demais temas seguem ativos */
-  function natalLiberado() { return true; }
-  function reveillonLiberado() { return ehDev(); }
+  function natalLiberado() { return !viradaPublica(); }
+  function reveillonLiberado() { return ehDev() || viradaPublica(); }
   /* v265: 4º tema "Claro Telecom" — por enquanto só na versão backup (testes) */
   function claroLiberado() { return /\/backup(\/|$)/.test(location.pathname); }
   function ordem() {
-    var o = reveillonLiberado() ? ['natal', 'reveillon', 'dark', 'light'] : ['natal', 'dark', 'light'];
+    var o = viradaPublica() ? ['reveillon', 'dark', 'light']
+          : reveillonLiberado() ? ['natal', 'reveillon', 'dark', 'light'] : ['natal', 'dark', 'light'];
     if (claroLiberado()) o.push('claro');
     return o;
   }
+  function padraoAtual() { return viradaPublica() ? 'reveillon' : 'natal'; }
   function natalPadrao() {
+    if (viradaPublica()) {                          /* v315: uma vez por aparelho, a Virada vira o tema escolhido */
+      try {
+        if (localStorage.getItem(KEY_AUTO_VIRADA) === '2026-on') return;
+        localStorage.setItem(KEY_AUTO_VIRADA, '2026-on');
+        localStorage.setItem(KEY, 'reveillon');
+      } catch (e) { window._sirIgnora?.(e, 'theme-mode:virada'); }
+      return;
+    }
     var marcador = '2026-on';
     try {
       if (localStorage.getItem(KEY_AUTO) === marcador) return;
@@ -40,12 +55,13 @@
   function normalize(v) {
     if (v === 'reveillon' && reveillonLiberado()) return 'reveillon';
     if (v === 'claro' && claroLiberado()) return 'claro';
-    if (!v || v === 'natal') return 'natal';
+    if (v === 'natal' && natalLiberado()) return 'natal';
+    if (!v || v === 'natal' || v === 'reveillon') return padraoAtual();
     return LIGHT_LEGACY[v] ? 'light' : 'dark';
   }
   function getPref() {
     try { return normalize(localStorage.getItem(KEY)); }
-    catch (e) { return 'natal'; }
+    catch (e) { return padraoAtual(); }
   }
 
   function updateButton() {
@@ -103,6 +119,8 @@
   function virada() { natalPadrao(); apply(); if (typeof window.renderThemePicker === 'function') window.renderThemePicker(); }
   var falta = NATAL_DE.getTime() - Date.now();
   if (falta > 0 && falta < 2147483000) setTimeout(virada, falta + 500);
+  var faltaV = VIRADA_DE - Date.now();
+  if (faltaV > 0 && faltaV < 2147483000) setTimeout(virada, faltaV + 500);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) virada(); });
   document.addEventListener('DOMContentLoaded', updateButton);
   window.addEventListener('load', updateButton);
