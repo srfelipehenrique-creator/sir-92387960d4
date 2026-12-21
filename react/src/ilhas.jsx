@@ -29,6 +29,7 @@ import { EscalaBarra, EscalaPaleta } from './EscalaBarra.jsx';
 import { EscalaConteudo, FormDia } from './EscalaGrades.jsx';
 import { JanelaEscala } from './EscalaJanelas.jsx';
 import { AbasBfm, CorpoBfm } from './BfmDash.jsx';
+import { CfHubParte } from './CfHub.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -183,6 +184,12 @@ function montarBfm(els, p) {
   });
 }
 
+// parte 12: CF Hub (cada parte num espaço próprio: kpis, plantao, tickets)
+function montarCfHub(el, p) {
+  if (!el) return;
+  flushSync(() => { raizDe(el).render(<CfHubParte {...p} />); });
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -192,7 +199,7 @@ function desmontar(el) {
 }
 
 window.SirReact = {
-  versao: 12, montarBfm, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
+  versao: 13, montarCfHub, montarBfm, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
   montarMenuClassificar, montarMenuStatus, montarTbody, montarEditorNota, montarBarraEvento,
   montarGrafico, montarLinhaTempo, montarMapaPainel, montarDashMapa, montarEscala, desmontar,
 };

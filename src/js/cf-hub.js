@@ -728,6 +728,13 @@
     const mp = getMapaCfEvents(cf);
     const reinc = mp.grupos.filter(g => g.itens.length >= 2).length;
 
+    if (_cfhReact()) {
+      return _cfhMontar(slot, 'kpis', { ralsReais: ralsReais.length, rals: rals.length, recs: recs.length, quals: quals.length, hfcs: hfcs.length,
+        slaRal, slaRec, txtRal: slaTxt(ralsReais.length, slaRal), txtRec: slaTxt(recs.length, slaRec),
+        podeCampo: _podeVerCampo(), carregando: S.escala.loading, emCampo: pl.emCampo, nPlantao: pl.list.length,
+        nMapa: mp.list.length, reinc, nLocais: mp.grupos.length });
+    }
+    _cfhPedirReact();
     slot.innerHTML = `<div class="cfh-kpis">
       <button type="button" class="cfh-kpi${slaRal.lost ? ' is-crit' : ralsReais.length >= 10 ? ' is-crit' : ralsReais.length >= 6 ? ' is-warn' : ' is-ok'}" data-cfh="jump" data-target="cfh-col-ral">
         <span class="cfh-kpi-lbl">RAL</span>
@@ -762,12 +769,30 @@
     </div>`;
   }
 
+  /* v300 (parte 12a da migração React): números do topo, Em Campo Agora e colunas de tickets pelo React */
+  function _cfhReact() { return typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && !!global.SirReact && typeof global.SirReact.montarCfHub === 'function'; }
+  let _cfhPedido = false;
+  function _cfhPedirReact() {
+    if (_cfhPedido || typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS || !global.SirLazy) return;
+    _cfhPedido = true;
+    global.SirLazy.loadJs('js/react-ilhas.js').then(() => { if (S.open) { renderKpis(); renderPlantao(); renderTicketsCols(); } }).catch(() => { _cfhPedido = false; });
+  }
+  function _cfhMontar(slot, parte, dados) {
+    global.SirReact.montarCfHub(slot, { parte, ...dados });
+  }
+
   /* ── Seção 1: Técnicos de Plantão no Dia (EM CAMPO AGORA — padrão Imagem 1) ── */
   function renderPlantao() {
     const slot = document.getElementById('cfh-plantao-slot');
     if (!slot) return;
     const cf = S.cf;
 
+    if (_cfhReact()) {
+      const pode = _podeVerCampo(), carregando = pode && S.escala.loading && !Object.keys(S.escala.tec).length;
+      const pl = pode && !carregando ? getPlantaoHoje(cf) : null;
+      return _cfhMontar(slot, 'plantao', { cf, pode, carregando, pl, erro: S.escala.err === 'erro', podeEscala: _podeEscala(),
+        aux: { TIPO_ESC, waUrl, gestorNomeEscala, iniciais, fmtH: _fmtH, pad2 } });
+    }
     if (!_podeVerCampo()) {
       slot.innerHTML = `<div class="cfh-card cfh-plantao-card">
         <div class="esc-live-head">
@@ -860,7 +885,7 @@
     ];
   }
 
-  function _ticketCardHTML(it, def) {
+  function _ticketCardHTML(it, def, comoPartes) {
     const tkId = def.kind === 'rec' ? 'rec' : 'ral';
     const isRal = def.isRal;
     const iden = typeof makeIdentity === 'function' ? makeIdentity(tkId, it) : `${tkId}:${it.ticket}`;
@@ -899,7 +924,7 @@
       </div>
     </div>` : '';
 
-    return `<article class="cfh-tk-card${isNew ? ' is-new' : ''}${tag ? ' has-tag' : ''}${mae ? ' is-assoc' : ''}" data-tk-card="${esc(iden)}" data-tk-kind="${esc(def.kind)}" data-ticket="${esc(it.ticket)}"${tag ? ` style="--cfh-tag:${esc(tag.bg)}"` : ''}>
+    const inner = `
       <div class="cfh-tk-top">
         <button type="button" class="cfh-tk-dot" data-cfh="cycle-tag" data-id="${esc(iden)}" title="${tag ? esc(tag.label + ' — clique para trocar') : 'Clique para classificar'}" aria-label="Classificar ticket ${esc(it.ticket)}"${tag ? ` style="background:${esc(tag.bg)};border-color:${esc(tag.bg)}"` : ''}></button>
         <div class="cfh-tk-head-mid">
@@ -927,7 +952,10 @@
         <button type="button" class="cfh-tk-btn cfh-tk-copy" data-cfh="copy-ticket" data-kind="${esc(def.kind)}" data-id="${esc(iden)}" title="Copiar para WhatsApp">Copiar</button>
         <button type="button" class="cfh-tk-btn" data-cfh="open-col" data-kind="${esc(def.kind)}" data-ticket="${esc(it.ticket)}" title="Abrir na tela completa do tipo">Abrir</button>
       </div>
-    </article>`;
+    `;
+    const cls = `cfh-tk-card${isNew ? ' is-new' : ''}${tag ? ' has-tag' : ''}${mae ? ' is-assoc' : ''}`;
+    if (comoPartes) return { iden, cls, kind: def.kind, ticket: String(it.ticket ?? ''), tagBg: tag ? tag.bg : '', inner };   /* v300: para o React */
+    return `<article class="${cls}" data-tk-card="${esc(iden)}" data-tk-kind="${esc(def.kind)}" data-ticket="${esc(it.ticket)}"${tag ? ` style="--cfh-tag:${esc(tag.bg)}"` : ''}>${inner}</article>`;
   }
 
   function renderTicketsCols() {
@@ -954,7 +982,13 @@
       return { def, raw, filtered, realCount, lostCount };
     });
 
-    const colsHtml = colData.map(({ def, raw, filtered, realCount, lostCount }) => {
+    const viaReact = _cfhReact();
+    if (viaReact) {
+      _cfhMontar(slot, 'tickets', { cf, tags, f: S.tkFilter,
+        cols: colData.map(({ def, raw, filtered, realCount, lostCount }) => ({ kind: def.kind, lbl: def.lbl, cls: def.cls, nRaw: raw.length, realCount, lostCount,
+          cards: filtered.map(it => _ticketCardHTML(it, def, true)) })) });
+    }
+    const colsHtml = viaReact ? '' : colData.map(({ def, raw, filtered, realCount, lostCount }) => {
       const hiddenMob = S.tkFilter.mobileTab !== 'all' && S.tkFilter.mobileTab !== def.kind ? ' is-mob-hidden' : '';
       const cardsHtml = filtered.length
         ? filtered.map(it => _ticketCardHTML(it, def)).join('')
@@ -980,7 +1014,7 @@
     ).join('');
 
     /* Preserva foco da busca/nota se o usuário está digitando */
-    slot.innerHTML = `<div class="cfh-card cfh-tickets-wrap">
+    if (!viaReact) slot.innerHTML = `<div class="cfh-card cfh-tickets-wrap">
       <div class="cfh-sec-head">
         <div>
           <h2 class="cfh-sec-title"><i data-lucide="columns-4"></i><span>Tickets em Aberto por Categoria · CF ${esc(cf)}</span></h2>
