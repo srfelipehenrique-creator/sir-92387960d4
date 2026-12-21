@@ -232,8 +232,18 @@ function _tlRenderOne(sec, uid) {
   /* v80: no celular o gráfico fica mais largo que a tela e rola para o lado (colunas maiores para tocar) */
   const cw = holder.clientWidth || 600, scroll = cw < TL_MIN_W && _tlPhone(), sl = holder.scrollLeft;
   holder.classList.toggle('tl-scroll', scroll);
-  const geo = {}, svg = _tlSVG(tk, d, o.win, scroll ? TL_MIN_W : cw, uid, geo);
-  holder.innerHTML = (scroll ? _tlYAxis(geo) : '') + svg + '<div class="tl-tip" hidden></div>';
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarLinhaTempo) {
+    /* v291 (parte 8): na BACKUP com o React pronto, o desenho é a LinhaTempo (react/src/Graficos.jsx);
+       anima de novo (nós novos) nas mesmas horas de antes */
+    if (anim || !holder._tlChave) holder._tlChave = (holder._tlChave || 0) + 1;
+    SirReact.montarLinhaTempo(holder, {
+      tk, win: o.win, width: scroll ? TL_MIN_W : cw, uid, padL: TL_PAD_L, padR: TL_PAD_R, rolagem: scroll, agora: Date.now(),
+      porHora: TL_HOURS.map(h => ({ le: d.b[h].le.length, gt: d.b[h].gt.length })), chave: holder._tlChave,
+    });
+  } else {
+    const geo = {}, svg = _tlSVG(tk, d, o.win, scroll ? TL_MIN_W : cw, uid, geo);
+    holder.innerHTML = (scroll ? _tlYAxis(geo) : '') + svg + '<div class="tl-tip" hidden></div>';
+  }
   if (scroll) {
     if (fresh || !holder._tlScrolled) {   /* 1ª vez: centraliza a hora atual */
       const band = (TL_MIN_W - TL_PAD_L - TL_PAD_R) / 24;

@@ -8,6 +8,7 @@
 //   SirReact.montarMenuClassificar(el, props) / montarMenuStatus(el, props)  (parte 7: menus das linhas)
 //   SirReact.montarTbody(tbody, { entradas, linhas, geracao })               (parte 7c: linhas da lista)
 //   SirReact.montarEditorNota(el, props) / montarBarraEvento(el, props)         (parte 7c-5: edições)
+//   SirReact.montarGrafico(el, props) / montarLinhaTempo(el, props)            (parte 8: gráficos)
 //   SirReact.desmontar(elemento)
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -18,6 +19,8 @@ import { BarraTickets, RodapeTickets } from './TicketsBarra.jsx';
 import { MenuClassificar, MenuStatus } from './MenusTicket.jsx';
 import Tbody from './Tbody.jsx';
 import { EditorNota, BarraEvento } from './EdicaoTicket.jsx';
+import { GraficoAreas, LinhaTempo } from './Graficos.jsx';
+import { Fragment } from 'react';
 import CSS from './estilos.css';
 
 const raizes = new WeakMap();
@@ -121,6 +124,19 @@ function montarBarraEvento(el, props) {
   flushSync(() => raiz.render(<BarraEvento {...props} />));
 }
 
+function montarGrafico(el, props) {
+  if (!el) return;
+  const raiz = raizDe(el);
+  flushSync(() => raiz.render(<GraficoAreas {...props} />));
+}
+
+/* chave: muda quando a Linha do Tempo deve ANIMAR de novo (nós novos = a animação de entrada roda) */
+function montarLinhaTempo(el, props) {
+  if (!el) return;
+  const raiz = raizDe(el);
+  flushSync(() => raiz.render(<Fragment key={props.chave}><LinhaTempo {...props} /></Fragment>));
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -130,6 +146,7 @@ function desmontar(el) {
 }
 
 window.SirReact = {
-  versao: 7, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
-  montarMenuClassificar, montarMenuStatus, montarTbody, montarEditorNota, montarBarraEvento, desmontar,
+  versao: 8, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
+  montarMenuClassificar, montarMenuStatus, montarTbody, montarEditorNota, montarBarraEvento,
+  montarGrafico, montarLinhaTempo, desmontar,
 };

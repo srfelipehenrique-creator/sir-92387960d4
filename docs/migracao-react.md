@@ -84,7 +84,11 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
                ev-sel-principal, ev-in-other) é estado do Tbody (vis.sel). Conferido: roteiro de nota/evento/VIDE igual à
                principal + suítes anteriores sem diferença.
        ⇒ PARTE 7 CONCLUÍDA na backup (7a menus, 7b modelo, 7c React dono da lista).
-- [ ] 8. Gráficos (`charts-v2.js`, `mini-grafico.js`, `timeline.js`).
+- [x] 8. Gráficos (v291, só na BACKUP): `react/src/Graficos.jsx` — "RAL/REC por área" de cada grupo (colunas 3D;
+       barras deitadas no celular) e Linha do Tempo (por hora, ≤/> 24h, pico, "agora", eixo fixo no celular) em JSX,
+       com o mesmo SVG. charts-v2.js e timeline.js só preparam os dados e chamam o React; cliques, balão, rolagem e
+       animação seguem iguais. Mini-gráfico de 24h dos cards já é desenhado dentro do CardCF (parte 5).
+       Conferido: 600 + 600 casos aleatórios com SVG idêntico ao antigo e o painel montado igual à principal.
 - [ ] 9. Mapa de calor (`mapa-calor.js`, `mapa-calor-dash.js`).
 - [ ] 10. Escala (`escala.js`).
 - [ ] 11. BFM (`bfm-dash.js`).

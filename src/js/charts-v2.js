@@ -164,7 +164,10 @@ function renderV2Charts() {
       const tk = card.dataset.tk;
       const holder = card.querySelector('.v2-chart-body');
       const w = holder.clientWidth || 320;
-      holder.innerHTML = rows.length ? _v2ChartSVG(tk, rows, w, gi) : '<div class="v2-chart-empty">Nenhuma área para mostrar</div>';
+      /* v291 (parte 8): na BACKUP com o React pronto, o desenho é o GraficoAreas (react/src/Graficos.jsx) */
+      if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarGrafico)
+        SirReact.montarGrafico(holder, { tk, rows, width: w, uid: gi });
+      else holder.innerHTML = rows.length ? _v2ChartSVG(tk, rows, w, gi) : '<div class="v2-chart-empty">Nenhuma área para mostrar</div>';
       const tot = rows.reduce((s, r) => s + r[tk], 0);
       card.querySelector('.v2-chart-sub').textContent = `${tot} no total · ${rows.length} área${rows.length === 1 ? '' : 's'}`;
     });
