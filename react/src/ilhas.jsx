@@ -30,6 +30,8 @@ import { EscalaConteudo, FormDia } from './EscalaGrades.jsx';
 import { JanelaEscala } from './EscalaJanelas.jsx';
 import { AbasBfm, CorpoBfm } from './BfmDash.jsx';
 import { CfHubParte } from './CfHub.jsx';
+import { AtalhosApoio, FileirasApoio } from './ApoioTecnico.jsx';
+import { MinhaConta } from './MinhaConta.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -190,6 +192,21 @@ function montarCfHub(el, p) {
   flushSync(() => { raizDe(el).render(<CfHubParte {...p} />); });
 }
 
+// parte 13a: Apoio técnico (atalhos e fileiras de cartões)
+function montarApoio(els, p) {
+  if (!els) return;
+  flushSync(() => {
+    if (els.atalhos) raizDe(els.atalhos).render(<AtalhosApoio {...p} />);
+    if (els.fileiras) raizDe(els.fileiras).render(<FileirasApoio {...p} />);
+  });
+}
+
+// parte 13b: janela Minha conta
+function montarMinhaConta(el, p) {
+  if (!el) return;
+  flushSync(() => { raizDe(el).render(<MinhaConta {...p} />); });
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -199,7 +216,7 @@ function desmontar(el) {
 }
 
 window.SirReact = {
-  versao: 13, montarCfHub, montarBfm, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
+  versao: 15, montarMinhaConta, montarApoio, montarCfHub, montarBfm, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
   montarMenuClassificar, montarMenuStatus, montarTbody, montarEditorNota, montarBarraEvento,
   montarGrafico, montarLinhaTempo, montarMapaPainel, montarDashMapa, montarEscala, desmontar,
 };

@@ -6346,7 +6346,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v301';
+const SIR_APP_VERSION = 'v303';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -14427,7 +14427,7 @@ function abrirMeusDados() {
   if (!ov) {
     ov = document.createElement('div');
     ov.className = 'modal-overlay'; ov.id = 'meus-dados-modal';
-    ov.addEventListener('click', fecharMeusDados);
+    ov.addEventListener('click', e => { if (e.target === ov) fecharMeusDados(); });   /* v303: só fora da caixa */
     ov.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMeusDados(); });
     document.body.appendChild(ov);
   }
@@ -14456,6 +14456,15 @@ function _mcRender() {
   const outras = sessoes.filter(x => !x.esta).length;
   const temPush = typeof pushActive === 'function' && pushActive();
   let chaveAntiga = false; try { chaveAntiga = localStorage.getItem('sir_auth_v1') === 'granted'; } catch (e) { window._sirIgnora?.(e, 'minha-conta:143'); }
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && typeof window.SirReact.montarMinhaConta === 'function') {
+    _mcRenderReact(ov, { u, nome, loc, totalB, fila: fila.length, srv, quando, carregando: _mc.carregando, erro: _mc.erro, nivelTxt, sessoes, outras, chaveAntiga,
+      notif: !!(temPush || (typeof notifyEnabled === 'function' && notifyEnabled())) });
+    return;
+  }
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirLazy && !_mcRender._pedido) {
+    _mcRender._pedido = true;
+    window.SirLazy.loadJs('js/react-ilhas.js').then(() => { if (ov.classList.contains('active')) _mcRender(); }).catch(() => { _mcRender._pedido = false; });
+  }
   ov.innerHTML = `<div class="modal-content md-box" role="dialog" aria-modal="true" aria-labelledby="md-tit" onclick="event.stopPropagation()">
     <div class="modal-header">
       <div class="modal-title" id="md-tit">Minha conta</div>
@@ -14535,6 +14544,44 @@ function _mcRender() {
     const apl = fs.querySelector('#md-apelido');
     fs.addEventListener('change', e => { if (e.target.value === 'apelido') apl.focus(); });
     apl.addEventListener('focus', () => { fs.querySelector('input[value="apelido"]').checked = true; });   /* digitar o apelido já marca a opção */
+    apl.addEventListener('keydown', e => { if (e.key === 'Enter') salvarComoChamado(); });
+  }
+}
+
+/* v303 (parte 13b da migração React): a janela desenhada pelo React, com os mesmos dados e ações */
+function _mcRenderReact(ov, d) {
+  const u = d.u;
+  let chamado = null;
+  if (u && typeof sirNomeOpcoes === 'function') {   /* mesma regra de _mcChamadoHTML */
+    const op = sirNomeOpcoes(u.nome), p = (typeof sirChamadoPref === 'function' && sirChamadoPref()) || {};
+    const atualNome = u.chamado || u.nome;
+    const modo = Object.keys(op).find(k => op[k] === atualNome) ? (p.modo && op[p.modo] === atualNome ? p.modo : Object.keys(op).find(k => op[k] === atualNome)) : 'apelido';
+    if (modo === 'apelido' && !p.apelido) p.apelido = atualNome;
+    const opc = [['primeiro', 'Primeiro nome', op.primeiro], ['primeiro-ultimo', 'Primeiro e último nome', op['primeiro-ultimo']], ['completo', 'Nome completo', op.completo]]
+      .filter((x, i, a) => x[2] && a.findIndex(y => y[2] === x[2]) === i);
+    const atual = modo === 'apelido' ? '' : (opc.find(x => x[2] === (op[modo] || op.completo)) || opc[opc.length - 1] || [])[0];
+    chamado = { opc, atual: atual || '', modo, apelido: p.apelido || '' };
+  }
+  let avisos = null;
+  if (u) {
+    const gestor = ['gestor', 'gmaster', 'gerencia', 'dev'].includes(u.nivel), cr = u.nivel === 'coprede' || u.nivel === 'dev';
+    if (gestor || cr) avisos = { gestor, cr, a: _mcAvisos(u) };
+  }
+  const mc2 = u ? { n: typeof u.codigosRecup === 'number' ? u.codigosRecup : null, msg: _mc2.msg, etapa: _mc2.etapa, segredo: _mc2.segredo || '',
+    codigos: _mc2.codigos, totpTrocado: u.totpTrocado, restrito2fa: u.restrito2fa } : null;
+  window.SirReact.montarMinhaConta(ov, { ...d, kb: _mcKB, chamado, avisos, mc2, nomeCampo: u ? (u.nome || '') : (d.nome || ''),
+    temBackup: typeof exportBackup === 'function',
+    gerenciar: !!(u && ['gmaster', 'gerencia', 'dev'].includes(u.nivel) && typeof abrirUsuarios === 'function') });
+  /* os mesmos atalhos de teclado de antes, ligados uma vez por elemento */
+  const nomeEl = ov.querySelector('#md-nome');
+  if (nomeEl && !nomeEl._mcLigado) { nomeEl._mcLigado = true; nomeEl.addEventListener('keydown', e => { if (e.key === 'Enter') salvarMeuNome(); }); }
+  if (typeof _mc2Ligar === 'function') _mc2Ligar();
+  const fs = ov.querySelector('#md-chamado');
+  if (fs && !fs._mcLigado) {
+    fs._mcLigado = true;
+    const apl = fs.querySelector('#md-apelido');
+    fs.addEventListener('change', e => { if (e.target.value === 'apelido') apl.focus(); });
+    apl.addEventListener('focus', () => { fs.querySelector('input[value="apelido"]').checked = true; });
     apl.addEventListener('keydown', e => { if (e.key === 'Enter') salvarComoChamado(); });
   }
 }

@@ -695,19 +695,33 @@
 
     /* Atalhos de grupo no cabeçalho (rolam até a fileira) */
     const pillsEl = hub.querySelector('#at-group-pills');
+    const mainEl0 = hub.querySelector('#at-main');
+    /* v302 (parte 13a da migração React): atalhos e fileiras pelo React; os eventos abaixo ligam cada elemento uma vez só */
+    const viaReact = typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && !!window.SirReact && typeof window.SirReact.montarApoio === 'function';
+    if (viaReact) {
+      window.SirReact.montarApoio({ atalhos: pillsEl, fileiras: mainEl0 }, { favItens, grupos: gruposFiltrados, favSet, busca: q });
+      /* como antes: redesenhar volta o destaque para o primeiro atalho (o clique o move direto no elemento) */
+      pillsEl.querySelectorAll('.at-group-pill').forEach((p, i) => p.classList.toggle('is-active', i === 0));
+    } else if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirLazy && !_render._pedido) {
+      _render._pedido = true;
+      window.SirLazy.loadJs('js/react-ilhas.js').then(() => { if (_state.aberto) _renderPreservandoScroll(); }).catch(() => { _render._pedido = false; });
+    }
+    const _ligados = _render._ligados || (_render._ligados = new WeakSet());
+    const novo = el => { if (!viaReact) return true; if (_ligados.has(el)) return false; _ligados.add(el); return true; };
     const favPillHtml = favItens.length
       ? `<button type="button" class="at-group-pill is-fav-pill is-active" data-jump="favoritos">
            <span>★ Favoritos</span>
            <span class="at-group-count">${favItens.length}</span>
          </button>`
       : '';
-    pillsEl.innerHTML = favPillHtml + gruposFiltrados.map((g, idx) => `
+    if (!viaReact) pillsEl.innerHTML = favPillHtml + gruposFiltrados.map((g, idx) => `
       <button type="button" class="at-group-pill ${!favItens.length && idx === 0 ? 'is-active' : ''}" data-jump="${_esc(g.id)}">
         <span>${_esc(g.nome)}</span>
         <span class="at-group-count">${g.itens.length}</span>
       </button>`).join('');
 
     pillsEl.querySelectorAll('.at-group-pill').forEach(btn => {
+      if (!novo(btn)) return;
       btn.addEventListener('click', () => {
         const alvo = hub.querySelector(`#at-row-${btn.dataset.jump}`);
         if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -717,7 +731,7 @@
 
     const mainEl = hub.querySelector('#at-main');
     if (!gruposFiltrados.length && !favItens.length) {
-      mainEl.innerHTML = '<div class="at-empty">Nenhum link corresponde ao filtro digitado.</div>';
+      if (!viaReact) mainEl.innerHTML = '<div class="at-empty">Nenhum link corresponde ao filtro digitado.</div>';
       return;
     }
 
@@ -754,7 +768,7 @@
              </div>`
           : '');
 
-    mainEl.innerHTML = favRowHtml + gruposFiltrados.map(g => `
+    if (!viaReact) mainEl.innerHTML = favRowHtml + gruposFiltrados.map(g => `
       <section class="at-row" id="at-row-${_esc(g.id)}" aria-label="${_esc(g.nome)}">
         <div class="at-row-head">
           <div class="at-row-title-wrap">
@@ -778,6 +792,7 @@
 
     /* Setas horizontais independentes por fileira */
     mainEl.querySelectorAll('.at-row').forEach(row => {
+      if (!novo(row)) return;
       const track = row.querySelector('.at-track');
       row.querySelectorAll('.at-nav-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -789,6 +804,7 @@
 
     /* Botões de favoritar (★) e reordenar (◀ ▶) */
     mainEl.querySelectorAll('.at-fav-btn').forEach(btn => {
+      if (!novo(btn)) return;
       btn.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
@@ -798,6 +814,7 @@
     });
 
     mainEl.querySelectorAll('.at-reorder-btn').forEach(btn => {
+      if (!novo(btn)) return;
       btn.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
@@ -810,6 +827,7 @@
     /* Drag & Drop na linha Favoritos */
     let draggingFavId = null;
     mainEl.querySelectorAll('#at-row-favoritos .at-card[data-fav-card-id]').forEach(card => {
+      if (!novo(card)) return;
       card.addEventListener('dragstart', e => {
         draggingFavId = card.dataset.favCardId;
         card.classList.add('is-dragging');
@@ -845,6 +863,8 @@
 
     /* Interações dos cartões (tilt 3D, aura dinâmica, abrir link e copiar link) */
     mainEl.querySelectorAll('.at-card').forEach(card => {
+      if (viaReact && card._atLigado) return;
+      card._atLigado = true;
       _ligarTilt3D(card);
 
       card.addEventListener('mouseenter', () => {
