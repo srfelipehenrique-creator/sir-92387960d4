@@ -177,12 +177,26 @@
   }
 
   /* ── 1. Tela de Login normal do SIR ── */
+  /* v306 (parte 13e da migração React): a tela pelo React; os eventos e as partes internas continuam aqui */
+  let _svRev = 0, _svPedido = false;
+  function _svReact(ov, props) {
+    if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS) return false;
+    if (window.SirReact && typeof window.SirReact.montarSirVisao === 'function') {
+      window.SirReact.montarSirVisao(ov, { ...props, rev: ++_svRev, st: { ...st }, https: location.protocol === 'https:' });
+      return true;
+    }
+    if (!_svPedido && window.SirLazy) {
+      _svPedido = true;
+      window.SirLazy.loadJs('js/react-ilhas.js').then(() => { if (st.open) render(); }).catch(() => { _svPedido = false; });
+    }
+    return false;
+  }
   function renderLogin(ov) {
     const rede = SirRegrasAE.SIR_REDES[st.rede] || SirRegrasAE.SIR_REDES.rede1;
     const savedUser = (() => { try { return localStorage.getItem(LS_USER) || ''; } catch (e) { return ''; } })();
     const isHttps = location.protocol === 'https:';
 
-    ov.innerHTML = `
+    if (!_svReact(ov, { tela: 'login', rede, savedUser })) ov.innerHTML = `
       <div class="sv-topbar">
         <button type="button" class="sv-btn-back" id="sv-back-main">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
@@ -300,7 +314,7 @@
     const dados = st.dados;
     const isHttps = location.protocol === 'https:';
 
-    ov.innerHTML = `
+    if (!_svReact(ov, { tela: 'workspace', rede, redes: SirRegrasAE.SIR_REDES, nRal: dados.RAL.length, nRec: dados.REC.length })) ov.innerHTML = `
       <div class="sv-topbar">
         <button type="button" class="sv-btn-back" id="sv-back-main">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
