@@ -38,7 +38,10 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
            [x] 7b-1 (v283, só na BACKUP): `js/lista-modelo.js` (SirLista) — ordem e separadores (novos, anteriores,
                aguardando, normalizados) como dados; applyPinnedSort usa o modelo. `SirLista.linhasDe(tk, chave)`
                monta as linhas só dos dados. Conferido contra o código antigo: 1.500 + 2.000 listas aleatórias, 0 diferenças.
-           [ ] 7b-2 filtro de texto e etiquetas (filterModalTable, ticket-tags.js applyTagFilter) no modelo.
+           [x] 7b-2 (v284, só na BACKUP): filtros no modelo — SirLista.passaTexto/contagemTexto (busca) e
+               passaEtiqueta/vazioPorEtiqueta ("Filtrar status ▾", com eventos 'ev:'). filterModalTable,
+               applyTagFilter (ticket-tags.js) e o filtro de eventos (events.js) usam o modelo.
+               Conferido: 1.500 listas aleatórias, backup (modelo) × principal (antigo), 0 diferenças.
            [ ] 7b-3 grupos de evento (events.js layoutEventGroups) e vide (vide-stack.js) no modelo.
            [ ] 7b-4 notas (shared-notes.js), lixeira, WhatsApp e persistence.js lendo do modelo.
        7c. Com todos usando o modelo, o React desenha as linhas a partir dele (tabela e cards do celular).

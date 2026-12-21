@@ -229,7 +229,11 @@ function placeTagFilter() {
 }
 
 function applyTagFilter() {
+  /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
+  const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;
   document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {
+    /* aqui só classificações (eventoId null); os eventos ('ev:') são acrescentados em events.js */
+    if (modelo) { r.classList.toggle('tag-hidden', !SirLista.passaEtiqueta(r.dataset.eventColor, tagFilter, null)); return; }
     const k = getTicketTag(r.dataset.eventColor) ? r.dataset.eventColor : 'none';
     r.classList.toggle('tag-hidden', tagFilter.size > 0 && !tagFilter.has(k));
   });
@@ -237,7 +241,10 @@ function applyTagFilter() {
   if (tb) {
     let empty = tb.querySelector('.tf-empty-row');
     const anyVisible = !!tb.querySelector('tr.ticket-row:not(.tag-hidden)');
-    if (tagFilter.size && !anyVisible && tb.querySelector('tr.ticket-row')) {
+    const vazio = modelo
+      ? SirLista.vazioPorEtiqueta(tagFilter, tb.querySelectorAll('tr.ticket-row').length, tb.querySelectorAll('tr.ticket-row:not(.tag-hidden)').length)
+      : (tagFilter.size && !anyVisible && tb.querySelector('tr.ticket-row'));
+    if (vazio) {
       if (!empty) { empty = document.createElement('tr'); empty.className = 'tf-empty-row'; empty.innerHTML = '<td colspan="10">Nenhum ticket com as classificações selecionadas.</td>'; tb.appendChild(empty); }
     } else empty?.remove();
   }

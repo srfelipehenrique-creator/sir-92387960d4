@@ -513,6 +513,18 @@ function filterModalTable() {
   const q = inp.value.toLowerCase().trim();
   const rows = Array.from(tbody.querySelectorAll('tr.ticket-row, tr.separator-row'));
   let visible = 0, total = 0;
+  /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaTexto) {
+    rows.forEach(row => {
+      if (row.classList.contains('separator-row')) { row.style.display = q ? 'none' : ''; return; }
+      total++;
+      const show = SirLista.passaTexto(row.textContent.toLowerCase(), q);
+      row.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+    if (countEl) countEl.textContent = SirLista.contagemTexto(visible, total, q);
+    return;
+  }
   rows.forEach(row => {
     if (row.classList.contains('separator-row')) return;
     total++;

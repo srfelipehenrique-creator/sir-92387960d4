@@ -1196,7 +1196,8 @@ function generateColumnHTML(title, regionData, totalRecords, isRal, userSavedAre
 ;/* ── js/lista-modelo.js ── */
 /* ══ SIR · Modelo da lista de tickets (v283 — parte 7b da migração React) ══
    Regras da lista em forma de DADOS, sem tocar no DOM. É a base para o React desenhar as linhas (parte 7c).
-   Por enquanto só a ORDEM e os SEPARADORES (antes calculados dentro de applyPinnedSort, em modal.js):
+   ORDEM e SEPARADORES (antes calculados dentro de applyPinnedSort, em modal.js) e, desde a v284, os FILTROS
+   (busca por texto e "Filtrar status ▾"):
      1. novos (NOVO), por abertura, mais recente primeiro
      2. separador "Anteriores — ordenados por abertura" (se houver novos e anteriores/aguardando)
      3. anteriores, pela ordenação escolhida (abertura ou tipo de RAL)
@@ -1275,7 +1276,36 @@ const SirLista = (() => {
     });
   }
 
-  return { ordem, daLinha, linhasDe };
+  /* ── v284 (parte 7b-2): filtros como regras de dados ── */
+
+  /* Busca por texto (caixa "Filtrar tickets…"): o texto da linha contém o que foi digitado, sem diferenciar
+     maiúsculas. textoLinha já vem em minúsculas. Sem busca, tudo passa. */
+  function passaTexto(textoLinha, busca) {
+    const q = String(busca || '').toLowerCase().trim();
+    return !q || String(textoLinha || '').includes(q);
+  }
+  /* "N de M" ao lado da busca (vazio sem busca) */
+  function contagemTexto(visiveis, total, busca) {
+    return String(busca || '').trim() ? `${visiveis} de ${total}` : '';
+  }
+
+  /* Filtro "Filtrar status ▾": classificações marcadas ('none' = sem classificação) e eventos ('ev:<id>').
+     Nada marcado = tudo passa. Uma classificação que não existe mais conta como 'none'. */
+  function chaveEtiqueta(cor) {
+    return cor && typeof getTicketTag === 'function' && getTicketTag(cor) ? cor : 'none';
+  }
+  function passaEtiqueta(cor, marcados, eventoId) {
+    if (!marcados || !marcados.size) return true;
+    return marcados.has(chaveEtiqueta(cor)) || (!!eventoId && marcados.has('ev:' + eventoId));
+  }
+  /* Mostrar "Nenhum ticket com as classificações selecionadas." — só com classificação marcada (sem evento),
+     havendo linhas e nenhuma passando */
+  function vazioPorEtiqueta(marcados, totalLinhas, visiveis) {
+    const temEvento = [...(marcados || [])].some(k => String(k).startsWith('ev:'));
+    return !!(marcados && marcados.size) && !temEvento && totalLinhas > 0 && visiveis === 0;
+  }
+
+  return { ordem, daLinha, linhasDe, passaTexto, contagemTexto, chaveEtiqueta, passaEtiqueta, vazioPorEtiqueta };
 })();
 ;/* ── js/modal.js ── */
 /* ── SLA ── */
@@ -1793,6 +1823,18 @@ function filterModalTable() {
   const q = inp.value.toLowerCase().trim();
   const rows = Array.from(tbody.querySelectorAll('tr.ticket-row, tr.separator-row'));
   let visible = 0, total = 0;
+  /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaTexto) {
+    rows.forEach(row => {
+      if (row.classList.contains('separator-row')) { row.style.display = q ? 'none' : ''; return; }
+      total++;
+      const show = SirLista.passaTexto(row.textContent.toLowerCase(), q);
+      row.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+    if (countEl) countEl.textContent = SirLista.contagemTexto(visible, total, q);
+    return;
+  }
   rows.forEach(row => {
     if (row.classList.contains('separator-row')) return;
     total++;
@@ -2412,7 +2454,11 @@ function placeTagFilter() {
 }
 
 function applyTagFilter() {
+  /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
+  const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;
   document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {
+    /* aqui só classificações (eventoId null); os eventos ('ev:') são acrescentados em events.js */
+    if (modelo) { r.classList.toggle('tag-hidden', !SirLista.passaEtiqueta(r.dataset.eventColor, tagFilter, null)); return; }
     const k = getTicketTag(r.dataset.eventColor) ? r.dataset.eventColor : 'none';
     r.classList.toggle('tag-hidden', tagFilter.size > 0 && !tagFilter.has(k));
   });
@@ -2420,7 +2466,10 @@ function applyTagFilter() {
   if (tb) {
     let empty = tb.querySelector('.tf-empty-row');
     const anyVisible = !!tb.querySelector('tr.ticket-row:not(.tag-hidden)');
-    if (tagFilter.size && !anyVisible && tb.querySelector('tr.ticket-row')) {
+    const vazio = modelo
+      ? SirLista.vazioPorEtiqueta(tagFilter, tb.querySelectorAll('tr.ticket-row').length, tb.querySelectorAll('tr.ticket-row:not(.tag-hidden)').length)
+      : (tagFilter.size && !anyVisible && tb.querySelector('tr.ticket-row'));
+    if (vazio) {
       if (!empty) { empty = document.createElement('tr'); empty.className = 'tf-empty-row'; empty.innerHTML = '<td colspan="10">Nenhum ticket com as classificações selecionadas.</td>'; tb.appendChild(empty); }
     } else empty?.remove();
   }
@@ -6076,7 +6125,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v283';
+const SIR_APP_VERSION = 'v284';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -11618,9 +11667,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const evKeys = [...tagFilter].filter(k => k.startsWith('ev:'));
     if (!evKeys.length) { const r = _apply.apply(this, arguments); _evSyncVisibility(); _evRelabel(); return r; }
     _apply.apply(this, arguments);
+    const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;   /* v284 */
     document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {
-      const k = getTicketTag(r.dataset.eventColor) ? r.dataset.eventColor : 'none';
       const e = evOf(r.dataset.identity);
+      if (modelo) { r.classList.toggle('tag-hidden', !SirLista.passaEtiqueta(r.dataset.eventColor, tagFilter, e && e.id)); return; }
+      const k = getTicketTag(r.dataset.eventColor) ? r.dataset.eventColor : 'none';
       r.classList.toggle('tag-hidden', !(tagFilter.has(k) || (e && tagFilter.has('ev:' + e.id))));
     });
     document.querySelector('#modal-tbody .tf-empty-row')?.remove();

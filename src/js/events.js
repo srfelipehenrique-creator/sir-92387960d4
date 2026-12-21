@@ -405,9 +405,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const evKeys = [...tagFilter].filter(k => k.startsWith('ev:'));
     if (!evKeys.length) { const r = _apply.apply(this, arguments); _evSyncVisibility(); _evRelabel(); return r; }
     _apply.apply(this, arguments);
+    const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;   /* v284 */
     document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {
-      const k = getTicketTag(r.dataset.eventColor) ? r.dataset.eventColor : 'none';
       const e = evOf(r.dataset.identity);
+      if (modelo) { r.classList.toggle('tag-hidden', !SirLista.passaEtiqueta(r.dataset.eventColor, tagFilter, e && e.id)); return; }
+      const k = getTicketTag(r.dataset.eventColor) ? r.dataset.eventColor : 'none';
       r.classList.toggle('tag-hidden', !(tagFilter.has(k) || (e && tagFilter.has('ev:' + e.id))));
     });
     document.querySelector('#modal-tbody .tf-empty-row')?.remove();
