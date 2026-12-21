@@ -1170,7 +1170,7 @@
   window.addEventListener('resize', syncMobileLateralInert);
 
   /* Atualiza automaticamente quando os dados do SIR Dashboard chegarem */
-  window.addEventListener('sir:data-ready', () => {
+  const _svAoDados = () => {
     st.dados = SirRegrasAE.coletarItensAtivos();
     if (st.open && st.loggedIn && st.tab === 'lista') {
       const ov = document.getElementById('sir-visao-overlay');
@@ -1184,7 +1184,10 @@
         updateLiveIndicator();
       }
     }
-  });
+  };
+  /* v310: avisos de dados novos pelo estado central (SirEstado) */
+  if (typeof SirEstado !== 'undefined') SirEstado.assinar(_svAoDados);
+  else window.addEventListener('sir:data-ready', _svAoDados);
 
   /* Ponte de atualização ao vivo entre abas e extensões/sessões logadas:
      quando qualquer usuário logado publica um snapshot novo, todos os painéis atualizam na hora */

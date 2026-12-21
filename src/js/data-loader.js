@@ -638,7 +638,8 @@ function onDataReady(ralRes, recRes, ralText, recText, userSavedAreas) {
 
   _refreshOpenTicketModal();
 
-  try { window.dispatchEvent(new CustomEvent('sir:data-ready', { detail: { at: now } })); } catch (e) { window._sirIgnora?.(e, 'data-loader:518'); }
+  if (typeof SirEstado !== 'undefined') SirEstado.avisar({ at: now });   /* v310: estado num lugar só (também dispara sir:data-ready) */
+  else try { window.dispatchEvent(new CustomEvent('sir:data-ready', { detail: { at: now } })); } catch (e) { window._sirIgnora?.(e, 'data-loader:518'); }
 }
 
 /* ── Offline snapshot fallback ── */

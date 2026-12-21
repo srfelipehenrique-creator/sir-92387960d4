@@ -639,9 +639,10 @@
     }
   });
 
-  window.addEventListener('sir:data-ready', () => {
-    if (st.open) render();
-  });
+  /* v310: avisos de dados novos pelo estado central (SirEstado) */
+  const aoDados = () => { if (st.open) render(); };
+  if (typeof SirEstado !== 'undefined') SirEstado.assinar(aoDados);
+  else window.addEventListener('sir:data-ready', aoDados);
 
   window.openPainelGeral = openPainelGeral;
   window.closePainelGeral = closePainelGeral;
