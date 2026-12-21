@@ -6346,7 +6346,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v308';
+const SIR_APP_VERSION = 'v309';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -9799,7 +9799,9 @@ function _colModal() {
   const celular = `
         <div class="col-intro">O coletor é ligado em um <b>computador na rede da Claro (cabo da intranet ou VPN)</b> — pelo coletor Windows ou pela extensão do Chrome/Edge. Abra este painel no computador em <b>Configurações → Dados → Meu coletor</b>. Depois disso, o celular recebe os dados sozinho, em qualquer rede.</div>`;
   const corpoDesk = _colIsWindows ? (passos + extensaoBox) : (desktopOutro + extensaoBox);
-  ov.innerHTML = `
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && typeof window.SirReact.montarColetor === 'function')
+    window.SirReact.montarColetor(ov, { celular: !!_colIsMobile, windows: !!_colIsWindows });   /* v309 (parte 13g) */
+  else ov.innerHTML = `
     <div class="modal-content coletor-modal-content" role="dialog" aria-modal="true" aria-labelledby="col-modal-title">
       <div class="modal-header">
         <div class="modal-title" id="col-modal-title">Meu coletor</div>

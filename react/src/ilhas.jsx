@@ -34,6 +34,7 @@ import { AtalhosApoio, FileirasApoio } from './ApoioTecnico.jsx';
 import { MinhaConta } from './MinhaConta.jsx';
 import { JanelaEndereco } from './MapaEndereco.jsx';
 import { AbasUsuarios, CorpoUsuarios } from './Usuarios.jsx';
+import { JanelaColetor } from './Coletor.jsx';
 import { SirLogin, SirWorkspace, SvAreas, SvSubbar, SvTabela, SvGaveta, SvEmail, SvTecs, SvPlantao } from './SirVisao.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
@@ -233,6 +234,12 @@ function montarSirVisao(el, p) {
   flushSync(() => { raizDe(el).render(<T key={p.rev} {...p} />); });
 }
 
+// parte 13g: janela Meu coletor (desenhada uma vez)
+function montarColetor(el, p) {
+  if (!el) return;
+  flushSync(() => { raizDe(el).render(<JanelaColetor {...p} />); });
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -242,7 +249,7 @@ function desmontar(el) {
 }
 
 window.SirReact = {
-  versao: 18, montarSirVisao, montarUsuarios, montarJanelaEndereco, montarMinhaConta, montarApoio, montarCfHub, montarBfm, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
+  versao: 19, montarColetor, montarSirVisao, montarUsuarios, montarJanelaEndereco, montarMinhaConta, montarApoio, montarCfHub, montarBfm, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
   montarMenuClassificar, montarMenuStatus, montarTbody, montarEditorNota, montarBarraEvento,
   montarGrafico, montarLinhaTempo, montarMapaPainel, montarDashMapa, montarEscala, desmontar,
 };
