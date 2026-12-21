@@ -11,7 +11,7 @@
 //   SirReact.montarGrafico(el, props) / montarLinhaTempo(el, props)            (parte 8: gráficos)
 //   SirReact.montarMapaPainel({ cabecalho, filtros, rodape }, props)          (parte 9: card do mapa de calor)
 //   SirReact.montarDashMapa(parte, el, props)   parte: filtros|kpis|hotspots|graficos|tabela (parte 9: Gestão)
-//   SirReact.montarEscala({ barra, paleta }, props)                            (parte 10: Escala)
+//   SirReact.montarEscala({ barra, paleta, conteudo }, props)                  (parte 10: Escala)
 //   SirReact.desmontar(elemento)
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -26,6 +26,7 @@ import { GraficoAreas, LinhaTempo } from './Graficos.jsx';
 import { CabecalhoMapa, FiltrosMapa, RodapeMapa } from './MapaPainel.jsx';
 import { FiltrosDash, KpisDash, HotspotsDash, GraficosDash, TabelaDash } from './MapaDash.jsx';
 import { EscalaBarra, EscalaPaleta } from './EscalaBarra.jsx';
+import { EscalaConteudo } from './EscalaGrades.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -165,6 +166,7 @@ function montarEscala(els, p) {
   flushSync(() => {
     if (els.barra) raizDe(els.barra).render(<EscalaBarra {...p.barra} />);
     if (els.paleta) raizDe(els.paleta).render(<EscalaPaleta {...p.paleta} />);
+    if (els.conteudo) raizDe(els.conteudo).render(<EscalaConteudo {...p.conteudo} />);
   });
 }
 

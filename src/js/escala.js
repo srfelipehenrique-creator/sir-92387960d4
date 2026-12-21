@@ -648,7 +648,7 @@
       busca: E.busca || '', edita: areasEditaveis().length > 0, pintandoOn: !!(E.pincelAberto || E.pincel),
     };
   }
-  /* corpo no modo React: [barra (React)] [paleta (React)] [.esc-conteudo (grades, ainda em HTML daqui)] */
+  /* corpo no modo React: [barra (React)] [paleta (React)] [.esc-conteudo (grades, React desde a v295)] */
   function _escCorpoReact(corpo) {
     let barra = corpo.querySelector(':scope > .sir-esc-barra');
     if (!barra) {
@@ -660,6 +660,23 @@
     }
     return { barra, paleta: corpo.querySelector(':scope > .sir-esc-paleta'), conteudo: corpo.querySelector(':scope > .esc-conteudo') };
   }
+
+  /* v295 (parte 10b): o que as grades em React leem — as mesmas regras desta tela, num lugar só */
+  let _escX = null;
+  function _escDadosGrades() {
+    return _escX || (_escX = {
+      E, TIPO, TIPOS, MESES, SEM, SEM_LONGO, hoje, pad, min, fmtH, chaveMes, diasNoMes, celEm, diasDaSemana,
+      tecnicosVisiveis, ocorrencia, porCf, nomeCf, porGestorCf, getTurnoTec, escFavLoad, ordenarPorTurno,
+      podeEditar, gestorNome, horario, justNome, ehSolo, feriado, feriadosAno, resumoCoberturaMes,
+      statusAoVivo, waUrl, iniciais, areasEditaveis
+    });
+  }
+  let _escRev = 0;
+  function _escGrades(el) {
+    if (!el) return;
+    window.SirReact.montarEscala({ conteudo: el }, { conteudo: { x: _escDadosGrades(), rev: ++_escRev, agora: Date.now(), celular: ehCel() } });
+  }
+  function _escGradesDe(ov) { return ov && _escReact() ? ov.querySelector('.esc-corpo > .esc-conteudo') : null; }
 
   /* ── Desenho ── */
   function opcoesFiltro() {
@@ -1153,8 +1170,9 @@
     const mesmaVista = E._vistaDesenhada === chaveVista; E._vistaDesenhada = chaveVista;
     const sx = mesmaVista ? corpo.querySelector('.esc-tabela-wrap') : null, scrollX = sx ? sx.scrollLeft : null, scrollY = sx ? sx.scrollTop : null;
     const foco = corpo.contains(document.activeElement) ? seletorFoco(document.activeElement) : null;
-    let conteudo;
-    if (E.carregando) conteudo = `<div class="esc-vazio"><div class="esc-spin" aria-hidden="true"></div><p>Carregando a escala…</p></div>`;
+    let conteudo = '';
+    if (_escReact()) { /* v295: as grades vêm do React (_escGrades) */ }
+    else if (E.carregando) conteudo = `<div class="esc-vazio"><div class="esc-spin" aria-hidden="true"></div><p>Carregando a escala…</p></div>`;
     else if (E.erro) conteudo = `<div class="esc-vazio esc-erro"><i data-lucide="cloud-off"></i><p>${esc(E.erro)}</p><button type="button" class="esc-hoje" data-esc="recarregar">Tentar de novo</button></div>`;
     else conteudo = E.vista === 'ano' ? vistaAno() : E.vista === 'dia' ? vistaDia() : E.vista === 'semana' ? (ehCel() ? vistaSemanaGrade() : vistaSemana()) : vistaMes();
     if (_escReact()) {   /* v294 (parte 10): barra e paleta pelo React; as grades seguem em HTML */
@@ -1164,7 +1182,7 @@
         paleta: { mostrar: !(E.carregando || E.erro) && E.vista === 'mes' && areasEditaveis().length > 0 && !!(E.pincelAberto || E.pincel), tipos: TIPOS, pincel: E.pincel },
       });
       h.barra.querySelector('details.esc-exp')?.removeAttribute('open');   /* como antes: redesenhar fecha o menu Exportar */
-      h.conteudo.innerHTML = conteudo;
+      _escGrades(h.conteudo);   /* v295 (parte 10b): grades (mês, dia, semana, ano) pelo React */
     } else {
       corpo.innerHTML = cabecalho() + (E.carregando || E.erro ? '' : paleta()) + `<div class="esc-conteudo">${conteudo}</div>`;
       const sel = corpo.querySelector('[data-esc="filtro"]'); if (sel) sel.value = E.filtro;
@@ -1196,7 +1214,7 @@
     }
     if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(corpo.querySelectorAll('[data-lucide]')) });
     /* grade: uma célula entra no Tab (a última usada ou a primeira); as outras pelas setas */
-    const cels = corpo.querySelectorAll('td.esc-cel.esc-ed');
+    const cels = _escReact() ? [] : corpo.querySelectorAll('td.esc-cel.esc-ed');   /* v295: no React, a grade já sai com o tabIndex certo */
     if (cels.length) {
       const ult = E.ultCel && corpo.querySelector(`td.esc-cel.esc-ed[data-id="${CSS.escape(E.ultCel[0])}"][data-d="${E.ultCel[1]}"]`);
       (ult || cels[0]).tabIndex = 0;
@@ -2367,6 +2385,8 @@
     const atual = (E.dias[id] || {})[d];
     if ((atual ? atual.c : '') === c) return;
     marcar(id, d, c);
+    const gr = _escGradesDe(td.closest('#escala-modal'));
+    if (gr) { _escGrades(gr); return; }   /* v295: a célula é do React — redesenha pelos dados */
     TIPOS.forEach(t => td.classList.remove('esc-c-' + t.c));
     if (c) td.classList.add('esc-c-' + c);
     const cel = (E.dias[id] || {})[d];
@@ -2522,6 +2542,8 @@
     });
   }
   function desenharTotais() {
+    const gr = _escGradesDe(document.getElementById('escala-modal'));
+    if (gr) { if (E.vista === 'mes') _escGrades(gr); return; }   /* v295: totais e cobertura saem do React */
     document.querySelectorAll('#escala-modal .esc-tabela tbody tr:not(.esc-grupo)').forEach(tr => {
       const tot = tr.querySelector('.esc-tot'), cel = tr.querySelector('.esc-cel'); if (!tot || !cel) return;
       const row = E.dias[cel.dataset.id] || {}, tecRow = E.tec[cel.dataset.id];
