@@ -217,7 +217,7 @@ function _snInputHTML(value, withName) {
 /* onSave(texto, responsável) */
 function _snOpenInput(container, value, onSave, onCancel, withName) {
   /* v290 (7c-5): na BACKUP com o React pronto, a caixa de nota é o EditorNota (react/src/EdicaoTicket.jsx) */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarEditorNota) {
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarEditorNota) {
     const host = document.createElement('div');
     host.className = 'sir-react-nota'; host.style.display = 'contents';
     container.appendChild(host);

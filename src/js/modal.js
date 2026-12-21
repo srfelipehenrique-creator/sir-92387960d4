@@ -180,7 +180,7 @@ function showObsPicker(e, triggerBtn) {
   picker.id = 'obs-picker-popup';
   picker.className = 'obs-picker';
   /* v282: na BACKUP com o React pronto, o conteúdo vem de react/src/MenusTicket.jsx (mesmas classes e data-key) */
-  const usarReact = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarMenuStatus;
+  const usarReact = typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarMenuStatus;
   if (!usarReact) picker.innerHTML =
     `<div class="obs-picker-header">Definir Status</div>` +
     OBS_STATUSES.map(s =>
@@ -255,7 +255,7 @@ function sortRowsArray(rows) {
    Cada linha recebe data-uid (único mesmo se a identidade se repetir) e é criada uma vez só. */
 const _tbR = { geracao: 0, linhas: new Map(), entradas: [], vis: {}, montado: null };
 function _tbReact() {
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || typeof SirLista === 'undefined') return false;
+  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS || typeof SirLista === 'undefined') return false;
   if (window.SirReact && typeof SirReact.montarTbody === 'function') return true;
   /* ainda não carregou (já fica guardado no aparelho): pede agora; esta abertura vai pelo caminho antigo */
   if (window.SirLazy && !_tbReact._pedido) { _tbReact._pedido = true; SirLazy.loadJs('js/react-ilhas.js').catch(() => { _tbReact._pedido = false; }); }
@@ -335,7 +335,7 @@ function applyPinnedSort() {
     return;
   }
   if (_tbProtegido(tbody)) return;   /* v287: nunca zera uma lista desenhada pelo React */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined'
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined'
       && new Set(tickets.map(r => r.dataset.identity)).size === tickets.length) {
     return _applyPinnedSortModelo(tbody, allRows, tickets);
   }
@@ -618,7 +618,7 @@ function filterModalTable() {
     return;
   }
   /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaTexto) {
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.passaTexto) {
     rows.forEach(row => {
       if (row.classList.contains('separator-row')) { row.style.display = q ? 'none' : ''; return; }
       total++;

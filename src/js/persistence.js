@@ -28,7 +28,7 @@ function saveTableState(currentModalType, currentModalKey, tbodyEl) {
   const key   = `${currentModalType}::${currentModalKey}`;
   let order = [];
   /* v285 (parte 7b-4): na BACKUP o formato salvo vem do modelo (js/lista-modelo.js) */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.estadoParaSalvar) {
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.estadoParaSalvar) {
     order = SirLista.estadoParaSalvar([...tbodyEl.querySelectorAll('tr.ticket-row')].map(row => {
       const obsEl = row.querySelector('.obs-text');
       return { id: row.dataset.identity, cor: row.dataset.eventColor, status: row.dataset.obsStatus, obs: obsEl ? obsEl.textContent : '' };

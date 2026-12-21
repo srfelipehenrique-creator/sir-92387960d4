@@ -307,7 +307,7 @@
   }
 
   /* v293 (parte 9): na BACKUP com o React pronto, as áreas do painel são do React (react/src/MapaDash.jsx) */
-  function _mcReact() { return typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && !!global.SirReact && typeof global.SirReact.montarDashMapa === 'function'; }
+  function _mcReact() { return typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && !!global.SirReact && typeof global.SirReact.montarDashMapa === 'function'; }
   function _mcDias(list) {
     const byDay = new Map();
     const riscoLbl = typeof MAPA_RISCO !== 'undefined' ? MAPA_RISCO : 'ÁREA DE RISCO';

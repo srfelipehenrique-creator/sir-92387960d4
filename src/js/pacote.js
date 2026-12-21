@@ -907,7 +907,7 @@ function saveTableState(currentModalType, currentModalKey, tbodyEl) {
   const key   = `${currentModalType}::${currentModalKey}`;
   let order = [];
   /* v285 (parte 7b-4): na BACKUP o formato salvo vem do modelo (js/lista-modelo.js) */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.estadoParaSalvar) {
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.estadoParaSalvar) {
     order = SirLista.estadoParaSalvar([...tbodyEl.querySelectorAll('tr.ticket-row')].map(row => {
       const obsEl = row.querySelector('.obs-text');
       return { id: row.dataset.identity, cor: row.dataset.eventColor, status: row.dataset.obsStatus, obs: obsEl ? obsEl.textContent : '' };
@@ -1556,7 +1556,7 @@ function showObsPicker(e, triggerBtn) {
   picker.id = 'obs-picker-popup';
   picker.className = 'obs-picker';
   /* v282: na BACKUP com o React pronto, o conteúdo vem de react/src/MenusTicket.jsx (mesmas classes e data-key) */
-  const usarReact = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarMenuStatus;
+  const usarReact = typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarMenuStatus;
   if (!usarReact) picker.innerHTML =
     `<div class="obs-picker-header">Definir Status</div>` +
     OBS_STATUSES.map(s =>
@@ -1631,7 +1631,7 @@ function sortRowsArray(rows) {
    Cada linha recebe data-uid (único mesmo se a identidade se repetir) e é criada uma vez só. */
 const _tbR = { geracao: 0, linhas: new Map(), entradas: [], vis: {}, montado: null };
 function _tbReact() {
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || typeof SirLista === 'undefined') return false;
+  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS || typeof SirLista === 'undefined') return false;
   if (window.SirReact && typeof SirReact.montarTbody === 'function') return true;
   /* ainda não carregou (já fica guardado no aparelho): pede agora; esta abertura vai pelo caminho antigo */
   if (window.SirLazy && !_tbReact._pedido) { _tbReact._pedido = true; SirLazy.loadJs('js/react-ilhas.js').catch(() => { _tbReact._pedido = false; }); }
@@ -1711,7 +1711,7 @@ function applyPinnedSort() {
     return;
   }
   if (_tbProtegido(tbody)) return;   /* v287: nunca zera uma lista desenhada pelo React */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined'
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined'
       && new Set(tickets.map(r => r.dataset.identity)).size === tickets.length) {
     return _applyPinnedSortModelo(tbody, allRows, tickets);
   }
@@ -1994,7 +1994,7 @@ function filterModalTable() {
     return;
   }
   /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaTexto) {
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.passaTexto) {
     rows.forEach(row => {
       if (row.classList.contains('separator-row')) { row.style.display = q ? 'none' : ''; return; }
       total++;
@@ -2352,7 +2352,7 @@ async function copyAllWA(btn) {
   const q = (document.getElementById('modal-filter-input')?.value || '').toLowerCase().trim();
   const rows = Array.from(document.querySelectorAll('#modal-tbody tr.ticket-row'));
   let ordered;
-  if (rows.length >= list.length && typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.itensDasLinhas) {
+  if (rows.length >= list.length && typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.itensDasLinhas) {
     /* v285 (parte 7b-4): na BACKUP o casamento linhas → tickets vem do modelo */
     ordered = SirLista.itensDasLinhas(list, tk, rows.filter(r => r.style.display !== 'none').map(r => r.dataset.identity));
   } else if (rows.length >= list.length) {
@@ -2517,7 +2517,7 @@ function showTagPicker(e, row) {
   menu.className = 'tag-picker';
   /* v282: na BACKUP com o React pronto, o conteúdo vem de react/src/MenusTicket.jsx (mesmas classes e data-key;
      o clique continua sendo tratado aqui embaixo, pelo data-key) */
-  const usarReact = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarMenuClassificar;
+  const usarReact = typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarMenuClassificar;
   if (!usarReact) menu.innerHTML =
     `<div class="tag-picker-head">Classificar ticket</div>` +
     TICKET_TAGS.map(t =>
@@ -2652,7 +2652,7 @@ function applyTagFilter() {
     return;
   }
   /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
-  const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;
+  const modelo = typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;
   document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {
     /* aqui só classificações (eventoId null); os eventos ('ev:') são acrescentados em events.js */
     if (modelo) { r.classList.toggle('tag-hidden', !SirLista.passaEtiqueta(r.dataset.eventColor, tagFilter, null)); return; }
@@ -3528,7 +3528,7 @@ function _snInputHTML(value, withName) {
 /* onSave(texto, responsável) */
 function _snOpenInput(container, value, onSave, onCancel, withName) {
   /* v290 (7c-5): na BACKUP com o React pronto, a caixa de nota é o EditorNota (react/src/EdicaoTicket.jsx) */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarEditorNota) {
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarEditorNota) {
     const host = document.createElement('div');
     host.className = 'sir-react-nota'; host.style.display = 'contents';
     container.appendChild(host);
@@ -6128,7 +6128,7 @@ function _v2ReactDesenharTiles() {
 window._v2ReactDesenharTiles = _v2ReactDesenharTiles;
 
 function _v2ReactPronto() {
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return false;
+  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS) return false;
   if (window.SirReact && SirReact.montarTotais) return true;
   if (!_v2React.pedido && window.SirLazy) {   /* baixa uma vez e redesenha com os últimos dados */
     _v2React.pedido = true;
@@ -6346,9 +6346,11 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v295';
+const SIR_APP_VERSION = 'v296';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
+/* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
+const SIR_RECURSOS = true;
 
 /* Garante os botões originais ocultos e mantém a Lixeira como última função da lista do menu. */
 function _addAreasToToolGrid() {
@@ -6575,7 +6577,7 @@ function renderV2Charts() {
       const holder = card.querySelector('.v2-chart-body');
       const w = holder.clientWidth || 320;
       /* v291 (parte 8): na BACKUP com o React pronto, o desenho é o GraficoAreas (react/src/Graficos.jsx) */
-      if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarGrafico)
+      if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarGrafico)
         SirReact.montarGrafico(holder, { tk, rows, width: w, uid: gi });
       else holder.innerHTML = rows.length ? _v2ChartSVG(tk, rows, w, gi) : '<div class="v2-chart-empty">Nenhuma área para mostrar</div>';
       const tot = rows.reduce((s, r) => s + r[tk], 0);
@@ -6877,7 +6879,7 @@ function _tlRenderOne(sec, uid) {
   /* v80: no celular o gráfico fica mais largo que a tela e rola para o lado (colunas maiores para tocar) */
   const cw = holder.clientWidth || 600, scroll = cw < TL_MIN_W && _tlPhone(), sl = holder.scrollLeft;
   holder.classList.toggle('tl-scroll', scroll);
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarLinhaTempo) {
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarLinhaTempo) {
     /* v291 (parte 8): na BACKUP com o React pronto, o desenho é a LinhaTempo (react/src/Graficos.jsx);
        anima de novo (nós novos) nas mesmas horas de antes */
     if (anim || !holder._tlChave) holder._tlChave = (holder._tlChave || 0) + 1;
@@ -8408,7 +8410,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
       ${ctrl}
       <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
     const trk = box.querySelector('.nf-tk-track');
-    if (trk && typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) tkAjustar(trk, vel);   /* v272: novo letreiro só na BACKUP */
+    if (trk && typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS) tkAjustar(trk, vel);   /* v272: novo letreiro só na BACKUP */
   }
 
   /* ── Carrossel horizontal estilo Netflix no computador (v95) ── */
@@ -8628,7 +8630,7 @@ const SirComando = (function () {
     desenha();
   }
 
-  const naBackup = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+  const naBackup = () => typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS;
   let lixoQ = '', lixoRes = [], lixoT = 0, lixoIdx = null, lixoIdxVer = -1;
   /* índice da lixeira com o texto já normalizado — refeito só quando a lixeira muda */
   function indiceLixeira() {
@@ -10773,7 +10775,7 @@ function updatePreview() {
   /* v279: na BACKUP o Painel Geral usa os cartões React — baixa o react-ilhas.js junto (e no aquecimento),
      para os cartões novos já aparecerem na primeira abertura, sem trocar os antigos na frente do usuário */
   registerLazy('openPainelGeral', ['css/painel-geral.css'], ['js/sir-regras.js', 'js/painel-geral.js'],
-    /\/backup\//.test(location.pathname) ? ['js/react-ilhas.js'] : []);
+    ['js/react-ilhas.js']);
   registerLazy('openExportDev', [], ['js/export-dev.js']);
 
   /* v269 — Aquecimento por intenção: ao passar o mouse, focar com o teclado ou encostar o dedo
@@ -11574,7 +11576,7 @@ function layoutEventGroups() {
     });
     /* v285 (parte 7b-3): na BACKUP a divisão em grupos vem do modelo (js/lista-modelo.js) */
     if (doReact) { _evLayoutReact(tb, rows); return; }
-    if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.agrupar) {
+    if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.agrupar) {
       _evLayoutModelo(tb, rows);
       return;
     }
@@ -11833,7 +11835,7 @@ function _evBar() {
 }
 function _evRenderBar() {
   /* v290 (7c-5): na BACKUP com o React pronto, a barra é a BarraEvento (react/src/EdicaoTicket.jsx) */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarBarraEvento) {
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarBarraEvento) {
     if (!evSel) { const b = document.getElementById('ev-bar'); if (b) { SirReact.desmontar(b); b.remove(); } return; }
     SirReact.montarBarraEvento(_evBar(), {
       passo: evSel.step, k: evSel.k, n: evSel.n, pt: evSel.pt, tipo: _evTkLabel(), qtd: evSel.chosen.size, editando: !!evSel.edit,
@@ -12044,7 +12046,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tbR = document.getElementById('modal-tbody');
     if (!evKeys.length || (typeof _tbDoReact === 'function' && _tbDoReact(tbR))) { const r = _apply.apply(this, arguments); _evSyncVisibility(); _evRelabel(); return r; }
     _apply.apply(this, arguments);
-    const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;   /* v284 */
+    const modelo = typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;   /* v284 */
     document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {
       const e = evOf(r.dataset.identity);
       if (modelo) { r.classList.toggle('tag-hidden', !SirLista.passaEtiqueta(r.dataset.eventColor, tagFilter, e && e.id)); return; }
@@ -12201,7 +12203,7 @@ function _evRelabel() {
     const todas = [...tb.querySelectorAll('tr.ticket-row')];
     const porId = new Map(todas.map(r => [r.dataset.identity, r]));
     let pilhas;
-    if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.pilhasVide) {
+    if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.pilhasVide) {
       const grupos = [...evInList()].map(([evId, g]) => ({ evId, ev: g.ev, membros: todas.filter(r => g.ids.includes(r.dataset.identity)).map(r => r.dataset.identity) }));
       pilhas = SirLista.pilhasVide(grupos, id => { const r = porId.get(id); return !!r && !_filtrada(r); })
         .map(p => ({ id: p.evId, ev: p.ev, principal: porId.get(p.principal), assoc: p.associadas.map(i => porId.get(i)) }));
@@ -15941,7 +15943,7 @@ function _tkUpdateFoot() {
 /* ── v281: parte 6 da migração React — na BACKUP, os botões e o rodapé acima vêm do React
    (react/src/TicketsBarra.jsx, mesmos ids e classes). Sem o React pronto, ficam os de cima. ── */
 function _tkReact() {
-  return typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarBarraTickets;
+  return typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarBarraTickets;
 }
 const _tkR = { barra: null, rodape: null, n: null };
 function _tkReactBarra() {
@@ -18709,7 +18711,7 @@ function _mpPainelHTML() {
 /* ── v292 (parte 9): na BACKUP com o React pronto, cabeçalho, filtros e rodapé do card são do React
    (react/src/MapaPainel.jsx). O mapa (Leaflet, em .mp-map) continua aqui. ── */
 const _mpTela = { qtd: '', info: '' };
-function _mpReact() { return typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && !!window.SirReact && typeof SirReact.montarMapaPainel === 'function'; }
+function _mpReact() { return typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && !!window.SirReact && typeof SirReact.montarMapaPainel === 'function'; }
 function _mpRender(sec) {
   sec = sec || document.getElementById('mapa-calor');
   if (!sec || !_mpReact()) return false;
@@ -19065,7 +19067,7 @@ document.addEventListener('DOMContentLoaded', () => {
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return;   /* v272: por enquanto só na BACKUP */
+  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS) return;   /* v272: por enquanto só na BACKUP */
   const rm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const EASE = 'cubic-bezier(.2,.8,.2,1)', MOLA = 'cubic-bezier(.34,1.56,.64,1)';
 
@@ -19353,7 +19355,7 @@ document.addEventListener('DOMContentLoaded', () => {
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return;
+  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS) return;
   document.documentElement.classList.add('sir-lg');
 
   /* v264: a pílula desliza com física de mola (stiffness 420, damping 34, massa 1).
@@ -19720,7 +19722,7 @@ document.addEventListener('DOMContentLoaded', () => {
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return;
+  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS) return;
   const rm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const ease = t => 1 - Math.pow(1 - t, 3);
   const clamp = t => t < 0 ? 0 : t > 1 ? 1 : t;

@@ -119,7 +119,7 @@ function showTagPicker(e, row) {
   menu.className = 'tag-picker';
   /* v282: na BACKUP com o React pronto, o conteúdo vem de react/src/MenusTicket.jsx (mesmas classes e data-key;
      o clique continua sendo tratado aqui embaixo, pelo data-key) */
-  const usarReact = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarMenuClassificar;
+  const usarReact = typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarMenuClassificar;
   if (!usarReact) menu.innerHTML =
     `<div class="tag-picker-head">Classificar ticket</div>` +
     TICKET_TAGS.map(t =>
@@ -254,7 +254,7 @@ function applyTagFilter() {
     return;
   }
   /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
-  const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;
+  const modelo = typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;
   document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {
     /* aqui só classificações (eventoId null); os eventos ('ev:') são acrescentados em events.js */
     if (modelo) { r.classList.toggle('tag-hidden', !SirLista.passaEtiqueta(r.dataset.eventColor, tagFilter, null)); return; }

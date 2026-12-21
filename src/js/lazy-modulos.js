@@ -109,7 +109,7 @@
   /* v279: na BACKUP o Painel Geral usa os cartões React — baixa o react-ilhas.js junto (e no aquecimento),
      para os cartões novos já aparecerem na primeira abertura, sem trocar os antigos na frente do usuário */
   registerLazy('openPainelGeral', ['css/painel-geral.css'], ['js/sir-regras.js', 'js/painel-geral.js'],
-    /\/backup\//.test(location.pathname) ? ['js/react-ilhas.js'] : []);
+    ['js/react-ilhas.js']);
   registerLazy('openExportDev', [], ['js/export-dev.js']);
 
   /* v269 — Aquecimento por intenção: ao passar o mouse, focar com o teclado ou encostar o dedo

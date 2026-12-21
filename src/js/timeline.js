@@ -232,7 +232,7 @@ function _tlRenderOne(sec, uid) {
   /* v80: no celular o gráfico fica mais largo que a tela e rola para o lado (colunas maiores para tocar) */
   const cw = holder.clientWidth || 600, scroll = cw < TL_MIN_W && _tlPhone(), sl = holder.scrollLeft;
   holder.classList.toggle('tl-scroll', scroll);
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarLinhaTempo) {
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarLinhaTempo) {
     /* v291 (parte 8): na BACKUP com o React pronto, o desenho é a LinhaTempo (react/src/Graficos.jsx);
        anima de novo (nós novos) nas mesmas horas de antes */
     if (anim || !holder._tlChave) holder._tlChave = (holder._tlChave || 0) + 1;

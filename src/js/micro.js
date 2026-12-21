@@ -12,7 +12,7 @@
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return;
+  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS) return;
   const rm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const ease = t => 1 - Math.pow(1 - t, 3);
   const clamp = t => t < 0 ? 0 : t > 1 ? 1 : t;

@@ -594,7 +594,7 @@
 
   /* ── v294 (parte 10): na BACKUP com o React pronto, barra e paleta são do React (react/src/EscalaBarra.jsx).
      Aqui só os DADOS que antes viravam HTML em cabecalho()/paleta()/opcoesFiltro()/opcoesFiltroGestor(). ── */
-  function _escReact() { return typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && !!window.SirReact && typeof window.SirReact.montarEscala === 'function'; }
+  function _escReact() { return typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && !!window.SirReact && typeof window.SirReact.montarEscala === 'function'; }
   function _escOpcoesArea() {
     const reg = typeof REGIONS === 'object' ? REGIONS : {};
     const favs = escFavLoad();

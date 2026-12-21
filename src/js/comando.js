@@ -102,7 +102,7 @@ const SirComando = (function () {
     desenha();
   }
 
-  const naBackup = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+  const naBackup = () => typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS;
   let lixoQ = '', lixoRes = [], lixoT = 0, lixoIdx = null, lixoIdxVer = -1;
   /* índice da lixeira com o texto já normalizado — refeito só quando a lixeira muda */
   function indiceLixeira() {

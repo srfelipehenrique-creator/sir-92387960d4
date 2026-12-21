@@ -410,7 +410,7 @@
     updateClocks();
 
     /* v278: parte 2 da migração React — cartões do topo em React, por enquanto só na BACKUP */
-    if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) {
+    if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS) {
       cartoesReact(ov, {
         ralTotal, ralVenc, recTotal, recVenc, dp: dpAtivos.length, novas: novasAll.length,
         corRal: SirRegrasAE.corVolumeTotal(ralTotal), corRec: SirRegrasAE.corVolumeTotal(recTotal),

@@ -536,7 +536,7 @@
       ${ctrl}
       <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
     const trk = box.querySelector('.nf-tk-track');
-    if (trk && typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) tkAjustar(trk, vel);   /* v272: novo letreiro só na BACKUP */
+    if (trk && typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS) tkAjustar(trk, vel);   /* v272: novo letreiro só na BACKUP */
   }
 
   /* ── Carrossel horizontal estilo Netflix no computador (v95) ── */

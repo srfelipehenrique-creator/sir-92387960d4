@@ -78,7 +78,7 @@ function layoutEventGroups() {
     });
     /* v285 (parte 7b-3): na BACKUP a divisão em grupos vem do modelo (js/lista-modelo.js) */
     if (doReact) { _evLayoutReact(tb, rows); return; }
-    if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.agrupar) {
+    if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.agrupar) {
       _evLayoutModelo(tb, rows);
       return;
     }
@@ -337,7 +337,7 @@ function _evBar() {
 }
 function _evRenderBar() {
   /* v290 (7c-5): na BACKUP com o React pronto, a barra é a BarraEvento (react/src/EdicaoTicket.jsx) */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarBarraEvento) {
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarBarraEvento) {
     if (!evSel) { const b = document.getElementById('ev-bar'); if (b) { SirReact.desmontar(b); b.remove(); } return; }
     SirReact.montarBarraEvento(_evBar(), {
       passo: evSel.step, k: evSel.k, n: evSel.n, pt: evSel.pt, tipo: _evTkLabel(), qtd: evSel.chosen.size, editando: !!evSel.edit,
@@ -548,7 +548,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tbR = document.getElementById('modal-tbody');
     if (!evKeys.length || (typeof _tbDoReact === 'function' && _tbDoReact(tbR))) { const r = _apply.apply(this, arguments); _evSyncVisibility(); _evRelabel(); return r; }
     _apply.apply(this, arguments);
-    const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;   /* v284 */
+    const modelo = typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;   /* v284 */
     document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {
       const e = evOf(r.dataset.identity);
       if (modelo) { r.classList.toggle('tag-hidden', !SirLista.passaEtiqueta(r.dataset.eventColor, tagFilter, e && e.id)); return; }

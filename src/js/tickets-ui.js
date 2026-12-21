@@ -127,7 +127,7 @@ function _tkUpdateFoot() {
 /* ── v281: parte 6 da migração React — na BACKUP, os botões e o rodapé acima vêm do React
    (react/src/TicketsBarra.jsx, mesmos ids e classes). Sem o React pronto, ficam os de cima. ── */
 function _tkReact() {
-  return typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarBarraTickets;
+  return typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && SirReact.montarBarraTickets;
 }
 const _tkR = { barra: null, rodape: null, n: null };
 function _tkReactBarra() {

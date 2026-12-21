@@ -18,7 +18,7 @@
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return;   /* v272: por enquanto só na BACKUP */
+  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS) return;   /* v272: por enquanto só na BACKUP */
   const rm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const EASE = 'cubic-bezier(.2,.8,.2,1)', MOLA = 'cubic-bezier(.34,1.56,.64,1)';
 

@@ -17,7 +17,7 @@
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return;
+  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS) return;
   document.documentElement.classList.add('sir-lg');
 
   /* v264: a pílula desliza com física de mola (stiffness 420, damping 34, massa 1).

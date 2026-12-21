@@ -293,7 +293,7 @@ async function copyAllWA(btn) {
   const q = (document.getElementById('modal-filter-input')?.value || '').toLowerCase().trim();
   const rows = Array.from(document.querySelectorAll('#modal-tbody tr.ticket-row'));
   let ordered;
-  if (rows.length >= list.length && typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.itensDasLinhas) {
+  if (rows.length >= list.length && typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && typeof SirLista !== 'undefined' && SirLista.itensDasLinhas) {
     /* v285 (parte 7b-4): na BACKUP o casamento linhas → tickets vem do modelo */
     ordered = SirLista.itensDasLinhas(list, tk, rows.filter(r => r.style.display !== 'none').map(r => r.dataset.identity));
   } else if (rows.length >= list.length) {

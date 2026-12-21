@@ -494,7 +494,7 @@ function _mpPainelHTML() {
 /* ── v292 (parte 9): na BACKUP com o React pronto, cabeçalho, filtros e rodapé do card são do React
    (react/src/MapaPainel.jsx). O mapa (Leaflet, em .mp-map) continua aqui. ── */
 const _mpTela = { qtd: '', info: '' };
-function _mpReact() { return typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && !!window.SirReact && typeof SirReact.montarMapaPainel === 'function'; }
+function _mpReact() { return typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && !!window.SirReact && typeof SirReact.montarMapaPainel === 'function'; }
 function _mpRender(sec) {
   sec = sec || document.getElementById('mapa-calor');
   if (!sec || !_mpReact()) return false;

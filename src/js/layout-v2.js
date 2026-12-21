@@ -290,7 +290,7 @@ function _v2ReactDesenharTiles() {
 window._v2ReactDesenharTiles = _v2ReactDesenharTiles;
 
 function _v2ReactPronto() {
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return false;
+  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS) return false;
   if (window.SirReact && SirReact.montarTotais) return true;
   if (!_v2React.pedido && window.SirLazy) {   /* baixa uma vez e redesenha com os últimos dados */
     _v2React.pedido = true;
@@ -508,9 +508,11 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v295';
+const SIR_APP_VERSION = 'v296';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
+/* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
+const SIR_RECURSOS = true;
 
 /* Garante os botões originais ocultos e mantém a Lixeira como última função da lista do menu. */
 function _addAreasToToolGrid() {
