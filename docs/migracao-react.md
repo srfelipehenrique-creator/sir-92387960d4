@@ -35,6 +35,12 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
        eles movem os nós. Plano:
        7b. Modelo da lista: uma lista de tickets em memória (ordem, grupos de evento, filtros, vide, cor/status/notas)
            que esses módulos passam a ALTERAR em vez de mexer no DOM (um módulo por vez, ainda desenhando à moda antiga).
+           [x] 7b-1 (v283, só na BACKUP): `js/lista-modelo.js` (SirLista) — ordem e separadores (novos, anteriores,
+               aguardando, normalizados) como dados; applyPinnedSort usa o modelo. `SirLista.linhasDe(tk, chave)`
+               monta as linhas só dos dados. Conferido contra o código antigo: 1.500 + 2.000 listas aleatórias, 0 diferenças.
+           [ ] 7b-2 filtro de texto e etiquetas (filterModalTable, ticket-tags.js applyTagFilter) no modelo.
+           [ ] 7b-3 grupos de evento (events.js layoutEventGroups) e vide (vide-stack.js) no modelo.
+           [ ] 7b-4 notas (shared-notes.js), lixeira, WhatsApp e persistence.js lendo do modelo.
        7c. Com todos usando o modelo, o React desenha as linhas a partir dele (tabela e cards do celular).
 - [ ] 8. Gráficos (`charts-v2.js`, `mini-grafico.js`, `timeline.js`).
 - [ ] 9. Mapa de calor (`mapa-calor.js`, `mapa-calor-dash.js`).

@@ -48,6 +48,7 @@
   "js/ui.js",
   "js/persistence.js",
   "js/dashboard.js",
+  "js/lista-modelo.js",
   "js/modal.js",
   "js/whatsapp-copy.js",
   "js/ticket-tags.js",

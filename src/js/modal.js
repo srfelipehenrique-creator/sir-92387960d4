@@ -243,12 +243,38 @@ function sortRowsArray(rows) {
   });
 }
 
+/* v283 (parte 7b): na BACKUP a ordem vem do modelo de dados (js/lista-modelo.js) e aqui só se arruma o DOM */
+function _applyPinnedSortModelo(tbody, allRows, tickets) {
+  const porId = new Map(tickets.map(r => [r.dataset.identity, r]));
+  const sepRow = allRows.find(r => r.classList.contains('separator-row') && !r.classList.contains('pinned-separator-row') && !r.classList.contains('norm-separator-row'));
+  const ordem = SirLista.ordem(tickets.map(SirLista.daLinha), modalSortState);
+  const foco = tbody.contains(document.activeElement) ? document.activeElement : null;
+  tbody.innerHTML = '';
+  for (const e of ordem) {
+    if (e.tipo === 'linha') { const r = porId.get(e.id); if (r) tbody.appendChild(r); continue; }
+    if (!e.classe && sepRow) { tbody.appendChild(sepRow); continue; }   /* reaproveita o separador de "Anteriores" */
+    const tr = document.createElement('tr');
+    tr.className = ('separator-row ' + e.classe).trim() + (e.classe ? '' : ' ');
+    tr.innerHTML = `<td colspan="10">${escapeHtml(e.texto)}</td>`;
+    tbody.appendChild(tr);
+  }
+  /* linhas sem identidade (não deveria haver) não somem */
+  tickets.forEach(r => { if (!r.isConnected) tbody.appendChild(r); });
+  const q = document.getElementById('modal-filter-input');
+  if (q && q.value.trim()) filterModalTable();
+  if (foco && foco.isConnected) foco.focus({ preventScroll: true });
+}
+
 function applyPinnedSort() {
   const tbody = document.getElementById('modal-tbody');
   if (!tbody) return;
   const allRows  = Array.from(tbody.querySelectorAll('tr'));
   const tickets  = allRows.filter(r => r.classList.contains('ticket-row'));
   if (!tickets.length) return;
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined'
+      && new Set(tickets.map(r => r.dataset.identity)).size === tickets.length) {
+    return _applyPinnedSortModelo(tbody, allRows, tickets);
+  }
   const sepRow   = allRows.find(r => r.classList.contains('separator-row') && !r.classList.contains('pinned-separator-row') && !r.classList.contains('norm-separator-row'));
   const isNorm   = r => r.dataset.eventColor === 'pend-encerramento';
   const aguarda  = r => !!r.dataset.obsStatus && r.dataset.obsStatus !== 'none';
