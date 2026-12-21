@@ -22,9 +22,13 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
        `componentes/card-total.js` (temas intactos), com HFC, resumo de Minhas áreas e botão de copiar.
        A faixa usa `data-morph-keep` para o morph.js não apagar o que o React desenha.
        Também: `react-ilhas.js` guardado na instalação do service worker da backup (offline).
-- [ ] 5. Células e grupos (`componentes/celula.js`, `card-cf.js`, `grupo.js`).
-- [ ] 6. Lista de tickets (`tickets-ui.js`, `tickets-cel.js`).
-- [ ] 7. Janelas e modais (`modal.js`).
+- [x] 5. Cards de CF e células (v281, só na BACKUP): `react/src/CardCF.jsx` (RAL/REC/QUAL/HFC + mini-gráfico 24h),
+       montado dentro de `.v2-tiles` de cada grupo (`data-morph-keep`). O cabeçalho do grupo e os gráficos do grupo
+       seguem no código antigo até a parte 8.
+- [x] 6. Controles da lista de tickets (v281, só na BACKUP): `react/src/TicketsBarra.jsx` — botões Opções e
+       Cards/Lista e o rodapé com a contagem (mesmos ids). As LINHAS da lista vivem em `modal.js` e vão na parte 7.
+- [ ] 7. Janela de tickets e as linhas da lista (`modal.js`: linhas, notas, cores, ordenação, filtro, SLA) e demais modais.
+       É a parte mais delicada do dia a dia: fazer em 2 passos (7a: desenho das linhas; 7b: edição de notas/cores).
 - [ ] 8. Gráficos (`charts-v2.js`, `mini-grafico.js`, `timeline.js`).
 - [ ] 9. Mapa de calor (`mapa-calor.js`, `mapa-calor-dash.js`).
 - [ ] 10. Escala (`escala.js`).

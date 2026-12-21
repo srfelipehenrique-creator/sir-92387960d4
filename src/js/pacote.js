@@ -5428,9 +5428,10 @@ SirUI.cardTotal = function ({ rotulo, chave, destaque = false, expansivel = fals
    v69 — Componente: Grupo de áreas (ES, Interior, Capital)
    Cabeçalho com nome e quantidade de CFs, cards dos CFs e,
    opcionalmente, o botão e a área dos gráficos do grupo.
-   props: { nome, qtdCFs, cardsHTML, botaoGraficoHTML, graficosHTML }
+   props: { nome, qtdCFs, cardsHTML, botaoGraficoHTML, graficosHTML, tilesAttrs }
+   tilesAttrs (v281): atributos extras de .v2-tiles (na BACKUP o React desenha os cards ali dentro)
    ══════════════════════════════════════════════════════════════ */
-SirUI.grupo = function ({ nome, qtdCFs, cardsHTML, botaoGraficoHTML = '', graficosHTML = '', semFonte = false }) {
+SirUI.grupo = function ({ nome, qtdCFs, cardsHTML, botaoGraficoHTML = '', graficosHTML = '', semFonte = false, tilesAttrs = '' }) {
   const n = escapeHtml(nome);
   return `<section class="v2-region" data-region="${n}" data-key="reg:${n}">
       <div class="v2-region-head">
@@ -5440,7 +5441,7 @@ SirUI.grupo = function ({ nome, qtdCFs, cardsHTML, botaoGraficoHTML = '', grafic
         ${botaoGraficoHTML}
       </div>
       <div class="v2-region-body">
-        <div class="v2-tiles">${cardsHTML}</div>
+        <div class="v2-tiles"${tilesAttrs}>${cardsHTML}</div>
         ${graficosHTML}
       </div>
     </section>`;
@@ -5707,6 +5708,36 @@ function _v2ReactDesenhar() {
   const abertos = _v2OpenSet();
   SirReact.montarTotais(el, _v2React.ultimo.map(c => Object.assign({}, c, { aberto: abertos.has(c.chave) })), _v2ReactAcoes);
 }
+/* v281: parte 5 — cards de CF de cada grupo em React (mesmo HTML de componentes/card-cf.js + celula.js) */
+function _v2TileDados(cf, ralV, recV, mine) {
+  const temHfc = typeof hfcCount === 'function' && typeof HKEY !== 'undefined';
+  return {
+    cf, nome: CF_NAMES[cf] || '', minha: !!mine,
+    ral: { valor: ralV, delta: _delta('ral', cf, ralV), sev: SirUI.sevCF(ralV), titulo: _cfTitle('ral', cf) },
+    rec: { valor: recV, delta: _delta('rec', cf, recV), sev: SirUI.sevCF(recV), titulo: _cfTitle('rec', cf) },
+    qual: { valor: qualCount(cf), chave: QKEY + cf, titulo: listTitle('qual', cf) },
+    hfc: temHfc ? { valor: hfcCount(cf), chave: HKEY + cf, titulo: listTitle('hfc', cf) } : null,
+    mini: typeof SirUI.miniTile === 'function' ? SirUI.miniTile(cf) : '',
+  };
+}
+const _v2ReactTilesEls = new Map();   /* grupo → elemento .v2-tiles onde o React está montado */
+function _v2ReactDesenharTiles() {
+  if (!_v2React.tiles || !window.SirReact || !SirReact.montarTiles) return;
+  const vistos = new Set();
+  document.querySelectorAll('#main-grid [data-sir-react="tiles"]').forEach(el => {
+    const rn = el.dataset.reg, lista = _v2React.tiles[rn];
+    if (!lista) return;
+    vistos.add(rn);
+    const antes = _v2ReactTilesEls.get(rn);
+    if (antes && antes !== el) SirReact.desmontar(antes);   /* grupo redesenhado do zero */
+    _v2ReactTilesEls.set(rn, el);
+    /* o mini-gráfico é recalculado aqui (a Lixeira pode ter chegado depois do último desenho) */
+    SirReact.montarTiles(el, lista.map(c => Object.assign({}, c, { mini: typeof SirUI.miniTile === 'function' ? SirUI.miniTile(c.cf) : '' })), _v2ReactAcoes);
+  });
+  for (const [rn, el] of _v2ReactTilesEls) if (!vistos.has(rn)) { SirReact.desmontar(el); _v2ReactTilesEls.delete(rn); }
+}
+window._v2ReactDesenharTiles = _v2ReactDesenharTiles;
+
 function _v2ReactPronto() {
   if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return false;
   if (window.SirReact && SirReact.montarTotais) return true;
@@ -5762,13 +5793,17 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
 
   /* ── Regiões ── */
   let regions = '';
+  const tilesReact = {};
   for (const [rn, cfs] of Object.entries(REGIONS)) {
     let cfKeys = Object.keys(cfs);
     if (scope === 'mine') cfKeys = cfKeys.filter(cf => areas.includes(cf));
     if (!cfKeys.length) continue;
-    const tiles = cfKeys.map(cf =>
+    /* v281: na BACKUP com o React pronto, os cards de CF vão como dados (React desenha dentro de .v2-tiles) */
+    const tiles = usarReact ? '' : cfKeys.map(cf =>
       _v2Tile(cf, ralR[rn].items[cf] || 0, recR[rn].items[cf] || 0, hasMine && scope === 'all' && areas.includes(cf))
     ).join('');
+    if (usarReact) tilesReact[rn] = cfKeys.map(cf =>
+      _v2TileDados(cf, ralR[rn].items[cf] || 0, recR[rn].items[cf] || 0, hasMine && scope === 'all' && areas.includes(cf)));
     /* Cada grupo traz o seu gráfico (RAL e REC das áreas do grupo) e o botão de encolher */
     const hasCharts = typeof _v2RegionChartsShell === 'function';
     /* v267: região sem fonte de dados (ex.: ES sem acesso no SIR) e toda zerada → aviso discreto */
@@ -5776,6 +5811,7 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
       && !(ralR[rn] && ralR[rn].total) && !(recR[rn] && recR[rn].total);
     regions += SirUI.grupo({
       nome: rn, qtdCFs: cfKeys.length, cardsHTML: tiles, semFonte,
+      tilesAttrs: usarReact ? ` data-morph-keep data-sir-react="tiles" data-reg="${escapeHtml(rn)}"` : '',
       botaoGraficoHTML: hasCharts ? _v2RegionToggleBtn(rn) : '',
       graficosHTML: hasCharts ? _v2RegionChartsShell(rn) : '',
     });
@@ -5796,7 +5832,7 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
   if (oldK && oldR && typeof sirMorphEl === 'function') { sirMorphEl(oldK, kHtml); sirMorphEl(oldR, rHtml); }
   else grid.innerHTML = kHtml + rHtml;
 
-  if (usarReact) { _v2React.ultimo = kpiLista; _v2ReactDesenhar(); }
+  if (usarReact) { _v2React.ultimo = kpiLista; _v2ReactDesenhar(); _v2React.tiles = tilesReact; _v2ReactDesenharTiles(); }
 
   document.querySelectorAll('#main-grid .animate-num, #nf-hero-kpis .animate-num').forEach(el => {
     const v = parseInt(el.getAttribute('data-val'), 10);
@@ -5921,7 +5957,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v280';
+const SIR_APP_VERSION = 'v281';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -6933,6 +6969,13 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     setTimeout(() => document.documentElement.classList.remove('mini-intro'), 1600);
   }
 
+  /* v281: o card de CF em React (BACKUP) pede o HTML do gráfico por aqui ('' quando a chave está desligada) */
+  SirUI.miniTile = function (cf) {
+    if (!ligado()) return '';
+    marcaIntro();
+    return SirUI.miniGrafico(cf);
+  };
+
   /* Card de CF: o gráfico entra entre o título e as células */
   const _card = SirUI.cardCF;
   SirUI.cardCF = function (p) {
@@ -6958,7 +7001,9 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
   window.addEventListener('sir:trash-ready', () => {
     if (!ligado()) return;
     escala.k = '';
+    if (typeof window._v2ReactDesenharTiles === 'function') window._v2ReactDesenharTiles();   /* v281: cards em React */
     document.querySelectorAll('#main-grid .v2-tile[data-cf]').forEach(tile => {
+      if (tile.closest('[data-sir-react]')) return;   /* v281: esses o React redesenha (não trocar nós dele) */
       const cf = tile.dataset.cf;
       const box = tile.querySelector(':scope > .mini-box');
       if (!cf || !box) return;
@@ -15289,13 +15334,74 @@ function _tkUpdateFoot() {
   }, 60);
 }
 
+/* ── v281: parte 6 da migração React — na BACKUP, os botões e o rodapé acima vêm do React
+   (react/src/TicketsBarra.jsx, mesmos ids e classes). Sem o React pronto, ficam os de cima. ── */
+function _tkReact() {
+  return typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarBarraTickets;
+}
+const _tkR = { barra: null, rodape: null, n: null };
+function _tkReactBarra() {
+  const fb = document.getElementById('modal-filter-bar');
+  if (!fb) return;
+  if (!_tkR.barra || !_tkR.barra.isConnected) {
+    /* tira os botões antigos (criados antes do React chegar) */
+    ['btn-tk-opts', 'btn-tk-view'].forEach(id => document.getElementById(id)?.remove());
+    _tkR.barra = document.createElement('span');
+    _tkR.barra.className = 'tk-react-barra';
+    _tkR.barra.style.display = 'contents';   /* os botões continuam como filhos diretos da barra no layout */
+    fb.appendChild(_tkR.barra);
+  }
+  let aberto = false;
+  try { aberto = localStorage.getItem(LS_TK_OPTS) === '1'; } catch (e) { window._sirIgnora?.(e, 'tickets-ui:react'); }
+  const c = _tkContent();
+  if (c) c.classList.toggle('tk-opts-open', aberto);
+  SirReact.montarBarraTickets(_tkR.barra, {
+    vista: typeof getTicketView === 'function' ? getTicketView() : 'cards',
+    opcoesAbertas: aberto,
+    aoTrocarVista: () => {
+      const other = document.querySelector('#list-bar .list-view [data-view]:not(.on)');
+      if (other) other.click();
+      _tkReactBarra();
+    },
+    aoOpcoes: open => {
+      try { localStorage.setItem(LS_TK_OPTS, open ? '1' : '0'); } catch (e) { window._sirIgnora?.(e, 'tickets-ui:react'); }
+      if (open) { const b = document.getElementById('modal-body-scroll'); if (b) b.scrollTop = 0; }
+      _tkReactBarra();
+    },
+  });
+}
+function _tkReactRodape() {
+  const body = document.getElementById('modal-body-scroll');
+  if (!body) return;
+  if (!_tkR.rodape || !_tkR.rodape.isConnected) {
+    document.getElementById('tk-foot')?.remove();
+    _tkR.rodape = document.createElement('span');
+    _tkR.rodape.className = 'tk-react-rodape';
+    _tkR.rodape.style.display = 'contents';
+    body.parentNode.insertBefore(_tkR.rodape, body.nextSibling);
+  }
+  SirReact.montarRodapeTickets(_tkR.rodape, { n: _tkR.n, aoTopo: () => body.scrollTo({ top: 0, behavior: 'smooth' }) });
+}
+/* No modo React a contagem do rodapé passa por aqui.
+   ATENÇÃO: esta troca precisa vir ANTES do DOMContentLoaded abaixo (o MutationObserver guarda a função daquele momento). */
+const _tkUpdateFootAntigo = _tkUpdateFoot;
+_tkUpdateFoot = function () {
+  if (!_tkReact()) return _tkUpdateFootAntigo();
+  clearTimeout(_tkFootT);
+  _tkFootT = setTimeout(() => { _tkR.n = _tkCount(); _tkReactRodape(); }, 60);
+};
+
 document.addEventListener('DOMContentLoaded', () => {
   _tkEnsureOptsBtn();
   _tkEnsureViewBtn();
   _tkLabelIconBtns();
   _tkEnsureFoot();
   /* Disparado por lista-abas.js sempre que a tela de tickets abre ou troca de aba */
-  document.addEventListener('sir-list-bar', () => { _tkEnsureOptsBtn(); _tkEnsureViewBtn(); _tkLabelIconBtns(); _tkSplitTitle(); _tkUpdateFoot(); });
+  document.addEventListener('sir-list-bar', () => {
+    if (_tkReact()) { _tkReactBarra(); _tkReactRodape(); }   /* v281: BACKUP com React */
+    else { _tkEnsureOptsBtn(); _tkEnsureViewBtn(); }
+    _tkLabelIconBtns(); _tkSplitTitle(); _tkUpdateFoot();
+  });
   const tbody = document.getElementById('modal-tbody');
   if (tbody && 'MutationObserver' in window) {
     new MutationObserver(_tkUpdateFoot).observe(tbody, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden'] });

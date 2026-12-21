@@ -259,6 +259,36 @@ function _v2ReactDesenhar() {
   const abertos = _v2OpenSet();
   SirReact.montarTotais(el, _v2React.ultimo.map(c => Object.assign({}, c, { aberto: abertos.has(c.chave) })), _v2ReactAcoes);
 }
+/* v281: parte 5 — cards de CF de cada grupo em React (mesmo HTML de componentes/card-cf.js + celula.js) */
+function _v2TileDados(cf, ralV, recV, mine) {
+  const temHfc = typeof hfcCount === 'function' && typeof HKEY !== 'undefined';
+  return {
+    cf, nome: CF_NAMES[cf] || '', minha: !!mine,
+    ral: { valor: ralV, delta: _delta('ral', cf, ralV), sev: SirUI.sevCF(ralV), titulo: _cfTitle('ral', cf) },
+    rec: { valor: recV, delta: _delta('rec', cf, recV), sev: SirUI.sevCF(recV), titulo: _cfTitle('rec', cf) },
+    qual: { valor: qualCount(cf), chave: QKEY + cf, titulo: listTitle('qual', cf) },
+    hfc: temHfc ? { valor: hfcCount(cf), chave: HKEY + cf, titulo: listTitle('hfc', cf) } : null,
+    mini: typeof SirUI.miniTile === 'function' ? SirUI.miniTile(cf) : '',
+  };
+}
+const _v2ReactTilesEls = new Map();   /* grupo → elemento .v2-tiles onde o React está montado */
+function _v2ReactDesenharTiles() {
+  if (!_v2React.tiles || !window.SirReact || !SirReact.montarTiles) return;
+  const vistos = new Set();
+  document.querySelectorAll('#main-grid [data-sir-react="tiles"]').forEach(el => {
+    const rn = el.dataset.reg, lista = _v2React.tiles[rn];
+    if (!lista) return;
+    vistos.add(rn);
+    const antes = _v2ReactTilesEls.get(rn);
+    if (antes && antes !== el) SirReact.desmontar(antes);   /* grupo redesenhado do zero */
+    _v2ReactTilesEls.set(rn, el);
+    /* o mini-gráfico é recalculado aqui (a Lixeira pode ter chegado depois do último desenho) */
+    SirReact.montarTiles(el, lista.map(c => Object.assign({}, c, { mini: typeof SirUI.miniTile === 'function' ? SirUI.miniTile(c.cf) : '' })), _v2ReactAcoes);
+  });
+  for (const [rn, el] of _v2ReactTilesEls) if (!vistos.has(rn)) { SirReact.desmontar(el); _v2ReactTilesEls.delete(rn); }
+}
+window._v2ReactDesenharTiles = _v2ReactDesenharTiles;
+
 function _v2ReactPronto() {
   if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return false;
   if (window.SirReact && SirReact.montarTotais) return true;
@@ -314,13 +344,17 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
 
   /* ── Regiões ── */
   let regions = '';
+  const tilesReact = {};
   for (const [rn, cfs] of Object.entries(REGIONS)) {
     let cfKeys = Object.keys(cfs);
     if (scope === 'mine') cfKeys = cfKeys.filter(cf => areas.includes(cf));
     if (!cfKeys.length) continue;
-    const tiles = cfKeys.map(cf =>
+    /* v281: na BACKUP com o React pronto, os cards de CF vão como dados (React desenha dentro de .v2-tiles) */
+    const tiles = usarReact ? '' : cfKeys.map(cf =>
       _v2Tile(cf, ralR[rn].items[cf] || 0, recR[rn].items[cf] || 0, hasMine && scope === 'all' && areas.includes(cf))
     ).join('');
+    if (usarReact) tilesReact[rn] = cfKeys.map(cf =>
+      _v2TileDados(cf, ralR[rn].items[cf] || 0, recR[rn].items[cf] || 0, hasMine && scope === 'all' && areas.includes(cf)));
     /* Cada grupo traz o seu gráfico (RAL e REC das áreas do grupo) e o botão de encolher */
     const hasCharts = typeof _v2RegionChartsShell === 'function';
     /* v267: região sem fonte de dados (ex.: ES sem acesso no SIR) e toda zerada → aviso discreto */
@@ -328,6 +362,7 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
       && !(ralR[rn] && ralR[rn].total) && !(recR[rn] && recR[rn].total);
     regions += SirUI.grupo({
       nome: rn, qtdCFs: cfKeys.length, cardsHTML: tiles, semFonte,
+      tilesAttrs: usarReact ? ` data-morph-keep data-sir-react="tiles" data-reg="${escapeHtml(rn)}"` : '',
       botaoGraficoHTML: hasCharts ? _v2RegionToggleBtn(rn) : '',
       graficosHTML: hasCharts ? _v2RegionChartsShell(rn) : '',
     });
@@ -348,7 +383,7 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
   if (oldK && oldR && typeof sirMorphEl === 'function') { sirMorphEl(oldK, kHtml); sirMorphEl(oldR, rHtml); }
   else grid.innerHTML = kHtml + rHtml;
 
-  if (usarReact) { _v2React.ultimo = kpiLista; _v2ReactDesenhar(); }
+  if (usarReact) { _v2React.ultimo = kpiLista; _v2ReactDesenhar(); _v2React.tiles = tilesReact; _v2ReactDesenharTiles(); }
 
   document.querySelectorAll('#main-grid .animate-num, #nf-hero-kpis .animate-num').forEach(el => {
     const v = parseInt(el.getAttribute('data-val'), 10);
@@ -473,7 +508,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v280';
+const SIR_APP_VERSION = 'v281';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 

@@ -131,6 +131,13 @@
     setTimeout(() => document.documentElement.classList.remove('mini-intro'), 1600);
   }
 
+  /* v281: o card de CF em React (BACKUP) pede o HTML do gráfico por aqui ('' quando a chave está desligada) */
+  SirUI.miniTile = function (cf) {
+    if (!ligado()) return '';
+    marcaIntro();
+    return SirUI.miniGrafico(cf);
+  };
+
   /* Card de CF: o gráfico entra entre o título e as células */
   const _card = SirUI.cardCF;
   SirUI.cardCF = function (p) {
@@ -156,7 +163,9 @@
   window.addEventListener('sir:trash-ready', () => {
     if (!ligado()) return;
     escala.k = '';
+    if (typeof window._v2ReactDesenharTiles === 'function') window._v2ReactDesenharTiles();   /* v281: cards em React */
     document.querySelectorAll('#main-grid .v2-tile[data-cf]').forEach(tile => {
+      if (tile.closest('[data-sir-react]')) return;   /* v281: esses o React redesenha (não trocar nós dele) */
       const cf = tile.dataset.cf;
       const box = tile.querySelector(':scope > .mini-box');
       if (!cf || !box) return;

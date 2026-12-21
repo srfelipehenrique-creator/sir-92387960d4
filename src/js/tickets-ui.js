@@ -124,13 +124,74 @@ function _tkUpdateFoot() {
   }, 60);
 }
 
+/* ── v281: parte 6 da migração React — na BACKUP, os botões e o rodapé acima vêm do React
+   (react/src/TicketsBarra.jsx, mesmos ids e classes). Sem o React pronto, ficam os de cima. ── */
+function _tkReact() {
+  return typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarBarraTickets;
+}
+const _tkR = { barra: null, rodape: null, n: null };
+function _tkReactBarra() {
+  const fb = document.getElementById('modal-filter-bar');
+  if (!fb) return;
+  if (!_tkR.barra || !_tkR.barra.isConnected) {
+    /* tira os botões antigos (criados antes do React chegar) */
+    ['btn-tk-opts', 'btn-tk-view'].forEach(id => document.getElementById(id)?.remove());
+    _tkR.barra = document.createElement('span');
+    _tkR.barra.className = 'tk-react-barra';
+    _tkR.barra.style.display = 'contents';   /* os botões continuam como filhos diretos da barra no layout */
+    fb.appendChild(_tkR.barra);
+  }
+  let aberto = false;
+  try { aberto = localStorage.getItem(LS_TK_OPTS) === '1'; } catch (e) { window._sirIgnora?.(e, 'tickets-ui:react'); }
+  const c = _tkContent();
+  if (c) c.classList.toggle('tk-opts-open', aberto);
+  SirReact.montarBarraTickets(_tkR.barra, {
+    vista: typeof getTicketView === 'function' ? getTicketView() : 'cards',
+    opcoesAbertas: aberto,
+    aoTrocarVista: () => {
+      const other = document.querySelector('#list-bar .list-view [data-view]:not(.on)');
+      if (other) other.click();
+      _tkReactBarra();
+    },
+    aoOpcoes: open => {
+      try { localStorage.setItem(LS_TK_OPTS, open ? '1' : '0'); } catch (e) { window._sirIgnora?.(e, 'tickets-ui:react'); }
+      if (open) { const b = document.getElementById('modal-body-scroll'); if (b) b.scrollTop = 0; }
+      _tkReactBarra();
+    },
+  });
+}
+function _tkReactRodape() {
+  const body = document.getElementById('modal-body-scroll');
+  if (!body) return;
+  if (!_tkR.rodape || !_tkR.rodape.isConnected) {
+    document.getElementById('tk-foot')?.remove();
+    _tkR.rodape = document.createElement('span');
+    _tkR.rodape.className = 'tk-react-rodape';
+    _tkR.rodape.style.display = 'contents';
+    body.parentNode.insertBefore(_tkR.rodape, body.nextSibling);
+  }
+  SirReact.montarRodapeTickets(_tkR.rodape, { n: _tkR.n, aoTopo: () => body.scrollTo({ top: 0, behavior: 'smooth' }) });
+}
+/* No modo React a contagem do rodapé passa por aqui.
+   ATENÇÃO: esta troca precisa vir ANTES do DOMContentLoaded abaixo (o MutationObserver guarda a função daquele momento). */
+const _tkUpdateFootAntigo = _tkUpdateFoot;
+_tkUpdateFoot = function () {
+  if (!_tkReact()) return _tkUpdateFootAntigo();
+  clearTimeout(_tkFootT);
+  _tkFootT = setTimeout(() => { _tkR.n = _tkCount(); _tkReactRodape(); }, 60);
+};
+
 document.addEventListener('DOMContentLoaded', () => {
   _tkEnsureOptsBtn();
   _tkEnsureViewBtn();
   _tkLabelIconBtns();
   _tkEnsureFoot();
   /* Disparado por lista-abas.js sempre que a tela de tickets abre ou troca de aba */
-  document.addEventListener('sir-list-bar', () => { _tkEnsureOptsBtn(); _tkEnsureViewBtn(); _tkLabelIconBtns(); _tkSplitTitle(); _tkUpdateFoot(); });
+  document.addEventListener('sir-list-bar', () => {
+    if (_tkReact()) { _tkReactBarra(); _tkReactRodape(); }   /* v281: BACKUP com React */
+    else { _tkEnsureOptsBtn(); _tkEnsureViewBtn(); }
+    _tkLabelIconBtns(); _tkSplitTitle(); _tkUpdateFoot();
+  });
   const tbody = document.getElementById('modal-tbody');
   if (tbody && 'MutationObserver' in window) {
     new MutationObserver(_tkUpdateFoot).observe(tbody, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden'] });

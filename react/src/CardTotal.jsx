@@ -6,14 +6,7 @@
 //    (que procura esses atributos) não mexe em nós que o React controla;
 //  - o número usa key={valor}: outros scripts (contagem animada, HFC) trocam o texto direto no DOM,
 //    então a cada valor novo o React cria um <span> novo em vez de reaproveitar um texto já trocado.
-
-function Numero({ valor }) {
-  return (
-    <span key={valor} className="animate-num" data-val={valor}>
-      {valor}
-    </span>
-  );
-}
+import { Numero, IconeCopiar } from './comum.jsx';
 
 function BotaoValor({ tipo, classe, d, rotulo, aoAbrir, extra = {} }) {
   return (
@@ -29,13 +22,6 @@ function BotaoValor({ tipo, classe, d, rotulo, aoAbrir, extra = {} }) {
     </button>
   );
 }
-
-const IconeCopiar = () => (
-  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="9" y="9" width="13" height="13" rx="2" />
-    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-  </svg>
-);
 
 export default function CardTotal({ c, acoes }) {
   const { rotulo, chave, destaque, expansivel, ral, rec, qual, hfc } = c;
