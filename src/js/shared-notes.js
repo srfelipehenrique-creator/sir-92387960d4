@@ -164,7 +164,14 @@ function formatNoteHTML(rawText) {
 }
 
 /* ── Desenho da célula de notas ── */
+/* v289 (7c-4): com as linhas do React, o desenho passa pelo React (window.SirDecor.notas) */
 function renderNotesCell(row) {
+  if (!row) return;
+  if (typeof _tbLinhaDoReact === 'function' && _tbLinhaDoReact(row)) { _tbDecorar('notas', [row]); return; }
+  _renderNotesCell(row);
+}
+(window.SirDecor = window.SirDecor || {}).notas = tr => _renderNotesCell(tr);
+function _renderNotesCell(row) {
   if (!row) return;
   const cell = row.querySelector('td.obs-cell');
   if (!cell || cell.querySelector('.obs-input')) return;   /* não mexe enquanto alguém digita */

@@ -1655,6 +1655,23 @@ function _tbVis(parte) { Object.assign(_tbR.vis, parte); _tbDesenhar(); }
 function _tbProtegido(tbody) { return !!tbody && _tbR.montado === tbody && _tbR.entradas.length > 0; }
 window._tbReact = _tbReact; window._tbDoReact = _tbDoReact; window._tbDesenhar = _tbDesenhar; window._tbR = _tbR;
 window._tbVis = _tbVis; window._tbProtegido = _tbProtegido;
+/* v289 (7c-4): um módulo pede para redesenhar uma decoração (notas, etiqueta, lixeira) em algumas linhas;
+   o React aplica pelo efeito da linha, chamando window.SirDecor[nome](tr) */
+window.SirDecor = window.SirDecor || {};
+function _tbDecorar(nome, rows) {
+  const dec = new Map(_tbR.vis.decor || []);
+  for (const r of rows) {
+    const uid = r && r.dataset && r.dataset.uid; if (!uid) continue;
+    const cur = dec.get(uid) || {};
+    dec.set(uid, Object.assign({}, cur, { [nome]: (cur[nome] || 0) + 1 }));
+  }
+  _tbVis({ decor: dec });
+}
+/* a linha é do React (e a decoração deve passar por ele)? */
+function _tbLinhaDoReact(row) {
+  return !!row && !!row.dataset.uid && _tbR.linhas.has(row.dataset.uid) && row.closest('#modal-tbody') && _tbDoReact(row.closest('#modal-tbody'));
+}
+window._tbDecorar = _tbDecorar; window._tbLinhaDoReact = _tbLinhaDoReact;
 
 /* v283 (parte 7b): na BACKUP a ordem vem do modelo de dados (js/lista-modelo.js) e aqui só se arruma o DOM */
 function _applyPinnedSortModelo(tbody, allRows, tickets) {
@@ -2416,12 +2433,20 @@ function normalizadosNoFim(lista, eNorm) {
 }
 
 /* Desenha a classificação de uma linha/cartão */
+/* v289 (7c-4): com as linhas do React, o desenho passa pelo React (window.SirDecor.etiqueta) */
 function renderTicketTag(row) {
+  if (!row) return;
+  if (typeof _tbLinhaDoReact === 'function' && _tbLinhaDoReact(row)) { _tbDecorar('etiqueta', [row]); return; }
+  _renderTicketTag(row);
+}
+(window.SirDecor = window.SirDecor || {}).etiqueta = tr => _renderTicketTag(tr);
+function _renderTicketTag(row) {
   if (!row) return;
   const tag = getTicketTag(row.dataset.eventColor);
   const dot = row.querySelector('.color-cycle-dot');
   if (dot) {
-    dot.className = 'color-cycle-dot' + (tag ? ' ev-tag' : ' ev-none');
+    const aperta = dot.classList.contains('pressable');   /* v289: não perde a marca do efeito de toque */
+    dot.className = 'color-cycle-dot' + (tag ? ' ev-tag' : ' ev-none') + (aperta ? ' pressable' : '');
     dot.style.background  = tag ? tag.bg : '';
     dot.style.borderColor = tag ? tag.bg : '';
     dot.title = tag ? `${tag.label} — clique para alterar` : 'Clique para classificar';
@@ -2463,12 +2488,15 @@ function renderTicketTag(row) {
   }
 }
 function renderAllTicketTags() {
+  const reactRows = [];   /* v289: linhas do React vão num desenho só */
   document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(row => {
     /* Cores antigas (pessoais) que não são classificações → sem marcação */
     if (row.dataset.eventColor && row.dataset.eventColor !== 'none' && !getTicketTag(row.dataset.eventColor))
       row.dataset.eventColor = 'none';
-    renderTicketTag(row);
+    if (typeof _tbLinhaDoReact === 'function' && _tbLinhaDoReact(row)) reactRows.push(row);
+    else renderTicketTag(row);
   });
+  if (reactRows.length) _tbDecorar('etiqueta', reactRows);
 }
 
 /* ── Lista de classificações ── */
@@ -3447,7 +3475,14 @@ function formatNoteHTML(rawText) {
 }
 
 /* ── Desenho da célula de notas ── */
+/* v289 (7c-4): com as linhas do React, o desenho passa pelo React (window.SirDecor.notas) */
 function renderNotesCell(row) {
+  if (!row) return;
+  if (typeof _tbLinhaDoReact === 'function' && _tbLinhaDoReact(row)) { _tbDecorar('notas', [row]); return; }
+  _renderNotesCell(row);
+}
+(window.SirDecor = window.SirDecor || {}).notas = tr => _renderNotesCell(tr);
+function _renderNotesCell(row) {
   if (!row) return;
   const cell = row.querySelector('td.obs-cell');
   if (!cell || cell.querySelector('.obs-input')) return;   /* não mexe enquanto alguém digita */
@@ -6294,7 +6329,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v288';
+const SIR_APP_VERSION = 'v289';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -17414,16 +17449,21 @@ function trashDecorate() {
   if (!trashModeActive()) return;
   const tb = document.getElementById('modal-tbody');
   if (!tb) return;
-  tb.querySelectorAll('tr.ticket-row').forEach(row => {
-    const e = trashEntry(row.dataset.identity), cell = row.querySelector('td.sla-col');
-    if (!e || !cell) return;
-    let m = cell.querySelector('.trash-meta');
-    if (!m) { m = document.createElement('div'); m.className = 'trash-meta'; const b = cell.querySelector('.sla-badge'); if (b) b.insertAdjacentElement('afterend', m); else cell.prepend(m); }
-    m.innerHTML = `${_trashWhen(e.at)}<br>apaga em ${_trashLeft(e.at)}`;
-    m.title = 'Quando saiu da tela e em quanto tempo será apagado da lixeira';
-  });
+  /* v289 (7c-4): com as linhas do React, o desenho passa pelo React (window.SirDecor.lixeira) */
+  const reactRows = [...tb.querySelectorAll('tr.ticket-row')].filter(r => typeof _tbLinhaDoReact === 'function' && _tbLinhaDoReact(r));
+  if (reactRows.length) _tbDecorar('lixeira', reactRows);
+  tb.querySelectorAll('tr.ticket-row').forEach(row => { if (!reactRows.includes(row)) _trashDecorarLinha(row); });
   const empty = tb.querySelector('.empty-state');
   if (empty) empty.textContent = 'Nenhum ticket deste tipo saiu da tela nos últimos 2 anos.';
+}
+(window.SirDecor = window.SirDecor || {}).lixeira = tr => { if (trashModeActive()) _trashDecorarLinha(tr); };
+function _trashDecorarLinha(row) {
+  const e = trashEntry(row.dataset.identity), cell = row.querySelector('td.sla-col');
+  if (!e || !cell) return;
+  let m = cell.querySelector('.trash-meta');
+  if (!m) { m = document.createElement('div'); m.className = 'trash-meta'; const b = cell.querySelector('.sla-badge'); if (b) b.insertAdjacentElement('afterend', m); else cell.prepend(m); }
+  m.innerHTML = `${_trashWhen(e.at)}<br>apaga em ${_trashLeft(e.at)}`;
+  m.title = 'Quando saiu da tela e em quanto tempo será apagado da lixeira';
 }
 
 document.addEventListener('DOMContentLoaded', () => {

@@ -71,8 +71,13 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
            [x] 7c-3 (v288, só na BACKUP): SLA da célula (relógio de 30 s, updateSlaCells) e brilho de SLA da linha
                (vide-stack brilhoLinhas) como estado do React (vis.slaHtml / vis.slaBrilho), aplicados só quando mudam.
                Conferido: 400 listas com SLA ok/perto/perdido, sem abertura, prazo próprio (HFC) e VIDE — 0 diferenças.
-           [ ] 7c-4 notas da equipe (shared-notes renderNotesCell), etiqueta (renderTicketTag), lixeira (trashDecorate)
-               e botões do mapa como componentes.
+           [x] 7c-4 (v289, só na BACKUP): decorações das células passam pelo React — notas da equipe (renderNotesCell),
+               classificação (renderTicketTag / renderAllTicketTags) e lixeira (trashDecorate) só sobem a revisão da linha
+               (`_tbDecorar`, vis.decor); o efeito da linha no Tbody chama `window.SirDecor[nome](tr)` (o desenho de sempre).
+               Ao reescrever a célula do SLA, a pílula da classificação e a data da lixeira são repostas (antes sumiam a
+               cada 30 s até o próximo redesenho — correção). Botões do mapa ficam dentro da célula de notas.
+               Conferido: 300 listas com notas/classificação/SLA iguais à principal (fora a classe 'pressable', que
+               depende do quadro de animação nas duas).
            [ ] 7c-5 edição de nota (startAddObs/confirmObs) e seleção de evento (Associar) dentro do React.
 - [ ] 8. Gráficos (`charts-v2.js`, `mini-grafico.js`, `timeline.js`).
 - [ ] 9. Mapa de calor (`mapa-calor.js`, `mapa-calor-dash.js`).

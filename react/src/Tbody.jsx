@@ -3,6 +3,7 @@
 // 7c-1 (v286): o React cria, ordena e remove as linhas, os separadores ("Anteriores", "Aguardando",
 //   "Normalizados"), os cabeçalhos/rodapés de EVENTO/VIDE e a linha "Demais tickets". A ordem vem do modelo
 //   (js/lista-modelo.js). Cada linha de ticket nasce uma vez, com o mesmo HTML de células de antes.
+// 7c-4 (v289): decorações das células (notas, classificação, lixeira) aplicadas pelo React quando a revisão sobe.
 // 7c-3 (v288): SLA (relógio de 30 s) e brilho de SLA da linha também como estado (slaHtml, slaBrilho).
 // 7c-2 (v287): o que APARECE também é estado do React (prop `vis`): busca por texto, "Filtrar status",
 //   aviso de lista vazia, cabeçalhos de evento (escondidos + contagem de visíveis) e as pilhas VIDE.
@@ -21,9 +22,21 @@ function aplicarSla(tr, slaHtml, slaBrilho) {
   if (!tr) return;
   if (slaHtml != null) {
     const cel = tr.querySelector('td.sla-col');
-    if (cel && cel.dataset.sirSla !== slaHtml) { cel.innerHTML = slaHtml; cel.dataset.sirSla = slaHtml; }
+    if (cel && cel.dataset.sirSla !== slaHtml) {
+      cel.innerHTML = slaHtml; cel.dataset.sirSla = slaHtml;
+      /* 7c-4: a célula do SLA também leva a pílula da classificação e a data da lixeira — repõe */
+      decorar(tr, ['etiqueta', 'lixeira']);
+    }
   }
   if (slaBrilho != null) BRILHOS.forEach(c => tr.classList.toggle(c, c === slaBrilho));
+}
+
+/* 7c-4 (v289): decorações das células (notas da equipe, classificação, lixeira) — o desenho de cada uma está
+   em window.SirDecor[nome](tr) (o código de sempre, em shared-notes.js, ticket-tags.js, lixeira.js); o QUANDO
+   desenhar é do React: cada módulo só sobe a revisão (decor[nome]) da linha e o efeito aplica */
+function decorar(tr, nomes) {
+  const D = window.SirDecor || {};
+  for (const n of nomes) { if (typeof D[n] === 'function') { try { D[n](tr); } catch (e) { window._sirIgnora?.(e, 'Tbody:' + n); } } }
 }
 
 function aplicar(tr, { tagOculta, textoOculto, videOculto, pilha }) {
@@ -45,8 +58,15 @@ function aplicar(tr, { tagOculta, textoOculto, videOculto, pilha }) {
   host.appendChild(div);
 }
 
-const LinhaTicket = memo(function LinhaTicket({ d, tagOculta, textoOculto, videOculto, pilha, pilhaRev, slaHtml, slaBrilho }) {
+const LinhaTicket = memo(function LinhaTicket({ d, tagOculta, textoOculto, videOculto, pilha, pilhaRev, slaHtml, slaBrilho, decor }) {
   const ref = useRef(null);
+  const feitos = useRef({});
+  useLayoutEffect(() => {
+    if (!decor) return;
+    const mudou = Object.keys(decor).filter(n => feitos.current[n] !== decor[n]);
+    mudou.forEach(n => { feitos.current[n] = decor[n]; });
+    decorar(ref.current, mudou);
+  }, [decor]);
   useLayoutEffect(() => { aplicarSla(ref.current, slaHtml, slaBrilho); }, [slaHtml, slaBrilho]);
   /* pilhaRev: a cada remontagem de pilhas a linha do principal confere de novo se o bloco ainda está lá */
   useLayoutEffect(() => { aplicar(ref.current, { tagOculta, textoOculto, videOculto, pilha }); },
@@ -69,7 +89,7 @@ const LinhaTicket = memo(function LinhaTicket({ d, tagOculta, textoOculto, videO
   );
 }, (a, b) => a.d === b.d && a.tagOculta === b.tagOculta && a.textoOculto === b.textoOculto
   && a.videOculto === b.videOculto && a.pilha === b.pilha && a.pilhaRev === b.pilhaRev
-  && a.slaHtml === b.slaHtml && a.slaBrilho === b.slaBrilho);
+  && a.slaHtml === b.slaHtml && a.slaBrilho === b.slaBrilho && a.decor === b.decor);
 
 /* Linhas de apoio (separador, cabeçalho/rodapé de evento, "Demais", avisos): HTML fixo + marcações por efeito */
 const LinhaHTML = memo(function LinhaHTML({ classe, ev, cor, html, oculta, modoOculta, contagem, videOculto }) {
@@ -100,7 +120,7 @@ export default function Tbody({ entradas, linhas, geracao, vis = {} }) {
   const tagOc = vis.tagOculto || VAZIO, txtOc = vis.textoOculto || VAZIO;
   const videOc = vis.videOcultas || VAZIO, pilhas = vis.pilhas || SEM_PILHAS;
   const headOc = vis.headOculto || VAZIO, headVide = vis.headVide || VAZIO, contagens = vis.contagens || SEM_PILHAS;
-  const slaHtml = vis.slaHtml || SEM_PILHAS, slaBrilho = vis.slaBrilho || SEM_PILHAS;
+  const slaHtml = vis.slaHtml || SEM_PILHAS, slaBrilho = vis.slaBrilho || SEM_PILHAS, decor = vis.decor || SEM_PILHAS;
   const k = `${geracao}:`;
   const out = entradas.map((e) => {
     switch (e.tipo) {
@@ -109,7 +129,8 @@ export default function Tbody({ entradas, linhas, geracao, vis = {} }) {
         return d ? (
           <LinhaTicket key={k + 't:' + e.id} d={d} tagOculta={tagOc.has(e.id)} textoOculto={txtOc.has(e.id)}
             videOculto={videOc.has(e.id)} pilha={pilhas.get(e.id) || ''} pilhaRev={pilhas.has(e.id) ? vis.pilhaRev : 0}
-            slaHtml={slaHtml.has(e.id) ? slaHtml.get(e.id) : null} slaBrilho={slaBrilho.has(e.id) ? slaBrilho.get(e.id) : null} />
+            slaHtml={slaHtml.has(e.id) ? slaHtml.get(e.id) : null} slaBrilho={slaBrilho.has(e.id) ? slaBrilho.get(e.id) : null}
+            decor={decor.get(e.id) || null} />
         ) : null;
       }
       case 'sep':

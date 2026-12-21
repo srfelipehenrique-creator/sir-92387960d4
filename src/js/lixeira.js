@@ -322,16 +322,21 @@ function trashDecorate() {
   if (!trashModeActive()) return;
   const tb = document.getElementById('modal-tbody');
   if (!tb) return;
-  tb.querySelectorAll('tr.ticket-row').forEach(row => {
-    const e = trashEntry(row.dataset.identity), cell = row.querySelector('td.sla-col');
-    if (!e || !cell) return;
-    let m = cell.querySelector('.trash-meta');
-    if (!m) { m = document.createElement('div'); m.className = 'trash-meta'; const b = cell.querySelector('.sla-badge'); if (b) b.insertAdjacentElement('afterend', m); else cell.prepend(m); }
-    m.innerHTML = `${_trashWhen(e.at)}<br>apaga em ${_trashLeft(e.at)}`;
-    m.title = 'Quando saiu da tela e em quanto tempo será apagado da lixeira';
-  });
+  /* v289 (7c-4): com as linhas do React, o desenho passa pelo React (window.SirDecor.lixeira) */
+  const reactRows = [...tb.querySelectorAll('tr.ticket-row')].filter(r => typeof _tbLinhaDoReact === 'function' && _tbLinhaDoReact(r));
+  if (reactRows.length) _tbDecorar('lixeira', reactRows);
+  tb.querySelectorAll('tr.ticket-row').forEach(row => { if (!reactRows.includes(row)) _trashDecorarLinha(row); });
   const empty = tb.querySelector('.empty-state');
   if (empty) empty.textContent = 'Nenhum ticket deste tipo saiu da tela nos últimos 2 anos.';
+}
+(window.SirDecor = window.SirDecor || {}).lixeira = tr => { if (trashModeActive()) _trashDecorarLinha(tr); };
+function _trashDecorarLinha(row) {
+  const e = trashEntry(row.dataset.identity), cell = row.querySelector('td.sla-col');
+  if (!e || !cell) return;
+  let m = cell.querySelector('.trash-meta');
+  if (!m) { m = document.createElement('div'); m.className = 'trash-meta'; const b = cell.querySelector('.sla-badge'); if (b) b.insertAdjacentElement('afterend', m); else cell.prepend(m); }
+  m.innerHTML = `${_trashWhen(e.at)}<br>apaga em ${_trashLeft(e.at)}`;
+  m.title = 'Quando saiu da tela e em quanto tempo será apagado da lixeira';
 }
 
 document.addEventListener('DOMContentLoaded', () => {

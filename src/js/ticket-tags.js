@@ -35,12 +35,20 @@ function normalizadosNoFim(lista, eNorm) {
 }
 
 /* Desenha a classificação de uma linha/cartão */
+/* v289 (7c-4): com as linhas do React, o desenho passa pelo React (window.SirDecor.etiqueta) */
 function renderTicketTag(row) {
+  if (!row) return;
+  if (typeof _tbLinhaDoReact === 'function' && _tbLinhaDoReact(row)) { _tbDecorar('etiqueta', [row]); return; }
+  _renderTicketTag(row);
+}
+(window.SirDecor = window.SirDecor || {}).etiqueta = tr => _renderTicketTag(tr);
+function _renderTicketTag(row) {
   if (!row) return;
   const tag = getTicketTag(row.dataset.eventColor);
   const dot = row.querySelector('.color-cycle-dot');
   if (dot) {
-    dot.className = 'color-cycle-dot' + (tag ? ' ev-tag' : ' ev-none');
+    const aperta = dot.classList.contains('pressable');   /* v289: não perde a marca do efeito de toque */
+    dot.className = 'color-cycle-dot' + (tag ? ' ev-tag' : ' ev-none') + (aperta ? ' pressable' : '');
     dot.style.background  = tag ? tag.bg : '';
     dot.style.borderColor = tag ? tag.bg : '';
     dot.title = tag ? `${tag.label} — clique para alterar` : 'Clique para classificar';
@@ -82,12 +90,15 @@ function renderTicketTag(row) {
   }
 }
 function renderAllTicketTags() {
+  const reactRows = [];   /* v289: linhas do React vão num desenho só */
   document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(row => {
     /* Cores antigas (pessoais) que não são classificações → sem marcação */
     if (row.dataset.eventColor && row.dataset.eventColor !== 'none' && !getTicketTag(row.dataset.eventColor))
       row.dataset.eventColor = 'none';
-    renderTicketTag(row);
+    if (typeof _tbLinhaDoReact === 'function' && _tbLinhaDoReact(row)) reactRows.push(row);
+    else renderTicketTag(row);
   });
+  if (reactRows.length) _tbDecorar('etiqueta', reactRows);
 }
 
 /* ── Lista de classificações ── */

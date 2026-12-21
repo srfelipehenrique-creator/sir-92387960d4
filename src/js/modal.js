@@ -279,6 +279,23 @@ function _tbVis(parte) { Object.assign(_tbR.vis, parte); _tbDesenhar(); }
 function _tbProtegido(tbody) { return !!tbody && _tbR.montado === tbody && _tbR.entradas.length > 0; }
 window._tbReact = _tbReact; window._tbDoReact = _tbDoReact; window._tbDesenhar = _tbDesenhar; window._tbR = _tbR;
 window._tbVis = _tbVis; window._tbProtegido = _tbProtegido;
+/* v289 (7c-4): um módulo pede para redesenhar uma decoração (notas, etiqueta, lixeira) em algumas linhas;
+   o React aplica pelo efeito da linha, chamando window.SirDecor[nome](tr) */
+window.SirDecor = window.SirDecor || {};
+function _tbDecorar(nome, rows) {
+  const dec = new Map(_tbR.vis.decor || []);
+  for (const r of rows) {
+    const uid = r && r.dataset && r.dataset.uid; if (!uid) continue;
+    const cur = dec.get(uid) || {};
+    dec.set(uid, Object.assign({}, cur, { [nome]: (cur[nome] || 0) + 1 }));
+  }
+  _tbVis({ decor: dec });
+}
+/* a linha é do React (e a decoração deve passar por ele)? */
+function _tbLinhaDoReact(row) {
+  return !!row && !!row.dataset.uid && _tbR.linhas.has(row.dataset.uid) && row.closest('#modal-tbody') && _tbDoReact(row.closest('#modal-tbody'));
+}
+window._tbDecorar = _tbDecorar; window._tbLinhaDoReact = _tbLinhaDoReact;
 
 /* v283 (parte 7b): na BACKUP a ordem vem do modelo de dados (js/lista-modelo.js) e aqui só se arruma o DOM */
 function _applyPinnedSortModelo(tbody, allRows, tickets) {
