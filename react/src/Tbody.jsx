@@ -3,6 +3,7 @@
 // 7c-1 (v286): o React cria, ordena e remove as linhas, os separadores ("Anteriores", "Aguardando",
 //   "Normalizados"), os cabeçalhos/rodapés de EVENTO/VIDE e a linha "Demais tickets". A ordem vem do modelo
 //   (js/lista-modelo.js). Cada linha de ticket nasce uma vez, com o mesmo HTML de células de antes.
+// 7c-3 (v288): SLA (relógio de 30 s) e brilho de SLA da linha também como estado (slaHtml, slaBrilho).
 // 7c-2 (v287): o que APARECE também é estado do React (prop `vis`): busca por texto, "Filtrar status",
 //   aviso de lista vazia, cabeçalhos de evento (escondidos + contagem de visíveis) e as pilhas VIDE.
 //   O React aplica as MESMAS marcações de antes (classe tag-hidden, style.display, atributo hidden, classes
@@ -14,6 +15,17 @@ const VAZIO = new Set();
 const SEM_PILHAS = new Map();
 
 /* liga/desliga uma marcação na linha sem tocar nas outras classes */
+const BRILHOS = ['sla-glow-ok', 'sla-glow-warn', 'sla-glow-lost'];
+/* 7c-3 (v288): SLA da linha — texto da célula .sla-col e brilho da linha (só quando mudam) */
+function aplicarSla(tr, slaHtml, slaBrilho) {
+  if (!tr) return;
+  if (slaHtml != null) {
+    const cel = tr.querySelector('td.sla-col');
+    if (cel && cel.dataset.sirSla !== slaHtml) { cel.innerHTML = slaHtml; cel.dataset.sirSla = slaHtml; }
+  }
+  if (slaBrilho != null) BRILHOS.forEach(c => tr.classList.toggle(c, c === slaBrilho));
+}
+
 function aplicar(tr, { tagOculta, textoOculto, videOculto, pilha }) {
   if (!tr) return;
   tr.classList.toggle('tag-hidden', !!tagOculta);
@@ -33,8 +45,9 @@ function aplicar(tr, { tagOculta, textoOculto, videOculto, pilha }) {
   host.appendChild(div);
 }
 
-const LinhaTicket = memo(function LinhaTicket({ d, tagOculta, textoOculto, videOculto, pilha, pilhaRev }) {
+const LinhaTicket = memo(function LinhaTicket({ d, tagOculta, textoOculto, videOculto, pilha, pilhaRev, slaHtml, slaBrilho }) {
   const ref = useRef(null);
+  useLayoutEffect(() => { aplicarSla(ref.current, slaHtml, slaBrilho); }, [slaHtml, slaBrilho]);
   /* pilhaRev: a cada remontagem de pilhas a linha do principal confere de novo se o bloco ainda está lá */
   useLayoutEffect(() => { aplicar(ref.current, { tagOculta, textoOculto, videOculto, pilha }); },
     [tagOculta, textoOculto, videOculto, pilha, pilhaRev]);
@@ -55,7 +68,8 @@ const LinhaTicket = memo(function LinhaTicket({ d, tagOculta, textoOculto, videO
     />
   );
 }, (a, b) => a.d === b.d && a.tagOculta === b.tagOculta && a.textoOculto === b.textoOculto
-  && a.videOculto === b.videOculto && a.pilha === b.pilha && a.pilhaRev === b.pilhaRev);
+  && a.videOculto === b.videOculto && a.pilha === b.pilha && a.pilhaRev === b.pilhaRev
+  && a.slaHtml === b.slaHtml && a.slaBrilho === b.slaBrilho);
 
 /* Linhas de apoio (separador, cabeçalho/rodapé de evento, "Demais", avisos): HTML fixo + marcações por efeito */
 const LinhaHTML = memo(function LinhaHTML({ classe, ev, cor, html, oculta, modoOculta, contagem, videOculto }) {
@@ -86,6 +100,7 @@ export default function Tbody({ entradas, linhas, geracao, vis = {} }) {
   const tagOc = vis.tagOculto || VAZIO, txtOc = vis.textoOculto || VAZIO;
   const videOc = vis.videOcultas || VAZIO, pilhas = vis.pilhas || SEM_PILHAS;
   const headOc = vis.headOculto || VAZIO, headVide = vis.headVide || VAZIO, contagens = vis.contagens || SEM_PILHAS;
+  const slaHtml = vis.slaHtml || SEM_PILHAS, slaBrilho = vis.slaBrilho || SEM_PILHAS;
   const k = `${geracao}:`;
   const out = entradas.map((e) => {
     switch (e.tipo) {
@@ -93,7 +108,8 @@ export default function Tbody({ entradas, linhas, geracao, vis = {} }) {
         const d = linhas.get(e.id);
         return d ? (
           <LinhaTicket key={k + 't:' + e.id} d={d} tagOculta={tagOc.has(e.id)} textoOculto={txtOc.has(e.id)}
-            videOculto={videOc.has(e.id)} pilha={pilhas.get(e.id) || ''} pilhaRev={pilhas.has(e.id) ? vis.pilhaRev : 0} />
+            videOculto={videOc.has(e.id)} pilha={pilhas.get(e.id) || ''} pilhaRev={pilhas.has(e.id) ? vis.pilhaRev : 0}
+            slaHtml={slaHtml.has(e.id) ? slaHtml.get(e.id) : null} slaBrilho={slaBrilho.has(e.id) ? slaBrilho.get(e.id) : null} />
         ) : null;
       }
       case 'sep':

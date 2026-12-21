@@ -1408,6 +1408,13 @@ function updateSlaCells() {
   const tbody = document.getElementById('modal-tbody');
   if (!tbody) return;
   const isRal = appState.currentModalType === 'ral';
+  /* v288 (7c-3): com as linhas do React, o texto do SLA vira estado do React */
+  if (typeof _tbDoReact === 'function' && _tbDoReact(tbody)) {
+    const m = new Map();
+    tbody.querySelectorAll('tr.ticket-row').forEach(row => m.set(row.dataset.uid, buildSlaCellHTML(row.dataset.abertura || '', isRal, +row.dataset.slaH || 0)));
+    _tbVis({ slaHtml: m });
+    return;
+  }
   tbody.querySelectorAll('tr.ticket-row').forEach(row => {
     const cell = row.querySelector('td.sla-col');
     if (cell) cell.innerHTML = buildSlaCellHTML(row.dataset.abertura || '', isRal, +row.dataset.slaH || 0);
@@ -6287,7 +6294,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v287';
+const SIR_APP_VERSION = 'v288';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -12060,6 +12067,17 @@ function _evRelabel() {
   /* Brilho da linha (número + designação) conforme o SLA — em todas as linhas de ticket */
   function brilhoLinhas() {
     const isRal = _isRal();
+    /* v288 (7c-3): com as linhas do React, o brilho vira estado do React ('' = sem brilho) */
+    const tbR = document.getElementById('modal-tbody');
+    if (typeof _tbDoReact === 'function' && _tbDoReact(tbR)) {
+      const m = new Map();
+      tbR.querySelectorAll('tr.ticket-row').forEach(row => {
+        const info = _sla(row.dataset.abertura || '', isRal, row.dataset.slaH);
+        m.set(row.dataset.uid, info ? _glow(info.cls) : '');
+      });
+      _tbVis({ slaBrilho: m });
+      return;
+    }
     document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(row => {
       row.classList.remove('sla-glow-ok', 'sla-glow-warn', 'sla-glow-lost');
       const info = _sla(row.dataset.abertura || '', isRal, row.dataset.slaH);

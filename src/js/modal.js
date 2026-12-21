@@ -32,6 +32,13 @@ function updateSlaCells() {
   const tbody = document.getElementById('modal-tbody');
   if (!tbody) return;
   const isRal = appState.currentModalType === 'ral';
+  /* v288 (7c-3): com as linhas do React, o texto do SLA vira estado do React */
+  if (typeof _tbDoReact === 'function' && _tbDoReact(tbody)) {
+    const m = new Map();
+    tbody.querySelectorAll('tr.ticket-row').forEach(row => m.set(row.dataset.uid, buildSlaCellHTML(row.dataset.abertura || '', isRal, +row.dataset.slaH || 0)));
+    _tbVis({ slaHtml: m });
+    return;
+  }
   tbody.querySelectorAll('tr.ticket-row').forEach(row => {
     const cell = row.querySelector('td.sla-col');
     if (cell) cell.innerHTML = buildSlaCellHTML(row.dataset.abertura || '', isRal, +row.dataset.slaH || 0);

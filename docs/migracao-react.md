@@ -68,7 +68,9 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
                iguais à principal. ÚNICA diferença (de propósito, é correção): com "Filtrar status" num EVENTO,
                o código antigo montava as pilhas VIDE antes de aplicar o filtro de evento e mostrava as associadas
                soltas; na backup a pilha aparece igual à da lista sem filtro.
-           [ ] 7c-3 SLA (timer de 30 s) e brilho de SLA como estado React.
+           [x] 7c-3 (v288, só na BACKUP): SLA da célula (relógio de 30 s, updateSlaCells) e brilho de SLA da linha
+               (vide-stack brilhoLinhas) como estado do React (vis.slaHtml / vis.slaBrilho), aplicados só quando mudam.
+               Conferido: 400 listas com SLA ok/perto/perdido, sem abertura, prazo próprio (HFC) e VIDE — 0 diferenças.
            [ ] 7c-4 notas da equipe (shared-notes renderNotesCell), etiqueta (renderTicketTag), lixeira (trashDecorate)
                e botões do mapa como componentes.
            [ ] 7c-5 edição de nota (startAddObs/confirmObs) e seleção de evento (Associar) dentro do React.

@@ -38,6 +38,17 @@
   /* Brilho da linha (número + designação) conforme o SLA — em todas as linhas de ticket */
   function brilhoLinhas() {
     const isRal = _isRal();
+    /* v288 (7c-3): com as linhas do React, o brilho vira estado do React ('' = sem brilho) */
+    const tbR = document.getElementById('modal-tbody');
+    if (typeof _tbDoReact === 'function' && _tbDoReact(tbR)) {
+      const m = new Map();
+      tbR.querySelectorAll('tr.ticket-row').forEach(row => {
+        const info = _sla(row.dataset.abertura || '', isRal, row.dataset.slaH);
+        m.set(row.dataset.uid, info ? _glow(info.cls) : '');
+      });
+      _tbVis({ slaBrilho: m });
+      return;
+    }
     document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(row => {
       row.classList.remove('sla-glow-ok', 'sla-glow-warn', 'sla-glow-lost');
       const info = _sla(row.dataset.abertura || '', isRal, row.dataset.slaH);
