@@ -246,7 +246,7 @@ function sortRowsArray(rows) {
 /* ── v286 (parte 7c): na BACKUP com o React pronto, o React é o DONO das linhas de #modal-tbody ──
    (react/src/Tbody.jsx). Aqui fica a "lista de entradas" (linhas, separadores, eventos) que ele desenha.
    Cada linha recebe data-uid (único mesmo se a identidade se repetir) e é criada uma vez só. */
-const _tbR = { geracao: 0, linhas: new Map(), entradas: [] };
+const _tbR = { geracao: 0, linhas: new Map(), entradas: [], vis: {}, montado: null };
 function _tbReact() {
   if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || typeof SirLista === 'undefined') return false;
   if (window.SirReact && typeof SirReact.montarTbody === 'function') return true;
@@ -261,10 +261,17 @@ function _tbDoReact(tbody) {
   return rows.length > 0 && [...rows].every(r => r.dataset.uid && _tbR.linhas.has(r.dataset.uid));
 }
 function _tbDesenhar(entradas) {
-  _tbR.entradas = entradas;
-  SirReact.montarTbody(document.getElementById('modal-tbody'), { entradas, linhas: _tbR.linhas, geracao: _tbR.geracao });
+  const tb = document.getElementById('modal-tbody');
+  _tbR.entradas = entradas || _tbR.entradas;
+  _tbR.montado = tb;
+  SirReact.montarTbody(tb, { entradas: _tbR.entradas, linhas: _tbR.linhas, geracao: _tbR.geracao, vis: Object.assign({}, _tbR.vis) });
 }
+/* v287 (7c-2): muda o que aparece (filtros, eventos, VIDE) e redesenha */
+function _tbVis(parte) { Object.assign(_tbR.vis, parte); _tbDesenhar(); }
+/* o tbody já foi do React? então o caminho antigo NÃO pode apagar/mover linhas (quebraria o React) */
+function _tbProtegido(tbody) { return !!tbody && _tbR.montado === tbody && _tbR.entradas.length > 0; }
 window._tbReact = _tbReact; window._tbDoReact = _tbDoReact; window._tbDesenhar = _tbDesenhar; window._tbR = _tbR;
+window._tbVis = _tbVis; window._tbProtegido = _tbProtegido;
 
 /* v283 (parte 7b): na BACKUP a ordem vem do modelo de dados (js/lista-modelo.js) e aqui só se arruma o DOM */
 function _applyPinnedSortModelo(tbody, allRows, tickets) {
@@ -303,6 +310,7 @@ function applyPinnedSort() {
     if (foco && foco.isConnected) foco.focus({ preventScroll: true });
     return;
   }
+  if (_tbProtegido(tbody)) return;   /* v287: nunca zera uma lista desenhada pelo React */
   if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined'
       && new Set(tickets.map(r => r.dataset.identity)).size === tickets.length) {
     return _applyPinnedSortModelo(tbody, allRows, tickets);
@@ -457,7 +465,7 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
 
   const usarReact = _tbReact();   /* v286 (7c) */
   if (usarReact) {
-    _tbR.geracao++; _tbR.linhas = new Map();
+    _tbR.geracao++; _tbR.linhas = new Map(); _tbR.vis = {};
     tbody.querySelector('.tf-empty-row')?.remove();   /* aviso do filtro (fora do React) não passa para a nova lista */
   }
   if (!arr.length) {
@@ -574,6 +582,17 @@ function filterModalTable() {
   const q = inp.value.toLowerCase().trim();
   const rows = Array.from(tbody.querySelectorAll('tr.ticket-row, tr.separator-row'));
   let visible = 0, total = 0;
+  /* v287 (parte 7c-2): com as linhas do React, a busca vira estado do React */
+  if (_tbDoReact(tbody)) {
+    const fora = new Set();
+    tbody.querySelectorAll('tr.ticket-row').forEach(row => {
+      total++;
+      if (SirLista.passaTexto(row.textContent.toLowerCase(), q)) visible++; else fora.add(row.dataset.uid);
+    });
+    _tbVis({ busca: q, textoOculto: fora });
+    if (countEl) countEl.textContent = SirLista.contagemTexto(visible, total, q);
+    return;
+  }
   /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
   if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaTexto) {
     rows.forEach(row => {

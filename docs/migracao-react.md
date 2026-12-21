@@ -58,7 +58,16 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
                Só modal.js e events.js criavam/removiam/moviam linhas — os dois passam pelo React.
                Conferido com o React no controle: roteiro de 12 passos, 800 listas com eventos/VIDE, 1.500 com
                filtros e 300 com estado salvo/cópia, backup × principal, 0 diferenças e sem erros.
-           [ ] 7c-2 filtros (busca, Filtrar status) e pilhas VIDE como props, sem classes trocadas à mão.
+           [x] 7c-2 (v287, só na BACKUP): o que aparece é estado do React (prop `vis` do Tbody): busca, "Filtrar status",
+               aviso "Nenhum ticket com as classificações", cabeçalhos de evento (escondidos + contagem) e pilhas VIDE.
+               O React aplica as mesmas marcações de antes (tag-hidden, display, hidden, vide-oculto, .vide-pilha)
+               por efeito, sem apagar as classes dos outros módulos.
+               Também (sugestões da revisão da 7c-1): o caminho antigo nunca zera uma lista do React (_tbProtegido)
+               e o foco do teclado é mantido quando um evento reorganiza a lista.
+               Conferido: roteiro de 12 ações, 800 listas com eventos/VIDE, 1.500 com filtros, 300 com estado/cópia,
+               iguais à principal. ÚNICA diferença (de propósito, é correção): com "Filtrar status" num EVENTO,
+               o código antigo montava as pilhas VIDE antes de aplicar o filtro de evento e mostrava as associadas
+               soltas; na backup a pilha aparece igual à da lista sem filtro.
            [ ] 7c-3 SLA (timer de 30 s) e brilho de SLA como estado React.
            [ ] 7c-4 notas da equipe (shared-notes renderNotesCell), etiqueta (renderTicketTag), lixeira (trashDecorate)
                e botões do mapa como componentes.

@@ -63,6 +63,8 @@
   function montarPilhas() {
     const tb = document.getElementById('modal-tbody');
     if (!tb) return;
+    /* v287 (7c-2): com as linhas do React, as pilhas viram estado do React */
+    if (typeof _tbDoReact === 'function' && _tbDoReact(tb) && typeof evInList === 'function') return montarPilhasReact(tb);
     tb.querySelectorAll('.vide-pilha').forEach(el => el.remove());
     tb.querySelectorAll('tr.ticket-row.vide-oculto').forEach(r => r.classList.remove('vide-oculto'));
     tb.querySelectorAll('tr.vide-head-oculto').forEach(r => r.classList.remove('vide-head-oculto'));
@@ -113,6 +115,38 @@
       /* some com o cabeçalho/rodapé do subgrupo: agora é um card só */
       tb.querySelectorAll('tr.ev-head, tr.ev-foot').forEach(h => { if (h.dataset.ev === id) h.classList.add('vide-head-oculto'); });
     }
+  }
+
+  /* v287 (7c-2): mesma pilha de montarPilhas, mas entregue ao React (Tbody.jsx) como estado */
+  function _pilhaHTML(e, assoc, isRal) {
+    const toolbar = `<button type="button" class="ev-btn" data-evact="copy" title="Copiar os tickets deste VIDE">Copiar</button>` +
+      (typeof evLoteBotoesHTML === 'function' ? evLoteBotoesHTML(assoc.length + 1) : '') +
+      (e.auto
+        ? `<span class="ev-auto" title="Vínculo automático: RECs associadas a esta RAL no SIR">automático</span>`
+        : `<button type="button" class="ev-btn" data-evact="edit" title="Incluir ou tirar tickets">Editar</button>
+             <button type="button" class="ev-btn ev-btn-del" data-evact="del" title="Desfazer a associação (os tickets voltam para a lista)">Desfazer</button>`);
+    return `<div class="vide-pilha-hd">
+           <span class="vide-pilha-kind">VIDE</span>
+           <b class="vide-pilha-tt" title="${esc(e.n)}">${esc(e.n)}</b>
+           <span class="vide-pilha-ct">${assoc.length + 1} tickets</span>
+           <span class="vide-pilha-sp"></span>${toolbar}
+         </div>
+         <div class="vide-pilha-lista">${assoc.map(r => _linhaHTML(r, isRal)).join('')}</div>
+         <div class="vide-pilha-pe">Use “Nota p/ todos” e “Local p/ todos” para inserir nos ${assoc.length + 1} tickets de uma vez.</div>`;
+  }
+  function montarPilhasReact(tb) {
+    const isRal = _isRal();
+    const todas = [...tb.querySelectorAll('tr.ticket-row')];
+    const porId = new Map(todas.map(r => [r.dataset.identity, r]));
+    const grupos = [...evInList()].map(([evId, g]) => ({ evId, ev: g.ev, membros: todas.filter(r => g.ids.includes(r.dataset.identity)).map(r => r.dataset.identity) }));
+    const pilhas = new Map(), videOcultas = new Set(), headVide = new Set();
+    for (const p of SirLista.pilhasVide(grupos, id => { const r = porId.get(id); return !!r && !_filtrada(r); })) {
+      const principal = porId.get(p.principal), assoc = p.associadas.map(i => porId.get(i));
+      pilhas.set(principal.dataset.uid, _pilhaHTML(p.ev, assoc, isRal));
+      assoc.forEach(r => videOcultas.add(r.dataset.uid));
+      headVide.add(p.evId);
+    }
+    _tbVis({ pilhas, videOcultas, headVide, pilhaRev: ((_tbR.vis.pilhaRev || 0) + 1) });
   }
 
   /* Atualização leve do SLA (a cada 30 s): só recalcula badges e brilho, sem remontar */

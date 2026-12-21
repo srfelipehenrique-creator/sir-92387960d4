@@ -229,6 +229,19 @@ function placeTagFilter() {
 }
 
 function applyTagFilter() {
+  /* v287 (parte 7c-2): com as linhas do React, o filtro vira estado do React (eventos 'ev:' já entram aqui) */
+  const tbR = document.getElementById('modal-tbody');
+  if (typeof _tbDoReact === 'function' && _tbDoReact(tbR)) {
+    const fora = new Set(); let total = 0;
+    tbR.querySelectorAll('tr.ticket-row').forEach(r => {
+      total++;
+      const e = typeof evOf === 'function' ? evOf(r.dataset.identity) : null;
+      if (!SirLista.passaEtiqueta(r.dataset.eventColor, tagFilter, e && e.id)) fora.add(r.dataset.uid);
+    });
+    _tbVis({ tagOculto: fora, tfVazio: SirLista.vazioPorEtiqueta(tagFilter, total, total - fora.size) });
+    placeTagFilter();
+    return;
+  }
   /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
   const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;
   document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {

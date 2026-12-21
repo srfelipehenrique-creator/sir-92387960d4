@@ -1622,7 +1622,7 @@ function sortRowsArray(rows) {
 /* ── v286 (parte 7c): na BACKUP com o React pronto, o React é o DONO das linhas de #modal-tbody ──
    (react/src/Tbody.jsx). Aqui fica a "lista de entradas" (linhas, separadores, eventos) que ele desenha.
    Cada linha recebe data-uid (único mesmo se a identidade se repetir) e é criada uma vez só. */
-const _tbR = { geracao: 0, linhas: new Map(), entradas: [] };
+const _tbR = { geracao: 0, linhas: new Map(), entradas: [], vis: {}, montado: null };
 function _tbReact() {
   if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || typeof SirLista === 'undefined') return false;
   if (window.SirReact && typeof SirReact.montarTbody === 'function') return true;
@@ -1637,10 +1637,17 @@ function _tbDoReact(tbody) {
   return rows.length > 0 && [...rows].every(r => r.dataset.uid && _tbR.linhas.has(r.dataset.uid));
 }
 function _tbDesenhar(entradas) {
-  _tbR.entradas = entradas;
-  SirReact.montarTbody(document.getElementById('modal-tbody'), { entradas, linhas: _tbR.linhas, geracao: _tbR.geracao });
+  const tb = document.getElementById('modal-tbody');
+  _tbR.entradas = entradas || _tbR.entradas;
+  _tbR.montado = tb;
+  SirReact.montarTbody(tb, { entradas: _tbR.entradas, linhas: _tbR.linhas, geracao: _tbR.geracao, vis: Object.assign({}, _tbR.vis) });
 }
+/* v287 (7c-2): muda o que aparece (filtros, eventos, VIDE) e redesenha */
+function _tbVis(parte) { Object.assign(_tbR.vis, parte); _tbDesenhar(); }
+/* o tbody já foi do React? então o caminho antigo NÃO pode apagar/mover linhas (quebraria o React) */
+function _tbProtegido(tbody) { return !!tbody && _tbR.montado === tbody && _tbR.entradas.length > 0; }
 window._tbReact = _tbReact; window._tbDoReact = _tbDoReact; window._tbDesenhar = _tbDesenhar; window._tbR = _tbR;
+window._tbVis = _tbVis; window._tbProtegido = _tbProtegido;
 
 /* v283 (parte 7b): na BACKUP a ordem vem do modelo de dados (js/lista-modelo.js) e aqui só se arruma o DOM */
 function _applyPinnedSortModelo(tbody, allRows, tickets) {
@@ -1679,6 +1686,7 @@ function applyPinnedSort() {
     if (foco && foco.isConnected) foco.focus({ preventScroll: true });
     return;
   }
+  if (_tbProtegido(tbody)) return;   /* v287: nunca zera uma lista desenhada pelo React */
   if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined'
       && new Set(tickets.map(r => r.dataset.identity)).size === tickets.length) {
     return _applyPinnedSortModelo(tbody, allRows, tickets);
@@ -1833,7 +1841,7 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
 
   const usarReact = _tbReact();   /* v286 (7c) */
   if (usarReact) {
-    _tbR.geracao++; _tbR.linhas = new Map();
+    _tbR.geracao++; _tbR.linhas = new Map(); _tbR.vis = {};
     tbody.querySelector('.tf-empty-row')?.remove();   /* aviso do filtro (fora do React) não passa para a nova lista */
   }
   if (!arr.length) {
@@ -1950,6 +1958,17 @@ function filterModalTable() {
   const q = inp.value.toLowerCase().trim();
   const rows = Array.from(tbody.querySelectorAll('tr.ticket-row, tr.separator-row'));
   let visible = 0, total = 0;
+  /* v287 (parte 7c-2): com as linhas do React, a busca vira estado do React */
+  if (_tbDoReact(tbody)) {
+    const fora = new Set();
+    tbody.querySelectorAll('tr.ticket-row').forEach(row => {
+      total++;
+      if (SirLista.passaTexto(row.textContent.toLowerCase(), q)) visible++; else fora.add(row.dataset.uid);
+    });
+    _tbVis({ busca: q, textoOculto: fora });
+    if (countEl) countEl.textContent = SirLista.contagemTexto(visible, total, q);
+    return;
+  }
   /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
   if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaTexto) {
     rows.forEach(row => {
@@ -2584,6 +2603,19 @@ function placeTagFilter() {
 }
 
 function applyTagFilter() {
+  /* v287 (parte 7c-2): com as linhas do React, o filtro vira estado do React (eventos 'ev:' já entram aqui) */
+  const tbR = document.getElementById('modal-tbody');
+  if (typeof _tbDoReact === 'function' && _tbDoReact(tbR)) {
+    const fora = new Set(); let total = 0;
+    tbR.querySelectorAll('tr.ticket-row').forEach(r => {
+      total++;
+      const e = typeof evOf === 'function' ? evOf(r.dataset.identity) : null;
+      if (!SirLista.passaEtiqueta(r.dataset.eventColor, tagFilter, e && e.id)) fora.add(r.dataset.uid);
+    });
+    _tbVis({ tagOculto: fora, tfVazio: SirLista.vazioPorEtiqueta(tagFilter, total, total - fora.size) });
+    placeTagFilter();
+    return;
+  }
   /* v284 (parte 7b-2): na BACKUP a regra vem do modelo (js/lista-modelo.js) */
   const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;
   document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {
@@ -6255,7 +6287,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v286';
+const SIR_APP_VERSION = 'v287';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -11459,7 +11491,8 @@ function layoutEventGroups() {
   _evLayoutBusy = true;
   try {
     const doReact = typeof _tbDoReact === 'function' && _tbDoReact(tb);   /* v286 (7c): linhas do React */
-    if (!doReact) tb.querySelectorAll('tr.ev-row').forEach(r => r.remove());
+    if (!doReact && !(typeof _tbProtegido === 'function' && _tbProtegido(tb))) tb.querySelectorAll('tr.ev-row').forEach(r => r.remove());
+    else if (!doReact) return;   /* v287: lista do React em estado estranho — não mexe à mão */
     const rows = _evRows();
     rows.forEach(r => {
       r.classList.remove('ev-member', 'ev-principal', 'ev-last');
@@ -11584,6 +11617,10 @@ function _evLayoutModelo(tb, rows) {
 /* v286 (parte 7c): grupos de evento com as linhas do React — o plano vem do modelo, o React desenha
    cabeçalhos/rodapés e a nova ordem; aqui só se decoram as linhas dos membros (como antes) */
 function _evLayoutReact(tb, rows) {
+  const foco = tb.contains(document.activeElement) ? document.activeElement : null;   /* v287: mantém o foco do teclado */
+  try { _evLayoutReact2(tb, rows); } finally { if (foco && foco.isConnected && document.activeElement !== foco) foco.focus({ preventScroll: true }); }
+}
+function _evLayoutReact2(tb, rows) {
   const idDe = new Map(rows.map(r => [r.dataset.uid, r.dataset.identity]));
   const porUid = new Map(rows.map(r => [r.dataset.uid, r]));
   const base = _tbR.entradas.filter(e => e.tipo !== 'evHead' && e.tipo !== 'evFoot' && e.tipo !== 'evRest');
@@ -11624,6 +11661,18 @@ function _evLayoutReact(tb, rows) {
 /* Esconde o cabeçalho do subgrupo quando o filtro esconde todos os tickets dele */
 function _evSyncVisibility() {
   const hidden = r => r.classList.contains('tag-hidden') || r.style.display === 'none';
+  /* v287 (7c-2): com as linhas do React, cabeçalhos escondidos e contagens viram estado do React */
+  const tbR = document.getElementById('modal-tbody');
+  if (typeof _tbDoReact === 'function' && _tbDoReact(tbR)) {
+    const rows = _evRows(), headOculto = new Set(), contagens = new Map();
+    tbR.querySelectorAll('tr.ev-head').forEach(h => {
+      const n = rows.filter(r => r.dataset.ev === h.dataset.ev && !hidden(r)).length;
+      contagens.set(h.dataset.ev, n);
+      if (!n) headOculto.add(h.dataset.ev);
+    });
+    _tbVis({ headOculto, contagens, restoOculto: !rows.some(r => !r.dataset.ev && !hidden(r)) });
+    return;
+  }
   document.querySelectorAll('#modal-tbody tr.ev-head, #modal-tbody tr.ev-foot').forEach(h => {
     const vis = _evRows().filter(r => r.dataset.ev === h.dataset.ev && !hidden(r));
     h.hidden = !vis.length;
@@ -11897,7 +11946,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const _apply = applyTagFilter;
   applyTagFilter = function () {
     const evKeys = [...tagFilter].filter(k => k.startsWith('ev:'));
-    if (!evKeys.length) { const r = _apply.apply(this, arguments); _evSyncVisibility(); _evRelabel(); return r; }
+    /* v287 (7c-2): com as linhas do React o filtro de eventos já foi aplicado em applyTagFilter */
+    const tbR = document.getElementById('modal-tbody');
+    if (!evKeys.length || (typeof _tbDoReact === 'function' && _tbDoReact(tbR))) { const r = _apply.apply(this, arguments); _evSyncVisibility(); _evRelabel(); return r; }
     _apply.apply(this, arguments);
     const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;   /* v284 */
     document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {
@@ -12034,6 +12085,8 @@ function _evRelabel() {
   function montarPilhas() {
     const tb = document.getElementById('modal-tbody');
     if (!tb) return;
+    /* v287 (7c-2): com as linhas do React, as pilhas viram estado do React */
+    if (typeof _tbDoReact === 'function' && _tbDoReact(tb) && typeof evInList === 'function') return montarPilhasReact(tb);
     tb.querySelectorAll('.vide-pilha').forEach(el => el.remove());
     tb.querySelectorAll('tr.ticket-row.vide-oculto').forEach(r => r.classList.remove('vide-oculto'));
     tb.querySelectorAll('tr.vide-head-oculto').forEach(r => r.classList.remove('vide-head-oculto'));
@@ -12084,6 +12137,38 @@ function _evRelabel() {
       /* some com o cabeçalho/rodapé do subgrupo: agora é um card só */
       tb.querySelectorAll('tr.ev-head, tr.ev-foot').forEach(h => { if (h.dataset.ev === id) h.classList.add('vide-head-oculto'); });
     }
+  }
+
+  /* v287 (7c-2): mesma pilha de montarPilhas, mas entregue ao React (Tbody.jsx) como estado */
+  function _pilhaHTML(e, assoc, isRal) {
+    const toolbar = `<button type="button" class="ev-btn" data-evact="copy" title="Copiar os tickets deste VIDE">Copiar</button>` +
+      (typeof evLoteBotoesHTML === 'function' ? evLoteBotoesHTML(assoc.length + 1) : '') +
+      (e.auto
+        ? `<span class="ev-auto" title="Vínculo automático: RECs associadas a esta RAL no SIR">automático</span>`
+        : `<button type="button" class="ev-btn" data-evact="edit" title="Incluir ou tirar tickets">Editar</button>
+             <button type="button" class="ev-btn ev-btn-del" data-evact="del" title="Desfazer a associação (os tickets voltam para a lista)">Desfazer</button>`);
+    return `<div class="vide-pilha-hd">
+           <span class="vide-pilha-kind">VIDE</span>
+           <b class="vide-pilha-tt" title="${esc(e.n)}">${esc(e.n)}</b>
+           <span class="vide-pilha-ct">${assoc.length + 1} tickets</span>
+           <span class="vide-pilha-sp"></span>${toolbar}
+         </div>
+         <div class="vide-pilha-lista">${assoc.map(r => _linhaHTML(r, isRal)).join('')}</div>
+         <div class="vide-pilha-pe">Use “Nota p/ todos” e “Local p/ todos” para inserir nos ${assoc.length + 1} tickets de uma vez.</div>`;
+  }
+  function montarPilhasReact(tb) {
+    const isRal = _isRal();
+    const todas = [...tb.querySelectorAll('tr.ticket-row')];
+    const porId = new Map(todas.map(r => [r.dataset.identity, r]));
+    const grupos = [...evInList()].map(([evId, g]) => ({ evId, ev: g.ev, membros: todas.filter(r => g.ids.includes(r.dataset.identity)).map(r => r.dataset.identity) }));
+    const pilhas = new Map(), videOcultas = new Set(), headVide = new Set();
+    for (const p of SirLista.pilhasVide(grupos, id => { const r = porId.get(id); return !!r && !_filtrada(r); })) {
+      const principal = porId.get(p.principal), assoc = p.associadas.map(i => porId.get(i));
+      pilhas.set(principal.dataset.uid, _pilhaHTML(p.ev, assoc, isRal));
+      assoc.forEach(r => videOcultas.add(r.dataset.uid));
+      headVide.add(p.evId);
+    }
+    _tbVis({ pilhas, videOcultas, headVide, pilhaRev: ((_tbR.vis.pilhaRev || 0) + 1) });
   }
 
   /* Atualização leve do SLA (a cada 30 s): só recalcula badges e brilho, sem remontar */

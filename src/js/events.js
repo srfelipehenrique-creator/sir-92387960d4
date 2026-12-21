@@ -67,7 +67,8 @@ function layoutEventGroups() {
   _evLayoutBusy = true;
   try {
     const doReact = typeof _tbDoReact === 'function' && _tbDoReact(tb);   /* v286 (7c): linhas do React */
-    if (!doReact) tb.querySelectorAll('tr.ev-row').forEach(r => r.remove());
+    if (!doReact && !(typeof _tbProtegido === 'function' && _tbProtegido(tb))) tb.querySelectorAll('tr.ev-row').forEach(r => r.remove());
+    else if (!doReact) return;   /* v287: lista do React em estado estranho — não mexe à mão */
     const rows = _evRows();
     rows.forEach(r => {
       r.classList.remove('ev-member', 'ev-principal', 'ev-last');
@@ -192,6 +193,10 @@ function _evLayoutModelo(tb, rows) {
 /* v286 (parte 7c): grupos de evento com as linhas do React — o plano vem do modelo, o React desenha
    cabeçalhos/rodapés e a nova ordem; aqui só se decoram as linhas dos membros (como antes) */
 function _evLayoutReact(tb, rows) {
+  const foco = tb.contains(document.activeElement) ? document.activeElement : null;   /* v287: mantém o foco do teclado */
+  try { _evLayoutReact2(tb, rows); } finally { if (foco && foco.isConnected && document.activeElement !== foco) foco.focus({ preventScroll: true }); }
+}
+function _evLayoutReact2(tb, rows) {
   const idDe = new Map(rows.map(r => [r.dataset.uid, r.dataset.identity]));
   const porUid = new Map(rows.map(r => [r.dataset.uid, r]));
   const base = _tbR.entradas.filter(e => e.tipo !== 'evHead' && e.tipo !== 'evFoot' && e.tipo !== 'evRest');
@@ -232,6 +237,18 @@ function _evLayoutReact(tb, rows) {
 /* Esconde o cabeçalho do subgrupo quando o filtro esconde todos os tickets dele */
 function _evSyncVisibility() {
   const hidden = r => r.classList.contains('tag-hidden') || r.style.display === 'none';
+  /* v287 (7c-2): com as linhas do React, cabeçalhos escondidos e contagens viram estado do React */
+  const tbR = document.getElementById('modal-tbody');
+  if (typeof _tbDoReact === 'function' && _tbDoReact(tbR)) {
+    const rows = _evRows(), headOculto = new Set(), contagens = new Map();
+    tbR.querySelectorAll('tr.ev-head').forEach(h => {
+      const n = rows.filter(r => r.dataset.ev === h.dataset.ev && !hidden(r)).length;
+      contagens.set(h.dataset.ev, n);
+      if (!n) headOculto.add(h.dataset.ev);
+    });
+    _tbVis({ headOculto, contagens, restoOculto: !rows.some(r => !r.dataset.ev && !hidden(r)) });
+    return;
+  }
   document.querySelectorAll('#modal-tbody tr.ev-head, #modal-tbody tr.ev-foot').forEach(h => {
     const vis = _evRows().filter(r => r.dataset.ev === h.dataset.ev && !hidden(r));
     h.hidden = !vis.length;
@@ -505,7 +522,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const _apply = applyTagFilter;
   applyTagFilter = function () {
     const evKeys = [...tagFilter].filter(k => k.startsWith('ev:'));
-    if (!evKeys.length) { const r = _apply.apply(this, arguments); _evSyncVisibility(); _evRelabel(); return r; }
+    /* v287 (7c-2): com as linhas do React o filtro de eventos já foi aplicado em applyTagFilter */
+    const tbR = document.getElementById('modal-tbody');
+    if (!evKeys.length || (typeof _tbDoReact === 'function' && _tbDoReact(tbR))) { const r = _apply.apply(this, arguments); _evSyncVisibility(); _evRelabel(); return r; }
     _apply.apply(this, arguments);
     const modelo = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.passaEtiqueta;   /* v284 */
     document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(r => {

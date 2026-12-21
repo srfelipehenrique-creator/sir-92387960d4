@@ -1,18 +1,46 @@
-// Parte 7c da migração: o React passa a ser DONO das linhas da lista de tickets (#modal-tbody):
-// ele cria, ordena e remove as linhas, os separadores ("Anteriores", "Aguardando", "Normalizados"),
-// os cabeçalhos/rodapés de EVENTO/VIDE e a linha "Demais tickets". A ordem vem do modelo (js/lista-modelo.js).
+// Parte 7c da migração: o React é DONO das linhas da lista de tickets (#modal-tbody).
 //
-// Cada linha de ticket é criada UMA vez (memo que nunca redesenha) com o mesmo HTML de células de antes.
-// Depois disso, os outros módulos (notas da equipe, etiquetas, SLA, VIDE, lixeira, filtros, seleção de evento)
-// continuam mexendo só em classes e DENTRO das células, e o React não desfaz isso: ele só move a linha inteira
-// quando a ordem muda. (Passar essas decorações para o React são os próximos passos — ver docs/migracao-react.md.)
-import { memo } from 'react';
+// 7c-1 (v286): o React cria, ordena e remove as linhas, os separadores ("Anteriores", "Aguardando",
+//   "Normalizados"), os cabeçalhos/rodapés de EVENTO/VIDE e a linha "Demais tickets". A ordem vem do modelo
+//   (js/lista-modelo.js). Cada linha de ticket nasce uma vez, com o mesmo HTML de células de antes.
+// 7c-2 (v287): o que APARECE também é estado do React (prop `vis`): busca por texto, "Filtrar status",
+//   aviso de lista vazia, cabeçalhos de evento (escondidos + contagem de visíveis) e as pilhas VIDE.
+//   O React aplica as MESMAS marcações de antes (classe tag-hidden, style.display, atributo hidden, classes
+//   vide-oculto / vide-head-oculto, bloco .vide-pilha) por efeito, mexendo só no que é dele — assim as classes
+//   que outros módulos põem na linha (eventos, etiquetas, SLA…) continuam lá.
+import { memo, useLayoutEffect, useRef } from 'react';
 
-const congelado = () => true;   /* props iguais "para sempre": o React nunca reescreve a linha */
+const VAZIO = new Set();
+const SEM_PILHAS = new Map();
 
-const LinhaTicket = memo(function LinhaTicket({ d }) {
+/* liga/desliga uma marcação na linha sem tocar nas outras classes */
+function aplicar(tr, { tagOculta, textoOculto, videOculto, pilha }) {
+  if (!tr) return;
+  tr.classList.toggle('tag-hidden', !!tagOculta);
+  tr.style.display = textoOculto ? 'none' : '';
+  tr.classList.toggle('vide-oculto', !!videOculto);
+  /* pilha VIDE: bloco dentro da 4ª célula (designação) do principal, como em vide-stack.js */
+  const atual = tr.querySelector(':scope > td > .vide-pilha');
+  if (atual && atual.dataset.sirHtml === (pilha || '')) return;
+  if (atual) atual.remove();
+  if (!pilha) return;
+  const host = tr.querySelector('td:nth-child(4)') || tr.querySelector('td.obs-cell');
+  if (!host) return;
+  const div = document.createElement('div');
+  div.className = 'vide-pilha';
+  div.innerHTML = pilha;
+  div.dataset.sirHtml = pilha;
+  host.appendChild(div);
+}
+
+const LinhaTicket = memo(function LinhaTicket({ d, tagOculta, textoOculto, videOculto, pilha, pilhaRev }) {
+  const ref = useRef(null);
+  /* pilhaRev: a cada remontagem de pilhas a linha do principal confere de novo se o bloco ainda está lá */
+  useLayoutEffect(() => { aplicar(ref.current, { tagOculta, textoOculto, videOculto, pilha }); },
+    [tagOculta, textoOculto, videOculto, pilha, pilhaRev]);
   return (
     <tr
+      ref={ref}
       className={d.classe}
       data-ticket={d.ticket}
       data-identity={d.identity}
@@ -26,40 +54,69 @@ const LinhaTicket = memo(function LinhaTicket({ d }) {
       dangerouslySetInnerHTML={{ __html: d.celulas }}
     />
   );
-}, congelado);
+}, (a, b) => a.d === b.d && a.tagOculta === b.tagOculta && a.textoOculto === b.textoOculto
+  && a.videOculto === b.videOculto && a.pilha === b.pilha && a.pilhaRev === b.pilhaRev);
 
-const LinhaHTML = memo(function LinhaHTML({ classe, ev, cor, html }) {
+/* Linhas de apoio (separador, cabeçalho/rodapé de evento, "Demais", avisos): HTML fixo + marcações por efeito */
+const LinhaHTML = memo(function LinhaHTML({ classe, ev, cor, html, oculta, modoOculta, contagem, videOculto }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const tr = ref.current; if (!tr) return;
+    if (modoOculta === 'display') tr.style.display = oculta ? 'none' : '';
+    else if (modoOculta === 'hidden') tr.hidden = !!oculta;
+    if (contagem != null) {
+      const c = tr.querySelector('.ev-count');
+      if (c) c.textContent = `${contagem} ticket${contagem === 1 ? '' : 's'}`;
+    }
+    if (ev) tr.classList.toggle('vide-head-oculto', !!videOculto);
+  }, [html, oculta, modoOculta, contagem, videOculto, ev]);   /* html: se o React reescrever a linha, reaplica */
   return (
     <tr
+      ref={ref}
       className={classe}
       data-ev={ev || undefined}
       style={cor ? { '--evc': cor } : undefined}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );
-}, congelado);
+}, (a, b) => a.html === b.html && a.oculta === b.oculta && a.modoOculta === b.modoOculta
+  && a.contagem === b.contagem && a.videOculto === b.videOculto);
 
-export default function Tbody({ entradas, linhas, geracao }) {
-  return entradas.map((e) => {
-    const k = `${geracao}:`;
+export default function Tbody({ entradas, linhas, geracao, vis = {} }) {
+  const tagOc = vis.tagOculto || VAZIO, txtOc = vis.textoOculto || VAZIO;
+  const videOc = vis.videOcultas || VAZIO, pilhas = vis.pilhas || SEM_PILHAS;
+  const headOc = vis.headOculto || VAZIO, headVide = vis.headVide || VAZIO, contagens = vis.contagens || SEM_PILHAS;
+  const k = `${geracao}:`;
+  const out = entradas.map((e) => {
     switch (e.tipo) {
       case 'linha': {
         const d = linhas.get(e.id);
-        return d ? <LinhaTicket key={k + 't:' + e.id} d={d} /> : null;
+        return d ? (
+          <LinhaTicket key={k + 't:' + e.id} d={d} tagOculta={tagOc.has(e.id)} textoOculto={txtOc.has(e.id)}
+            videOculto={videOc.has(e.id)} pilha={pilhas.get(e.id) || ''} pilhaRev={pilhas.has(e.id) ? vis.pilhaRev : 0} />
+        ) : null;
       }
       case 'sep':
-        return <LinhaHTML key={k + 's:' + e.classe} classe={'separator-row ' + e.classe} html={`<td colspan="10">${e.html}</td>`} />;
+        return <LinhaHTML key={k + 's:' + e.classe} classe={'separator-row ' + e.classe} html={`<td colspan="10">${e.html}</td>`}
+          oculta={!!vis.busca} modoOculta="display" />;
       case 'evHead':
-        /* a chave inclui a quantidade: muda o número de tickets, o cabeçalho é recriado */
-        return <LinhaHTML key={k + 'h:' + e.evId + ':' + e.n} classe="ev-row ev-head" ev={e.evId} cor={e.cor} html={e.html} />;
+        return <LinhaHTML key={k + 'h:' + e.evId} classe="ev-row ev-head" ev={e.evId} cor={e.cor} html={e.html}
+          oculta={headOc.has(e.evId)} modoOculta="hidden" contagem={contagens.has(e.evId) ? contagens.get(e.evId) : null}
+          videOculto={headVide.has(e.evId)} />;
       case 'evFoot':
-        return <LinhaHTML key={k + 'f:' + e.evId} classe="ev-row ev-foot" ev={e.evId} cor={e.cor} html='<td colspan="10"></td>' />;
+        return <LinhaHTML key={k + 'f:' + e.evId} classe="ev-row ev-foot" ev={e.evId} cor={e.cor} html='<td colspan="10"></td>'
+          oculta={headOc.has(e.evId)} modoOculta="hidden" videOculto={headVide.has(e.evId)} />;
       case 'evRest':
-        return <LinhaHTML key={k + 'r'} classe="ev-row ev-rest" html='<td colspan="10">Demais tickets — fora dos eventos</td>' />;
+        return <LinhaHTML key={k + 'r'} classe="ev-row ev-rest" html='<td colspan="10">Demais tickets — fora dos eventos</td>'
+          oculta={!!vis.restoOculto} modoOculta="hidden" />;
       case 'vazio':
         return <LinhaHTML key={k + 'vazio'} classe="" html={`<td colspan="10"><div class="empty-state">${e.html}</div></td>`} />;
       default:
         return null;
     }
   });
+  if (vis.tfVazio) {
+    out.push(<LinhaHTML key={k + 'tf'} classe="tf-empty-row" html='<td colspan="10">Nenhum ticket com as classificações selecionadas.</td>' />);
+  }
+  return out;
 }
