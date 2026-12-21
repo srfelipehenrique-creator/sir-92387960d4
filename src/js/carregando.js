@@ -10,11 +10,9 @@
    - Segurança: se algo travar, termina sozinha em 10 s.
    - Substitui a entrada antiga das fibras (intro-fx.js não toca se esta existir).
    Precisa ser carregado logo após <body>, antes de intro-fx.js e do pacote.
-   v272: liga só na BACKUP (sem ela, odômetro, entrada lenta e intro antiga ficam como antes).
+   v272: começou na BACKUP; v311: vale nas duas versões.
    ══════════════════════════════════════════════════════════════ */
 (function () {
-  /* v272: por enquanto só na versão BACKUP (a Principal continua com a entrada das fibras) */
-  if (!/\/backup\//.test(location.pathname)) return;
   const reduz = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const claro = document.documentElement.getAttribute('data-mode') === 'light';
   const API = window.SirCarregando = { pronto: false };

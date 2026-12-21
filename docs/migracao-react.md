@@ -111,4 +111,9 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
        Painel Geral e Visão SIR já assinam por SirEstado.assinar. Hooks em `react/src/estado.js`:
        useSirDados() e useSirPreferencia(nome) (expostos em SirReact), para os componentes que forem
        ficando independentes. Os demais ouvintes de sir:data-ready seguem funcionando (o evento continua).
-- [ ] 15. Limpeza final: tirar o código antigo que não é mais usado e revisar temas (incluindo o de Natal, sem mudar o visual dele).
+- [x] 15. Limpeza final: tirar o código antigo que não é mais usado e revisar temas (incluindo o de Natal, sem mudar o visual dele).
+       v311: o usuário escolheu MANTER o desenho antigo como reserva (se o react-ilhas.js não baixar, a tela continua funcionando).
+       Liguei na principal os recursos que ainda checavam o endereço /backup/ (tela de carregamento nova, camada de rede,
+       espera na busca, esqueleto dos módulos, lista de tickets no celular, espera na busca de equipes) e corrigi os
+       comentários "só na BACKUP". Tema de Natal conferido por captura: React e desenho antigo iguais.
+       Ficam no endereço /backup/ só a identificação: selo, título, ícone verde, caches e a chave da última tela.

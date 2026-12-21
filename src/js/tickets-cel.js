@@ -1,8 +1,8 @@
-/* v274 — Lista de tickets no celular (par de css/tickets-cel.css), só BACKUP.
+/* v274 — Lista de tickets no celular (par de css/tickets-cel.css); v311: nas duas versões.
    Marca a janela como "entrando" por um instante ao abrir, para os cards
    aparecerem um por vez só na abertura (ordenar ou atualizar não repete). */
 (function () {
-  if (!/\/backup\//.test(location.pathname) || typeof openModal !== 'function') return;
+  if (typeof openModal !== 'function') return;
   const orig = openModal;
   openModal = function () {
     const r = orig.apply(this, arguments);

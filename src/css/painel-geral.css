@@ -316,7 +316,7 @@ html[data-mode="light"] body.high-contrast .pg-overlay {
   .pg-overlay *, .pg-overlay *::before, .pg-overlay *::after { animation: none !important; transition: none !important; }
 }
 
-/* v278: cartões do topo em React (parte 2 da migração, só na BACKUP — ver js/painel-geral.js cartoesReact) */
+/* v278: cartões do topo em React (parte 2 da migração; desde a v296 nas duas versões — ver js/painel-geral.js cartoesReact) */
 .pg-kpis-react .sr-card { background: rgba(255, 255, 255, .06); border-color: var(--pg-borda); color: var(--pg-txt); }
 .pg-kpis-react .sr-num.c-verde, .pg-kpis-react .sr-num.c-amarelo, .pg-kpis-react .sr-num.c-vermelho {
   display: inline-block; padding: 2px 10px; border-radius: 10px;

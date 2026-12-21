@@ -1,7 +1,6 @@
-/* v273: busca com espera (debounce) — na BACKUP filtra 180 ms depois da última tecla; na Principal continua na hora */
+/* v273: busca com espera (debounce) — filtra 180 ms depois da última tecla (v311: nas duas versões) */
 const _sirDebT = {};
 function _sirDeb(id, fn) {
-  if (!/\/backup\//.test(location.pathname)) { fn(); return; }
   clearTimeout(_sirDebT[id]); _sirDebT[id] = setTimeout(fn, 180);
 }
 /* v176 — Ações dos botões do index.html (antes eram onclick="..." escritos na página).

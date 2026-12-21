@@ -48,7 +48,7 @@ const THEMES = [
   { id: 'reveillon', label: 'Virada 2026→2027', color: '#D4AF37', bg: '#0E0E12', dark: true  },
   { id: 'dark',      label: 'Escuro',           color: '#E50914', bg: '#141414', dark: true  },
   { id: 'light',     label: 'Claro suave',      color: '#B8252E', bg: '#ECE8E1', dark: false },
-  { id: 'claro',     label: 'Claro Telecom',    color: '#D52B1E', bg: '#0A0A0A', dark: true  },   /* v265: só na backup */
+  { id: 'claro',     label: 'Claro Telecom',    color: '#D52B1E', bg: '#0A0A0A', dark: true  },   /* v265: liberado por sirClaroLiberado() */
 ];
 
 const VIEW_MODES = [

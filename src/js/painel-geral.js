@@ -409,7 +409,7 @@
     bindEvents(ov, dados);
     updateClocks();
 
-    /* v278: parte 2 da migração React — cartões do topo em React, por enquanto só na BACKUP */
+    /* v278: parte 2 da migração React — cartões do topo em React (v296: nas duas versões) */
     if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS) {
       cartoesReact(ov, {
         ralTotal, ralVenc, recTotal, recVenc, dp: dpAtivos.length, novas: novasAll.length,

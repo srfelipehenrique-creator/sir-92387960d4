@@ -1,9 +1,8 @@
 /* GERADO por scripts/gerar.mjs — não edite aqui; edite os arquivos de origem listados em scripts/pacote.json */
 ;/* ── js/acoes-index.js ── */
-/* v273: busca com espera (debounce) — na BACKUP filtra 180 ms depois da última tecla; na Principal continua na hora */
+/* v273: busca com espera (debounce) — filtra 180 ms depois da última tecla (v311: nas duas versões) */
 const _sirDebT = {};
 function _sirDeb(id, fn) {
-  if (!/\/backup\//.test(location.pathname)) { fn(); return; }
   clearTimeout(_sirDebT[id]); _sirDebT[id] = setTimeout(fn, 180);
 }
 /* v176 — Ações dos botões do index.html (antes eram onclick="..." escritos na página).
@@ -190,7 +189,7 @@ window.SirAcoes = SirAcoes;
 SirAcoes.ligar(document);
 ;/* ── js/rede.js ── */
 /* ══════════════════════════════════════════════════════════════
-   v273 — Camada de rede do painel (por enquanto só na BACKUP)
+   v273 — Camada de rede do painel (v311: nas duas versões)
    Envolve o fetch do navegador, sem mudar nenhuma chamada existente:
    1. Chamadas duplicadas: o mesmo GET pedido de novo enquanto o primeiro
       ainda não voltou reaproveita a mesma resposta (uma ida ao servidor só).
@@ -206,7 +205,7 @@ SirAcoes.ligar(document);
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
-  if (!/\/backup\//.test(location.pathname) || !window.fetch) return;
+  if (!window.fetch) return;
   const nativo = window.fetch.bind(window);
   const voando = new Map();          /* url → Promise<Response> (GET em andamento) */
   const lentas = [];
@@ -6107,7 +6106,7 @@ function _v2Kpi(label, key, ralV, recV, accent) {
   });
 }
 
-/* ── v280: parte 4 da migração React — faixa de totais em React, por enquanto só na BACKUP ──
+/* ── v280: parte 4 da migração React — faixa de totais em React (v296: nas duas versões) ──
    Os dados são os mesmos de _v2Kpi; o React (js/react-ilhas.js → SirReact.montarTotais) desenha o mesmo HTML
    do cartão antigo, então os temas não mudam. Sem o React (ainda baixando, erro, offline), fica o cartão antigo. */
 const _v2React = { el: null, ultimo: null, pedido: false, args: null };
@@ -6389,7 +6388,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v310';
+const SIR_APP_VERSION = 'v311';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -8453,7 +8452,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
       ${ctrl}
       <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
     const trk = box.querySelector('.nf-tk-track');
-    if (trk && typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS) tkAjustar(trk, vel);   /* v272: novo letreiro só na BACKUP */
+    if (trk && typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS) tkAjustar(trk, vel);   /* v272: novo letreiro (v296: nas duas versões) */
   }
 
   /* ── Carrossel horizontal estilo Netflix no computador (v95) ── */
@@ -8657,7 +8656,7 @@ const SirComando = (function () {
         }
       }
     }
-    /* v266: também procura nos tickets da LIXEIRA (inteira, os mais recentes primeiro) — por enquanto só na backup */
+    /* v266: também procura nos tickets da LIXEIRA (inteira, os mais recentes primeiro) (v296: nas duas versões) */
     if (q.length >= 3 && naBackup()) {
       if (lixoQ === q) r.push(...lixoRes);
       else {                                   /* procura na lixeira com uma pausa curta: digitar não trava */
@@ -10278,7 +10277,7 @@ const THEMES = [
   { id: 'reveillon', label: 'Virada 2026→2027', color: '#D4AF37', bg: '#0E0E12', dark: true  },
   { id: 'dark',      label: 'Escuro',           color: '#E50914', bg: '#141414', dark: true  },
   { id: 'light',     label: 'Claro suave',      color: '#B8252E', bg: '#ECE8E1', dark: false },
-  { id: 'claro',     label: 'Claro Telecom',    color: '#D52B1E', bg: '#0A0A0A', dark: true  },   /* v265: só na backup */
+  { id: 'claro',     label: 'Claro Telecom',    color: '#D52B1E', bg: '#0A0A0A', dark: true  },   /* v265: liberado por sirClaroLiberado() */
 ];
 
 const VIEW_MODES = [
@@ -10789,8 +10788,8 @@ function updatePreview() {
     registro.set(fnName, [cssList, jsList, opcionais]);
     const stub = async function () {
       const args = arguments;
-      /* v273 (BACKUP): se o módulo demorar mais de 150 ms para chegar, mostra um esqueleto da janela */
-      const skT = /\/backup\//.test(location.pathname) ? setTimeout(esqueletoModulo, 150) : 0;
+      /* v273: se o módulo demorar mais de 150 ms para chegar, mostra um esqueleto da janela (v311: nas duas versões) */
+      const skT = setTimeout(esqueletoModulo, 150);
       try {
         await loadBundle(cssList, jsList, opcionais);
         clearTimeout(skT); tirarEsqueleto();
@@ -16119,11 +16118,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 ;/* ── js/tickets-cel.js ── */
-/* v274 — Lista de tickets no celular (par de css/tickets-cel.css), só BACKUP.
+/* v274 — Lista de tickets no celular (par de css/tickets-cel.css); v311: nas duas versões.
    Marca a janela como "entrando" por um instante ao abrir, para os cards
    aparecerem um por vez só na abertura (ordenar ou atualizar não repete). */
 (function () {
-  if (!/\/backup\//.test(location.pathname) || typeof openModal !== 'function') return;
+  if (typeof openModal !== 'function') return;
   const orig = openModal;
   openModal = function () {
     const r = orig.apply(this, arguments);
@@ -19179,7 +19178,7 @@ document.addEventListener('DOMContentLoaded', () => {
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
-  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS) return;   /* v272: por enquanto só na BACKUP */
+  if (typeof SIR_RECURSOS === 'undefined' || !SIR_RECURSOS) return;   /* v272 (v296: nas duas versões) */
   const rm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const EASE = 'cubic-bezier(.2,.8,.2,1)', MOLA = 'cubic-bezier(.34,1.56,.64,1)';
 
@@ -19450,7 +19449,7 @@ document.addEventListener('DOMContentLoaded', () => {
 ;/* ── js/liquid-glass.js ── */
 /* ══════════════════════════════════════════════════════════════
    v263–v265 — Menu de vidro + entrada em foco (versão BACKUP)
-   Liga SÓ na versão BACKUP (SIR_IS_BACKUP).
+   Começou só na BACKUP; desde a v296 vale nas duas versões (SIR_RECURSOS).
    • Natal, Escuro, Claro suave e Virada: efeito da v263 (pílula com bordas
      easeOutCubic 300/70+480 ms; painel entra em foco em 550 ms).
    • Tema "Claro Telecom" (4º tema, css/claro.css): o que vem abaixo.

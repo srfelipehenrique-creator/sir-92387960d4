@@ -86,7 +86,7 @@ const SirComando = (function () {
         }
       }
     }
-    /* v266: também procura nos tickets da LIXEIRA (inteira, os mais recentes primeiro) — por enquanto só na backup */
+    /* v266: também procura nos tickets da LIXEIRA (inteira, os mais recentes primeiro) (v296: nas duas versões) */
     if (q.length >= 3 && naBackup()) {
       if (lixoQ === q) r.push(...lixoRes);
       else {                                   /* procura na lixeira com uma pausa curta: digitar não trava */

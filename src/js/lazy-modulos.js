@@ -78,8 +78,8 @@
     registro.set(fnName, [cssList, jsList, opcionais]);
     const stub = async function () {
       const args = arguments;
-      /* v273 (BACKUP): se o módulo demorar mais de 150 ms para chegar, mostra um esqueleto da janela */
-      const skT = /\/backup\//.test(location.pathname) ? setTimeout(esqueletoModulo, 150) : 0;
+      /* v273: se o módulo demorar mais de 150 ms para chegar, mostra um esqueleto da janela (v311: nas duas versões) */
+      const skT = setTimeout(esqueletoModulo, 150);
       try {
         await loadBundle(cssList, jsList, opcionais);
         clearTimeout(skT); tirarEsqueleto();

@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   v273 — Camada de rede do painel (por enquanto só na BACKUP)
+   v273 — Camada de rede do painel (v311: nas duas versões)
    Envolve o fetch do navegador, sem mudar nenhuma chamada existente:
    1. Chamadas duplicadas: o mesmo GET pedido de novo enquanto o primeiro
       ainda não voltou reaproveita a mesma resposta (uma ida ao servidor só).
@@ -15,7 +15,7 @@
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
-  if (!/\/backup\//.test(location.pathname) || !window.fetch) return;
+  if (!window.fetch) return;
   const nativo = window.fetch.bind(window);
   const voando = new Map();          /* url → Promise<Response> (GET em andamento) */
   const lentas = [];

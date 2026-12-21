@@ -1,6 +1,6 @@
 /* ══════════════════════════════════════════════════════════════
    v263–v265 — Menu de vidro + entrada em foco (versão BACKUP)
-   Liga SÓ na versão BACKUP (SIR_IS_BACKUP).
+   Começou só na BACKUP; desde a v296 vale nas duas versões (SIR_RECURSOS).
    • Natal, Escuro, Claro suave e Virada: efeito da v263 (pílula com bordas
      easeOutCubic 300/70+480 ms; painel entra em foco em 550 ms).
    • Tema "Claro Telecom" (4º tema, css/claro.css): o que vem abaixo.

@@ -5852,7 +5852,7 @@ html.sir-bk :is(.historico-item, .script-card, .inbox-card, .at-card) {
 /* ── css/tickets-cel.css ── */
 /* ══════════════════════════════════════════════════════════════
    v274 — Lista de tickets no celular (RAL / REC / Qualidade / HFC)
-   Só BACKUP (html.sir-bk) e só em tela de celular (≤ 760px):
+   html.sir-bk (desde a v311 nas duas versões) e só em tela de celular (≤ 760px):
    - Tela inteira (antes era uma folha que subia de baixo).
    - Cabeçalho, abas e busca em linhas curtas (uma linha cada).
    - Cards dos chamados com mais destaque: número maior, prazo em

@@ -226,7 +226,7 @@ function _v2Kpi(label, key, ralV, recV, accent) {
   });
 }
 
-/* ── v280: parte 4 da migração React — faixa de totais em React, por enquanto só na BACKUP ──
+/* ── v280: parte 4 da migração React — faixa de totais em React (v296: nas duas versões) ──
    Os dados são os mesmos de _v2Kpi; o React (js/react-ilhas.js → SirReact.montarTotais) desenha o mesmo HTML
    do cartão antigo, então os temas não mudam. Sem o React (ainda baixando, erro, offline), fica o cartão antigo. */
 const _v2React = { el: null, ultimo: null, pedido: false, args: null };
@@ -508,7 +508,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v310';
+const SIR_APP_VERSION = 'v311';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
