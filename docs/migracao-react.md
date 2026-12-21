@@ -18,7 +18,10 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
 - [x] 3. Pacote React menor (v279): de ~85 KB para ~48 KB comprimido. O efeito de subir 5 px passou para CSS
        (o framer-motion pesava 65 KB só para isso; volta só se uma parte precisar de animação complexa).
        Na backup, o react-ilhas.js baixa junto com o Painel Geral (e no aquecimento por intenção).
-- [ ] 4. Cartões de totais (Total RRE, Minhas áreas, regionais) — `componentes/card-total.js`.
+- [x] 4. Cartões de totais (v280, só na BACKUP): `react/src/CardTotal.jsx` desenha o mesmo HTML de
+       `componentes/card-total.js` (temas intactos), com HFC, resumo de Minhas áreas e botão de copiar.
+       A faixa usa `data-morph-keep` para o morph.js não apagar o que o React desenha.
+       Também: `react-ilhas.js` guardado na instalação do service worker da backup (offline).
 - [ ] 5. Células e grupos (`componentes/celula.js`, `card-cf.js`, `grupo.js`).
 - [ ] 6. Lista de tickets (`tickets-ui.js`, `tickets-cel.js`).
 - [ ] 7. Janelas e modais (`modal.js`).

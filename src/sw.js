@@ -1,7 +1,7 @@
 /* v70: a versão backup (pasta /backup/) usa caches próprios ('sir-backup-…'),
    e cada versão só apaga os caches antigos dela mesma */
 const CACHE_PREFIX = /\/backup\//.test(self.location.pathname) ? 'sir-backup-v' : 'sir-v';
-const CACHE_NAME = CACHE_PREFIX + '279';
+const CACHE_NAME = CACHE_PREFIX + '280';
 /* v144: notificações da backup com o ícone verde */
 const SW_ICONE = /\/backup\//.test(self.registration ? self.registration.scope : self.location.pathname) ? 'assets/icon-192-backup.png' : 'assets/icon-192.png';
 const SHELL_ASSETS = [
@@ -46,6 +46,8 @@ const SHELL_ASSETS = [
   'js/sir-regras.js', 'js/gestao-shared.js', 'js/mapa-calor-dash.js', 'js/relatorios.js', 'css/relatorios.css',
   'js/buscador-dev.js', 'css/buscador-dev.css', 'js/export-dev.js',
 ];
+/* v280: na BACKUP os cartões React (Painel Geral e faixa de totais) já ficam guardados na instalação, para abrir offline */
+if (CACHE_PREFIX === 'sir-backup-v') SHELL_ASSETS.push('js/react-ilhas.js');
 
 /* Fica na raiz da pasta para controlar index.html e pages/ */
 

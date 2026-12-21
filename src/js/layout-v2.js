@@ -170,6 +170,7 @@ function _v2CardEl(cf) {
 }
 /* Atualiza os resumos abertos (após classificar ou receber notas da equipe) */
 function refreshV2Summaries() {
+  if (_v2React.ultimo) _v2ReactDesenhar();   /* v280: resumos abertos na faixa React (BACKUP) */
   document.querySelectorAll('#main-grid [data-v2card].v2-open, #nf-hero-kpis [data-v2card].v2-open').forEach(el => {
     const box = el.querySelector('.v2-sum');
     if (box) box.innerHTML = _v2SumHTML(el.dataset.cf);
@@ -225,6 +226,51 @@ function _v2Kpi(label, key, ralV, recV, accent) {
   });
 }
 
+/* ── v280: parte 4 da migração React — faixa de totais em React, por enquanto só na BACKUP ──
+   Os dados são os mesmos de _v2Kpi; o React (js/react-ilhas.js → SirReact.montarTotais) desenha o mesmo HTML
+   do cartão antigo, então os temas não mudam. Sem o React (ainda baixando, erro, offline), fica o cartão antigo. */
+const _v2React = { el: null, ultimo: null, pedido: false, args: null };
+function _v2KpiDados(label, key, ralV, recV, accent) {
+  const temHfc = typeof hfcCount === 'function' && typeof HKEY !== 'undefined';
+  return {
+    rotulo: label, chave: key, destaque: !!accent, expansivel: key === V2_MY,
+    ral: { valor: ralV, sev: SirUI.sevTotal(ralV), titulo: 'RAL · ' + label },
+    rec: { valor: recV, sev: SirUI.sevTotal(recV), titulo: 'REC · ' + label },
+    qual: { valor: qualCount(key), chave: QKEY + key, titulo: listTitle('qual', key) },
+    hfc: temHfc ? { valor: hfcCount(key), chave: HKEY + key, titulo: listTitle('hfc', key) } : null,
+  };
+}
+const _v2ReactAcoes = {
+  abrir: (chave, isRal, titulo) => openModal(chave, isRal, titulo),
+  alternar: chave => {
+    const set = _v2OpenSet();
+    set.has(chave) ? set.delete(chave) : set.add(chave);
+    _v2SaveOpen(set);
+    _v2ReactDesenhar();
+  },
+  copiar: (chave, btn) => copyV2Summary(chave, btn),
+  resumo: chave => _v2SumHTML(chave),
+};
+function _v2ReactDesenhar() {
+  const el = document.querySelector('[data-sir-react="totais"]');
+  if (!el || !_v2React.ultimo || !window.SirReact) return;
+  if (_v2React.el && _v2React.el !== el) SirReact.desmontar(_v2React.el);   /* o painel foi redesenhado do zero */
+  _v2React.el = el;
+  const abertos = _v2OpenSet();
+  SirReact.montarTotais(el, _v2React.ultimo.map(c => Object.assign({}, c, { aberto: abertos.has(c.chave) })), _v2ReactAcoes);
+}
+function _v2ReactPronto() {
+  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return false;
+  if (window.SirReact && SirReact.montarTotais) return true;
+  if (!_v2React.pedido && window.SirLazy) {   /* baixa uma vez e redesenha com os últimos dados */
+    _v2React.pedido = true;
+    SirLazy.loadJs('js/react-ilhas.js')
+      .then(() => { if (_v2React.args) renderDashboardV2.apply(null, _v2React.args); })
+      .catch(e => { _v2React.pedido = false; window._sirIgnora?.(e, 'layout-v2:react'); });
+  }
+  return false;
+}
+
 function _buildMyAreasModalData(areas) {
   ['ral', 'rec'].forEach(tk => {
     const arr = [];
@@ -234,6 +280,9 @@ function _buildMyAreasModalData(areas) {
 }
 
 function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
+  _v2React.args = Array.from(arguments);
+  const usarReact = _v2ReactPronto();
+  const kpiLista = [];
   const areas = Array.isArray(userSavedAreas) ? userSavedAreas : [];
   const hasMine = areas.length > 0;
   const scope = hasMine ? getV2Scope() : 'all';
@@ -246,6 +295,7 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
     const mRal = areas.reduce((s, cf) => s + (fRal[cf] || 0), 0);
     const mRec = areas.reduce((s, cf) => s + (fRec[cf] || 0), 0);
     kpiMine = _v2Kpi('Minhas áreas', V2_MY, mRal, mRec, true);
+    if (usarReact) kpiLista.push(_v2KpiDados('Minhas áreas', V2_MY, mRal, mRec, true));
   }
   let kpis;
   if (scope === 'mine') {
@@ -255,6 +305,11 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
     kpis = _v2Kpi('Total RRE', 'ALL', ralRes.total, recRes.total, false) + kpiMine;
     for (const rn of Object.keys(REGIONS))
       kpis += _v2Kpi(rn, rn, ralR[rn].total, recR[rn].total, false);
+    if (usarReact) {   /* mesma ordem do HTML antigo: Total RRE, Minhas áreas, regiões */
+      const mine = kpiLista.splice(0);
+      kpiLista.push(_v2KpiDados('Total RRE', 'ALL', ralRes.total, recRes.total, false), ...mine);
+      for (const rn of Object.keys(REGIONS)) kpiLista.push(_v2KpiDados(rn, rn, ralR[rn].total, recR[rn].total, false));
+    }
   }
 
   /* ── Regiões ── */
@@ -281,7 +336,10 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
   /* v67: na primeira vez desenha tudo; depois só altera o que mudou (js/morph.js).
      A Linha do Tempo, logo abaixo, é mantida e atualizada pelo próprio código dela. */
   const grid = document.getElementById('main-grid');
-  const kHtml = `<div class="v2-kpis${scope === 'mine' ? ' v2-kpis-mine' : ''}">${kpis}</div>`;
+  /* v280: na BACKUP com o React pronto, a faixa vem vazia com data-morph-keep e o React desenha os cartões dentro */
+  const kHtml = usarReact
+    ? `<div class="v2-kpis${scope === 'mine' ? ' v2-kpis-mine' : ''}" data-morph-keep data-sir-react="totais"></div>`
+    : `<div class="v2-kpis${scope === 'mine' ? ' v2-kpis-mine' : ''}">${kpis}</div>`;
   const rHtml = `<div class="v2-regions">${regions}</div>`;
   const heroKpiSlot = document.getElementById('nf-hero-kpis');
   const oldK = (heroKpiSlot && heroKpiSlot.querySelector(':scope > .v2-kpis'))
@@ -289,6 +347,8 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
   const oldR = grid.querySelector(':scope > .v2-regions');
   if (oldK && oldR && typeof sirMorphEl === 'function') { sirMorphEl(oldK, kHtml); sirMorphEl(oldR, rHtml); }
   else grid.innerHTML = kHtml + rHtml;
+
+  if (usarReact) { _v2React.ultimo = kpiLista; _v2ReactDesenhar(); }
 
   document.querySelectorAll('#main-grid .animate-num, #nf-hero-kpis .animate-num').forEach(el => {
     const v = parseInt(el.getAttribute('data-val'), 10);
@@ -413,7 +473,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v279';
+const SIR_APP_VERSION = 'v280';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 

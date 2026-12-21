@@ -2,9 +2,12 @@
 // Gera src/js/react-ilhas.js (script normal, sem módulos) com: node scripts/build-react.mjs
 // O resto do SIR continua em JavaScript puro e chama:
 //   SirReact.montarCartoes(elemento, [{ tipo, titulo, valor, vencidos, sub, classeNum, aoClicar }])
+//   SirReact.montarTotais(elemento, cartoes, acoes)   (parte 4: faixa de totais do painel principal)
 //   SirReact.desmontar(elemento)
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import StatsCard from './StatsCard.jsx';
+import CardTotal from './CardTotal.jsx';
 import CSS from './estilos.css';
 
 const raizes = new WeakMap();
@@ -38,6 +41,27 @@ function montarCartoes(el, cartoes) {
   raiz.render(<GradeCartoes cartoes={Array.isArray(cartoes) ? cartoes : []} />);
 }
 
+function FaixaTotais({ cartoes, acoes }) {
+  return cartoes.map((c) => <CardTotal key={c.chave} c={c} acoes={acoes} />);
+}
+
+function raizDe(el) {
+  let raiz = raizes.get(el);
+  if (!raiz) {
+    el.textContent = '';   /* o elemento pode vir com os cartões antigos dentro (troca do HTML antigo pelo React) */
+    raiz = createRoot(el);
+    raizes.set(el, raiz);
+  }
+  return raiz;
+}
+
+function montarTotais(el, cartoes, acoes) {
+  if (!el) return;
+  const raiz = raizDe(el);
+  /* desenha na hora (sem esperar o agendador do React): a faixa nunca fica vazia nem por um quadro */
+  flushSync(() => raiz.render(<FaixaTotais cartoes={Array.isArray(cartoes) ? cartoes : []} acoes={acoes} />));
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -46,4 +70,4 @@ function desmontar(el) {
   }
 }
 
-window.SirReact = { versao: 1, montarCartoes, desmontar };
+window.SirReact = { versao: 2, montarCartoes, montarTotais, desmontar };
