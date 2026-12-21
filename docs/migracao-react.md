@@ -27,8 +27,15 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
        seguem no código antigo até a parte 8.
 - [x] 6. Controles da lista de tickets (v281, só na BACKUP): `react/src/TicketsBarra.jsx` — botões Opções e
        Cards/Lista e o rodapé com a contagem (mesmos ids). As LINHAS da lista vivem em `modal.js` e vão na parte 7.
-- [ ] 7. Janela de tickets e as linhas da lista (`modal.js`: linhas, notas, cores, ordenação, filtro, SLA) e demais modais.
-       É a parte mais delicada do dia a dia: fazer em 2 passos (7a: desenho das linhas; 7b: edição de notas/cores).
+- [~] 7. Janela de tickets e linhas da lista (`modal.js`). Feito na v282 (só na BACKUP): os menus flutuantes
+       "Classificar ticket" e "Definir Status" em `react/src/MenusTicket.jsx`.
+       FALTA — as linhas. Uns 10 módulos mexem direto nelas no DOM (events.js, ticket-tags.js, shared-notes.js,
+       vide-stack.js, lixeira.js, whatsapp-copy.js, persistence.js, mapa-calor.js, pdf-cf.js, applyPinnedSort):
+       reordenam, escondem, inserem cabeçalhos de evento e trocam células. O React não pode desenhar as linhas enquanto
+       eles movem os nós. Plano:
+       7b. Modelo da lista: uma lista de tickets em memória (ordem, grupos de evento, filtros, vide, cor/status/notas)
+           que esses módulos passam a ALTERAR em vez de mexer no DOM (um módulo por vez, ainda desenhando à moda antiga).
+       7c. Com todos usando o modelo, o React desenha as linhas a partir dele (tabela e cards do celular).
 - [ ] 8. Gráficos (`charts-v2.js`, `mini-grafico.js`, `timeline.js`).
 - [ ] 9. Mapa de calor (`mapa-calor.js`, `mapa-calor-dash.js`).
 - [ ] 10. Escala (`escala.js`).

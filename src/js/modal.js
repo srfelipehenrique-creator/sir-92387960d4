@@ -172,7 +172,9 @@ function showObsPicker(e, triggerBtn) {
   const picker  = document.createElement('div');
   picker.id = 'obs-picker-popup';
   picker.className = 'obs-picker';
-  picker.innerHTML =
+  /* v282: na BACKUP com o React pronto, o conteúdo vem de react/src/MenusTicket.jsx (mesmas classes e data-key) */
+  const usarReact = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarMenuStatus;
+  if (!usarReact) picker.innerHTML =
     `<div class="obs-picker-header">Definir Status</div>` +
     OBS_STATUSES.map(s =>
       `<button class="obs-picker-option${current === s.key ? ' active' : ''}" data-key="${s.key}">
@@ -182,6 +184,7 @@ function showObsPicker(e, triggerBtn) {
     `<div class="obs-picker-sep"></div>
      <button class="obs-picker-clear" data-key="none">× Remover status</button>`;
   document.body.appendChild(picker);
+  if (usarReact) { SirReact.montarMenuStatus(picker, { status: OBS_STATUSES, atual: current }); picker._sirReact = true; }
   const rect = triggerBtn.getBoundingClientRect();
   const pw = 175, ph = 155;
   const x = Math.max(8, Math.min(rect.left, window.innerWidth - pw - 8));
@@ -207,6 +210,7 @@ function removeObsPicker() {
   const p = document.getElementById('obs-picker-popup');
   if (!p) return;
   if (p._cleanup) p._cleanup();
+  if (p._sirReact && window.SirReact) SirReact.desmontar(p);   /* v282 */
   p.remove();
 }
 

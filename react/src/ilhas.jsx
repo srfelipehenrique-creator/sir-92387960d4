@@ -5,6 +5,7 @@
 //   SirReact.montarTotais(elemento, cartoes, acoes)   (parte 4: faixa de totais do painel principal)
 //   SirReact.montarTiles(elemento, cards, acoes)      (parte 5: cards de CF de um grupo)
 //   SirReact.montarBarraTickets(el, props) / montarRodapeTickets(el, props)   (parte 6: lista de tickets)
+//   SirReact.montarMenuClassificar(el, props) / montarMenuStatus(el, props)  (parte 7: menus das linhas)
 //   SirReact.desmontar(elemento)
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -12,6 +13,7 @@ import StatsCard from './StatsCard.jsx';
 import CardTotal from './CardTotal.jsx';
 import CardCF from './CardCF.jsx';
 import { BarraTickets, RodapeTickets } from './TicketsBarra.jsx';
+import { MenuClassificar, MenuStatus } from './MenusTicket.jsx';
 import CSS from './estilos.css';
 
 const raizes = new WeakMap();
@@ -85,6 +87,18 @@ function montarRodapeTickets(el, props) {
   flushSync(() => raiz.render(<RodapeTickets {...props} />));
 }
 
+function montarMenuClassificar(el, props) {
+  if (!el) return;
+  const raiz = raizDe(el);
+  flushSync(() => raiz.render(<MenuClassificar {...props} />));
+}
+
+function montarMenuStatus(el, props) {
+  if (!el) return;
+  const raiz = raizDe(el);
+  flushSync(() => raiz.render(<MenuStatus {...props} />));
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -94,5 +108,6 @@ function desmontar(el) {
 }
 
 window.SirReact = {
-  versao: 4, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets, desmontar,
+  versao: 5, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
+  montarMenuClassificar, montarMenuStatus, desmontar,
 };

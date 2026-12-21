@@ -1368,7 +1368,9 @@ function showObsPicker(e, triggerBtn) {
   const picker  = document.createElement('div');
   picker.id = 'obs-picker-popup';
   picker.className = 'obs-picker';
-  picker.innerHTML =
+  /* v282: na BACKUP com o React pronto, o conteúdo vem de react/src/MenusTicket.jsx (mesmas classes e data-key) */
+  const usarReact = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarMenuStatus;
+  if (!usarReact) picker.innerHTML =
     `<div class="obs-picker-header">Definir Status</div>` +
     OBS_STATUSES.map(s =>
       `<button class="obs-picker-option${current === s.key ? ' active' : ''}" data-key="${s.key}">
@@ -1378,6 +1380,7 @@ function showObsPicker(e, triggerBtn) {
     `<div class="obs-picker-sep"></div>
      <button class="obs-picker-clear" data-key="none">× Remover status</button>`;
   document.body.appendChild(picker);
+  if (usarReact) { SirReact.montarMenuStatus(picker, { status: OBS_STATUSES, atual: current }); picker._sirReact = true; }
   const rect = triggerBtn.getBoundingClientRect();
   const pw = 175, ph = 155;
   const x = Math.max(8, Math.min(rect.left, window.innerWidth - pw - 8));
@@ -1403,6 +1406,7 @@ function removeObsPicker() {
   const p = document.getElementById('obs-picker-popup');
   if (!p) return;
   if (p._cleanup) p._cleanup();
+  if (p._sirReact && window.SirReact) SirReact.desmontar(p);   /* v282 */
   p.remove();
 }
 
@@ -2164,6 +2168,7 @@ function removeTagPicker() {
   const m = document.getElementById('tag-picker-popup');
   if (!m) return;
   if (m._cleanup) m._cleanup();
+  if (m._sirReact && window.SirReact) SirReact.desmontar(m);   /* v282 */
   m.remove();
 }
 function showTagPicker(e, row) {
@@ -2174,13 +2179,17 @@ function showTagPicker(e, row) {
   const menu = document.createElement('div');
   menu.id = 'tag-picker-popup';
   menu.className = 'tag-picker';
-  menu.innerHTML =
+  /* v282: na BACKUP com o React pronto, o conteúdo vem de react/src/MenusTicket.jsx (mesmas classes e data-key;
+     o clique continua sendo tratado aqui embaixo, pelo data-key) */
+  const usarReact = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarMenuClassificar;
+  if (!usarReact) menu.innerHTML =
     `<div class="tag-picker-head">Classificar ticket</div>` +
     TICKET_TAGS.map(t =>
       `<button type="button" class="tag-opt${t.key === current ? ' active' : ''}" data-key="${t.key}" style="background:${t.bg};color:${t.fg}">${t.label}</button>`
     ).join('') +
     `<button type="button" class="tag-opt tag-clear${current === 'none' ? ' active' : ''}" data-key="none">Sem classificação</button>`;
   document.body.appendChild(menu);
+  if (usarReact) { SirReact.montarMenuClassificar(menu, { tags: TICKET_TAGS, atual: current }); menu._sirReact = true; }
 
   /* Posição: perto da bolinha no PC; folha embaixo no celular */
   if (window.matchMedia && matchMedia('(max-width: 640px)').matches) {
@@ -5957,7 +5966,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v281';
+const SIR_APP_VERSION = 'v282';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 

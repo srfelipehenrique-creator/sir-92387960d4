@@ -95,6 +95,7 @@ function removeTagPicker() {
   const m = document.getElementById('tag-picker-popup');
   if (!m) return;
   if (m._cleanup) m._cleanup();
+  if (m._sirReact && window.SirReact) SirReact.desmontar(m);   /* v282 */
   m.remove();
 }
 function showTagPicker(e, row) {
@@ -105,13 +106,17 @@ function showTagPicker(e, row) {
   const menu = document.createElement('div');
   menu.id = 'tag-picker-popup';
   menu.className = 'tag-picker';
-  menu.innerHTML =
+  /* v282: na BACKUP com o React pronto, o conteúdo vem de react/src/MenusTicket.jsx (mesmas classes e data-key;
+     o clique continua sendo tratado aqui embaixo, pelo data-key) */
+  const usarReact = typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarMenuClassificar;
+  if (!usarReact) menu.innerHTML =
     `<div class="tag-picker-head">Classificar ticket</div>` +
     TICKET_TAGS.map(t =>
       `<button type="button" class="tag-opt${t.key === current ? ' active' : ''}" data-key="${t.key}" style="background:${t.bg};color:${t.fg}">${t.label}</button>`
     ).join('') +
     `<button type="button" class="tag-opt tag-clear${current === 'none' ? ' active' : ''}" data-key="none">Sem classificação</button>`;
   document.body.appendChild(menu);
+  if (usarReact) { SirReact.montarMenuClassificar(menu, { tags: TICKET_TAGS, atual: current }); menu._sirReact = true; }
 
   /* Posição: perto da bolinha no PC; folha embaixo no celular */
   if (window.matchMedia && matchMedia('(max-width: 640px)').matches) {
