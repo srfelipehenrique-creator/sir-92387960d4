@@ -34,7 +34,7 @@ import { AtalhosApoio, FileirasApoio } from './ApoioTecnico.jsx';
 import { MinhaConta } from './MinhaConta.jsx';
 import { JanelaEndereco } from './MapaEndereco.jsx';
 import { AbasUsuarios, CorpoUsuarios } from './Usuarios.jsx';
-import { SirLogin, SirWorkspace } from './SirVisao.jsx';
+import { SirLogin, SirWorkspace, SvAreas, SvSubbar, SvTabela, SvGaveta } from './SirVisao.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -228,7 +228,9 @@ function montarUsuarios(els, p) {
 // parte 13e: Visão SIR (tela recriada a cada desenho pela `key`, como o innerHTML fazia)
 function montarSirVisao(el, p) {
   if (!el) return;
-  flushSync(() => { raizDe(el).render(p.tela === 'login' ? <SirLogin key={p.rev} {...p} /> : <SirWorkspace key={p.rev} {...p} />); });
+  const T = { login: SirLogin, workspace: SirWorkspace, areas: SvAreas, subbar: SvSubbar, tabela: SvTabela, gaveta: SvGaveta }[p.tela];
+  if (!T) return;
+  flushSync(() => { raizDe(el).render(<T key={p.rev} {...p} />); });
 }
 
 function desmontar(el) {

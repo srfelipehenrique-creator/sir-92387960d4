@@ -632,7 +632,11 @@
       html += `</div></div>`;
     });
 
-    nav.innerHTML = html;
+    if (!_svReact(nav, { tela: 'areas', listaTipo: listaTipo.length, minhasCount, dpCount, novasCount, rotaCount,
+      grupos: SirRegrasAE.GRUPOS.map(g => ({ cod: g.cod, nome: g.nome, n: listaTipo.filter(i => g.regioes.some(r => r.cod === i.cod)).length,
+        regioes: g.regioes.map(r => { const cfItems = listaTipo.filter(i => i.cod === r.cod);
+          return { cod: r.cod, nome: r.nome, n: cfItems.length, venc: cfItems.some(i => SirRegrasAE.nivelSLA(SirRegrasAE.slaRestante(i, agora), i.tipo) === 2) }; }) })) }))
+      nav.innerHTML = html;
     nav.querySelectorAll('[data-area]').forEach(b => b.addEventListener('click', () => {
       st.area = b.dataset.area;
       st.mobLat = false;
@@ -667,7 +671,7 @@
       : st.area === 'ROTA' ? 'Rota de Ação (sem status ou SLA ≤ 30 min)'
       : (SirRegrasAE.NOMES[st.area] || st.area);
 
-    subbar.innerHTML = `
+    if (!_svReact(subbar, { tela: 'subbar', areaLabel, n: itens.length, vencidos, nQual: dados.QUAL.length })) subbar.innerHTML = `
       <b>${esc(areaLabel)}</b>
       <span>· ${itens.length} ticket(s)${vencidos ? ` · <strong style="color:var(--sv-critico);">${vencidos} SLA vencido</strong>` : ''}</span>
       <span style="flex:1;"></span>
@@ -685,7 +689,8 @@
       copiarTxt(ds.join('\n'), `${ds.length} designação(ões) copiada(s)`);
     });
 
-    if (!itens.length) {
+    if (!itens.length && _svReact(scroll, { tela: 'tabela', vazio: true })) { /* v307: pelo React */ }
+    else if (!itens.length) {
       scroll.innerHTML = `<div class="sv-vazio">
         <b>${st.area === 'DP' ? 'DP de REC/RAL Zerado!' : 'Nenhum ticket nesta visão'}</b>
         <span>${st.area === 'DP' ? 'Sem pendências em Triagem DP no momento.' : 'Ajuste o filtro ou aguarde a próxima atualização do coletor.'}</span>
@@ -744,7 +749,17 @@
         </tr>`;
       }).join('');
 
-      scroll.innerHTML = `<table class="sv-table"><thead><tr>${thHtml}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
+      const viaReact = _svReact(scroll, { tela: 'tabela', vazio: false, cols, nomeRede: SirRegrasAE.SIR_REDES[st.rede].nome,
+        linhas: itens.map(it => {
+          const slaMin = SirRegrasAE.slaRestante(it, agora), dCritel = SirRegrasAE.designacaoCritel(it.desig), cor = corInfo(it.cor);
+          return { chave: it.chave, tipo: it.tipo, sel: st.selChave === it.chave,
+            cls: `${st.selChave === it.chave ? 'sel' : ''} ${it.cod === 'DP' ? 'em-dp' : ''} ${it.q ? 'qual' : ''}`,
+            corBg: cor.bg, corLabel: cor.label, cod: it.cod, cf: it.cf, cfRaw: it.cfRaw, misto, num: it.num, ralMae: it.ralMae,
+            urlTk: SirRegrasAE.urlDoTicket(it, st.rede), urlCritel: dCritel ? SirRegrasAE.urlCritel(dCritel) : '', desig: it.desig, ex: it.ex,
+            abertura: it.abertura, niv: SirRegrasAE.nivelSLA(slaMin, it.tipo), slaTxt: SirRegrasAE.formatSlaPill(slaMin), sd: it.sd, st: it.st, sr: it.sr,
+            tec: it.tec, assHtml: SirRegrasAE.buildAssocCellHTML(it, esc) };
+        }) });
+      if (!viaReact) scroll.innerHTML = `<table class="sv-table"><thead><tr>${thHtml}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
 
       scroll.querySelectorAll('button[data-sort]').forEach(btn => btn.addEventListener('click', () => {
         const col = btn.dataset.sort;
@@ -792,7 +807,8 @@
       ? it.assoc.map(a => `<div style="font:11.5px var(--sv-mono);padding:4px 6px;border-radius:6px;background:var(--sv-bg);">${esc(a.ticket)} · ${esc(a.cliente || a.designacao || '')}</div>`).join('')
       : '<span style="color:var(--sv-fraco);font-size:12px;">Nenhuma associação listada</span>';
 
-    gaveta.innerHTML = `
+    if (!_svReact(gaveta, { tela: 'gaveta', it, urlTk, urlCritel: dCritel ? SirRegrasAE.urlCritel(dCritel) : '', nomeRede: SirRegrasAE.SIR_REDES[st.rede].nome,
+      slaTxt: SirRegrasAE.formatSlaPill(slaMin), niv, an })) gaveta.innerHTML = `
       <div class="sv-gv-hd">
         <div>
           <span class="sv-tipo-tag ${esc(it.tipo)}">${esc(it.tipo)}</span>

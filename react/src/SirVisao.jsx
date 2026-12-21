@@ -156,3 +156,144 @@ export function SirWorkspace({ st, rede, redes, nRal, nRec, https }) {
     </>
   );
 }
+
+/* ── Partes internas da lista (áreas, barra, tabela e gaveta). Recriadas a cada desenho pela `key`;
+   sir-visao.js liga os cliques logo depois, como antes. ── */
+export function SvAreas({ st, listaTipo, minhasCount, dpCount, novasCount, rotaCount, grupos }) {
+  const Btn = ({ area, cls = '', nm, ct }) => <button type="button" className={`sv-area-btn ${cls}${st.area === area ? 'ativo' : ''}`} data-area={area}><span className="nm">{nm}</span><span className="ct">{ct}</span></button>;
+  return (
+    <>
+      <div>
+        <Btn area="*" nm={`Todas (${st.tipo})`} ct={listaTipo} />
+        <Btn area="MINHAS" nm="Minhas áreas" ct={minhasCount} />
+        <Btn area="DP" cls="dp " nm="Triagem DP" ct={dpCount} />
+        <Btn area="NOVAS" nm="Novas entradas" ct={novasCount} />
+        <Btn area="ROTA" cls="rota " nm="Rota de Ação" ct={rotaCount} />
+      </div>
+      {grupos.map((g) => (
+        <div key={g.cod}>
+          <button type="button" className={`sv-grp-hd ${st.area === g.cod ? 'ativo' : ''}`} data-area={g.cod}><span>{g.nome}</span><span>{g.n}</span></button>
+          <div className="sv-cfs-grid">
+            {g.regioes.map((r) => (
+              <button key={r.cod} type="button" className={`sv-cf-chip ${r.n === 0 ? 'zero' : ''} ${st.area === r.cod ? 'ativo' : ''}`} data-area={r.cod} title={`${r.nome}${r.venc ? ' · SLA vencido' : ''}`}>
+                <span>{r.cod}</span><b>{r.n}</b>{r.venc ? <i className="dot-sla" aria-hidden="true" /> : null}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+export function SvSubbar({ st, areaLabel, n, vencidos, nQual }) {
+  return (
+    <>
+      <b>{areaLabel}</b>
+      <span>· {n} ticket(s){vencidos ? <> · <strong style={{ color: 'var(--sv-critico)' }}>{vencidos} SLA vencido</strong></> : null}</span>
+      <span style={{ flex: 1 }} />
+      {st.tipo === 'RAL' ? <label><input type="checkbox" id="sv-chk-qual" defaultChecked={!!st.ocultarQual} /> Ocultar qualidade ({nQual})</label> : null}
+      <button type="button" className="sv-btn-sm" id="sv-btn-copy-desigs" title="Copiar designações visíveis">Copiar desig.</button>
+    </>
+  );
+}
+
+export function SvTabela({ st, vazio, cols, linhas, nomeRede }) {
+  if (vazio) {
+    return (
+      <div className="sv-vazio">
+        <b>{st.area === 'DP' ? 'DP de REC/RAL Zerado!' : 'Nenhum ticket nesta visão'}</b>
+        <span>{st.area === 'DP' ? 'Sem pendências em Triagem DP no momento.' : 'Ajuste o filtro ou aguarde a próxima atualização do coletor.'}</span>
+      </div>
+    );
+  }
+  return (
+    <table className="sv-table">
+      <thead><tr>
+        {cols.map((c) => {
+          if (!c.sortable) return <th key={c.id} scope="col" style={{ padding: '9px 10px' }}><span className="sv-sr-only">{c.rot}</span></th>;
+          const act = st.sortCol === c.id;
+          return (
+            <th key={c.id} scope="col" aria-sort={act ? (st.sortDir === 1 ? 'ascending' : 'descending') : 'none'} className={act ? 'ord-ativa' : ''}>
+              <button type="button" className="sv-th-btn" data-sort={c.id}>{c.rot}{act ? (st.sortDir === 1 ? ' ↑' : ' ↓') : ''}</button>
+            </th>
+          );
+        })}
+      </tr></thead>
+      <tbody>
+        {linhas.map((l) => (
+          <tr key={l.chave} tabIndex={0} data-chave={l.chave} data-tipo={l.tipo} className={l.cls} aria-selected={String(l.sel)}>
+            <td><span className="sv-dot-cor" style={l.corBg ? { background: l.corBg, borderColor: l.corBg } : undefined} title={l.corLabel} /><span className="sv-sr-only">{l.corLabel}</span></td>
+            <td><span className={`sv-cf-pill ${l.cod === 'DP' ? 'dp' : ''}`} title={l.cfRaw}>{l.cf}</span></td>
+            <td>
+              {l.misto ? <span className={`sv-tipo-tag ${l.tipo}`}>{l.tipo}</span> : null}
+              <a className="sv-tk-link" href={l.urlTk} target="_blank" rel="noopener" title={`Abrir ticket na ${nomeRede}`}>{l.num}</a>
+              {l.ralMae ? <span className="sv-mae-badge" title="Ticket mãe associado no SIR">Mãe: {l.ralMae}</span> : null}
+            </td>
+            <td title={l.desig}>{l.urlCritel ? <a className="sv-desig-link" href={l.urlCritel} target="_blank" rel="noopener" title="Verificar no Critel">{l.desig}</a> : l.desig}</td>
+            <td title={l.ex}>{l.ex}</td>
+            <td style={{ fontFamily: 'var(--sv-mono)', fontSize: '11.5px', color: 'var(--sv-apagado)' }}>{l.abertura || '—'}</td>
+            <td><span className={`sv-sla ${l.niv != null ? 'n' + l.niv : ''}`}>{l.slaTxt}</span></td>
+            <td title={l.sd}><span className={`sv-st ${l.st}`}>{l.sr}</span></td>
+            <td style={{ color: 'var(--sv-apagado)', fontSize: '11.5px' }}>{l.tec || '—'}</td>
+            <td dangerouslySetInnerHTML={{ __html: l.assHtml }} />
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const ROT_SEC = { fontSize: '11px', fontWeight: 800, letterSpacing: '.05em', textTransform: 'uppercase', color: 'var(--sv-apagado)', marginBottom: '6px' };
+export function SvGaveta({ it, urlTk, urlCritel, nomeRede, slaTxt, niv, an }) {
+  return (
+    <>
+      <div className="sv-gv-hd">
+        <div><span className={`sv-tipo-tag ${it.tipo}`}>{it.tipo}</span><h3 style={{ display: 'inline' }}>{it.num}</h3></div>
+        <button type="button" className="sv-btn-sm" id="sv-gv-close" aria-label="Fechar detalhe do ticket">✕</button>
+      </div>
+      <div className="sv-gv-bd">
+        <div className="sv-gv-acoes">
+          <a className="sv-btn-sm prim" href={urlTk} target="_blank" rel="noopener">Abrir no SIR ({nomeRede})</a>
+          {urlCritel ? <a className="sv-btn-sm" href={urlCritel} target="_blank" rel="noopener">Critel</a> : null}
+          <button type="button" className="sv-btn-sm" id="sv-gv-copy">Copiar nº</button>
+          <button type="button" className="sv-btn-sm" id="sv-gv-email">E-mail</button>
+          <button type="button" className="sv-btn-sm" id="sv-gv-torpedo">Torpedo</button>
+        </div>
+        <dl className="sv-gv-dl">
+          <dt>CF</dt><dd><span className={`sv-cf-pill ${it.cod === 'DP' ? 'dp' : ''}`}>{it.cf}</span> <small style={{ color: 'var(--sv-apagado)' }}>{it.cfRaw}</small></dd>
+          {it.ralMae ? <><dt>Ticket mãe</dt><dd><span className="sv-mae-badge" style={{ marginLeft: 0 }}>{it.ralMae}</span></dd></> : null}
+          <dt>Designação</dt><dd style={{ fontFamily: 'var(--sv-mono)' }}>{it.desig}</dd>
+          <dt>{it.tipo === 'RAL' ? 'Tipo RAL' : 'Cliente'}</dt><dd>{it.ex}</dd>
+          <dt>Abertura</dt><dd style={{ fontFamily: 'var(--sv-mono)' }}>{it.abertura || '—'}</dd>
+          <dt>SLA</dt><dd><span className={`sv-sla ${niv != null ? 'n' + niv : ''}`}>{slaTxt}</span></dd>
+          <dt>Técnico</dt><dd>{it.tec || 'Sem técnico'}</dd>
+          <dt>Status</dt><dd><span className={`sv-st ${it.st}`}>{it.sr}</span></dd>
+        </dl>
+        <div>
+          <div style={ROT_SEC}>Análise rápida (máscara local)</div>
+          <div className="sv-analise-box">
+            <label htmlFor="sv-an-prob">Problema<input type="text" id="sv-an-prob" defaultValue={an.problema} placeholder="Ex.: Rompimento FO / Sem energia" /></label>
+            <label htmlFor="sv-an-alarme">Alarme / Critel<input type="text" id="sv-an-alarme" defaultValue={an.alarme} placeholder="Ex.: LOS na porta / Queda total" /></label>
+            <label htmlFor="sv-an-acao">Ação tomada<textarea id="sv-an-acao" rows={2} placeholder="Equipe acionada, acesso solicitado..." defaultValue={an.acao} /></label>
+            <label htmlFor="sv-an-prev">Previsão<input type="text" id="sv-an-prev" defaultValue={an.previsao} placeholder="Ex.: 18:00" /></label>
+            <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+              <button type="button" className="sv-btn-sm prim" id="sv-an-save">Salvar</button>
+              <button type="button" className="sv-btn-sm" id="sv-an-copy">Copiar máscara</button>
+            </div>
+          </div>
+        </div>
+        {it.tipo === 'RAL' ? (
+          <div>
+            <div style={ROT_SEC}>Associações ({it.assN})</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              {(it.assoc && it.assoc.length)
+                ? it.assoc.map((a, i) => <div key={i} style={{ font: '11.5px var(--sv-mono)', padding: '4px 6px', borderRadius: '6px', background: 'var(--sv-bg)' }}>{a.ticket} · {a.cliente || a.designacao || ''}</div>)
+                : <span style={{ color: 'var(--sv-fraco)', fontSize: '12px' }}>Nenhuma associação listada</span>}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+}
