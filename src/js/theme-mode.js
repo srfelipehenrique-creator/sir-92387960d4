@@ -64,7 +64,7 @@
 
   function apply() {
     var pref = getPref();
-    var mode = pref === 'light' ? 'light' : 'dark';
+    var mode = (pref === 'light' || (pref === 'reveillon' && reveillonLiberado())) ? 'light' : 'dark';  /* v312: Virada = vidro claro */
     var root = document.documentElement;
     root.setAttribute('data-mode', mode);
     root.setAttribute('data-mode-pref', pref);
@@ -74,7 +74,7 @@
     else root.removeAttribute('data-skin');
     root.style.colorScheme = mode;
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', pref === 'claro' ? '#0A0A0A' : pref === 'reveillon' ? '#09090b' : pref === 'natal' ? '#08140F' : mode === 'light' ? '#ECE8E1' : '#141414');
+    if (meta) meta.setAttribute('content', pref === 'claro' ? '#0A0A0A' : pref === 'reveillon' ? '#E3C677' : pref === 'natal' ? '#08140F' : mode === 'light' ? '#ECE8E1' : '#141414');
     updateButton();
   }
 

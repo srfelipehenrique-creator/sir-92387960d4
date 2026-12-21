@@ -1,373 +1,520 @@
 /* ══════════════════════════════════════════════════════════════
-   v259 — Tema "Virada 2026→2027" (Exclusivo do Desenvolvedor)
-   Recriação fiel: Obsidian + Grafite + Prata Metálico + Champanhe Gold.
-   Inclui sub-modos (Prata 2026 / Transição / Dourado 2027),
-   brilho metálico nos cards, contador em tempo real, banner FELIZ 2027!
-   e motor de fogos prata & dourado. (Mapa mantido intacto.)
+   v312 — Tema "Virada 2026→2027" em VIDRO FOSCO (Liquid Glass)
+   Exclusivo do Desenvolvedor (theme-mode.js → reveillonLiberado()).
+   Base: modo claro (data-mode="light") + painéis de vidro fosco sobre um
+   fundo metálico desfocado. Proporção de cor 60/30/10:
+     • Dourado 60% — fundo, faixas, números de destaque, foco
+     • Prata   30% — superfícies de vidro, linhas, rótulos
+     • Bronze  10% — "Ao vivo", ES, detalhes de ação
+   Cores de status (RAL/REC/prazo) continuam com o mesmo significado.
+   Só muda aparência: nenhuma tela, dado ou função foi criada ou removida.
+   A versão escura anterior está no histórico do Git (v311).
    ══════════════════════════════════════════════════════════════ */
 
-html[data-skin="reveillon"],
-html.rec-netflix[data-skin="reveillon"]:not([data-mode="light"]) {
-  --accent-start:    #e2e8f0;
-  --accent-mid:      #f3e5ab;
-  --accent-end:      #d4af37;
-  --card-border-glow: rgba(212, 175, 55, 0.35);
-  --bg-gradient-1:   rgba(203, 213, 225, 0.06);
-  --bg-gradient-2:   rgba(212, 175, 55, 0.08);
+/* ── 1. Tokens ── */
+html[data-skin="reveillon"] {
+  /* dourado (60) */
+  --rv-g1: #FBF1D3; --rv-g2: #F2D88A; --rv-g3: #E0B84E; --rv-g4: #C99A2E; --rv-g5: #9C7418; --rv-g6: #6E5010;
+  /* prata (30) */
+  --rv-s1: #F7F8FA; --rv-s2: #E4E7EC; --rv-s3: #C3C8D0; --rv-s4: #8E95A0; --rv-s5: #4A5058;
+  /* bronze (10) */
+  --rv-b1: #F1D2B4; --rv-b3: #C98A50; --rv-b4: #A86A33; --rv-b5: #7E4A20;
+  /* tinta (texto) e grafite (pílulas escuras) */
+  --rv-ink: #1E1A13; --rv-ink2: #3B342A; --rv-ink3: #4A4236;
+  --rv-graf: #1E1A13; --rv-graf2: #2A241A;
+  /* vidro */
+  --rv-glass: linear-gradient(135deg, rgba(255, 255, 255, 0.68) 0%, rgba(250, 251, 252, 0.44) 100%);
+  --rv-glass-in: rgba(255, 255, 255, 0.56);
+  --rv-glass-line: rgba(255, 255, 255, 0.70);
+  --rv-blur: blur(22px) saturate(165%);
+  --rv-sh: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(156, 116, 24, 0.10),
+           0 22px 44px -22px rgba(74, 52, 12, 0.42), 0 2px 8px rgba(74, 52, 12, 0.08);
+  --rv-sh-in: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 16px -10px rgba(74, 52, 12, 0.30);
+  --rv-r: 24px; --rv-r-in: 16px;
 
-  --bg-dark:         #09090b;
-  --bg-panel:        #121216;
-  --bg-panel-2:      #16161c;
-  --bg-panel-3:      #0a0a0c;
-  --bg-elevated:     #1c1c24;
-  --bg-float:        #141418;
-  --bg-hover:        rgba(212, 175, 55, 0.08);
-
-  --text-main:       #e2e8f0;
-  --text-soft:       #cbd5e1;
-  --text-muted:      #94a3b8;
-  --text-dim:        rgba(203, 213, 225, 0.56);
-
-  --line:            rgba(255, 255, 255, 0.08);
-  --line-strong:     rgba(212, 175, 55, 0.28);
-
-  --nf-red:          #92610A;
-  --nf-red-hover:    #b45309;
-  --nf-red-soft:     rgba(212, 175, 55, 0.16);
-  --nf-red-glow:     rgba(212, 175, 55, 0.32);
-  --nf-green:        #34d399;
-
-  --accent:          #92610A;
-  --accent-soft:     rgba(212, 175, 55, 0.16);
-  --accent-glow:     rgba(212, 175, 55, 0.34);
-
-  --v2-ok:           #34d399;
-  --v2-ok-bg:        rgba(52, 211, 153, 0.14);
-  --v2-warn:         #fde68a;
-  --v2-warn-bg:      rgba(212, 175, 55, 0.16);
-  --v2-crit:         #f3e5ab;
-  --v2-crit-bg:      rgba(212, 175, 55, 0.20);
-
-  --hud:             #92610A;
-  --hud-line:        rgba(212, 175, 55, 0.18);
-
-  --sk-card:         #141418;
-  --sk-card-line:    rgba(255, 255, 255, 0.08);
-  --sk-inner:        #16161c;
-  --sk-inner-line:   rgba(255, 255, 255, 0.07);
-  --sk-header:       rgba(10, 10, 12, 0.94);
-  --sk-zero-bg:      #121216;
+  /* metálicos usados por reveillon.js (submodos) */
+  --accent-start: #F2D88A; --accent-mid: #C99A2E; --accent-end: #6E5010;
+  --card-border-glow: rgba(201, 154, 46, 0.55);
+}
+html[data-skin="reveillon"][data-mode="light"] {
+  color-scheme: light;
+  --bg-dark: #E6CC85 !important;
+  --bg-panel: rgba(255, 255, 255, 0.55) !important;
+  --bg-panel-2: rgba(255, 255, 255, 0.42) !important;
+  --bg-panel-3: rgba(255, 255, 255, 0.30) !important;
+  --bg-elevated: rgba(252, 248, 238, 0.92) !important;
+  --bg-float: rgba(252, 248, 238, 0.94) !important;
+  --bg-hover: rgba(156, 116, 24, 0.08) !important;
+  --text-main: #1E1A13 !important;
+  --text-soft: #3B342A !important;
+  --text-muted: #4A4236 !important;
+  --text-dim: rgba(30, 26, 19, 0.55) !important;
+  --line: rgba(110, 80, 16, 0.14) !important;
+  --line-strong: rgba(110, 80, 16, 0.28) !important;
+  --accent: #6E5010 !important;
+  --accent-soft: rgba(201, 154, 46, 0.18) !important;
+  --accent-glow: rgba(201, 154, 46, 0.40) !important;
+  --nf-red: #6E5010 !important;
+  --nf-red-hover: #4F390B !important;
+  --nf-red-soft: rgba(201, 154, 46, 0.18) !important;
+  --nf-red-glow: rgba(201, 154, 46, 0.36) !important;
+  --hud: #6E5010 !important;
+  --hud-line: rgba(110, 80, 16, 0.20) !important;
+  --sk-strong: #1E1A13 !important;
+  --sk-card: rgba(255, 255, 255, 0.55) !important;
+  --sk-card-line: rgba(255, 255, 255, 0.70) !important;
+  --sk-inner: rgba(255, 255, 255, 0.50) !important;
+  --sk-inner-line: rgba(110, 80, 16, 0.12) !important;
+  --sk-header: rgba(252, 248, 238, 0.80) !important;
+  --sk-zero-bg: rgba(255, 255, 255, 0.42) !important;
+  --sk-qual-fg: #4A5058 !important;
+  --sk-qual-bg: rgba(228, 231, 236, 0.70) !important;
+  --mini-rec: #4A5058 !important;
+  --tl-gt: #4A5058 !important;
+  --sh-sm: 0 1px 2px rgba(74, 52, 12, 0.08) !important;
+  --sh: 0 6px 18px -8px rgba(74, 52, 12, 0.25) !important;
+  --sh-lg: 0 18px 40px -18px rgba(74, 52, 12, 0.38) !important;
 }
 
-html[data-skin="reveillon"] body.theme-silver {
-  --accent-start:    #f8fafc;
-  --accent-mid:      #cbd5e1;
-  --accent-end:      #64748b;
-  --card-border-glow: rgba(203, 213, 225, 0.4);
-  --bg-gradient-1:   rgba(241, 245, 249, 0.09);
-  --bg-gradient-2:   rgba(148, 163, 184, 0.05);
-}
-
-html[data-skin="reveillon"] body.theme-gold {
-  --accent-start:    #fde68a;
-  --accent-mid:      #d4af37;
-  --accent-end:      #b45309;
-  --card-border-glow: rgba(212, 175, 55, 0.55);
-  --bg-gradient-1:   rgba(212, 175, 55, 0.10);
-  --bg-gradient-2:   rgba(180, 83, 9, 0.08);
-}
-
+/* ── 2. Fundo metálico desfocado (o "palco" do vidro) ── */
 html[data-skin="reveillon"] body,
-html.rec-netflix[data-skin="reveillon"]:not([data-mode="light"]) body {
-  background-color: #09090b !important;
+html.rec-netflix[data-skin="reveillon"][data-mode="light"] body {
+  background-color: #DDBF6E !important;
   background-image:
-    radial-gradient(circle at 15% 15%, var(--bg-gradient-1), transparent 40%),
-    radial-gradient(circle at 85% 20%, var(--bg-gradient-2), transparent 45%),
-    linear-gradient(180deg, #09090b 0%, #101014 100%) !important;
+    radial-gradient(58% 48% at 6% 0%, rgba(251, 241, 211, 0.95), transparent 70%),
+    radial-gradient(50% 46% at 100% 8%, rgba(236, 239, 243, 0.92), transparent 68%),
+    radial-gradient(40% 36% at 88% 100%, rgba(201, 138, 80, 0.70), transparent 70%),
+    radial-gradient(52% 50% at 18% 88%, rgba(224, 184, 78, 0.85), transparent 70%),
+    radial-gradient(36% 30% at 55% 45%, rgba(247, 248, 250, 0.45), transparent 70%),
+    linear-gradient(160deg, #EBCF7E 0%, #D8B65E 38%, #CBD0D7 74%, #BC8D58 100%) !important;
   background-attachment: fixed !important;
-  color: #e2e8f0;
+  color: var(--rv-ink);
 }
+/* brilho de festa: pontinhos dourados e prateados bem discretos */
+html[data-skin="reveillon"] body::after {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 18%, rgba(255, 255, 255, 0.9), transparent 60%),
+    radial-gradient(1.2px 1.2px at 32% 72%, rgba(255, 248, 220, 0.8), transparent 60%),
+    radial-gradient(1.6px 1.6px at 58% 12%, rgba(255, 255, 255, 0.85), transparent 60%),
+    radial-gradient(1.2px 1.2px at 76% 58%, rgba(255, 244, 205, 0.8), transparent 60%),
+    radial-gradient(1.4px 1.4px at 90% 26%, rgba(255, 255, 255, 0.8), transparent 60%),
+    radial-gradient(1.1px 1.1px at 46% 92%, rgba(255, 255, 255, 0.7), transparent 60%);
+  background-size: 520px 520px;
+  opacity: 0.7;
+}
+/* submodos do contador: Prata 2026 puxa o prata; Dourado 2027 aprofunda o ouro */
+html[data-skin="reveillon"] body.theme-silver {
+  background-image:
+    radial-gradient(58% 48% at 6% 0%, rgba(247, 248, 250, 0.95), transparent 70%),
+    radial-gradient(50% 46% at 100% 8%, rgba(242, 216, 138, 0.80), transparent 68%),
+    radial-gradient(40% 36% at 88% 100%, rgba(201, 138, 80, 0.55), transparent 70%),
+    linear-gradient(160deg, #DADEE4 0%, #C3C8D0 45%, #E2C877 80%, #BC8D58 100%) !important;
+  --accent-start: #F7F8FA; --accent-mid: #8E95A0; --accent-end: #343940;
+  --rv-clock-a: #4A5058; --rv-clock-b: #23272C;
+}
+html[data-skin="reveillon"] body.theme-gold {
+  background-image:
+    radial-gradient(58% 48% at 6% 0%, rgba(251, 241, 211, 0.95), transparent 70%),
+    radial-gradient(44% 40% at 100% 8%, rgba(228, 231, 236, 0.75), transparent 68%),
+    radial-gradient(44% 40% at 88% 100%, rgba(168, 106, 51, 0.75), transparent 70%),
+    linear-gradient(160deg, #F0D383 0%, #D2A845 45%, #C4A56A 78%, #A8743F 100%) !important;
+  --accent-start: #F2D88A; --accent-mid: #9C7418; --accent-end: #4A360A;
+}
+html[data-skin="reveillon"] .page-shell { position: relative; z-index: 1; }
 
+/* ── 3. Barra do topo: vidro claro ── */
 html[data-skin="reveillon"] header,
 html[data-skin="reveillon"] .app-bar {
-  background: linear-gradient(145deg, rgba(22, 22, 28, 0.94), rgba(14, 14, 18, 0.97)) !important;
-  border-bottom: 1px solid rgba(212, 175, 55, 0.25) !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.32)) !important;
+  -webkit-backdrop-filter: var(--rv-blur); backdrop-filter: var(--rv-blur);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.65) !important;
+  box-shadow: 0 10px 30px -20px rgba(74, 52, 12, 0.45) !important;
 }
-
 html[data-skin="reveillon"] .app-bar-title {
-  background: linear-gradient(135deg, var(--accent-start) 0%, var(--accent-mid) 50%, var(--accent-end) 100%);
-  -webkit-background-clip: text;
+  background: linear-gradient(135deg, #9C7418 0%, #6E5010 55%, #7E4A20 100%);
+  -webkit-background-clip: text; background-clip: text;
   -webkit-text-fill-color: transparent;
-  background-clip: text;
   font-weight: 900 !important;
 }
+html[data-skin="reveillon"] .app-bar :is(.icon-btn, .hud-icon-btn, button.pressable):not(.app-menu-btn) { color: var(--rv-ink2); }
 
-/* Cards metálicos com filete superior + sheen no hover */
-html[data-skin="reveillon"] .v2-tile,
-html[data-skin="reveillon"] .v2-total-card {
-  position: relative;
-  background: linear-gradient(145deg, rgba(22, 22, 28, 0.92), rgba(14, 14, 18, 0.96)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  overflow: hidden;
-  transition: transform 0.25s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+/* ── 4. Painéis grandes em vidro fosco ── */
+html[data-skin="reveillon"] body.layout-v2 :is(.nf-hero, .mapa-calor, .inbox-section, .v2-timeline, .v2-chart, .v2-region),
+html.rec-netflix[data-skin="reveillon"][data-mode="light"] body.layout-v2 :is(.nf-hero, .mapa-calor, .inbox-section, .v2-timeline, .v2-chart) {
+  background: var(--rv-glass) !important;
+  -webkit-backdrop-filter: var(--rv-blur); backdrop-filter: var(--rv-blur);
+  border: 1px solid var(--rv-glass-line) !important;
+  border-radius: var(--rv-r) !important;
+  box-shadow: var(--rv-sh) !important;
 }
-html[data-skin="reveillon"] .v2-tile::before,
-html[data-skin="reveillon"] .v2-total-card::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0; height: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent-start), var(--accent-end), transparent);
-  opacity: 0.75;
+html[data-skin="reveillon"] body.layout-v2 .v2-region { padding: 16px !important; }
+html[data-skin="reveillon"] body.layout-v2 .nf-hero { padding: 24px !important; overflow: hidden; }
+/* filete dourado no alto do destaque (sem animação contínua) */
+html[data-skin="reveillon"] body.layout-v2 .nf-hero::before {
+  content: '' !important; position: absolute !important; top: 0 !important; left: 24px !important; right: 24px !important; width: auto !important; height: 2px !important; bottom: auto !important; inset-inline: 24px !important; font-size: 0 !important;
+  background: linear-gradient(90deg, transparent, #E0B84E 20%, #F7F8FA 55%, #C98A50 85%, transparent) !important;
+  opacity: .9; animation: none !important; border-radius: 2px;
 }
-html[data-skin="reveillon"] .v2-tile::after {
-  content: '';
-  position: absolute;
-  top: -50%; left: -120%;
-  width: 80%; height: 200%;
-  background: linear-gradient(115deg, transparent 0%, rgba(255,255,255,0.03) 40%, rgba(243,229,171,0.12) 50%, rgba(255,255,255,0.03) 60%, transparent 100%);
-  transform: skewX(-20deg);
-  transition: left 0.75s cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-}
-html[data-skin="reveillon"] .v2-tile:hover {
-  transform: translateY(-2px);
-  border-color: var(--card-border-glow) !important;
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.8), 0 0 15px -3px var(--card-border-glow);
-}
-html[data-skin="reveillon"] .v2-tile:hover::after { left: 140%; }
+html[data-skin="reveillon"] body.layout-v2 .nf-hero-title { color: var(--rv-ink) !important; letter-spacing: -0.2px; }
+html[data-skin="reveillon"] body.layout-v2 :is(.nf-hero-sub, .nf-hero-desc) { color: var(--rv-ink3) !important; }
 
-/* Destaque (Hero) com borda shimmer animada */
-html.rec-netflix[data-skin="reveillon"] body.layout-v2 .nf-hero {
-  position: relative;
-  background: linear-gradient(145deg, rgba(22, 22, 28, 0.94), rgba(14, 14, 18, 0.98)) !important;
-  border: 1px solid rgba(212, 175, 55, 0.45) !important;
-  box-shadow: 0 0 24px rgba(212, 175, 55, 0.14);
-}
-html.rec-netflix[data-skin="reveillon"] .nf-hero::before {
-  width: auto !important;
-  height: 3px !important;
-  top: 0; left: 0; right: 0; bottom: auto !important;
-  background: linear-gradient(90deg, #cbd5e1, #fde68a, #d4af37, #fde68a, #cbd5e1) !important;
-  background-size: 200% 100% !important;
-  animation: revShimmerLine 3.5s linear infinite;
-}
-@keyframes revShimmerLine {
-  0% { background-position: 0% 0%; }
-  100% { background-position: 200% 0%; }
-}
-html.rec-netflix[data-skin="reveillon"] .nf-btn-play {
-  background: linear-gradient(90deg, #f1f5f9, #f3e5ab);
-  color: #0a0a0c;
-}
-html.rec-netflix[data-skin="reveillon"] .nf-btn-play:hover { filter: brightness(1.06); }
-html.rec-netflix[data-skin="reveillon"] .nf-top-hd b,
-html.rec-netflix[data-skin="reveillon"] .nf-top-rank { color: #f3e5ab; }
+/* "Em alta agora" — vidro interno */
+html[data-skin="reveillon"] body.layout-v2 .nf-hero-top,
 html.rec-netflix[data-skin="reveillon"] .nf-hero-top {
-  background: rgba(10, 10, 12, 0.55);
-  border-color: rgba(212, 175, 55, 0.22);
+  background: var(--rv-glass-in) !important;
+  border: 1px solid var(--rv-glass-line) !important;
+  border-radius: var(--rv-r-in) !important;
+  box-shadow: var(--rv-sh-in) !important;
+  padding: 12px 14px !important;
+}
+html[data-skin="reveillon"] .nf-top-rank { color: var(--rv-b5) !important; }
+
+/* ── 5. Cartões de números (Total, Capital, Interior, ES) ── */
+html[data-skin="reveillon"] body.layout-v2 .v2-kpi,
+html.rec-netflix[data-skin="reveillon"][data-mode="light"] body.layout-v2 .v2-kpi {
+  background: var(--rv-glass-in) !important;
+  background-image: none !important;
+  border: 1px solid var(--rv-glass-line) !important;
+  border-radius: 20px !important;
+  box-shadow: var(--rv-sh-in) !important;
+}
+html[data-skin="reveillon"] body.layout-v2 .v2-kpi > .v2-kpi-lbl { color: var(--rv-ink2) !important; border-color: rgba(110, 80, 16, 0.12) !important; }
+/* faixas: dourado (Total e Capital), prata (Interior), bronze (ES) = 60/30/10 */
+html[data-skin="reveillon"] body.layout-v2 .v2-kpi { --kpi-accent: #C99A2E !important; }
+html[data-skin="reveillon"] body.layout-v2 .v2-kpi[data-key="kpi:INTERIOR"] { --kpi-accent: #8E95A0 !important; }
+html[data-skin="reveillon"] body.layout-v2 .v2-kpi[data-key="kpi:ES"] { --kpi-accent: #A86A33 !important; }
+html[data-skin="reveillon"] body.layout-v2 .v2-kpi-vals > .v2-kpi-btn {
+  border-radius: 14px !important;
+  --btn-bg: rgba(255, 255, 255, 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+/* QUAL/HFC sem cor de significado → prata */
+html[data-skin="reveillon"] body.layout-v2 .v2-kpi-vals > .v2-kpi-btn:is(.v2-kpi-qual, .v2-kpi-hfc) {
+  --btn-accent: #8E95A0 !important; --btn-bg: rgba(247, 248, 250, 0.60) !important;
+  --btn-lbl: #4A5058 !important; --btn-num: #343940 !important;
 }
 
-/* ── Barra de Contagem Regressiva & Sub-temas (no topo do Hero / Header) ── */
+/* ── 6. Botões: pílula escura (principal) e pílulas de vidro ── */
+html[data-skin="reveillon"] .nf-btn-play,
+html.rec-netflix[data-skin="reveillon"] .nf-btn-play,
+html[data-skin="reveillon"] .menu-foot-login {
+  background: var(--rv-graf) !important; color: #FBF1D3 !important;
+  border: 1px solid rgba(242, 216, 138, 0.35) !important; border-radius: 999px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 24px -12px rgba(30, 26, 19, 0.65) !important;
+  transition: background 160ms ease, box-shadow 160ms ease, transform 160ms ease !important;
+}
+html[data-skin="reveillon"] .nf-btn-play :is(svg, i) { color: #F2D88A !important; fill: #F2D88A !important; }
+@media (hover: hover) {
+  html[data-skin="reveillon"] :is(.nf-btn-play, .menu-foot-login):hover {
+    background: var(--rv-graf2) !important; filter: none !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 3px rgba(224, 184, 78, 0.35), 0 12px 26px -12px rgba(30, 26, 19, 0.7) !important;
+  }
+}
+html[data-skin="reveillon"] :is(.nf-btn-info, .nf-chip, .mp-novo, .cpr-sub-badge, .cpr-btn-sec, .cpr-act-btn) {
+  background: rgba(255, 255, 255, 0.60) !important; color: var(--rv-ink) !important;
+  border: 1px solid rgba(255, 255, 255, 0.80) !important; border-radius: 999px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 12px -8px rgba(74, 52, 12, 0.35) !important;
+  transition: background 160ms ease, border-color 160ms ease !important;
+}
+@media (hover: hover) {
+  html[data-skin="reveillon"] :is(.nf-btn-info, .nf-chip, .mp-novo):hover { background: rgba(255, 255, 255, 0.82) !important; border-color: rgba(201, 154, 46, 0.55) !important; }
+}
+html[data-skin="reveillon"] .mp-sel {
+  background-color: rgba(255, 255, 255, 0.60) !important; border: 1px solid rgba(255, 255, 255, 0.80) !important;
+  color: var(--rv-ink) !important; border-radius: 12px !important;
+}
+html[data-skin="reveillon"] :is(.cpr-sub-btn, .cpr-btn-prim) {
+  background: var(--rv-graf) !important; border-color: var(--rv-graf) !important; color: #FBF1D3 !important; border-radius: 999px !important;
+}
+html[data-skin="reveillon"] :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: #9C7418; }
+html[data-skin="reveillon"] :is(input, select, textarea):focus-visible { outline: 2px solid #9C7418 !important; outline-offset: 1px; }
+html[data-skin="reveillon"] :is(button, [role="button"], a):focus-visible { outline: 2px solid #6E5010 !important; outline-offset: 2px; }
+html[data-skin="reveillon"] :is(.nf-btn-play, .menu-foot-login, .cpr-sub-btn, .cpr-btn-prim):focus-visible { outline: 2px solid #E0B84E !important; outline-offset: 2px; }
+
+/* selo "AO VIVO" e etiquetas pequenas → bronze (o 10%) */
+html[data-skin="reveillon"] :is(.nf-live, .nf-hero-live, .nf-badge-live) {
+  background: linear-gradient(135deg, #8A5424, #6E4019) !important; color: #FFF7EC !important;
+  border-radius: 999px !important;
+}
+
+/* ── 7. Novas entradas (letreiro) ── */
+html[data-skin="reveillon"] body.layout-v2 .nf-ticker,
+html.rec-netflix[data-skin="reveillon"][data-mode="light"] body.layout-v2 .nf-ticker {
+  background: var(--rv-glass-in) !important; border: 1px solid var(--rv-glass-line) !important;
+  border-radius: var(--rv-r-in) !important; box-shadow: var(--rv-sh-in) !important;
+}
+html[data-skin="reveillon"] .nf-tk-label { background: rgba(201, 154, 46, 0.16) !important; color: var(--rv-ink) !important; }
+
+/* ── 8. Regiões e cartões de CF ── */
+html[data-skin="reveillon"] body.layout-v2 .v2-region-head { border-left-color: #C99A2E !important; }
+html[data-skin="reveillon"] body.layout-v2 .v2-region-name { color: var(--rv-ink) !important; }
+html[data-skin="reveillon"] body.layout-v2 .v2-tile,
+html.rec-netflix[data-skin="reveillon"][data-mode="light"] body.layout-v2 .v2-tile {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.50) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  border-radius: 20px !important;
+  box-shadow: var(--rv-sh-in) !important;
+  overflow: hidden;
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease !important;
+}
+html[data-skin="reveillon"] body.layout-v2 .v2-tile::after { border-radius: 20px 20px 0 0; height: 3px !important; }
+html[data-skin="reveillon"] body.layout-v2 .v2-tile::before { display: none !important; }
+html[data-skin="reveillon"] body.layout-v2 .v2-tile:has(.v2-cell.v2-hfc:not(.v2-zero)),
+html[data-skin="reveillon"] body.layout-v2 .v2-tile:has(.v2-cell.v2-qual:not(.v2-zero)) { --tile-sev: #8E95A0 !important; }
+@media (hover: hover) {
+  html[data-skin="reveillon"] body.layout-v2 .v2-tile:hover {
+    transform: translateY(-2px);
+    border-color: rgba(224, 184, 78, 0.75) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 18px 34px -18px rgba(74, 52, 12, 0.55) !important;
+  }
+}
+html[data-skin="reveillon"] body.layout-v2 .v2-tile > .v2-card-top,
+html.rec-netflix[data-skin="reveillon"][data-mode="light"] body.layout-v2 .v2-tile > .v2-card-top {
+  background: transparent !important; border-color: rgba(110, 80, 16, 0.10) !important;
+}
+/* etiqueta "CF N01": pílula grafite com texto dourado (como o "6 months" do vídeo) */
+html[data-skin="reveillon"] body.layout-v2 .v2-tile-cf,
+html.rec-netflix[data-skin="reveillon"][data-mode="light"] body.layout-v2 .v2-tile-cf {
+  background: var(--rv-graf) !important; color: #F2D88A !important;
+  border: 1px solid rgba(242, 216, 138, 0.30) !important; border-radius: 12px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+}
+html[data-skin="reveillon"] body.layout-v2 .v2-tile-cf::before { color: #C3C8D0 !important; border-color: rgba(195, 200, 208, 0.30) !important; }
+html[data-skin="reveillon"] body.layout-v2 .v2-tile-name { color: var(--rv-ink2) !important; }
+html[data-skin="reveillon"] body.layout-v2 .v2-cell {
+  border-radius: 12px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+
+/* ── 9. Rodapé e barra do celular ── */
+html[data-skin="reveillon"] .page-footer,
+html.rec-netflix[data-skin="reveillon"][data-mode="light"] .page-footer {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.40), rgba(255, 255, 255, 0.58)) !important;
+  -webkit-backdrop-filter: var(--rv-blur); backdrop-filter: var(--rv-blur);
+  border-top: 1px solid rgba(255, 255, 255, 0.70) !important; color: var(--rv-ink2) !important;
+}
+html[data-skin="reveillon"].rec-navcel .nav-celular:not([hidden]) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.50), rgba(255, 255, 255, 0.70)) !important;
+  -webkit-backdrop-filter: var(--rv-blur); backdrop-filter: var(--rv-blur);
+  border-top: 1px solid rgba(255, 255, 255, 0.80) !important;
+}
+html[data-skin="reveillon"].rec-navcel .nav-celular button { color: var(--rv-ink3) !important; }
+html[data-skin="reveillon"].rec-navcel .nav-celular button.on { color: var(--rv-g6) !important; box-shadow: inset 0 2px 0 #C99A2E !important; }
+html[data-skin="reveillon"].rec-navcel .nav-celular button.on :is(svg, i) { color: var(--rv-g6) !important; stroke: var(--rv-g6) !important; }
+
+/* ── 10. Janelas (modais) em vidro claro ── */
+html[data-skin="reveillon"] .modal-overlay { background: rgba(58, 44, 14, 0.30) !important; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+html[data-skin="reveillon"] .modal-overlay > .modal-content {
+  background: linear-gradient(135deg, rgba(253, 250, 242, 0.92), rgba(247, 248, 250, 0.86)) !important;
+  -webkit-backdrop-filter: var(--rv-blur); backdrop-filter: var(--rv-blur);
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  border-radius: var(--rv-r) !important;
+  box-shadow: 0 40px 90px -30px rgba(58, 44, 14, 0.55), inset 0 1px 0 #fff !important;
+  color: var(--rv-ink);
+}
+
+/* ── 11. Menu lateral: vidro escuro esfumaçado com pílula dourada ── */
+html.sir-lg[data-skin="reveillon"] #app-menu {
+  --lg-ina: #C3C8D0; --lg-lime: #E0B84E; --lg-lime2: #F2D88A;
+  --text-main: #FBF6EA !important; --text-muted: #C3C8D0 !important;
+  --line: rgba(255, 255, 255, 0.08) !important; --bg-hover: rgba(255, 255, 255, 0.06) !important;
+  --accent-soft: rgba(224, 184, 78, 0.14) !important; --accent: #E0B84E !important;
+  background: linear-gradient(180deg, rgba(38, 32, 22, 0.86) 0%, rgba(28, 24, 17, 0.90) 100%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(150%) !important; backdrop-filter: blur(28px) saturate(150%) !important;
+  border-right: 1px solid rgba(242, 216, 138, 0.18) !important;
+  color-scheme: dark;
+}
+html.sir-lg[data-skin="reveillon"] #app-menu .menu-conta-nivel { color: #F2D88A !important; background: rgba(224, 184, 78, 0.16) !important; border-color: rgba(242, 216, 138, 0.35) !important; }
+html.sir-lg[data-skin="reveillon"] #app-menu .app-menu-foot { background: rgba(28, 24, 17, 0.92) !important; }
+html.sir-lg[data-skin="reveillon"] #app-menu .ql-tb-badge,
+html.sir-lg[data-skin="reveillon"] #app-menu .tool-trash-btn .trash-count,
+html.sir-lg[data-skin="reveillon"] #app-menu .menu-sub-cnt { background: #C99A2E !important; color: #1E1A13 !important; }
+html.sir-lg[data-skin="reveillon"] .lg-pill {
+  background:
+    radial-gradient(120% 70% at 10% 0%, rgba(255, 255, 255, .16), transparent 55%),
+    linear-gradient(135deg, rgba(224, 184, 78, .34) 0%, rgba(201, 154, 46, .12) 100%),
+    rgba(255, 255, 255, .05);
+  border-color: rgba(242, 216, 138, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(201, 154, 46, .22), 0 8px 22px -10px rgba(201, 154, 46, .5);
+}
+html.sir-lg[data-skin="reveillon"] .lg-pill::before { background: linear-gradient(180deg, rgba(255, 255, 255, .08), transparent 35%, transparent 70%, rgba(201, 154, 46, .10)); }
+html.sir-lg[data-skin="reveillon"] .lg-rim { background: linear-gradient(90deg, transparent, #F2D88A 30%, #C98A50 70%, transparent); box-shadow: 0 0 6px rgba(224, 184, 78, .6); }
+/* telas largas: menu fixo à esquerda, como no vídeo */
+@media (min-width: 1280px) {
+  html.sir-lg[data-skin="reveillon"].sir-dock body { padding-left: 248px !important; }
+  html.sir-lg[data-skin="reveillon"].sir-dock #app-menu {
+    transform: none !important; visibility: visible !important;
+    z-index: 95 !important; box-shadow: none !important; transition: none !important;
+  }
+  html.sir-lg[data-skin="reveillon"].sir-dock :is(.app-menu-close, .app-menu-btn, .app-menu-backdrop) { display: none !important; }
+  html.sir-lg[data-skin="reveillon"].sir-dock .page-footer { left: 248px !important; }
+  html.sir-lg[data-skin="reveillon"].sir-dock body.app-menu-open { overflow: auto !important; }
+}
+
+/* ── 12. Respiro ── */
+html[data-skin="reveillon"] body.layout-v2 :is(.v2-kpis, .v2-tiles) { gap: 16px !important; }
+html[data-skin="reveillon"] body.layout-v2 .v2-regions { gap: 22px !important; }
+@media (min-width: 900px) {
+  html[data-skin="reveillon"] body.layout-v2 .page-shell { padding-left: 24px !important; padding-right: 24px !important; gap: 22px !important; }
+}
+@media (max-width: 560px) {
+  html[data-skin="reveillon"] body.layout-v2 .nf-hero { padding: 16px !important; }
+  html[data-skin="reveillon"] body.layout-v2 .v2-region { padding: 12px !important; }
+  html[data-skin="reveillon"] body.layout-v2 :is(.nf-hero, .mapa-calor, .inbox-section, .v2-region, .v2-timeline, .v2-chart) { border-radius: 20px !important; }
+  html[data-skin="reveillon"] body.layout-v2 :is(.v2-kpis, .v2-tiles) { gap: 12px !important; }
+}
+
+/* ── 13. Rolagem ── */
+html[data-skin="reveillon"] { scrollbar-width: thin; scrollbar-color: rgba(110, 80, 16, 0.45) transparent; }
+html[data-skin="reveillon"] ::-webkit-scrollbar { width: 8px; height: 8px; }
+html[data-skin="reveillon"] ::-webkit-scrollbar-track { background: transparent; }
+html[data-skin="reveillon"] ::-webkit-scrollbar-thumb { background: rgba(110, 80, 16, 0.40); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+
+/* ── 14. Barra da contagem regressiva (dentro do destaque) ── */
 .rev-hud-bar { display: none; }
 html[data-skin="reveillon"] .rev-hud-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.50);
-  border: 1px solid rgba(212, 175, 55, 0.35);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px 14px; margin-bottom: 16px; padding: 12px 16px;
+  border-radius: 18px;
+  background: var(--rv-glass-in);
+  border: 1px solid var(--rv-glass-line);
+  box-shadow: var(--rv-sh-in);
 }
-.rev-hud-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
+.rev-hud-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .rev-hud-tag {
-  font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #94a3b8;
+  font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.14em;
+  color: #4A5058;
 }
-.rev-hud-tag b { color: #f3e5ab; }
+.rev-hud-tag b { color: #6E5010; }
 .rev-hud-clock {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
+  display: inline-flex; align-items: baseline; gap: 4px;
   font-family: var(--font-mono, monospace);
-  font-size: clamp(16px, 2.2vw, 22px);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  background: linear-gradient(135deg, var(--accent-start) 0%, var(--accent-mid) 50%, var(--accent-end) 100%);
-  -webkit-background-clip: text;
+  font-size: clamp(18px, 2.4vw, 24px); font-weight: 800; letter-spacing: 0.02em;
+  background: linear-gradient(135deg, var(--rv-clock-a, #7A5A10) 0%, var(--rv-clock-b, #4A360A) 100%);
+  -webkit-background-clip: text; background-clip: text;
   -webkit-text-fill-color: transparent;
-  background-clip: text;
   font-variant-numeric: tabular-nums;
 }
-.rev-hud-unit {
-  font-size: 10px;
-  color: #94a3b8;
-  -webkit-text-fill-color: #94a3b8;
-  margin-right: 3px;
-}
-.rev-hud-sep {
-  -webkit-text-fill-color: rgba(212, 175, 55, 0.65);
-}
+.rev-hud-unit { font-size: 11px; color: #4A4236; -webkit-text-fill-color: #4A4236; margin-right: 3px; }
+.rev-hud-sep { -webkit-text-fill-color: rgba(156, 116, 24, 0.55); }
 .rev-btn-sim {
-  padding: 6px 12px;
-  border-radius: 9px;
-  border: 0;
-  background: linear-gradient(90deg, #e2e8f0, #f3e5ab, #d4af37);
-  color: #0a0a0c;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-  box-shadow: 0 2px 10px rgba(212, 175, 55, 0.25);
+  min-height: 36px; padding: 8px 16px; border-radius: 999px;
+  border: 1px solid rgba(242, 216, 138, 0.35);
+  background: #1E1A13; color: #FBF1D3;
+  font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 18px -10px rgba(30, 26, 19, 0.7);
 }
-.rev-btn-sim:hover { filter: brightness(1.08); }
+.rev-btn-sim:hover { background: #2A241A; box-shadow: 0 0 0 3px rgba(224, 184, 78, 0.35); }
 .rev-submodes {
-  display: inline-flex;
-  align-items: center;
-  background: rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 8px;
-  padding: 2px;
-  gap: 2px;
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 2px rgba(74, 52, 12, 0.10);
 }
 .rev-submode-btn {
-  font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 4px 9px;
-  border-radius: 6px;
-  border: 0;
-  background: transparent;
-  color: #94a3b8;
-  cursor: pointer;
+  min-height: 32px; padding: 6px 12px; border-radius: 999px; border: 0;
+  background: transparent; color: #3B342A;
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
 }
-.rev-submode-btn:hover { color: #f8fafc; }
-.rev-submode-btn.on {
-  background: linear-gradient(90deg, rgba(203, 213, 225, 0.20), rgba(212, 175, 55, 0.30));
-  color: #f3e5ab;
-  font-weight: 700;
-}
+.rev-submode-btn:hover { background: rgba(255, 255, 255, 0.6); }
+.rev-submode-btn.on { background: #1E1A13; color: #F2D88A; }
 
-/* ── Overlay Celebratório FELIZ 2027! ── */
+/* ── 15. Janela "FELIZ 2027!" ── */
 .rev-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 2147482000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(0, 0, 0, 0.68);
-  backdrop-filter: blur(5px);
+  position: fixed; inset: 0; z-index: 2147482000;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(58, 44, 14, 0.38);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
 .rev-overlay[hidden] { display: none; }
 .rev-modal {
-  position: relative;
-  max-width: 660px;
-  width: 100%;
-  padding: 32px 26px;
-  text-align: center;
-  border-radius: 14px;
-  background: linear-gradient(145deg, rgba(22, 22, 28, 0.96), rgba(14, 14, 18, 0.98));
-  border: 1px solid rgba(212, 175, 55, 0.50);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75), 0 0 32px rgba(212, 175, 55, 0.20);
+  position: relative; max-width: 660px; width: 100%; padding: 34px 26px; text-align: center;
+  border-radius: 28px;
+  background: linear-gradient(135deg, rgba(253, 250, 242, 0.80), rgba(247, 248, 250, 0.62));
+  -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 0 #fff, 0 40px 90px -30px rgba(58, 44, 14, 0.6);
+  color: #1E1A13;
   animation: revBannerPop 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 @keyframes revBannerPop {
-  0%   { opacity: 0; transform: scale(0.88) translateY(18px); }
+  0%   { opacity: 0; transform: scale(0.92) translateY(16px); }
   100% { opacity: 1; transform: scale(1) translateY(0); }
 }
 .rev-modal-x {
-  position: absolute;
-  top: 12px; right: 12px;
-  width: 36px; height: 36px;
-  border-radius: 999px;
-  border: 0;
-  background: transparent;
-  color: #94a3b8;
-  font-size: 22px;
-  cursor: pointer;
+  position: absolute; top: 12px; right: 12px; width: 40px; height: 40px;
+  border-radius: 999px; border: 0; background: rgba(255, 255, 255, 0.6);
+  color: #3B342A; font-size: 22px; cursor: pointer;
 }
-.rev-modal-x:hover { color: #f3e5ab; background: rgba(255, 255, 255, 0.06); }
+.rev-modal-x:hover { background: #fff; }
 .rev-emblem {
-  width: 62px; height: 62px;
-  margin: 0 auto 14px;
-  border-radius: 999px;
+  width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 999px;
   display: grid; place-items: center;
-  background: linear-gradient(135deg, rgba(226, 232, 240, 0.18), rgba(212, 175, 55, 0.30));
-  border: 1px solid rgba(212, 175, 55, 0.45);
-  color: #fde68a;
+  background: linear-gradient(135deg, #F7F8FA, #F2D88A 55%, #C98A50);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 10px 24px -12px rgba(110, 80, 16, 0.6);
+  color: #4A360A;
 }
-.rev-kicker {
-  font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: #94a3b8;
-  margin-bottom: 6px;
-}
+.rev-kicker { font-size: 11px; letter-spacing: 0.28em; text-transform: uppercase; color: #4A5058; margin-bottom: 6px; font-weight: 800; }
 .rev-h2 {
-  margin: 0 0 12px;
-  font-size: clamp(36px, 6vw, 56px);
-  font-weight: 900;
-  line-height: 1.05;
-  background: linear-gradient(135deg, var(--accent-start) 0%, var(--accent-mid) 50%, var(--accent-end) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  margin: 0 0 12px; font-size: clamp(36px, 6vw, 56px); font-weight: 900; line-height: 1.05;
+  background: linear-gradient(135deg, #9C7418 0%, #6E5010 50%, #7E4A20 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
 }
-.rev-msg {
-  max-width: 480px;
-  margin: 0 auto 16px;
-  font-size: 14.5px;
-  line-height: 1.55;
-  color: #cbd5e1;
-}
-.rev-msg b { color: #f3e5ab; }
+.rev-msg { max-width: 480px; margin: 0 auto 16px; font-size: 14.5px; line-height: 1.55; color: #3B342A; }
+.rev-msg b { color: #6E5010; }
 .rev-people-svg { width: 100%; max-width: 360px; height: 88px; margin: 4px auto 16px; display: block; }
 .rev-modal-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .rev-act-gold {
-  padding: 10px 20px; border-radius: 10px; border: 0;
-  background: linear-gradient(90deg, #78350f, #d4af37, #fde68a);
-  color: #0a0a0c; font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer;
-  box-shadow: 0 6px 20px rgba(212, 175, 55, 0.25);
+  min-height: 44px; padding: 10px 22px; border-radius: 999px; border: 1px solid rgba(242, 216, 138, 0.35);
+  background: #1E1A13; color: #FBF1D3;
+  font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer;
+  box-shadow: 0 10px 24px -12px rgba(30, 26, 19, 0.7);
 }
-.rev-act-gold:hover { filter: brightness(1.08); }
+.rev-act-gold:hover { background: #2A241A; }
 .rev-act-sec {
-  padding: 10px 20px; border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.20);
-  background: rgba(255, 255, 255, 0.08);
-  color: #e2e8f0; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+  min-height: 44px; padding: 10px 22px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.9); background: rgba(255, 255, 255, 0.65);
+  color: #1E1A13; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
 }
-.rev-act-sec:hover { background: rgba(255, 255, 255, 0.14); }
+.rev-act-sec:hover { background: #fff; }
 
-#reveillon-fx {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 2147482001;
-}
+#reveillon-fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2147482001; }
 
 html:not([data-skin="reveillon"]) #reveillon-fx,
 html:not([data-skin="reveillon"]) #celebrationOverlay { display: none !important; }
-body.high-contrast #reveillon-fx,
-body.high-contrast .rev-hud-bar { display: none !important; }
+body.high-contrast #reveillon-fx { display: none !important; }
+html[data-skin="reveillon"] body.high-contrast .rev-hud-bar { background: #FFFFFF !important; border: 1px solid #1E1A13 !important; box-shadow: none !important; }
 
+/* ── 16. Acessibilidade: sem transparência / alto contraste / movimento ── */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-skin="reveillon"] :is(header, .app-bar, .page-footer, .nf-hero, .mapa-calor, .inbox-section, .v2-region, .v2-timeline, .v2-chart, .modal-content, .rev-modal, .rev-overlay, #app-menu) {
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  html[data-skin="reveillon"] body.layout-v2 :is(.nf-hero, .mapa-calor, .inbox-section, .v2-region, .v2-timeline, .v2-chart) { background: #F6EEDB !important; }
+  html[data-skin="reveillon"] :is(header, .app-bar, .page-footer) { background: #F6EEDB !important; }
+}
+html[data-skin="reveillon"] body.high-contrast::after { display: none; }
+html[data-skin="reveillon"] body.high-contrast :is(.nf-hero, .mapa-calor, .v2-region, .v2-tile, .v2-kpi) {
+  background: #FFFFFF !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  border-color: #1E1A13 !important;
+}
+@media (pointer: coarse) {
+  .rev-btn-sim, .rev-submode-btn { min-height: 44px; }
+  .rev-modal-x { width: 44px; height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   #reveillon-fx { display: none !important; }
-  html.rec-netflix[data-skin="reveillon"] .nf-hero::before { animation: none !important; }
+  html[data-skin="reveillon"] body.layout-v2 .v2-tile { transition: none !important; }
+  html[data-skin="reveillon"] body.layout-v2 .v2-tile:hover { transform: none; }
+  .rev-modal { animation: none; }
+}
+
+/* ── 17. Itens do menu em prata (o vidro escuro do menu não puxa para o verde) ── */
+html.sir-lg[data-skin="reveillon"] #app-menu #header-action-btns .tool-group-btn,
+html.sir-lg[data-skin="reveillon"] #app-menu .btn-offline-feed,
+html.sir-lg[data-skin="reveillon"] #app-menu .menu-layout-opt {
+  color: color-mix(in srgb, #FBF6EA calc(var(--lg-cov, 0) * 100%), #C3C8D0) !important;
 }
