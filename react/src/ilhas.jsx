@@ -9,6 +9,7 @@
 //   SirReact.montarTbody(tbody, { entradas, linhas, geracao })               (parte 7c: linhas da lista)
 //   SirReact.montarEditorNota(el, props) / montarBarraEvento(el, props)         (parte 7c-5: edições)
 //   SirReact.montarGrafico(el, props) / montarLinhaTempo(el, props)            (parte 8: gráficos)
+//   SirReact.montarMapaPainel({ cabecalho, filtros, rodape }, props)          (parte 9: card do mapa de calor)
 //   SirReact.desmontar(elemento)
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -20,6 +21,7 @@ import { MenuClassificar, MenuStatus } from './MenusTicket.jsx';
 import Tbody from './Tbody.jsx';
 import { EditorNota, BarraEvento } from './EdicaoTicket.jsx';
 import { GraficoAreas, LinhaTempo } from './Graficos.jsx';
+import { CabecalhoMapa, FiltrosMapa, RodapeMapa } from './MapaPainel.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -137,6 +139,15 @@ function montarLinhaTempo(el, props) {
   flushSync(() => raiz.render(<Fragment key={props.chave}><LinhaTempo {...props} /></Fragment>));
 }
 
+function montarMapaPainel(els, p) {
+  if (!els) return;
+  flushSync(() => {
+    if (els.cabecalho) raizDe(els.cabecalho).render(<CabecalhoMapa {...p.cabecalho} />);
+    if (els.filtros) raizDe(els.filtros).render(<FiltrosMapa {...p.filtros} />);
+    if (els.rodape) raizDe(els.rodape).render(<RodapeMapa {...p.rodape} />);
+  });
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -146,7 +157,7 @@ function desmontar(el) {
 }
 
 window.SirReact = {
-  versao: 8, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
+  versao: 9, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
   montarMenuClassificar, montarMenuStatus, montarTbody, montarEditorNota, montarBarraEvento,
-  montarGrafico, montarLinhaTempo, desmontar,
+  montarGrafico, montarLinhaTempo, montarMapaPainel, desmontar,
 };

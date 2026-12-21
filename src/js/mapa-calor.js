@@ -491,11 +491,39 @@ function _mpPainelHTML() {
     </div>
     </div>`;
 }
+/* ── v292 (parte 9): na BACKUP com o React pronto, cabeçalho, filtros e rodapé do card são do React
+   (react/src/MapaPainel.jsx). O mapa (Leaflet, em .mp-map) continua aqui. ── */
+const _mpTela = { qtd: '', info: '' };
+function _mpReact() { return typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && !!window.SirReact && typeof SirReact.montarMapaPainel === 'function'; }
+function _mpRender(sec) {
+  sec = sec || document.getElementById('mapa-calor');
+  if (!sec || !_mpReact()) return false;
+  const cf = SirStore.get('mapaCF') || '', classe = SirStore.get('mapaClasse') || '';
+  SirReact.montarMapaPainel({
+    cabecalho: sec.querySelector('.mp-head'), filtros: sec.querySelector('.mp-filtros'), rodape: sec.querySelector('.mp-rodape'),
+  }, {
+    cabecalho: { qtd: _mpTela.qtd, fechado: SirStore.get('mapaFechado') === '1', cheia: sec.classList.contains('mp-full'), aoTelaCheia: mapaTelaCheia },
+    filtros: {
+      periodo: String(SirStore.get('mapaPeriodo') || ''), camada: SirStore.get('mapaCamada') || 'ambos', cf, classe,
+      regioes: Object.entries(REGIONS).map(([rn, cfs]) => [rn, Object.keys(cfs)]),
+      nomes: typeof CF_NAMES !== 'undefined' ? CF_NAMES : {}, classes: MAPA_CLASSES,
+      aoMudar: (chave, v) => {
+        SirStore.set(chave, v);
+        if (chave === 'mapaCamada') _mpCamadas(); else _mpDesenhar(true);
+        _mpRender();
+      },
+      aoLimpar: () => { SirStore.set('mapaCF', ''); SirStore.set('mapaClasse', ''); _mpDesenhar(true); _mpRender(); },
+    },
+    rodape: { camada: SirStore.get('mapaCamada') || 'ambos', maxCalor: MAPA_CALOR_MAX, info: _mpTela.info },
+  });
+  return true;
+}
+
 /* v84 — celular: recolher / expandir o card (igual aos outros). Fica salvo neste aparelho. */
 function _mpAplicarFechado(sec) {
   const fechado = SirStore.get('mapaFechado') === '1';
   sec.classList.toggle('mp-closed', fechado);
-  const b = sec.querySelector('.mp-toggle');
+  const b = _mpRender(sec) ? null : sec.querySelector('.mp-toggle');   /* v292: no modo React o botão vem do React */
   if (b) { b.textContent = fechado ? '▸ Expandir' : '▾ Recolher'; b.setAttribute('aria-expanded', String(!fechado)); }
   if (!fechado && _mp.mapa) setTimeout(() => _mp.mapa && _mp.mapa.invalidateSize(), 60);
 }
@@ -558,10 +586,12 @@ function _mpFiltrados() {
 function _mpCamadas() {
   const sec = document.getElementById('mapa-calor'); if (!sec) return;
   const c = SirStore.get('mapaCamada') || 'ambos';
-  const selC = sec.querySelector('[data-mp-sel="mapaCamada"]'); if (selC && selC.value !== c) selC.value = c;
-  sec.querySelectorAll('[data-mp="camada"] button').forEach(b => { const on = b.dataset.v === c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-  sec.querySelector('.mp-leg')?.toggleAttribute('hidden', c === 'calor');
-  sec.querySelector('.mp-escala')?.toggleAttribute('hidden', c === 'pinos');
+  if (!_mpRender(sec)) {   /* v292: no modo React, seletor e legenda vêm do React */
+    const selC = sec.querySelector('[data-mp-sel="mapaCamada"]'); if (selC && selC.value !== c) selC.value = c;
+    sec.querySelectorAll('[data-mp="camada"] button').forEach(b => { const on = b.dataset.v === c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    sec.querySelector('.mp-leg')?.toggleAttribute('hidden', c === 'calor');
+    sec.querySelector('.mp-escala')?.toggleAttribute('hidden', c === 'pinos');
+  }
   if (!_mp.mapa) return;
   const mostrar = (camada, sim) => { if (!camada) return; if (sim && !_mp.mapa.hasLayer(camada)) camada.addTo(_mp.mapa); if (!sim && _mp.mapa.hasLayer(camada)) _mp.mapa.removeLayer(camada); };
   mostrar(_mp.calor, c !== 'pinos');
@@ -587,13 +617,17 @@ async function _mpDesenhar(ajustarVista) {
   sec.querySelectorAll('[data-mp="periodo"] button').forEach(b => b.classList.toggle('on', b.dataset.v === per));
   const lista = _mpFiltrados();
   const resumoTipos = _mpResumoTipos(lista);   /* v150: conta RAL/REC/HFC/Qualidade separados */
-  sec.querySelector('.mp-qtd').textContent = `${lista.length} evento${lista.length === 1 ? '' : 's'}`;
   const fCF = SirStore.get('mapaCF') || '', fCl = SirStore.get('mapaClasse') || '';
-  sec.querySelectorAll('.mp-sel-filtro').forEach(sel => sel.classList.toggle('on', !!sel.value));
-  sec.querySelector('.mp-limpar').hidden = !(fCF || fCl);
-  sec.querySelector('.mp-info').textContent = _mp.local
+  _mpTela.qtd = `${lista.length} evento${lista.length === 1 ? '' : 's'}`;
+  _mpTela.info = _mp.local
     ? 'Só neste aparelho (sem servidor/chave)'
     : `${resumoTipos}${fCF ? ' · CF ' + fCF : ''}${fCl ? ' · ' + (fCl === '-' ? 'sem classificação' : fCl) : ''} · guarda ${MAPA_DIAS} dias`;
+  if (!_mpRender(sec)) {   /* v292: no modo React, contagem, filtros e resumo vêm do React */
+    sec.querySelector('.mp-qtd').textContent = _mpTela.qtd;
+    sec.querySelectorAll('.mp-sel-filtro').forEach(sel => sel.classList.toggle('on', !!sel.value));
+    sec.querySelector('.mp-limpar').hidden = !(fCF || fCl);
+    sec.querySelector('.mp-info').textContent = _mpTela.info;
+  }
 
   if (!(await _mpLibs())) return;
   const el = sec.querySelector('.mp-map');
@@ -688,8 +722,10 @@ function mapaTelaCheia() {
   }
   sec.classList.toggle('mp-full', on);
   document.body.classList.toggle('mp-full-on', on);
-  const b = sec.querySelector('.mp-ico'); b.textContent = on ? '✕' : '⤢';
-  b.title = on ? 'Fechar tela cheia' : 'Ver em tela cheia'; b.setAttribute('aria-label', b.title);
+  if (!_mpRender(sec)) {   /* v292: no modo React o botão vem do React */
+    const b = sec.querySelector('.mp-ico'); b.textContent = on ? '✕' : '⤢';
+    b.title = on ? 'Fechar tela cheia' : 'Ver em tela cheia'; b.setAttribute('aria-label', b.title);
+  }
   if (_mp.mapa) { _mp.mapa.scrollWheelZoom[on ? 'enable' : 'disable'](); setTimeout(() => _mp.mapa.invalidateSize(), 60); }
   if (on && _mp.soltar) _mp.soltar(); else if (!on && _mp.travar) _mp.travar();   /* v132: em tela cheia o mapa arrasta direto */
 }
