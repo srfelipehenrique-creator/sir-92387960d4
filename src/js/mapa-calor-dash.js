@@ -306,6 +306,27 @@
     }
   }
 
+  /* v293 (parte 9): na BACKUP com o React pronto, as áreas do painel são do React (react/src/MapaDash.jsx) */
+  function _mcReact() { return typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && !!global.SirReact && typeof global.SirReact.montarDashMapa === 'function'; }
+  function _mcDias(list) {
+    const byDay = new Map();
+    const riscoLbl = typeof MAPA_RISCO !== 'undefined' ? MAPA_RISCO : 'ÁREA DE RISCO';
+    const energLbl = typeof MAPA_SEM_ENERGIA !== 'undefined' ? MAPA_SEM_ENERGIA : 'SEM ENERGIA';
+    list.forEach(x => {
+      const cur = byDay.get(x.dia) || { dia: x.dia, ms: x.dt, total: 0, crit: 0 };
+      cur.total++;
+      if (x.classe === riscoLbl || x.classe === energLbl) cur.crit++;
+      cur.ms = Math.min(cur.ms, x.dt || cur.ms);
+      byDay.set(x.dia, cur);
+    });
+    return Array.from(byDay.values()).sort((a, b) => a.ms - b.ms).slice(-18);
+  }
+  /* cartão de barras para o React: mesmos campos de renderBarCard, com as cores já calculadas */
+  function _mcCartao(cfg) {
+    const items = (cfg.items || []).slice(0, cfg.maxItems || 10);
+    return Object.assign({}, cfg, { cores: items.map(it => cfg.colorFn ? cfg.colorFn(it.key, it) : 'var(--gd-accent)'), colorFn: undefined });
+  }
+
   function renderDailySvg(list) {
     const esc = G().esc;
     const byDay = new Map();
@@ -394,6 +415,15 @@
     if (f.soEnergia) chips.push(['soEnergia', 'Atalho', 'Sem Energia']);
     if (f.soReinc) chips.push(['soReinc', 'Atalho', 'Reincidentes ≥ 2']);
 
+    if (_mcReact()) {
+      global.SirReact.montarDashMapa('filtros', slot, {
+        f, periodos, tipos, camadas, regioes: regioesOpts, classes: classesLista, autores: autoresLista, chips,
+        cfs: typeof REGIONS !== 'undefined'
+          ? { grupos: Object.entries(REGIONS).filter(([rn]) => !f.regiao || rn === f.regiao).map(([rn, cfs]) => [rn, Object.keys(cfs).map(cf => [cf, nomeCf(cf)])]) }
+          : { soltos: G().uniqueVals(all, 'cf') },
+      });
+      return;
+    }
     slot.innerHTML = `<div class="mc-quick-bar">
         <div class="mc-seg-group" role="group" aria-label="Filtro de período">
           <span class="mc-seg-lbl">Período</span>
@@ -466,7 +496,12 @@
     const resumo = typeof _mpResumoTipos === 'function' ? _mpResumoTipos(list) : `${list.length} eventos`;
 
     const kpiSlot = document.getElementById('mc-kpis-slot');
-    if (kpiSlot) {
+    const R = _mcReact();
+    if (kpiSlot && R) global.SirReact.montarDashMapa('kpis', kpiSlot, { k: {
+      n: list.length, total: all.length, resumo, focos: hotspots.length, maiorFoco: hotspots.length ? hotspots[0].itens.length : 0,
+      nRisco, nEnerg, cfs: cfsUnicos.size, topCf, topClasse, classe: f.classe, soReinc: !!f.soReinc, soRisco: !!f.soRisco, soEnergia: !!f.soEnergia,
+    } });
+    else if (kpiSlot) {
       kpiSlot.innerHTML = `<section class="gd-kpis">
         <button type="button" class="gd-kpi" style="--kpi-color:#f97316" data-mc-act="clear-filters">
           <div class="gd-kpi-lbl">Eventos no Recorte</div>
@@ -508,7 +543,20 @@
     }
 
     const hotSlot = document.getElementById('mc-hotspots-slot');
-    if (hotSlot) {
+    if (hotSlot && R) {
+      const rankList = hotspots.length ? hotspots : grupos.slice().sort((a, b) => b.itens.length - a.itens.length || (b.itens[0].dt || 0) - (a.itens[0].dt || 0)).slice(0, 10);
+      global.SirReact.montarDashMapa('hotspots', hotSlot, {
+        temFocos: !!hotspots.length, nFocos: hotspots.length,
+        itens: rankList.slice(0, 20).map(g => {
+          const first = g.itens[0];
+          const cls = G().uniqueVals(g.itens.filter(x => x.classe), 'classe').slice(0, 2).join(', ');
+          const cfs = G().uniqueVals(g.itens.filter(x => x.cf), 'cf').join(', ');
+          const res = typeof _mpResumoTipos === 'function' ? _mpResumoTipos(g.itens) : `${g.itens.length} ev.`;
+          return { id: first.id, lat: g.lat, lon: g.lon, n: g.itens.length, end: first.end || first.achado || `${g.lat.toFixed(4)}, ${g.lon.toFixed(4)}`,
+            linha: `${res}${cfs ? ` · CF ${cfs}` : ''}${cls ? ` · ${cls}` : ''}` };
+        }),
+      });
+    } else if (hotSlot) {
       const rankList = hotspots.length ? hotspots : grupos.slice().sort((a, b) => b.itens.length - a.itens.length || (b.itens[0].dt || 0) - (a.itens[0].dt || 0)).slice(0, 10);
       hotSlot.innerHTML = `<section class="gd-card mc-hotspots-card">
         <div class="gd-card-head">
@@ -535,7 +583,19 @@
     }
 
     const chartsSlot = document.getElementById('mc-charts-slot');
-    if (chartsSlot) {
+    if (chartsSlot && R) {
+      global.SirReact.montarDashMapa('graficos', chartsSlot, { dias: _mcDias(list), diaSel: S.filters.dia, cartoes: [
+        _mcCartao({ title: 'Por Classificação', hint: 'Clique para filtrar', items: G().countBy(list, x => x.classe || '(Sem classificação)'),
+          filterKey: 'classe', activeVal: f.classe === '-' ? '(Sem classificação)' : f.classe, totalRef: list.length, maxItems: 9,
+          colorFn: k => k === riscoLbl ? '#facc15' : k === energLbl ? '#f59e0b' : '#f97316' }),
+        _mcCartao({ title: 'Por CF / Área', hint: 'Clique para filtrar', items: G().countBy(list, x => x.cf || '(Sem CF)'),
+          filterKey: 'cf', activeVal: f.cf, totalRef: list.length, maxItems: 9, colorFn: () => '#38bdf8' }),
+        _mcCartao({ title: 'Por Tipo de Evento', hint: 'RAL / REC / HFC / Qualidade / Avulso',
+          items: G().countBy(list, x => TK_META[x.tk]?.nome || x.tk.toUpperCase()),
+          filterKey: 'tkLabel', activeVal: f.tk ? (TK_META[f.tk]?.nome || '') : '', totalRef: list.length,
+          colorFn: k => { const found = Object.values(TK_META).find(m => m.nome === k); return found ? found.cor : '#f97316'; } }),
+      ] });
+    } else if (chartsSlot) {
       chartsSlot.innerHTML = `<section class="gd-charts-grid">
         ${renderDailySvg(list)}
         ${G().renderBarCard({
@@ -579,6 +639,19 @@
     const riscoLbl = typeof MAPA_RISCO !== 'undefined' ? MAPA_RISCO : 'ÁREA DE RISCO';
     const energLbl = typeof MAPA_SEM_ENERGIA !== 'undefined' ? MAPA_SEM_ENERGIA : 'SEM ENERGIA';
 
+    if (_mcReact()) {
+      global.SirReact.montarDashMapa('tabela', slot, {
+        total: list.length, pagina: S.page, paginas: totalPages, inicio: start, ordem: S.sort, tamanho: S.pageSize,
+        linhas: slice.map(x => {
+          const meta = TK_META[x.tk] || { nome: x.tk.toUpperCase(), tone: 'muted' };
+          return { id: x.id, tom: meta.tone, tipoNome: meta.nome, ticket: x.ticket, desig: x.desig, cf: x.cf, regiao: x.regiao, classe: x.classe,
+            tomClasse: x.classe === riscoLbl || x.classe === energLbl ? 'bad' : (x.classe ? 'warn' : 'muted'),
+            end: x.end, coords: `${x.lat.toFixed(5)}, ${x.lon.toFixed(5)}`, data: fmtDt(x.dt), by: x.by, lat: x.lat, lon: x.lon,
+            mapUrl: `https://maps.google.com/?q=${encodeURIComponent(x.lat + ',' + x.lon)}` };
+        }),
+      });
+      return;
+    }
     const trs = slice.length ? slice.map(x => {
       const meta = TK_META[x.tk] || { nome: x.tk.toUpperCase(), tone: 'muted' };
       const clsTone = x.classe === riscoLbl || x.classe === energLbl ? 'bad' : (x.classe ? 'warn' : 'muted');

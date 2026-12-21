@@ -10,6 +10,7 @@
 //   SirReact.montarEditorNota(el, props) / montarBarraEvento(el, props)         (parte 7c-5: edições)
 //   SirReact.montarGrafico(el, props) / montarLinhaTempo(el, props)            (parte 8: gráficos)
 //   SirReact.montarMapaPainel({ cabecalho, filtros, rodape }, props)          (parte 9: card do mapa de calor)
+//   SirReact.montarDashMapa(parte, el, props)   parte: filtros|kpis|hotspots|graficos|tabela (parte 9: Gestão)
 //   SirReact.desmontar(elemento)
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -22,6 +23,7 @@ import Tbody from './Tbody.jsx';
 import { EditorNota, BarraEvento } from './EdicaoTicket.jsx';
 import { GraficoAreas, LinhaTempo } from './Graficos.jsx';
 import { CabecalhoMapa, FiltrosMapa, RodapeMapa } from './MapaPainel.jsx';
+import { FiltrosDash, KpisDash, HotspotsDash, GraficosDash, TabelaDash } from './MapaDash.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -148,6 +150,14 @@ function montarMapaPainel(els, p) {
   });
 }
 
+const PARTES_DASH_MAPA = { filtros: FiltrosDash, kpis: KpisDash, hotspots: HotspotsDash, graficos: GraficosDash, tabela: TabelaDash };
+function montarDashMapa(parte, el, props) {
+  const C = PARTES_DASH_MAPA[parte];
+  if (!el || !C) return;
+  const raiz = raizDe(el);
+  flushSync(() => raiz.render(<C {...props} />));
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -157,7 +167,7 @@ function desmontar(el) {
 }
 
 window.SirReact = {
-  versao: 9, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
+  versao: 10, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
   montarMenuClassificar, montarMenuStatus, montarTbody, montarEditorNota, montarBarraEvento,
-  montarGrafico, montarLinhaTempo, montarMapaPainel, desmontar,
+  montarGrafico, montarLinhaTempo, montarMapaPainel, montarDashMapa, desmontar,
 };

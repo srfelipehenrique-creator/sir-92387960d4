@@ -89,7 +89,13 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
        com o mesmo SVG. charts-v2.js e timeline.js só preparam os dados e chamam o React; cliques, balão, rolagem e
        animação seguem iguais. Mini-gráfico de 24h dos cards já é desenhado dentro do CardCF (parte 5).
        Conferido: 600 + 600 casos aleatórios com SVG idêntico ao antigo e o painel montado igual à principal.
-- [ ] 9. Mapa de calor (`mapa-calor.js`, `mapa-calor-dash.js`).
+- [x] 9. Mapa de calor (v292–v293, só na BACKUP):
+       - card do painel principal (`react/src/MapaPainel.jsx`): cabeçalho, filtros e rodapé; o mapa Leaflet segue
+         imperativo dentro de .mp-map. Correções: "limpar" não apaga mais Período/Camada da tela; rótulo da tela cheia.
+       - painel de Gestão "Mapa de Calor" (`react/src/MapaDash.jsx`): filtros, indicadores, pontos reincidentes,
+         gráficos (evolução diária + 3 cartões de barras) e tabela; ícones via lucide-react.
+       Conferido: 11 ações no card e 16 no painel de Gestão, iguais à principal.
+       Fica para a parte 13: a janela "Inserir evento / endereço" (_mpJanela) e o relatório em PDF.
 - [ ] 10. Escala (`escala.js`).
 - [ ] 11. BFM (`bfm-dash.js`).
 - [ ] 12. CF Hub (`cf-hub.js`).
