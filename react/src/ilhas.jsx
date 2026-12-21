@@ -26,7 +26,7 @@ import { GraficoAreas, LinhaTempo } from './Graficos.jsx';
 import { CabecalhoMapa, FiltrosMapa, RodapeMapa } from './MapaPainel.jsx';
 import { FiltrosDash, KpisDash, HotspotsDash, GraficosDash, TabelaDash } from './MapaDash.jsx';
 import { EscalaBarra, EscalaPaleta } from './EscalaBarra.jsx';
-import { EscalaConteudo } from './EscalaGrades.jsx';
+import { EscalaConteudo, FormDia } from './EscalaGrades.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -167,6 +167,7 @@ function montarEscala(els, p) {
     if (els.barra) raizDe(els.barra).render(<EscalaBarra {...p.barra} />);
     if (els.paleta) raizDe(els.paleta).render(<EscalaPaleta {...p.paleta} />);
     if (els.conteudo) raizDe(els.conteudo).render(<EscalaConteudo {...p.conteudo} />);
+    if (els.dia) raizDe(els.dia).render(<FormDia {...p.dia} />);   /* parte 10c-1: janela do dia */
   });
 }
 

@@ -6,7 +6,7 @@
 // Os componentes leem o estado da escala por `x` (as mesmas funções de js/escala.js: horario, podeEditar,
 // tecnicosVisiveis…), então a regra continua num lugar só. Os cliques seguem pela delegação (data-esc).
 // A célula do mês usa HTML pronto (dangerouslySetInnerHTML), como antes, para o pincel continuar rápido.
-import { ArrowLeftRight, AlertTriangle, UserX, MessageCircle, Phone, Users, UserPlus, CloudOff } from 'lucide-react';
+import { ArrowLeftRight, AlertTriangle, UserX, UserMinus, MessageCircle, Phone, Users, UserPlus, CloudOff } from 'lucide-react';
 
 const ic = (C, nome) => <C className={`lucide lucide-${nome}`} aria-hidden="true" />;
 const fds = (w) => w === 0 || w === 6;
@@ -538,4 +538,61 @@ export function EscalaConteudo({ x, agora, celular }) {
   if (E.vista === 'dia') return <Dia x={x} agora={agora} />;
   if (E.vista === 'semana') return celular ? <SemanaGrade x={x} /> : <Semana x={x} />;
   return <Mes x={x} />;
+}
+
+/* ── Parte 10c-1: janela do dia (editorDia). Só o formulário; a lógica (salvar, faltas, nova
+   classificação, foco) continua em js/escala.js, que liga os eventos depois de desenhado. ── */
+export function FormDia({ x, t, a, m, d, cel }) {
+  const { TIPOS } = x;
+  const w = new Date(a, m, d).getDay(), nd = x.diasNoMes(a, m);
+  const hv = (f) => (cel && cel[f]) || '';
+  const ate = [<option key={d} value={d}>Só neste dia</option>];
+  for (let y = d + 1; y <= nd; y++) ate.push(<option key={y} value={y}>Até o dia {y} ({x.SEM_LONGO[new Date(a, m, y).getDay()].slice(0, 3)})</option>);
+  return (
+    <form className="esc-dlg esc-dlg-dia" noValidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
+      <h3 id="esc-dlg-t">{t.nome} <small>{x.SEM_LONGO[w]}, {d} de {x.MESES[m].toLowerCase()} de {a}</small></h3>
+      <div className="esc-opcoes" role="radiogroup" aria-label="Tipo do dia">
+        {TIPOS.map((tp) => (
+          <label key={tp.c} className={`esc-chip esc-c-${tp.c}`}><input type="radio" name="c" value={tp.c} defaultChecked={!!cel && cel.c === tp.c} /><b aria-hidden="true">{tp.curto}</b>{tp.nome}</label>
+        ))}
+        <label className="esc-chip esc-c-X"><input type="radio" name="c" value="" defaultChecked={!cel} /><b aria-hidden="true">—</b>Sem marcação</label>
+      </div>
+      <fieldset className="esc-fs esc-horas"><legend>Horário</legend>
+        <div className="esc-4col">
+          {[['hi', 'Início'], ['ai', 'Almoço de'], ['af', 'Almoço até'], ['hf', 'Fim']].map(([k, r]) => (
+            <label key={k} className="esc-campo"><span>{r}</span><input type="time" name={k} defaultValue={hv(k)} /></label>
+          ))}
+        </div>
+        <div className="esc-fs-rod">
+          <p className="esc-dica" id="esc-horas-txt" aria-live="polite" />
+          <button type="button" className="esc-mini-clear" data-a="limpar-dia-hor" hidden>Voltar ao {t.hi && t.hf ? 'horário fixo' : 'padrão do turno'}</button>
+        </div>
+      </fieldset>
+      <div className="esc-2col">
+        <label className="esc-campo"><span>Justificativa</span>
+          <select name="j" defaultValue={(cel && cel.j) || ''}>
+            <option value="">Nenhuma</option>
+            {x.justLista().map((j) => <option key={j.k} value={j.k}>{j.nome}</option>)}
+            <option value="__nova">+ Nova classificação…</option>
+          </select></label>
+        <label className="esc-campo"><span>Repetir até</span><select name="ate" defaultValue={d}>{ate}</select></label>
+      </div>
+      <div className="esc-nova-just" hidden>
+        <label className="esc-campo"><span>Nome da nova classificação</span><input name="jnova" maxLength={40} autoComplete="off" placeholder="Ex.: Licença, Curso externo…" /></label>
+        <button type="button" data-a="addjust">Adicionar</button>
+      </div>
+      <label className="esc-campo"><span>Observação</span><input name="ob" maxLength={140} defaultValue={hv('ob')} autoComplete="off" placeholder="Opcional" /></label>
+      <label className="esc-campo esc-campo-ax"><span>Auxiliar neste dia</span>
+        <input name="ax" defaultValue={hv('ax')} placeholder={t.aux ? 'Vazio = ' + t.aux : 'Vazio = sem auxiliar'} maxLength={60} autoComplete="off" /></label>
+      <fieldset className="esc-fs esc-falta"><legend>Notificar falta neste dia</legend>
+        <div className="esc-falta-btns">
+          <button type="button" className="esc-falta-btn" data-a="falta-tec" title="Marca o dia como ausência injustificada (ANJ)">{ic(UserX, 'user-x')}Falta do técnico</button>
+          <button type="button" className="esc-falta-btn" data-a="falta-aux" title="O técnico trabalha sem auxiliar neste dia">{ic(UserMinus, 'user-minus')}Falta do auxiliar</button>
+        </div>
+        <p className="esc-dica">Registra o dia e avisa no celular os gestores da área. Falta do auxiliar: o cartão do técnico mostra "Técnico solo".</p>
+      </fieldset>
+      <div className="esc-dlg-acoes"><span className="esc-pal-esp" />
+        <button type="button" data-a="cancelar">Cancelar</button><button type="submit" className="esc-ok">Salvar</button></div>
+    </form>
+  );
 }

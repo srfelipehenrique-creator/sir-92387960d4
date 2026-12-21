@@ -668,7 +668,7 @@
       E, TIPO, TIPOS, MESES, SEM, SEM_LONGO, hoje, pad, min, fmtH, chaveMes, diasNoMes, celEm, diasDaSemana,
       tecnicosVisiveis, ocorrencia, porCf, nomeCf, porGestorCf, getTurnoTec, escFavLoad, ordenarPorTurno,
       podeEditar, gestorNome, horario, justNome, ehSolo, feriado, feriadosAno, resumoCoberturaMes,
-      statusAoVivo, waUrl, iniciais, areasEditaveis
+      statusAoVivo, waUrl, iniciais, areasEditaveis, justLista
     });
   }
   let _escRev = 0;
@@ -1756,7 +1756,8 @@
     for (let x = d + 1; x <= nd; x++) ate += `<option value="${x}">Até o dia ${x} (${SEM_LONGO[new Date(a, m, x).getDay()].slice(0, 3)})</option>`;
     const dlg = document.createElement('div');
     dlg.className = 'esc-dlg-fundo';
-    dlg.innerHTML = `<form class="esc-dlg esc-dlg-dia" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
+    if (_escReact()) window.SirReact.montarEscala({ dia: dlg }, { dia: { x: _escDadosGrades(), t, a, m, d, cel } });   /* v297 (parte 10c-1) */
+    else dlg.innerHTML = `<form class="esc-dlg esc-dlg-dia" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
       <h3 id="esc-dlg-t">${esc(t.nome)} <small>${SEM_LONGO[w]}, ${d} de ${MESES[m].toLowerCase()} de ${a}</small></h3>
       <div class="esc-opcoes" role="radiogroup" aria-label="Tipo do dia">
         ${TIPOS.map(tp => `<label class="esc-chip esc-c-${tp.c}"><input type="radio" name="c" value="${tp.c}" ${cel && cel.c === tp.c ? 'checked' : ''}><b aria-hidden="true">${tp.curto}</b>${tp.nome}</label>`).join('')}
