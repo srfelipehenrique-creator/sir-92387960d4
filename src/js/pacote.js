@@ -8210,7 +8210,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
      Toque na lupa → ela se abre num campo de busca (o "Minhas Áreas" recolhe).
      Enter ou a seta → abre a Busca rápida (Ctrl K) já com o texto digitado.
      X, Esc ou tocar fora com o campo vazio → volta a ser só a lupa. */
-  const _nfBusca = { on: false, q: '', pos: 0 };
+  const _nfBusca = { on: false, q: '' };
   const LUPA_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>';
   function buscaHTML() {
     const on = _nfBusca.on;
@@ -8244,13 +8244,13 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
   }
   function buscaIr() {
     const q = _nfBusca.q.trim();
+    buscaSet(false);   /* recolhe antes: ao fechar a Busca rápida o foco volta para a lupa */
     if (typeof SirComando !== 'undefined' && SirComando.abre) SirComando.abre(q);
     else {
       const cmdBtn = document.getElementById('btn-cmd');
       if (cmdBtn) cmdBtn.click();
       else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
     }
-    buscaSet(false);
   }
   function buscaLigar(el) {
     el.addEventListener('input', e => {
@@ -8346,9 +8346,14 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     const climaHTML = typeof SirClima !== 'undefined' ? SirClima.renderPillHTML() : '';
 
     const gridWrap = document.getElementById('nf-hero-grid') || el;
-    /* v317: a busca expandida sobrevive à atualização do painel (texto, foco e cursor) */
+    /* v317: enquanto a pessoa digita na lupa, o destaque não é redesenhado (o iPhone fecharia o teclado);
+       o redesenho acontece na próxima atualização, depois que o campo perder o foco */
     const buscaFocada = document.activeElement?.classList?.contains('nf-busca-inp') && gridWrap.contains(document.activeElement);
-    if (buscaFocada) _nfBusca.pos = document.activeElement.selectionStart ?? _nfBusca.q.length;
+    if (buscaFocada) {
+      renderTicker(d.entradas, { fallback: d.emTela, totalAbertos: d.ral + d.rec, playKey, playIsRal, playTitle });
+      integrarKpis(el);
+      return;
+    }
     gridWrap.innerHTML = `
       <div class="nf-hero-main">
         <div class="nf-eyebrow">
@@ -8389,10 +8394,6 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
         <div class="nf-top-list">${topHTML}</div>
       </div>`;
 
-    if (_nfBusca.on && buscaFocada) {
-      const inp = gridWrap.querySelector('.nf-busca-inp');
-      if (inp) { inp.focus({ preventScroll: true }); try { inp.setSelectionRange(_nfBusca.pos, _nfBusca.pos); } catch (e) { window._sirIgnora?.(e, 'netflix:busca-pos'); } }
-    }
     renderTicker(d.entradas, { fallback: d.emTela, totalAbertos: d.ral + d.rec, playKey, playIsRal, playTitle });
     integrarKpis(el);
   }
