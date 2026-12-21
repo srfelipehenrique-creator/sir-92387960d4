@@ -32,6 +32,7 @@ import { AbasBfm, CorpoBfm } from './BfmDash.jsx';
 import { CfHubParte } from './CfHub.jsx';
 import { AtalhosApoio, FileirasApoio } from './ApoioTecnico.jsx';
 import { MinhaConta } from './MinhaConta.jsx';
+import { JanelaEndereco } from './MapaEndereco.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -207,6 +208,12 @@ function montarMinhaConta(el, p) {
   flushSync(() => { raizDe(el).render(<MinhaConta {...p} />); });
 }
 
+// parte 13c: janela de endereço do evento (desenhada uma vez; mapa-calor.js mexe nos campos depois)
+function montarJanelaEndereco(el, p) {
+  if (!el) return;
+  flushSync(() => { raizDe(el).render(<JanelaEndereco {...p} />); });
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -216,7 +223,7 @@ function desmontar(el) {
 }
 
 window.SirReact = {
-  versao: 15, montarMinhaConta, montarApoio, montarCfHub, montarBfm, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
+  versao: 16, montarJanelaEndereco, montarMinhaConta, montarApoio, montarCfHub, montarBfm, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
   montarMenuClassificar, montarMenuStatus, montarTbody, montarEditorNota, montarBarraEvento,
   montarGrafico, montarLinhaTempo, montarMapaPainel, montarDashMapa, montarEscala, desmontar,
 };

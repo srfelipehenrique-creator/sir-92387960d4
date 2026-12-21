@@ -232,6 +232,13 @@ function _mpJanela() {
   if (ov) return ov;
   ov = document.createElement('div');
   ov.className = 'modal-overlay mpe-overlay'; ov.id = 'mapa-end-modal';
+  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && typeof window.SirReact.montarJanelaEndereco === 'function') {
+    /* v304 (parte 13c da migração React): a janela pelo React; fecha só com toque fora da caixa */
+    window.SirReact.montarJanelaEndereco(ov, { regioes: Object.entries(REGIONS).map(([rn, cfs]) => [rn, Object.keys(cfs)]), classes: MAPA_CLASSES });
+    ov.addEventListener('click', e => { if (e.target === ov) fecharEnderecoEvento(); });
+    document.body.appendChild(ov);
+    return ov;
+  }
   ov.innerHTML = `<div class="modal-content mpe-box" role="dialog" aria-modal="true" aria-labelledby="mpe-tit" onclick="event.stopPropagation()">
     <div class="modal-header">
       <div><div class="modal-title"><span aria-hidden="true">📍</span> Endereço do evento · <span class="mpe-tit" id="mpe-tit"></span></div><div class="mpe-sub"></div></div>
