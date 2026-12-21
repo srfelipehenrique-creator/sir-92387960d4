@@ -109,5 +109,65 @@ const SirLista = (() => {
     return !!(marcados && marcados.size) && !temEvento && totalLinhas > 0 && visiveis === 0;
   }
 
-  return { ordem, daLinha, linhasDe, passaTexto, contagemTexto, chaveEtiqueta, passaEtiqueta, vazioPorEtiqueta };
+  /* ── v285 (parte 7b-3): grupos de EVENTO / VIDE como dados (antes só dentro de layoutEventGroups, events.js) ──
+     linhas: tickets na ordem atual [{ id, cor }]; evDe(id) → evento do ticket ({ id, k, n, pi, auto }) ou null.
+     Saída: { grupos: [{ evId, ev, membros: [ids], principal, noFim }], resto: [ids fora de eventos] }
+       - grupos na ordem em que o 1º ticket de cada um aparece
+       - membros: normalizados por último; o principal (e.pi) primeiro
+       - noFim: grupo com todos os tickets normalizados vai para o fim da lista
+       - principal: só em VIDE (o selo ★ PRINCIPAL) */
+  function agrupar(linhas, evDe) {
+    const mapa = new Map();
+    for (const l of linhas) {
+      const e = evDe(l.id); if (!e) continue;
+      if (!mapa.has(e.id)) mapa.set(e.id, { ev: e, ids: [] });
+      mapa.get(e.id).ids.push(l.id);
+    }
+    const porId = new Map(linhas.map(l => [l.id, l]));
+    const eN = id => ((porId.get(id) || {}).cor === 'pend-encerramento' ? 1 : 0);
+    const grupos = [], membros = new Set();
+    for (const [evId, g] of mapa) {
+      const e = g.ev;
+      const lista = linhas.filter(l => g.ids.includes(l.id)).map(l => l.id);
+      lista.sort((a, b) => eN(a) - eN(b) || (b === e.pi) - (a === e.pi));
+      lista.forEach(id => membros.add(id));
+      grupos.push({ evId, ev: e, membros: lista, principal: e.k === 'vide' ? e.pi : null, noFim: lista.length > 0 && lista.every(id => eN(id)) });
+    }
+    return { grupos, resto: linhas.filter(l => !membros.has(l.id)).map(l => l.id) };
+  }
+
+  /* VIDE empilhado (vide-stack.js): o principal visível recebe a lista das associadas visíveis.
+     visivel(id) → passa nos filtros. Saída: [{ evId, ev, principal, associadas: [ids] }] */
+  function pilhasVide(grupos, visivel) {
+    const out = [];
+    for (const g of grupos) {
+      const e = g.ev;
+      if (!e || e.k !== 'vide' || !e.pi) continue;
+      if (!g.membros.includes(e.pi) || !visivel(e.pi)) continue;
+      const assoc = g.membros.filter(id => id !== e.pi && visivel(id));
+      if (assoc.length) out.push({ evId: g.evId, ev: e, principal: e.pi, associadas: assoc });
+    }
+    return out;
+  }
+
+  /* ── v285 (parte 7b-4): o que os outros módulos leem da lista ── */
+
+  /* Estado da tabela gravado no aparelho (persistence.js → saveTableState), na ordem da lista.
+     linhas: [{ id, cor, status, obs }] */
+  function estadoParaSalvar(linhas) {
+    return linhas.map(l => ({ identity: l.id || '', eventColor: l.cor || 'none', obs: l.obs || '', obsStatus: l.status || 'none' }));
+  }
+
+  /* Tickets (dados) na ordem das linhas visíveis — "Copiar todos" do WhatsApp (whatsapp-copy.js).
+     Identidades repetidas casam com os itens na ordem em que aparecem. */
+  function itensDasLinhas(itens, tk, idsVisiveis) {
+    const pool = new Map();
+    itens.forEach(i => { const k = makeIdentity(tk, i); if (!pool.has(k)) pool.set(k, []); pool.get(k).push(i); });
+    return idsVisiveis.map(id => (pool.get(id) || []).shift()).filter(Boolean);
+  }
+
+  return {
+    ordem, daLinha, linhasDe, passaTexto, contagemTexto, chaveEtiqueta, passaEtiqueta, vazioPorEtiqueta,
+    agrupar, pilhasVide, estadoParaSalvar, itensDasLinhas,
+  };
 })();

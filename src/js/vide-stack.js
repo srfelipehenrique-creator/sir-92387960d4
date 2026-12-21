@@ -68,15 +68,27 @@
     tb.querySelectorAll('tr.vide-head-oculto').forEach(r => r.classList.remove('vide-head-oculto'));
     if (typeof evInList !== 'function') return;
     const isRal = _isRal();
-    for (const [id, g] of evInList()) {
-      if (!g.ev || g.ev.k !== 'vide' || !g.ev.pi) continue;   /* só VIDE com principal presente */
-      const rows = [...tb.querySelectorAll('tr.ticket-row')].filter(r => g.ids.includes(r.dataset.identity));
-      const principal = rows.find(r => r.dataset.identity === g.ev.pi);
-      if (!principal || _filtrada(principal)) continue;   /* principal fora do filtro: não empilha */
-      const assoc = rows.filter(r => r !== principal && !_filtrada(r));   /* só associadas visíveis no filtro */
-      if (!assoc.length) continue;
-
-      const e = g.ev;
+    /* v285 (parte 7b-3): na BACKUP quem empilha onde vem do modelo (SirLista.pilhasVide) */
+    const todas = [...tb.querySelectorAll('tr.ticket-row')];
+    const porId = new Map(todas.map(r => [r.dataset.identity, r]));
+    let pilhas;
+    if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.pilhasVide) {
+      const grupos = [...evInList()].map(([evId, g]) => ({ evId, ev: g.ev, membros: todas.filter(r => g.ids.includes(r.dataset.identity)).map(r => r.dataset.identity) }));
+      pilhas = SirLista.pilhasVide(grupos, id => { const r = porId.get(id); return !!r && !_filtrada(r); })
+        .map(p => ({ id: p.evId, ev: p.ev, principal: porId.get(p.principal), assoc: p.associadas.map(i => porId.get(i)) }));
+    } else {
+      pilhas = [];
+      for (const [id, g] of evInList()) {
+        if (!g.ev || g.ev.k !== 'vide' || !g.ev.pi) continue;   /* só VIDE com principal presente */
+        const rows = todas.filter(r => g.ids.includes(r.dataset.identity));
+        const principal = rows.find(r => r.dataset.identity === g.ev.pi);
+        if (!principal || _filtrada(principal)) continue;   /* principal fora do filtro: não empilha */
+        const assoc = rows.filter(r => r !== principal && !_filtrada(r));   /* só associadas visíveis no filtro */
+        if (!assoc.length) continue;
+        pilhas.push({ id, ev: g.ev, principal, assoc });
+      }
+    }
+    for (const { id, ev: e, principal, assoc } of pilhas) {
       const toolbar = `<button type="button" class="ev-btn" data-evact="copy" title="Copiar os tickets deste VIDE">Copiar</button>` +
         (typeof evLoteBotoesHTML === 'function' ? evLoteBotoesHTML(assoc.length + 1) : '') +
         (e.auto

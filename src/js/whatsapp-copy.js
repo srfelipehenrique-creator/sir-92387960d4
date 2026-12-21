@@ -293,7 +293,10 @@ async function copyAllWA(btn) {
   const q = (document.getElementById('modal-filter-input')?.value || '').toLowerCase().trim();
   const rows = Array.from(document.querySelectorAll('#modal-tbody tr.ticket-row'));
   let ordered;
-  if (rows.length >= list.length) {
+  if (rows.length >= list.length && typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.itensDasLinhas) {
+    /* v285 (parte 7b-4): na BACKUP o casamento linhas → tickets vem do modelo */
+    ordered = SirLista.itensDasLinhas(list, tk, rows.filter(r => r.style.display !== 'none').map(r => r.dataset.identity));
+  } else if (rows.length >= list.length) {
     const pool = new Map();
     list.forEach(i => { const k = makeIdentity(tk, i); if (!pool.has(k)) pool.set(k, []); pool.get(k).push(i); });
     ordered = rows.filter(r => r.style.display !== 'none').map(r => (pool.get(r.dataset.identity) || []).shift()).filter(Boolean);

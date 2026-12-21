@@ -26,8 +26,14 @@ function persistTicketState(identity, updates) {
 function saveTableState(currentModalType, currentModalKey, tbodyEl) {
   if (!tbodyEl || !currentModalKey) return;
   const key   = `${currentModalType}::${currentModalKey}`;
-  const order = [];
-  tbodyEl.querySelectorAll('tr.ticket-row').forEach(row => {
+  let order = [];
+  /* v285 (parte 7b-4): na BACKUP o formato salvo vem do modelo (js/lista-modelo.js) */
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.estadoParaSalvar) {
+    order = SirLista.estadoParaSalvar([...tbodyEl.querySelectorAll('tr.ticket-row')].map(row => {
+      const obsEl = row.querySelector('.obs-text');
+      return { id: row.dataset.identity, cor: row.dataset.eventColor, status: row.dataset.obsStatus, obs: obsEl ? obsEl.textContent : '' };
+    }));
+  } else tbodyEl.querySelectorAll('tr.ticket-row').forEach(row => {
     const obsEl = row.querySelector('.obs-text');
     order.push({
       identity:   row.dataset.identity || '',

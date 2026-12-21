@@ -74,6 +74,11 @@ function layoutEventGroups() {
       r.querySelector('.ev-badge')?.remove();
       delete r.dataset.ev;
     });
+    /* v285 (parte 7b-3): na BACKUP a divisão em grupos vem do modelo (js/lista-modelo.js) */
+    if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.agrupar) {
+      _evLayoutModelo(tb, rows);
+      return;
+    }
     const groups = evInList();
     if (!groups.size) return;
     const frag = document.createDocumentFragment();
@@ -127,6 +132,61 @@ function layoutEventGroups() {
     _evSyncVisibility();
   } finally { _evLayoutBusy = false; }
 }
+/* v285: mesma montagem de cima, mas a partir do plano do modelo (SirLista.agrupar) */
+function _evHeadHTML(e, n) {
+  return `<td colspan="10"><div class="ev-head-in">
+          <span class="ev-kind">${e.k === 'vide' ? 'VIDE' : 'EVENTO'}</span>
+          <b class="ev-name" title="${escapeHtml(e.n)}">${escapeHtml(e.n)}</b>
+          <span class="ev-count">${n} ticket${n === 1 ? '' : 's'}</span>
+          <span class="ev-sp"></span>
+          <button type="button" class="ev-btn" data-evact="copy" title="Copiar só os tickets deste ${e.k === 'vide' ? 'vínculo' : 'evento'}">Copiar</button>
+          ${evLoteBotoesHTML(n)}
+          ${e.auto ? `<span class="ev-auto" title="Vínculo automático: RECs associadas a esta RAL no SIR">automático</span>` : `<button type="button" class="ev-btn" data-evact="edit" title="Incluir ou tirar tickets">Editar</button>
+          <button type="button" class="ev-btn ev-btn-del" data-evact="del" title="Desfazer a associação (os tickets voltam para a lista)">Desfazer</button>`}
+        </div></td>`;
+}
+function _evLayoutModelo(tb, rows) {
+  const plano = SirLista.agrupar(rows.map(r => ({ id: r.dataset.identity, cor: r.dataset.eventColor })), evOf);
+  if (!plano.grupos.length) return;
+  const porId = new Map(rows.map(r => [r.dataset.identity, r]));
+  const frag = document.createDocumentFragment();
+  const fim = document.createDocumentFragment();
+  for (const g of plano.grupos) {
+    const col = evColor(g.evId);
+    const dest = g.noFim ? fim : frag;
+    const head = document.createElement('tr');
+    head.className = 'ev-row ev-head'; head.dataset.ev = g.evId; head.style.setProperty('--evc', col);
+    head.innerHTML = _evHeadHTML(g.ev, g.membros.length);
+    dest.appendChild(head);
+    g.membros.forEach((id, i) => {
+      const r = porId.get(id); if (!r) return;
+      r.classList.add('ev-member'); r.dataset.ev = g.evId; r.style.setProperty('--evc', col);
+      if (i === g.membros.length - 1) r.classList.add('ev-last');
+      if (g.principal === id) {
+        r.classList.add('ev-principal');
+        const host = r.querySelector('td:nth-child(4)');
+        if (host) host.insertAdjacentHTML('afterbegin', `<span class="ev-badge p">★ PRINCIPAL</span>`);
+      }
+      dest.appendChild(r);
+    });
+    const foot = document.createElement('tr');
+    foot.className = 'ev-row ev-foot'; foot.dataset.ev = g.evId; foot.style.setProperty('--evc', col);
+    foot.innerHTML = '<td colspan="10"></td>';
+    dest.appendChild(foot);
+  }
+  if (plano.resto.length) {
+    const div = document.createElement('tr');
+    div.className = 'ev-row ev-rest';
+    div.innerHTML = `<td colspan="10">Demais tickets — fora dos eventos</td>`;
+    frag.appendChild(div);
+  }
+  tb.insertBefore(frag, tb.firstChild);
+  tb.appendChild(fim);
+  const sn = tb.querySelector('tr.norm-separator-row');
+  if (sn && !(sn.nextElementSibling && sn.nextElementSibling.matches('tr.ticket-row'))) sn.remove();
+  _evSyncVisibility();
+}
+
 /* Esconde o cabeçalho do subgrupo quando o filtro esconde todos os tickets dele */
 function _evSyncVisibility() {
   const hidden = r => r.classList.contains('tag-hidden') || r.style.display === 'none';

@@ -905,8 +905,14 @@ function persistTicketState(identity, updates) {
 function saveTableState(currentModalType, currentModalKey, tbodyEl) {
   if (!tbodyEl || !currentModalKey) return;
   const key   = `${currentModalType}::${currentModalKey}`;
-  const order = [];
-  tbodyEl.querySelectorAll('tr.ticket-row').forEach(row => {
+  let order = [];
+  /* v285 (parte 7b-4): na BACKUP o formato salvo vem do modelo (js/lista-modelo.js) */
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.estadoParaSalvar) {
+    order = SirLista.estadoParaSalvar([...tbodyEl.querySelectorAll('tr.ticket-row')].map(row => {
+      const obsEl = row.querySelector('.obs-text');
+      return { id: row.dataset.identity, cor: row.dataset.eventColor, status: row.dataset.obsStatus, obs: obsEl ? obsEl.textContent : '' };
+    }));
+  } else tbodyEl.querySelectorAll('tr.ticket-row').forEach(row => {
     const obsEl = row.querySelector('.obs-text');
     order.push({
       identity:   row.dataset.identity || '',
@@ -1305,7 +1311,67 @@ const SirLista = (() => {
     return !!(marcados && marcados.size) && !temEvento && totalLinhas > 0 && visiveis === 0;
   }
 
-  return { ordem, daLinha, linhasDe, passaTexto, contagemTexto, chaveEtiqueta, passaEtiqueta, vazioPorEtiqueta };
+  /* ── v285 (parte 7b-3): grupos de EVENTO / VIDE como dados (antes só dentro de layoutEventGroups, events.js) ──
+     linhas: tickets na ordem atual [{ id, cor }]; evDe(id) → evento do ticket ({ id, k, n, pi, auto }) ou null.
+     Saída: { grupos: [{ evId, ev, membros: [ids], principal, noFim }], resto: [ids fora de eventos] }
+       - grupos na ordem em que o 1º ticket de cada um aparece
+       - membros: normalizados por último; o principal (e.pi) primeiro
+       - noFim: grupo com todos os tickets normalizados vai para o fim da lista
+       - principal: só em VIDE (o selo ★ PRINCIPAL) */
+  function agrupar(linhas, evDe) {
+    const mapa = new Map();
+    for (const l of linhas) {
+      const e = evDe(l.id); if (!e) continue;
+      if (!mapa.has(e.id)) mapa.set(e.id, { ev: e, ids: [] });
+      mapa.get(e.id).ids.push(l.id);
+    }
+    const porId = new Map(linhas.map(l => [l.id, l]));
+    const eN = id => ((porId.get(id) || {}).cor === 'pend-encerramento' ? 1 : 0);
+    const grupos = [], membros = new Set();
+    for (const [evId, g] of mapa) {
+      const e = g.ev;
+      const lista = linhas.filter(l => g.ids.includes(l.id)).map(l => l.id);
+      lista.sort((a, b) => eN(a) - eN(b) || (b === e.pi) - (a === e.pi));
+      lista.forEach(id => membros.add(id));
+      grupos.push({ evId, ev: e, membros: lista, principal: e.k === 'vide' ? e.pi : null, noFim: lista.length > 0 && lista.every(id => eN(id)) });
+    }
+    return { grupos, resto: linhas.filter(l => !membros.has(l.id)).map(l => l.id) };
+  }
+
+  /* VIDE empilhado (vide-stack.js): o principal visível recebe a lista das associadas visíveis.
+     visivel(id) → passa nos filtros. Saída: [{ evId, ev, principal, associadas: [ids] }] */
+  function pilhasVide(grupos, visivel) {
+    const out = [];
+    for (const g of grupos) {
+      const e = g.ev;
+      if (!e || e.k !== 'vide' || !e.pi) continue;
+      if (!g.membros.includes(e.pi) || !visivel(e.pi)) continue;
+      const assoc = g.membros.filter(id => id !== e.pi && visivel(id));
+      if (assoc.length) out.push({ evId: g.evId, ev: e, principal: e.pi, associadas: assoc });
+    }
+    return out;
+  }
+
+  /* ── v285 (parte 7b-4): o que os outros módulos leem da lista ── */
+
+  /* Estado da tabela gravado no aparelho (persistence.js → saveTableState), na ordem da lista.
+     linhas: [{ id, cor, status, obs }] */
+  function estadoParaSalvar(linhas) {
+    return linhas.map(l => ({ identity: l.id || '', eventColor: l.cor || 'none', obs: l.obs || '', obsStatus: l.status || 'none' }));
+  }
+
+  /* Tickets (dados) na ordem das linhas visíveis — "Copiar todos" do WhatsApp (whatsapp-copy.js).
+     Identidades repetidas casam com os itens na ordem em que aparecem. */
+  function itensDasLinhas(itens, tk, idsVisiveis) {
+    const pool = new Map();
+    itens.forEach(i => { const k = makeIdentity(tk, i); if (!pool.has(k)) pool.set(k, []); pool.get(k).push(i); });
+    return idsVisiveis.map(id => (pool.get(id) || []).shift()).filter(Boolean);
+  }
+
+  return {
+    ordem, daLinha, linhasDe, passaTexto, contagemTexto, chaveEtiqueta, passaEtiqueta, vazioPorEtiqueta,
+    agrupar, pilhasVide, estadoParaSalvar, itensDasLinhas,
+  };
 })();
 ;/* ── js/modal.js ── */
 /* ── SLA ── */
@@ -2182,7 +2248,10 @@ async function copyAllWA(btn) {
   const q = (document.getElementById('modal-filter-input')?.value || '').toLowerCase().trim();
   const rows = Array.from(document.querySelectorAll('#modal-tbody tr.ticket-row'));
   let ordered;
-  if (rows.length >= list.length) {
+  if (rows.length >= list.length && typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.itensDasLinhas) {
+    /* v285 (parte 7b-4): na BACKUP o casamento linhas → tickets vem do modelo */
+    ordered = SirLista.itensDasLinhas(list, tk, rows.filter(r => r.style.display !== 'none').map(r => r.dataset.identity));
+  } else if (rows.length >= list.length) {
     const pool = new Map();
     list.forEach(i => { const k = makeIdentity(tk, i); if (!pool.has(k)) pool.set(k, []); pool.get(k).push(i); });
     ordered = rows.filter(r => r.style.display !== 'none').map(r => (pool.get(r.dataset.identity) || []).shift()).filter(Boolean);
@@ -6125,7 +6194,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v284';
+const SIR_APP_VERSION = 'v285';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -11336,6 +11405,11 @@ function layoutEventGroups() {
       r.querySelector('.ev-badge')?.remove();
       delete r.dataset.ev;
     });
+    /* v285 (parte 7b-3): na BACKUP a divisão em grupos vem do modelo (js/lista-modelo.js) */
+    if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.agrupar) {
+      _evLayoutModelo(tb, rows);
+      return;
+    }
     const groups = evInList();
     if (!groups.size) return;
     const frag = document.createDocumentFragment();
@@ -11389,6 +11463,61 @@ function layoutEventGroups() {
     _evSyncVisibility();
   } finally { _evLayoutBusy = false; }
 }
+/* v285: mesma montagem de cima, mas a partir do plano do modelo (SirLista.agrupar) */
+function _evHeadHTML(e, n) {
+  return `<td colspan="10"><div class="ev-head-in">
+          <span class="ev-kind">${e.k === 'vide' ? 'VIDE' : 'EVENTO'}</span>
+          <b class="ev-name" title="${escapeHtml(e.n)}">${escapeHtml(e.n)}</b>
+          <span class="ev-count">${n} ticket${n === 1 ? '' : 's'}</span>
+          <span class="ev-sp"></span>
+          <button type="button" class="ev-btn" data-evact="copy" title="Copiar só os tickets deste ${e.k === 'vide' ? 'vínculo' : 'evento'}">Copiar</button>
+          ${evLoteBotoesHTML(n)}
+          ${e.auto ? `<span class="ev-auto" title="Vínculo automático: RECs associadas a esta RAL no SIR">automático</span>` : `<button type="button" class="ev-btn" data-evact="edit" title="Incluir ou tirar tickets">Editar</button>
+          <button type="button" class="ev-btn ev-btn-del" data-evact="del" title="Desfazer a associação (os tickets voltam para a lista)">Desfazer</button>`}
+        </div></td>`;
+}
+function _evLayoutModelo(tb, rows) {
+  const plano = SirLista.agrupar(rows.map(r => ({ id: r.dataset.identity, cor: r.dataset.eventColor })), evOf);
+  if (!plano.grupos.length) return;
+  const porId = new Map(rows.map(r => [r.dataset.identity, r]));
+  const frag = document.createDocumentFragment();
+  const fim = document.createDocumentFragment();
+  for (const g of plano.grupos) {
+    const col = evColor(g.evId);
+    const dest = g.noFim ? fim : frag;
+    const head = document.createElement('tr');
+    head.className = 'ev-row ev-head'; head.dataset.ev = g.evId; head.style.setProperty('--evc', col);
+    head.innerHTML = _evHeadHTML(g.ev, g.membros.length);
+    dest.appendChild(head);
+    g.membros.forEach((id, i) => {
+      const r = porId.get(id); if (!r) return;
+      r.classList.add('ev-member'); r.dataset.ev = g.evId; r.style.setProperty('--evc', col);
+      if (i === g.membros.length - 1) r.classList.add('ev-last');
+      if (g.principal === id) {
+        r.classList.add('ev-principal');
+        const host = r.querySelector('td:nth-child(4)');
+        if (host) host.insertAdjacentHTML('afterbegin', `<span class="ev-badge p">★ PRINCIPAL</span>`);
+      }
+      dest.appendChild(r);
+    });
+    const foot = document.createElement('tr');
+    foot.className = 'ev-row ev-foot'; foot.dataset.ev = g.evId; foot.style.setProperty('--evc', col);
+    foot.innerHTML = '<td colspan="10"></td>';
+    dest.appendChild(foot);
+  }
+  if (plano.resto.length) {
+    const div = document.createElement('tr');
+    div.className = 'ev-row ev-rest';
+    div.innerHTML = `<td colspan="10">Demais tickets — fora dos eventos</td>`;
+    frag.appendChild(div);
+  }
+  tb.insertBefore(frag, tb.firstChild);
+  tb.appendChild(fim);
+  const sn = tb.querySelector('tr.norm-separator-row');
+  if (sn && !(sn.nextElementSibling && sn.nextElementSibling.matches('tr.ticket-row'))) sn.remove();
+  _evSyncVisibility();
+}
+
 /* Esconde o cabeçalho do subgrupo quando o filtro esconde todos os tickets dele */
 function _evSyncVisibility() {
   const hidden = r => r.classList.contains('tag-hidden') || r.style.display === 'none';
@@ -11807,15 +11936,27 @@ function _evRelabel() {
     tb.querySelectorAll('tr.vide-head-oculto').forEach(r => r.classList.remove('vide-head-oculto'));
     if (typeof evInList !== 'function') return;
     const isRal = _isRal();
-    for (const [id, g] of evInList()) {
-      if (!g.ev || g.ev.k !== 'vide' || !g.ev.pi) continue;   /* só VIDE com principal presente */
-      const rows = [...tb.querySelectorAll('tr.ticket-row')].filter(r => g.ids.includes(r.dataset.identity));
-      const principal = rows.find(r => r.dataset.identity === g.ev.pi);
-      if (!principal || _filtrada(principal)) continue;   /* principal fora do filtro: não empilha */
-      const assoc = rows.filter(r => r !== principal && !_filtrada(r));   /* só associadas visíveis no filtro */
-      if (!assoc.length) continue;
-
-      const e = g.ev;
+    /* v285 (parte 7b-3): na BACKUP quem empilha onde vem do modelo (SirLista.pilhasVide) */
+    const todas = [...tb.querySelectorAll('tr.ticket-row')];
+    const porId = new Map(todas.map(r => [r.dataset.identity, r]));
+    let pilhas;
+    if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.pilhasVide) {
+      const grupos = [...evInList()].map(([evId, g]) => ({ evId, ev: g.ev, membros: todas.filter(r => g.ids.includes(r.dataset.identity)).map(r => r.dataset.identity) }));
+      pilhas = SirLista.pilhasVide(grupos, id => { const r = porId.get(id); return !!r && !_filtrada(r); })
+        .map(p => ({ id: p.evId, ev: p.ev, principal: porId.get(p.principal), assoc: p.associadas.map(i => porId.get(i)) }));
+    } else {
+      pilhas = [];
+      for (const [id, g] of evInList()) {
+        if (!g.ev || g.ev.k !== 'vide' || !g.ev.pi) continue;   /* só VIDE com principal presente */
+        const rows = todas.filter(r => g.ids.includes(r.dataset.identity));
+        const principal = rows.find(r => r.dataset.identity === g.ev.pi);
+        if (!principal || _filtrada(principal)) continue;   /* principal fora do filtro: não empilha */
+        const assoc = rows.filter(r => r !== principal && !_filtrada(r));   /* só associadas visíveis no filtro */
+        if (!assoc.length) continue;
+        pilhas.push({ id, ev: g.ev, principal, assoc });
+      }
+    }
+    for (const { id, ev: e, principal, assoc } of pilhas) {
       const toolbar = `<button type="button" class="ev-btn" data-evact="copy" title="Copiar os tickets deste VIDE">Copiar</button>` +
         (typeof evLoteBotoesHTML === 'function' ? evLoteBotoesHTML(assoc.length + 1) : '') +
         (e.auto

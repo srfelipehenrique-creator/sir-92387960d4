@@ -42,9 +42,22 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
                passaEtiqueta/vazioPorEtiqueta ("Filtrar status ▾", com eventos 'ev:'). filterModalTable,
                applyTagFilter (ticket-tags.js) e o filtro de eventos (events.js) usam o modelo.
                Conferido: 1.500 listas aleatórias, backup (modelo) × principal (antigo), 0 diferenças.
-           [ ] 7b-3 grupos de evento (events.js layoutEventGroups) e vide (vide-stack.js) no modelo.
-           [ ] 7b-4 notas (shared-notes.js), lixeira, WhatsApp e persistence.js lendo do modelo.
-       7c. Com todos usando o modelo, o React desenha as linhas a partir dele (tabela e cards do celular).
+           [x] 7b-3 (v285): grupos de evento/VIDE (SirLista.agrupar → events.js) e pilhas VIDE (SirLista.pilhasVide →
+               vide-stack.js). Conferido: 800 listas aleatórias com eventos, VIDE, principal e filtros, 0 diferenças.
+           [x] 7b-4 (v285): estado salvo no aparelho (SirLista.estadoParaSalvar → persistence.js) e "Copiar todos" do
+               WhatsApp (SirLista.itensDasLinhas → whatsapp-copy.js). Conferido: 400 listas, 0 diferenças.
+               Notas (getTicketNotes) e lixeira (trashEntry) já liam do estado em memória; só desenham na célula.
+       7c. O React desenha o <tbody> inteiro a partir do modelo (ordem + grupos + filtros + pilhas VIDE), e cada módulo
+           que hoje MEXE no DOM das linhas passa a pedir um novo desenho em vez de mexer. Passos (cada um conferido
+           contra a principal, como na 7b):
+           [ ] 7c-1 TbodyReact: linhas, separadores e cabeçalhos de evento desenhados pelo React; células com o HTML
+               dos construtores de hoje (makeTicketHTML, notas, etiqueta, mapa) — openModal/applyPinnedSort/
+               layoutEventGroups viram "redesenhar".
+           [ ] 7c-2 filtros (busca, Filtrar status) e pilhas VIDE como props, sem classes trocadas à mão.
+           [ ] 7c-3 SLA (timer de 30 s) e brilho de SLA como estado React.
+           [ ] 7c-4 notas da equipe (shared-notes renderNotesCell), etiqueta (renderTicketTag), lixeira (trashDecorate)
+               e botões do mapa como componentes.
+           [ ] 7c-5 edição de nota (startAddObs/confirmObs) e seleção de evento (Associar) dentro do React.
 - [ ] 8. Gráficos (`charts-v2.js`, `mini-grafico.js`, `timeline.js`).
 - [ ] 9. Mapa de calor (`mapa-calor.js`, `mapa-calor-dash.js`).
 - [ ] 10. Escala (`escala.js`).
