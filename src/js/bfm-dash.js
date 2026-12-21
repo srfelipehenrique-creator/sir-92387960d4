@@ -686,9 +686,23 @@
     </button>`).join('');
   }
 
+  /* v299 (parte 11 da migração React): abas e corpo desenhados pelo React; as regras continuam aqui */
+  function _bfmReact() { return typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && !!global.SirReact && typeof global.SirReact.montarBfm === 'function'; }
+  let _bfmX = null, _bfmRev = 0, _bfmPedido = false;
+  function _bfmDados() {
+    return _bfmX || (_bfmX = { S, G: G(), filtered: filteredFechamentos, gestorMap, areaDoGestor, duracaoMin, fmtDur, diaStr, parseBrDt, AREAS_BFM, FECH_FIELDS });
+  }
   function renderBody() {
-    renderTabs();
     const body = document.getElementById('bfm-dash-main');
+    if (_bfmReact()) {
+      global.SirReact.montarBfm({ abas: document.getElementById('bfm-tabs'), corpo: body }, { x: _bfmDados(), rev: ++_bfmRev });
+      return;
+    }
+    if (!_bfmPedido && typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && global.SirLazy) {   /* baixa o React uma vez e redesenha */
+      _bfmPedido = true;
+      global.SirLazy.loadJs('js/react-ilhas.js').then(() => { if (S.open) renderBody(); }).catch(() => { _bfmPedido = false; });
+    }
+    renderTabs();
     if (!body) return;
     if (S.tab === 'fechamentos') renderFechamentosView(body);
     else if (S.tab === 'gestores') renderGestoresView(body);

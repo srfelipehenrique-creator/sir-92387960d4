@@ -102,7 +102,7 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
            + busca e troca de área iguais à principal. (A paleta aparece só com a escala carregada — sem servidor no teste.)
        [x] 10b (v295) grades em `react/src/EscalaGrades.jsx`: mês (com o pincel pintando células), semana, semana-grade do celular, ano e a linha do tempo do dia.
        [x] 10c (v297–v298) janelas em `EscalaGrades.jsx` (dia) e `react/src/EscalaJanelas.jsx`: técnico, equipes (transferência), dia, preencher mês, importar.
-- [ ] 11. BFM (`bfm-dash.js`).
+- [x] 11. BFM (`bfm-dash.js`) — v299: abas, as 3 visões e a janela de edição em `react/src/BfmDash.jsx`.
 - [ ] 12. CF Hub (`cf-hub.js`).
 - [ ] 13. Apoio técnico, Minha conta e telas restantes.
 - [ ] 14. Estado e dados num lugar só (`store.js`, `state.js`, `data-loader.js`) com hooks React.

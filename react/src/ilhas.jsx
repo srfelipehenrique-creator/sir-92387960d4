@@ -28,6 +28,7 @@ import { FiltrosDash, KpisDash, HotspotsDash, GraficosDash, TabelaDash } from '.
 import { EscalaBarra, EscalaPaleta } from './EscalaBarra.jsx';
 import { EscalaConteudo, FormDia } from './EscalaGrades.jsx';
 import { JanelaEscala } from './EscalaJanelas.jsx';
+import { AbasBfm, CorpoBfm } from './BfmDash.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -173,6 +174,15 @@ function montarEscala(els, p) {
   });
 }
 
+// parte 11: painel BFM (abas e corpo com a janela de edição)
+function montarBfm(els, p) {
+  if (!els) return;
+  flushSync(() => {
+    if (els.abas) raizDe(els.abas).render(<AbasBfm {...p} />);
+    if (els.corpo) raizDe(els.corpo).render(<CorpoBfm {...p} />);
+  });
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -182,7 +192,7 @@ function desmontar(el) {
 }
 
 window.SirReact = {
-  versao: 11, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
+  versao: 12, montarBfm, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
   montarMenuClassificar, montarMenuStatus, montarTbody, montarEditorNota, montarBarraEvento,
   montarGrafico, montarLinhaTempo, montarMapaPainel, montarDashMapa, montarEscala, desmontar,
 };
