@@ -6388,7 +6388,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v316';
+const SIR_APP_VERSION = 'v317';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -8138,6 +8138,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     el.appendChild(kpiSlot);
     el.appendChild(ticker);
 
+    buscaLigar(el);
     /* Delegação única de cliques no Hero (sem duplicar ouvintes a cada atualização) */
     el.addEventListener('click', e => {
       const btn = e.target.closest('[data-nf-act]');
@@ -8176,10 +8177,11 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
           abrirEntradas(btn);
         }
         else if (act === 'buscar') {
-          const cmdBtn = document.getElementById('btn-cmd');
-          if (cmdBtn) cmdBtn.click();
-          else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+          if (!_nfBusca.on) buscaSet(true);
+          else if (_nfBusca.q.trim()) buscaIr();
+          else el.querySelector('.nf-busca-inp')?.focus({ preventScroll: true });
         }
+        else if (act === 'busca-fechar') buscaSet(false);
         else if (act === 'clima' && typeof SirClima !== 'undefined') {
           SirClima.atualizar();
         }
@@ -8202,6 +8204,70 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
       const regs = grid.querySelector(':scope > .v2-regions');
       if (kpis.parentNode !== grid) grid.insertBefore(kpis, regs || grid.firstChild);
     }
+  }
+
+  /* ── v317: lupa expansível no lugar do botão "Buscar" do Hero ──
+     Toque na lupa → ela se abre num campo de busca (o "Minhas Áreas" recolhe).
+     Enter ou a seta → abre a Busca rápida (Ctrl K) já com o texto digitado.
+     X, Esc ou tocar fora com o campo vazio → volta a ser só a lupa. */
+  const _nfBusca = { on: false, q: '', pos: 0 };
+  const LUPA_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>';
+  function buscaHTML() {
+    const on = _nfBusca.on;
+    return `<div class="nf-chip nf-busca${on ? ' is-on' : ''}" role="search">
+      <button type="button" class="nf-busca-lupa" data-nf-act="buscar" aria-expanded="${on}" aria-controls="nf-busca-inp"
+        aria-label="${on ? 'Buscar' : 'Abrir busca'}" title="Buscar área, ticket ou comando">${LUPA_SVG}</button>
+      <input id="nf-busca-inp" class="nf-busca-inp" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false"
+        placeholder="Área, ticket ou comando" aria-label="Buscar área, ticket ou comando"
+        value="${esc(_nfBusca.q)}"${on ? '' : ' tabindex="-1" aria-hidden="true"'}>
+      <button type="button" class="nf-busca-x" data-nf-act="busca-fechar" aria-label="Fechar busca"${on ? '' : ' tabindex="-1" aria-hidden="true"'}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>`;
+  }
+  function buscaSet(on, root) {
+    _nfBusca.on = on;
+    if (!on) _nfBusca.q = '';
+    const chips = (root || document).querySelector('#nf-hero .nf-hero-chips');
+    const box = chips && chips.querySelector('.nf-busca');
+    if (!box) return;
+    chips.classList.toggle('nf-hc-busca', on);
+    const areas = chips.querySelector('[data-nf-act="areas"]');
+    if (areas) { if (on) { areas.setAttribute('tabindex', '-1'); areas.setAttribute('aria-hidden', 'true'); } else { areas.removeAttribute('tabindex'); areas.removeAttribute('aria-hidden'); } }
+    box.classList.toggle('is-on', on);
+    const lupa = box.querySelector('.nf-busca-lupa'), inp = box.querySelector('.nf-busca-inp'), x = box.querySelector('.nf-busca-x');
+    lupa.setAttribute('aria-expanded', String(on));
+    lupa.setAttribute('aria-label', on ? 'Buscar' : 'Abrir busca');
+    [inp, x].forEach(n => { if (on) { n.removeAttribute('tabindex'); n.removeAttribute('aria-hidden'); } else { n.setAttribute('tabindex', '-1'); n.setAttribute('aria-hidden', 'true'); } });
+    if (on) inp.focus({ preventScroll: true });
+    else { inp.value = ''; inp.blur(); lupa.focus({ preventScroll: true }); }
+  }
+  function buscaIr() {
+    const q = _nfBusca.q.trim();
+    if (typeof SirComando !== 'undefined' && SirComando.abre) SirComando.abre(q);
+    else {
+      const cmdBtn = document.getElementById('btn-cmd');
+      if (cmdBtn) cmdBtn.click();
+      else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+    }
+    buscaSet(false);
+  }
+  function buscaLigar(el) {
+    el.addEventListener('input', e => {
+      if (e.target.classList?.contains('nf-busca-inp')) _nfBusca.q = e.target.value;
+    });
+    el.addEventListener('keydown', e => {
+      if (!e.target.classList?.contains('nf-busca-inp')) return;
+      if (e.key === 'Enter') { e.preventDefault(); buscaIr(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); buscaSet(false); }
+    });
+    el.addEventListener('focusout', e => {
+      if (!_nfBusca.on || !e.target.closest?.('.nf-busca')) return;
+      setTimeout(() => {
+        const box = el.querySelector('.nf-busca');
+        if (_nfBusca.on && !_nfBusca.q.trim() && box && !box.contains(document.activeElement)) buscaSet(false);
+      }, 120);
+    });
   }
 
   function renderHero() {
@@ -8280,6 +8346,9 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     const climaHTML = typeof SirClima !== 'undefined' ? SirClima.renderPillHTML() : '';
 
     const gridWrap = document.getElementById('nf-hero-grid') || el;
+    /* v317: a busca expandida sobrevive à atualização do painel (texto, foco e cursor) */
+    const buscaFocada = document.activeElement?.classList?.contains('nf-busca-inp') && gridWrap.contains(document.activeElement);
+    if (buscaFocada) _nfBusca.pos = document.activeElement.selectionStart ?? _nfBusca.q.length;
     gridWrap.innerHTML = `
       <div class="nf-hero-main">
         <div class="nf-eyebrow">
@@ -8309,9 +8378,9 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
               <span aria-hidden="true">📍</span> Endereços
             </button>
           </div>
-          <div class="nf-hero-chips" aria-label="Atalhos rápidos">
-            <button type="button" class="nf-chip" data-nf-act="areas">Minhas Áreas</button>
-            <button type="button" class="nf-chip" data-nf-act="buscar">Buscar</button>
+          <div class="nf-hero-chips${_nfBusca.on ? ' nf-hc-busca' : ''}" aria-label="Atalhos rápidos">
+            <button type="button" class="nf-chip" data-nf-act="areas"${_nfBusca.on ? ' tabindex="-1" aria-hidden="true"' : ''}>Minhas Áreas</button>
+            ${buscaHTML()}
           </div>
         </div>
       </div>
@@ -8320,6 +8389,10 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
         <div class="nf-top-list">${topHTML}</div>
       </div>`;
 
+    if (_nfBusca.on && buscaFocada) {
+      const inp = gridWrap.querySelector('.nf-busca-inp');
+      if (inp) { inp.focus({ preventScroll: true }); try { inp.setSelectionRange(_nfBusca.pos, _nfBusca.pos); } catch (e) { window._sirIgnora?.(e, 'netflix:busca-pos'); } }
+    }
     renderTicker(d.entradas, { fallback: d.emTela, totalAbertos: d.ral + d.rec, playKey, playIsRal, playTitle });
     integrarKpis(el);
   }
@@ -8799,12 +8872,12 @@ const SirComando = (function () {
   }
   function volta() { det.hidden = true; lista.hidden = false; inp.focus(); }
 
-  function abre() {
+  function abre(q) {
     if (!ligado()) return;
     monta();
     voltaFoco = document.activeElement;
     ov.hidden = false; det.hidden = true; lista.hidden = false;
-    inp.value = ''; sel = 0; busca();
+    inp.value = typeof q === 'string' ? q : ''; sel = 0; busca();   /* v317: pode abrir já com o texto da lupa do Hero */
     requestAnimationFrame(() => { ov.classList.add('on'); inp.focus(); });
   }
   function fecha() {

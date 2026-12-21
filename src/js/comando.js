@@ -229,12 +229,12 @@ const SirComando = (function () {
   }
   function volta() { det.hidden = true; lista.hidden = false; inp.focus(); }
 
-  function abre() {
+  function abre(q) {
     if (!ligado()) return;
     monta();
     voltaFoco = document.activeElement;
     ov.hidden = false; det.hidden = true; lista.hidden = false;
-    inp.value = ''; sel = 0; busca();
+    inp.value = typeof q === 'string' ? q : ''; sel = 0; busca();   /* v317: pode abrir já com o texto da lupa do Hero */
     requestAnimationFrame(() => { ov.classList.add('on'); inp.focus(); });
   }
   function fecha() {
