@@ -919,7 +919,7 @@
 
     const renderEmail = () => {
       bg.hidden = false;
-      bg.innerHTML = `
+      if (!_svReact(bg, { tela: 'email', tipo, it: it || null, equipes: equipes.slice() })) bg.innerHTML = `
         <div class="sv-submodal" role="dialog" aria-modal="true" aria-label="E-mail de liberação de acesso">
           <div class="sv-submodal-hd">
             <h3>E-mail de liberação de acesso</h3>
@@ -963,7 +963,7 @@
       const renderTecs = () => {
         const box = bg.querySelector('#sv-em-tecs');
         if (!box) return;
-        box.innerHTML = tecnicos.map((t, idx) => `
+        if (!_svReact(box, { tela: 'tecs', tecnicos: tecnicos.map(t => ({ ...t })) })) box.innerHTML = tecnicos.map((t, idx) => `
           <div class="sv-tec-row">
             <input type="text" data-ti="${idx}" data-tf="nome" value="${esc(t.nome)}" placeholder="Nome do técnico" aria-label="Nome do técnico ${idx + 1}">
             <input type="text" data-ti="${idx}" data-tf="cpf" value="${esc(t.cpf)}" placeholder="CPF" aria-label="CPF do técnico ${idx + 1}" style="font-family:var(--sv-mono);">
@@ -1063,7 +1063,7 @@
 
     const renderPl = () => {
       bg.hidden = false;
-      bg.innerHTML = `
+      if (!_svReact(bg, { tela: 'plantao', pl: JSON.parse(JSON.stringify(pl)) })) bg.innerHTML = `
         <div class="sv-submodal" role="dialog" aria-modal="true" aria-label="Plantão do dia">
           <div class="sv-submodal-hd">
             <h3>Plantão do dia · Horários de DP &amp; Checklist</h3>

@@ -297,3 +297,105 @@ export function SvGaveta({ it, urlTk, urlCritel, nomeRede, slaTxt, niv, an }) {
     </>
   );
 }
+
+/* ── Janelas de e-mail de liberação e de plantão (recriadas a cada desenho; sir-visao.js liga os cliques) ── */
+const CAMPO_HORA = { height: '36px', padding: '0 8px', borderRadius: '8px', background: 'var(--sv-bg)', border: '1px solid var(--sv-borda)', color: 'var(--sv-txt)' };
+
+export function SvEmail({ tipo, it, equipes }) {
+  const Campo = ({ id, rot, full, val, ph }) => (
+    <div className={`sv-field${full ? ' full' : ''}`}><label htmlFor={id}>{rot}</label><input id={id} type="text" defaultValue={val || ''} placeholder={ph} /></div>
+  );
+  return (
+    <div className="sv-submodal" role="dialog" aria-modal="true" aria-label="E-mail de liberação de acesso">
+      <div className="sv-submodal-hd">
+        <h3>E-mail de liberação de acesso</h3>
+        <button type="button" className="sv-btn-sm" id="sv-em-close" aria-label="Fechar janela de e-mail">✕</button>
+      </div>
+      <div className="sv-submodal-bd">
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="sv-net-switch" role="group" aria-label="Tipo de chamado">
+            {['REC', 'RAL'].map((t) => <button key={t} type="button" data-em-tp={t} aria-pressed={String(tipo === t)} className={tipo === t ? 'ativo' : ''}>{t}</button>)}
+          </div>
+          <span style={{ flex: 1 }} />
+          <button type="button" className="sv-btn-sm prim" id="sv-em-outlook">Abrir no Outlook Web</button>
+          <button type="button" className="sv-btn-sm" id="sv-em-copy">Copiar texto</button>
+        </div>
+        <div className="sv-em-grid">
+          <Campo id="sv-em-para" rot="Para (destinatários)" full ph="email1@cliente.com; email2@cliente.com" />
+          <Campo id="sv-em-tk" rot="Número do chamado" val={it ? it.num : ''} ph="REC-123456/2026" />
+          <Campo id="sv-em-desig" rot="Designação do Circuito" val={it ? it.desig : ''} ph="RJO/IP/25555" />
+          <Campo id="sv-em-end" rot="Endereço cadastrado" full ph="Endereço completo da unidade" />
+          <Campo id="sv-em-razao" rot="Razão Social" full val={it && it.tipo === 'REC' ? it.ex : ''} ph="CLARO SA" />
+        </div>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', gap: '8px', flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: '12px' }}>Dados da equipe de fibra (salvos apenas neste aparelho)</strong>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <button type="button" className="sv-btn-sm" id="sv-em-add-tec">+ Técnico</button>
+              <button type="button" className="sv-btn-sm" id="sv-em-save-eq">Salvar equipe</button>
+            </div>
+          </div>
+          <div id="sv-em-tecs" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }} />
+          {equipes.length ? (
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' }}>
+              <span style={{ fontSize: '11.5px', color: 'var(--sv-apagado)', alignSelf: 'center' }}>Equipes salvas:</span>
+              {equipes.map((eq, idx) => <button key={idx} type="button" className="sv-btn-sm" data-eq-idx={idx}>{eq.nome}</button>)}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function SvTecs({ tecnicos }) {
+  return tecnicos.map((t, idx) => (
+    <div key={idx} className="sv-tec-row">
+      <input type="text" data-ti={idx} data-tf="nome" defaultValue={t.nome} placeholder="Nome do técnico" aria-label={`Nome do técnico ${idx + 1}`} />
+      <input type="text" data-ti={idx} data-tf="cpf" defaultValue={t.cpf} placeholder="CPF" aria-label={`CPF do técnico ${idx + 1}`} style={{ fontFamily: 'var(--sv-mono)' }} />
+      <input type="text" data-ti={idx} data-tf="rg" defaultValue={t.rg} placeholder="RG" aria-label={`RG do técnico ${idx + 1}`} style={{ fontFamily: 'var(--sv-mono)' }} />
+      <button type="button" className="sv-btn-sm" data-del-ti={idx} aria-label={`Remover técnico ${idx + 1}`}>✕</button>
+    </div>
+  ));
+}
+
+export function SvPlantao({ pl }) {
+  return (
+    <div className="sv-submodal" role="dialog" aria-modal="true" aria-label="Plantão do dia">
+      <div className="sv-submodal-hd">
+        <h3>Plantão do dia · Horários de DP &amp; Checklist</h3>
+        <button type="button" className="sv-btn-sm" id="sv-pl-close" aria-label="Fechar janela de plantão">✕</button>
+      </div>
+      <div className="sv-submodal-bd">
+        <div>
+          <strong style={{ fontSize: '12.5px' }}>Janelas de DP de hoje</strong>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>
+            {pl.dp.map((j, i) => (
+              <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <input type="time" data-dpi={i} data-dpf="ini" defaultValue={j.ini} aria-label={`Início da janela de DP ${i + 1}`} style={CAMPO_HORA} />
+                <span>até</span>
+                <input type="time" data-dpi={i} data-dpf="fim" defaultValue={j.fim} aria-label={`Fim da janela de DP ${i + 1}`} style={CAMPO_HORA} />
+                <button type="button" className="sv-btn-sm" data-dp-del={i} aria-label={`Remover janela de DP ${i + 1}`}>✕</button>
+              </div>
+            ))}
+          </div>
+          <button type="button" className="sv-btn-sm" id="sv-pl-add-dp" style={{ marginTop: '8px' }}>+ Adicionar horário DP</button>
+        </div>
+        <div>
+          <strong style={{ fontSize: '12.5px' }}>Checklist do plantão</strong>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>
+            {pl.checks.map((c, i) => (
+              <label key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+                <input type="checkbox" data-chk={i} defaultChecked={!!c.ok} style={{ accentColor: 'var(--sv-acento)', width: '18px', height: '18px' }} />
+                <span style={c.ok ? { textDecoration: 'line-through', opacity: '.65' } : undefined}>{c.txt}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+          <button type="button" className="sv-btn-sm prim" id="sv-pl-save">Salvar plantão</button>
+        </div>
+      </div>
+    </div>
+  );
+}
