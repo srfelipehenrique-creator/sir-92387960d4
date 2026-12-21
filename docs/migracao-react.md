@@ -4,7 +4,7 @@ Decisão (20/12/2026): o SIR passa para React em partes pequenas ("ilhas"), uma 
 O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a principal sem o pedido "publique".
 
 ## Como funciona
-- Código React: `react/src/` (JSX). Dependências: `react/package.json` (React 18, framer-motion, lucide-react).
+- Código React: `react/src/` (JSX). Dependências: `react/package.json` (React 18, lucide-react).
 - Build: `cd react && npm install` (uma vez) e depois `node scripts/build-react.mjs`.
   Gera `src/js/react-ilhas.js` (script comum que cria `window.SirReact`), que é commitado.
 - O JavaScript puro do SIR chama `SirReact.montarCartoes(elemento, dados)` e `SirReact.desmontar(elemento)`.
@@ -15,7 +15,9 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
 - [x] 1. Estrutura React + build com esbuild + cartão `StatsCard` + página de teste.
 - [x] 2. Painel Geral (v278, por enquanto só na BACKUP): trocar os 4 cartões (RAL, REC, Em DP, Novas) pelo `StatsCard`, com os dados reais
        e os mesmos cliques de hoje; carregar `react-ilhas.js` só quando o Painel Geral abrir.
-- [ ] 3. Reduzir o tamanho do pacote React (hoje ~85 KB comprimido): `LazyMotion` do framer-motion.
+- [x] 3. Pacote React menor (v279): de ~85 KB para ~48 KB comprimido. O efeito de subir 5 px passou para CSS
+       (o framer-motion pesava 65 KB só para isso; volta só se uma parte precisar de animação complexa).
+       Na backup, o react-ilhas.js baixa junto com o Painel Geral (e no aquecimento por intenção).
 - [ ] 4. Cartões de totais (Total RRE, Minhas áreas, regionais) — `componentes/card-total.js`.
 - [ ] 5. Células e grupos (`componentes/celula.js`, `card-cf.js`, `grupo.js`).
 - [ ] 6. Lista de tickets (`tickets-ui.js`, `tickets-cel.js`).

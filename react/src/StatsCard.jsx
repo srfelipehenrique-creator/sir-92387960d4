@@ -1,6 +1,5 @@
 // Cartão de número do SIR (parte 1 da migração para React).
-// Visual de vidro fosco, sobe 5 px ao passar o mouse e mostra a linha de SLA embaixo do número.
-import { motion, useReducedMotion } from 'framer-motion';
+// Visual de vidro fosco, sobe 5 px ao passar o mouse (CSS, desde a v279) e mostra a linha de SLA embaixo do número.
 import { AlertTriangle, Wrench, Inbox, PlusCircle, AlertCircle, Check } from 'lucide-react';
 
 export const ICONES = { ral: AlertTriangle, rec: Wrench, dp: Inbox, novas: PlusCircle };
@@ -29,16 +28,12 @@ function LinhaSla({ vencidos, sub }) {
 }
 
 export default function StatsCard({ tipo, titulo, valor, vencidos = null, sub = '', classeNum = '', aoClicar }) {
-  const reduzir = useReducedMotion();
   const Icone = ICONES[tipo] || PlusCircle;
   const rotuloSla = vencidos == null ? sub : vencidos > 0 ? `${vencidos} com SLA vencido` : 'todos no SLA';
   return (
-    <motion.button
+    <button
       type="button"
       className="sr-card"
-      whileHover={reduzir ? undefined : { y: -5 }}
-      whileFocus={reduzir ? undefined : { y: -5 }}
-      transition={{ type: 'spring', stiffness: 400, damping: 28 }}
       onClick={aoClicar}
       aria-label={`${titulo}: ${valor}, ${rotuloSla}`}
     >
@@ -50,6 +45,6 @@ export default function StatsCard({ tipo, titulo, valor, vencidos = null, sub = 
       <span className="sr-ico" style={{ background: DEGRADES[tipo] }} aria-hidden="true">
         <Icone size={26} strokeWidth={2} />
       </span>
-    </motion.button>
+    </button>
   );
 }

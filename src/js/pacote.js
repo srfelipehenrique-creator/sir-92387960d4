@@ -5861,7 +5861,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v278';
+const SIR_APP_VERSION = 'v279';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -10206,7 +10206,9 @@ function updatePreview() {
     return p;
   }
 
-  async function loadBundle(cssList, jsList) {
+  /* v279: "opcionais" baixam junto, em paralelo, mas uma falha neles não impede o módulo de abrir */
+  async function loadBundle(cssList, jsList, opcionais) {
+    (opcionais || []).forEach(src => loadJs(src).catch(() => {}));
     const cssTask = Promise.all((cssList || []).map(loadCss));
     for (const src of (jsList || [])) {
       await loadJs(src);
@@ -10228,15 +10230,15 @@ function updatePreview() {
   /* v269: mapa função → arquivos, usado pelo aquecimento por intenção (abaixo) */
   const registro = new Map();
 
-  function registerLazy(fnName, cssList, jsList) {
+  function registerLazy(fnName, cssList, jsList, opcionais) {
     if (typeof global[fnName] === 'function') return;
-    registro.set(fnName, [cssList, jsList]);
+    registro.set(fnName, [cssList, jsList, opcionais]);
     const stub = async function () {
       const args = arguments;
       /* v273 (BACKUP): se o módulo demorar mais de 150 ms para chegar, mostra um esqueleto da janela */
       const skT = /\/backup\//.test(location.pathname) ? setTimeout(esqueletoModulo, 150) : 0;
       try {
-        await loadBundle(cssList, jsList);
+        await loadBundle(cssList, jsList, opcionais);
         clearTimeout(skT); tirarEsqueleto();
         if (typeof global[fnName] === 'function' && global[fnName] !== stub) {
           return global[fnName].apply(this, args);
@@ -10261,7 +10263,10 @@ function updatePreview() {
   registerLazy('openMapaCalorDash', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/mapa-calor-dash.js']);
   registerLazy('openCfHub', ['css/escala.css', 'css/gestao-dash.css', 'css/cf-hub.css'], ['js/gestao-shared.js', 'js/cf-hub.js']);
   registerLazy('openSirVisao', ['css/sir-visao.css'], ['js/sir-regras.js', 'js/sir-visao.js']);
-  registerLazy('openPainelGeral', ['css/painel-geral.css'], ['js/sir-regras.js', 'js/painel-geral.js']);
+  /* v279: na BACKUP o Painel Geral usa os cartões React — baixa o react-ilhas.js junto (e no aquecimento),
+     para os cartões novos já aparecerem na primeira abertura, sem trocar os antigos na frente do usuário */
+  registerLazy('openPainelGeral', ['css/painel-geral.css'], ['js/sir-regras.js', 'js/painel-geral.js'],
+    /\/backup\//.test(location.pathname) ? ['js/react-ilhas.js'] : []);
   registerLazy('openExportDev', [], ['js/export-dev.js']);
 
   /* v269 — Aquecimento por intenção: ao passar o mouse, focar com o teclado ou encostar o dedo
@@ -10274,8 +10279,8 @@ function updatePreview() {
     const m = /^\s*(?:window\.)?([A-Za-z_$][\w$]*)\s*\(/.exec(el.getAttribute('onclick') || '');
     if (!m || aquecidos.has(m[1]) || !registro.has(m[1])) return;
     aquecidos.add(m[1]);
-    const [css, js] = registro.get(m[1]);
-    loadBundle(css, js).catch(() => aquecidos.delete(m[1]));   /* falhou: tenta de novo no próximo gesto */
+    const [css, js, opc] = registro.get(m[1]);
+    loadBundle(css, js, opc).catch(() => aquecidos.delete(m[1]));   /* falhou: tenta de novo no próximo gesto */
   }
   document.addEventListener('pointerover', aquecer, { passive: true });
   document.addEventListener('focusin', aquecer, { passive: true });

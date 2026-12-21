@@ -8,7 +8,11 @@
   backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
   font-variant-numeric: tabular-nums;
+  transition: transform .22s cubic-bezier(.2, .8, .3, 1.2), box-shadow .22s ease;
 }
+/* v279: o cartão sobe 5 px (antes era framer-motion, que pesava 65 KB só para isso) */
+.sr-card:hover, .sr-card:focus-visible { transform: translateY(-5px); }
+.sr-card:active { transform: translateY(-2px); }
 .sr-card:hover { box-shadow: 0 16px 34px rgba(0, 0, 0, .28); }
 .sr-card:focus-visible { outline: 2px solid var(--pg-acento, #8ab4f8); outline-offset: 3px; }
 .sr-texto { min-width: 0; }
@@ -23,3 +27,4 @@
   flex: none; width: 52px; height: 52px; border-radius: 15px;
   display: grid; place-items: center; color: #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, .25);
 }
+@media (prefers-reduced-motion: reduce) { .sr-card { transition: none; } .sr-card:hover, .sr-card:focus-visible, .sr-card:active { transform: none; } }
