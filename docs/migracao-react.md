@@ -96,12 +96,12 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
          gráficos (evolução diária + 3 cartões de barras) e tabela; ícones via lucide-react.
        Conferido: 11 ações no card e 16 no painel de Gestão, iguais à principal.
        Fica para a parte 13: a janela "Inserir evento / endereço" (_mpJanela) e o relatório em PDF.
-- [~] 10. Escala (`escala.js`, 2.500 linhas).
+- [x] 10. Escala (`escala.js`, 2.500 linhas). Desde a v296 os recursos da backup valem também na principal (`SIR_RECURSOS`).
        [x] 10a (v294, só na BACKUP): barra de cima e paleta do pincel em `react/src/EscalaBarra.jsx` (navegação, visões,
            filtros, pílulas, agrupar/ordem, seletores, busca, exportar/importar/pintar/equipes/novo). Conferido: 16 ações
            + busca e troca de área iguais à principal. (A paleta aparece só com a escala carregada — sem servidor no teste.)
-       [ ] 10b grades: mês (com o pincel pintando células), semana, semana-grade do celular, ano e a linha do tempo do dia.
-       [ ] 10c janelas: técnico, equipes (transferência), dia, preencher mês, importar.
+       [x] 10b (v295) grades em `react/src/EscalaGrades.jsx`: mês (com o pincel pintando células), semana, semana-grade do celular, ano e a linha do tempo do dia.
+       [x] 10c (v297–v298) janelas em `EscalaGrades.jsx` (dia) e `react/src/EscalaJanelas.jsx`: técnico, equipes (transferência), dia, preencher mês, importar.
 - [ ] 11. BFM (`bfm-dash.js`).
 - [ ] 12. CF Hub (`cf-hub.js`).
 - [ ] 13. Apoio técnico, Minha conta e telas restantes.

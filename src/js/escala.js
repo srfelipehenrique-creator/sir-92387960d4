@@ -1253,7 +1253,8 @@
     const gOpt = opcoesSelectGestor(cfAtual, gEmailInit, gNomeInit, { permitirOutro: true });
     const campo = (rot, nome, val, extra) => `<label class="esc-campo"><span>${rot}</span><input name="${nome}" value="${esc(val || '')}" ${ed ? '' : 'disabled'} ${extra || ''}></label>`;
     const campHora = (rot, nome, val) => `<label class="esc-campo"><span>${rot}</span><input type="time" name="${nome}" value="${esc(val || '')}" ${ed ? '' : 'disabled'}></label>`;
-    dlg.innerHTML = `<form class="esc-dlg esc-dlg-tec" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
+    if (_escReact()) window.SirReact.montarEscala({ janela: dlg }, { janela: { tipo: 'tecnico', t, ed, cfLista, cfAtual, nomeCf, turnoAtual, gOptHtml: gOpt } });   /* v298 (parte 10c) */
+    else dlg.innerHTML = `<form class="esc-dlg esc-dlg-tec" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
       <h3 id="esc-dlg-t">${t ? (ed ? 'Editar técnico' : 'Técnico') : 'Novo técnico'}</h3>
       <fieldset class="esc-fs"><legend>Técnico</legend>
         ${campo('Nome', 'nome', t && t.nome, 'required maxlength="60" autocomplete="off"')}
@@ -1461,7 +1462,8 @@
 
     const dlg = document.createElement('div');
     dlg.className = 'esc-dlg-fundo esc-dlg-equipes-fundo';
-    dlg.innerHTML = `<div class="esc-dlg esc-dlg-equipes" role="dialog" aria-modal="true" aria-labelledby="esc-eq-tit">
+    if (_escReact()) window.SirReact.montarEscala({ janela: dlg }, { janela: { tipo: 'equipes', transfAberto: S.transfAberto } });   /* v298 (parte 10c) */
+    else dlg.innerHTML = `<div class="esc-dlg esc-dlg-equipes" role="dialog" aria-modal="true" aria-labelledby="esc-eq-tit">
       <div class="esc-eq-hd">
         <div>
           <h3 id="esc-eq-tit">Equipes e Cadastro por Gestor</h3>
@@ -1930,7 +1932,8 @@
     ov.setAttribute('role', 'dialog');
     ov.setAttribute('aria-modal', 'true');
     ov.setAttribute('aria-labelledby', 'esc-pm-tit');
-    ov.innerHTML = `
+    if (_escReact()) window.SirReact.montarEscala({ janela: ov }, { janela: { tipo: 'preencher', nomeMes, nAlvo: alvo.length, tipos: TIPOS, ciclos: CICLOS } });   /* v298 (parte 10c) */
+    else ov.innerHTML = `
       <div class="modal-content esc-preencher-dlg">
         <h3 id="esc-pm-tit" class="esc-dlg-h">Preencher mês — ${escapeHtml(nomeMes)}</h3>
         <p class="esc-dlg-sub">Preenche os dias <strong>ainda vazios</strong> de ${alvo.length} técnico(s) editável(is) neste filtro.</p>
@@ -2331,7 +2334,8 @@
   function importarEscala() {
     const dlg = document.createElement('div');
     dlg.className = 'esc-dlg-fundo';
-    dlg.innerHTML = `<form class="esc-dlg esc-dlg-imp" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-imp-t">
+    if (_escReact()) window.SirReact.montarEscala({ janela: dlg }, { janela: { tipo: 'importar', rotMes: `${MESES[E.mes]} ${E.ano}` } });   /* v298 (parte 10c) */
+    else dlg.innerHTML = `<form class="esc-dlg esc-dlg-imp" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-imp-t">
       <h3 id="esc-imp-t">Importar escala <small>${MESES[E.mes]} ${E.ano}</small></h3>
       <p class="esc-dica">Dica: filtre a tela pela equipe (gestor) antes, para nomes curtos serem achados certo. Excel (.xlsx), CSV ou PDF com texto. A planilha precisa ter o nome do técnico numa coluna e os dias (1, 2, 3…) no cabeçalho. Use letras (M, T, F, FÉ, A…) ou, no Excel, fundo vermelho para folga. Dias que passam do dia 31 (1, 2, 3…) entram no mês seguinte.</p>
       <label class="esc-campo"><span>Arquivo</span><input type="file" name="arq" accept=".xlsx,.xls,.csv,.pdf"></label>

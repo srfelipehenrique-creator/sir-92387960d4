@@ -27,6 +27,7 @@ import { CabecalhoMapa, FiltrosMapa, RodapeMapa } from './MapaPainel.jsx';
 import { FiltrosDash, KpisDash, HotspotsDash, GraficosDash, TabelaDash } from './MapaDash.jsx';
 import { EscalaBarra, EscalaPaleta } from './EscalaBarra.jsx';
 import { EscalaConteudo, FormDia } from './EscalaGrades.jsx';
+import { JanelaEscala } from './EscalaJanelas.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -168,6 +169,7 @@ function montarEscala(els, p) {
     if (els.paleta) raizDe(els.paleta).render(<EscalaPaleta {...p.paleta} />);
     if (els.conteudo) raizDe(els.conteudo).render(<EscalaConteudo {...p.conteudo} />);
     if (els.dia) raizDe(els.dia).render(<FormDia {...p.dia} />);   /* parte 10c-1: janela do dia */
+    if (els.janela) raizDe(els.janela).render(<JanelaEscala {...p.janela} />);   /* parte 10c: técnico, equipes, preencher, importar */
   });
 }
 
