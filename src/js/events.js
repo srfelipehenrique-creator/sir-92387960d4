@@ -66,7 +66,8 @@ function layoutEventGroups() {
   if (!tb || _evLayoutBusy) return;
   _evLayoutBusy = true;
   try {
-    tb.querySelectorAll('tr.ev-row').forEach(r => r.remove());
+    const doReact = typeof _tbDoReact === 'function' && _tbDoReact(tb);   /* v286 (7c): linhas do React */
+    if (!doReact) tb.querySelectorAll('tr.ev-row').forEach(r => r.remove());
     const rows = _evRows();
     rows.forEach(r => {
       r.classList.remove('ev-member', 'ev-principal', 'ev-last');
@@ -75,6 +76,7 @@ function layoutEventGroups() {
       delete r.dataset.ev;
     });
     /* v285 (parte 7b-3): na BACKUP a divisão em grupos vem do modelo (js/lista-modelo.js) */
+    if (doReact) { _evLayoutReact(tb, rows); return; }
     if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.agrupar) {
       _evLayoutModelo(tb, rows);
       return;
@@ -184,6 +186,46 @@ function _evLayoutModelo(tb, rows) {
   tb.appendChild(fim);
   const sn = tb.querySelector('tr.norm-separator-row');
   if (sn && !(sn.nextElementSibling && sn.nextElementSibling.matches('tr.ticket-row'))) sn.remove();
+  _evSyncVisibility();
+}
+
+/* v286 (parte 7c): grupos de evento com as linhas do React — o plano vem do modelo, o React desenha
+   cabeçalhos/rodapés e a nova ordem; aqui só se decoram as linhas dos membros (como antes) */
+function _evLayoutReact(tb, rows) {
+  const idDe = new Map(rows.map(r => [r.dataset.uid, r.dataset.identity]));
+  const porUid = new Map(rows.map(r => [r.dataset.uid, r]));
+  const base = _tbR.entradas.filter(e => e.tipo !== 'evHead' && e.tipo !== 'evFoot' && e.tipo !== 'evRest');
+  const plano = SirLista.agrupar(rows.map(r => ({ id: r.dataset.uid, cor: r.dataset.eventColor })), uid => evOf(idDe.get(uid)));
+  if (!plano.grupos.length) {
+    if (base.length !== _tbR.entradas.length) _tbDesenhar(base);
+    return;
+  }
+  const frag = [], fim = [], membros = new Set();
+  for (const g of plano.grupos) {
+    const cor = evColor(g.evId), dest = g.noFim ? fim : frag;
+    dest.push({ tipo: 'evHead', evId: g.evId, n: g.membros.length, cor, html: _evHeadHTML(g.ev, g.membros.length) });
+    g.membros.forEach(uid => { membros.add(uid); dest.push({ tipo: 'linha', id: uid }); });
+    dest.push({ tipo: 'evFoot', evId: g.evId, cor });
+  }
+  if (plano.resto.length) frag.push({ tipo: 'evRest' });
+  const entradas = frag.concat(base.filter(e => !(e.tipo === 'linha' && membros.has(e.id))), fim);
+  /* separador "Normalizados" sem ticket solto logo abaixo dele não aparece */
+  const iN = entradas.findIndex(e => e.tipo === 'sep' && e.classe === 'norm-separator-row');
+  if (iN >= 0 && !(entradas[iN + 1] && entradas[iN + 1].tipo === 'linha')) entradas.splice(iN, 1);
+  _tbDesenhar(entradas);
+  for (const g of plano.grupos) {
+    const col = evColor(g.evId);
+    g.membros.forEach((uid, i) => {
+      const r = porUid.get(uid); if (!r) return;
+      r.classList.add('ev-member'); r.dataset.ev = g.evId; r.style.setProperty('--evc', col);
+      if (i === g.membros.length - 1) r.classList.add('ev-last');
+      if (g.principal && idDe.get(uid) === g.principal) {
+        r.classList.add('ev-principal');
+        const host = r.querySelector('td:nth-child(4)');
+        if (host) host.insertAdjacentHTML('afterbegin', `<span class="ev-badge p">★ PRINCIPAL</span>`);
+      }
+    });
+  }
   _evSyncVisibility();
 }
 

@@ -1619,6 +1619,29 @@ function sortRowsArray(rows) {
   });
 }
 
+/* ── v286 (parte 7c): na BACKUP com o React pronto, o React é o DONO das linhas de #modal-tbody ──
+   (react/src/Tbody.jsx). Aqui fica a "lista de entradas" (linhas, separadores, eventos) que ele desenha.
+   Cada linha recebe data-uid (único mesmo se a identidade se repetir) e é criada uma vez só. */
+const _tbR = { geracao: 0, linhas: new Map(), entradas: [] };
+function _tbReact() {
+  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || typeof SirLista === 'undefined') return false;
+  if (window.SirReact && typeof SirReact.montarTbody === 'function') return true;
+  /* ainda não carregou (já fica guardado no aparelho): pede agora; esta abertura vai pelo caminho antigo */
+  if (window.SirLazy && !_tbReact._pedido) { _tbReact._pedido = true; SirLazy.loadJs('js/react-ilhas.js').catch(() => { _tbReact._pedido = false; }); }
+  return false;
+}
+/* o tbody atual é do React (todas as linhas de ticket vieram dele)? */
+function _tbDoReact(tbody) {
+  if (!_tbReact() || !tbody) return false;
+  const rows = tbody.querySelectorAll('tr.ticket-row');
+  return rows.length > 0 && [...rows].every(r => r.dataset.uid && _tbR.linhas.has(r.dataset.uid));
+}
+function _tbDesenhar(entradas) {
+  _tbR.entradas = entradas;
+  SirReact.montarTbody(document.getElementById('modal-tbody'), { entradas, linhas: _tbR.linhas, geracao: _tbR.geracao });
+}
+window._tbReact = _tbReact; window._tbDoReact = _tbDoReact; window._tbDesenhar = _tbDesenhar; window._tbR = _tbR;
+
 /* v283 (parte 7b): na BACKUP a ordem vem do modelo de dados (js/lista-modelo.js) e aqui só se arruma o DOM */
 function _applyPinnedSortModelo(tbody, allRows, tickets) {
   const porId = new Map(tickets.map(r => [r.dataset.identity, r]));
@@ -1647,6 +1670,15 @@ function applyPinnedSort() {
   const allRows  = Array.from(tbody.querySelectorAll('tr'));
   const tickets  = allRows.filter(r => r.classList.contains('ticket-row'));
   if (!tickets.length) return;
+  if (_tbDoReact(tbody)) {   /* v286 (7c): o React reordena; ninguém mexe no DOM das linhas à mão */
+    const foco = tbody.contains(document.activeElement) ? document.activeElement : null;
+    const ordem = SirLista.ordem(tickets.map(r => Object.assign(SirLista.daLinha(r), { id: r.dataset.uid })), modalSortState);
+    _tbDesenhar(ordem.map(e => e.tipo === 'linha' ? e : { tipo: 'sep', classe: e.classe, html: escapeHtml(e.texto) }));
+    const q = document.getElementById('modal-filter-input');
+    if (q && q.value.trim()) filterModalTable();
+    if (foco && foco.isConnected) foco.focus({ preventScroll: true });
+    return;
+  }
   if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined'
       && new Set(tickets.map(r => r.dataset.identity)).size === tickets.length) {
     return _applyPinnedSortModelo(tbody, allRows, tickets);
@@ -1799,8 +1831,14 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
   const tbody = document.getElementById('modal-tbody');
   const scrollContainer = document.getElementById('modal-body-scroll');
 
+  const usarReact = _tbReact();   /* v286 (7c) */
+  if (usarReact) {
+    _tbR.geracao++; _tbR.linhas = new Map();
+    tbody.querySelector('.tf-empty-row')?.remove();   /* aviso do filtro (fora do React) não passa para a nova lista */
+  }
   if (!arr.length) {
-      tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state">Nenhum ticket mapeado nesta seleção.</div></td></tr>`;
+    if (usarReact) _tbDesenhar([{ tipo: 'vazio', html: 'Nenhum ticket mapeado nesta seleção.' }]);
+    else tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state">Nenhum ticket mapeado nesta seleção.</div></td></tr>`;
   } else {
     const { newItems, oldItems } = partitionAndSort(arr, tk);
     const buildRowHTML = (item, isNew) => {
@@ -1839,7 +1877,30 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
 
     /* v161: sempre a lista inteira. A rolagem virtual (só no modo tabela, +80 linhas) ordenava,
        classificava e exportava apenas as linhas desenhadas na hora. */
-    tbody.innerHTML = allHTML.join('');
+    if (usarReact) {
+      /* v286 (7c): as MESMAS células de buildRowHTML, mas a linha (<tr>) é criada pelo React */
+      const vistos = new Map();
+      const entrada = (item, isNew) => {
+        const iden = makeIdentity(tk, item);
+        const nVez = (vistos.get(iden) || 0) + 1; vistos.set(iden, nVez);
+        const uid = nVez === 1 ? iden : iden + '#' + nVez;
+        const html = buildRowHTML(item, isNew);
+        const ini = html.indexOf('>') + 1, fim = html.lastIndexOf('</tr>');
+        const mae = item.ralMae || item.vide || '';
+        const hl = highlightTicket && normTicket(item.ticket) === normTicket(highlightTicket);
+        _tbR.linhas.set(uid, {
+          uid, identity: iden, ticket: String(item.ticket == null ? '' : item.ticket), ralMae: mae,
+          abertura: item.abertura || '', slaH: item.slaH ? String(+item.slaH) : '', extra: item.extra || '',
+          classe: ['ticket-row', isNew && 'is-new', mae && 'is-assoc', item.manual && 'is-manual', hl && 'row-highlight'].filter(Boolean).join(' '),
+          celulas: html.slice(ini, fim),
+        });
+        return { tipo: 'linha', id: uid };
+      };
+      const ent = newItems.map(i => entrada(i, true));
+      if (sepHTML) ent.push({ tipo: 'sep', classe: '', html: 'Anteriores — ordenados por abertura' });
+      oldItems.forEach(i => ent.push(entrada(i, false)));
+      _tbDesenhar(ent);
+    } else tbody.innerHTML = allHTML.join('');
 
     const saved = loadTableState(tk, dataKey);
     if (saved) restoreTableState(saved);
@@ -6194,7 +6255,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v285';
+const SIR_APP_VERSION = 'v286';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 
@@ -11397,7 +11458,8 @@ function layoutEventGroups() {
   if (!tb || _evLayoutBusy) return;
   _evLayoutBusy = true;
   try {
-    tb.querySelectorAll('tr.ev-row').forEach(r => r.remove());
+    const doReact = typeof _tbDoReact === 'function' && _tbDoReact(tb);   /* v286 (7c): linhas do React */
+    if (!doReact) tb.querySelectorAll('tr.ev-row').forEach(r => r.remove());
     const rows = _evRows();
     rows.forEach(r => {
       r.classList.remove('ev-member', 'ev-principal', 'ev-last');
@@ -11406,6 +11468,7 @@ function layoutEventGroups() {
       delete r.dataset.ev;
     });
     /* v285 (parte 7b-3): na BACKUP a divisão em grupos vem do modelo (js/lista-modelo.js) */
+    if (doReact) { _evLayoutReact(tb, rows); return; }
     if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && typeof SirLista !== 'undefined' && SirLista.agrupar) {
       _evLayoutModelo(tb, rows);
       return;
@@ -11515,6 +11578,46 @@ function _evLayoutModelo(tb, rows) {
   tb.appendChild(fim);
   const sn = tb.querySelector('tr.norm-separator-row');
   if (sn && !(sn.nextElementSibling && sn.nextElementSibling.matches('tr.ticket-row'))) sn.remove();
+  _evSyncVisibility();
+}
+
+/* v286 (parte 7c): grupos de evento com as linhas do React — o plano vem do modelo, o React desenha
+   cabeçalhos/rodapés e a nova ordem; aqui só se decoram as linhas dos membros (como antes) */
+function _evLayoutReact(tb, rows) {
+  const idDe = new Map(rows.map(r => [r.dataset.uid, r.dataset.identity]));
+  const porUid = new Map(rows.map(r => [r.dataset.uid, r]));
+  const base = _tbR.entradas.filter(e => e.tipo !== 'evHead' && e.tipo !== 'evFoot' && e.tipo !== 'evRest');
+  const plano = SirLista.agrupar(rows.map(r => ({ id: r.dataset.uid, cor: r.dataset.eventColor })), uid => evOf(idDe.get(uid)));
+  if (!plano.grupos.length) {
+    if (base.length !== _tbR.entradas.length) _tbDesenhar(base);
+    return;
+  }
+  const frag = [], fim = [], membros = new Set();
+  for (const g of plano.grupos) {
+    const cor = evColor(g.evId), dest = g.noFim ? fim : frag;
+    dest.push({ tipo: 'evHead', evId: g.evId, n: g.membros.length, cor, html: _evHeadHTML(g.ev, g.membros.length) });
+    g.membros.forEach(uid => { membros.add(uid); dest.push({ tipo: 'linha', id: uid }); });
+    dest.push({ tipo: 'evFoot', evId: g.evId, cor });
+  }
+  if (plano.resto.length) frag.push({ tipo: 'evRest' });
+  const entradas = frag.concat(base.filter(e => !(e.tipo === 'linha' && membros.has(e.id))), fim);
+  /* separador "Normalizados" sem ticket solto logo abaixo dele não aparece */
+  const iN = entradas.findIndex(e => e.tipo === 'sep' && e.classe === 'norm-separator-row');
+  if (iN >= 0 && !(entradas[iN + 1] && entradas[iN + 1].tipo === 'linha')) entradas.splice(iN, 1);
+  _tbDesenhar(entradas);
+  for (const g of plano.grupos) {
+    const col = evColor(g.evId);
+    g.membros.forEach((uid, i) => {
+      const r = porUid.get(uid); if (!r) return;
+      r.classList.add('ev-member'); r.dataset.ev = g.evId; r.style.setProperty('--evc', col);
+      if (i === g.membros.length - 1) r.classList.add('ev-last');
+      if (g.principal && idDe.get(uid) === g.principal) {
+        r.classList.add('ev-principal');
+        const host = r.querySelector('td:nth-child(4)');
+        if (host) host.insertAdjacentHTML('afterbegin', `<span class="ev-badge p">★ PRINCIPAL</span>`);
+      }
+    });
+  }
   _evSyncVisibility();
 }
 

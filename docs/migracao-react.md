@@ -50,9 +50,14 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
        7c. O React desenha o <tbody> inteiro a partir do modelo (ordem + grupos + filtros + pilhas VIDE), e cada módulo
            que hoje MEXE no DOM das linhas passa a pedir um novo desenho em vez de mexer. Passos (cada um conferido
            contra a principal, como na 7b):
-           [ ] 7c-1 TbodyReact: linhas, separadores e cabeçalhos de evento desenhados pelo React; células com o HTML
-               dos construtores de hoje (makeTicketHTML, notas, etiqueta, mapa) — openModal/applyPinnedSort/
-               layoutEventGroups viram "redesenhar".
+           [x] 7c-1 (v286, só na BACKUP): `react/src/Tbody.jsx` — o React é DONO das linhas de #modal-tbody: cria,
+               ordena e remove linhas, separadores, cabeçalhos/rodapés de evento e "Demais tickets". Cada linha é
+               criada uma vez (memo congelado, data-uid único) com as células de buildRowHTML; openModal,
+               applyPinnedSort e layoutEventGroups só montam a lista de entradas (`_tbR.entradas`) e pedem o desenho.
+               Os outros módulos seguem decorando classes e o interior das células (o React não desfaz).
+               Só modal.js e events.js criavam/removiam/moviam linhas — os dois passam pelo React.
+               Conferido com o React no controle: roteiro de 12 passos, 800 listas com eventos/VIDE, 1.500 com
+               filtros e 300 com estado salvo/cópia, backup × principal, 0 diferenças e sem erros.
            [ ] 7c-2 filtros (busca, Filtrar status) e pilhas VIDE como props, sem classes trocadas à mão.
            [ ] 7c-3 SLA (timer de 30 s) e brilho de SLA como estado React.
            [ ] 7c-4 notas da equipe (shared-notes renderNotesCell), etiqueta (renderTicketTag), lixeira (trashDecorate)
