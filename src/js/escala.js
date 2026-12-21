@@ -592,6 +592,75 @@
   }
   const nomeCf = cf => (typeof CF_NAMES === 'object' && CF_NAMES[cf]) || '';
 
+  /* ── v294 (parte 10): na BACKUP com o React pronto, barra e paleta são do React (react/src/EscalaBarra.jsx).
+     Aqui só os DADOS que antes viravam HTML em cabecalho()/paleta()/opcoesFiltro()/opcoesFiltroGestor(). ── */
+  function _escReact() { return typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && !!window.SirReact && typeof window.SirReact.montarEscala === 'function'; }
+  function _escOpcoesArea() {
+    const reg = typeof REGIONS === 'object' ? REGIONS : {};
+    const favs = escFavLoad();
+    const soltas = [{ v: 'todas', t: 'Todas as áreas' }];
+    if (favs.length || E.filtro === 'favs') soltas.push({ v: 'favs', t: `★ Fixados (${favs.length})` });
+    if (areasEditaveis().length) soltas.push({ v: 'minhas', t: 'Minhas áreas' });
+    const grupos = Object.keys(reg).map(g => ({ g, opts: [{ v: 'g:' + g, t: `${g} — todas` }].concat(Object.keys(reg[g]).map(cf => ({ v: 'cf:' + cf, t: `${cf} · ${nomeCf(cf)}` }))) }));
+    return { soltas, grupos };
+  }
+  function _escOpcoesGestor() {
+    const ativos = Object.values(E.tec).filter(t => t && t.ativo);
+    const cnt = new Map();
+    let meuN = 0, semN = 0;
+    ativos.forEach(t => {
+      if (ehMeuTecnico(t)) meuN++;
+      const ch = gestorChave(t);
+      if (!ch) semN++;
+      else cnt.set(ch, (cnt.get(ch) || 0) + 1);
+    });
+    const out = [{ v: 'todos', t: `Todos os gestores (${ativos.length})` }, { v: 'meu', t: `★ Minha equipe (${meuN})` }];
+    if (semN || E.filtroGestor === 'sem') out.push({ v: 'sem', t: `Sem gestor vinculado (${semN})` });
+    todosGestores().forEach(g => {
+      const q = cnt.get(g.chave) || 0;
+      if (q || E.filtroGestor === g.chave) out.push({ v: g.chave, t: `${g.nome} (${q})` });
+    });
+    return out;
+  }
+  function _escPropsBarra() {
+    const sem = diasDaSemana(), f = sem[0], l = sem[6];
+    const titulo = E.vista === 'ano' ? String(E.ano)
+      : E.vista === 'dia' ? `${SEM_LONGO[new Date(E.ano, E.mes, E.dia).getDay()]}, ${E.dia} de ${MESES[E.mes].toLowerCase()} ${E.ano}`
+      : E.vista === 'semana' ? `${f.getDate()}${f.getMonth() !== l.getMonth() ? ' ' + MESES[f.getMonth()].slice(0, 3).toLowerCase() : ''} a ${l.getDate()} ${MESES[l.getMonth()].slice(0, 3).toLowerCase()} ${l.getFullYear()}`
+      : `${MESES[E.mes]} ${E.ano}`;
+    const dm = dt => `${dt.getDate()}/${pad(dt.getMonth() + 1)}`;
+    const tituloCurto = E.vista === 'ano' ? String(E.ano)
+      : E.vista === 'dia' ? dm(new Date(E.ano, E.mes, E.dia))
+      : E.vista === 'semana' ? `${f.getDate()}–${dm(l)}`
+      : `${MESES[E.mes].slice(0, 3).toLowerCase()}/${String(E.ano).slice(2)}`;
+    const reg = typeof REGIONS === 'object' ? REGIONS : {};
+    const favs = escFavLoad();
+    const pilulas = [{ f: 'todas', t: 'Todas' }];
+    if (favs.length || E.filtro === 'favs') pilulas.push({ f: 'favs', t: `★ Fixados (${favs.length})`, fav: true });
+    if (areasEditaveis().length) pilulas.push({ f: 'minhas', t: 'Minhas áreas' });
+    Object.keys(reg).forEach(g => pilulas.push({ f: 'g:' + g, t: g }));
+    const opcoesGestor = _escOpcoesGestor();
+    if (!opcoesGestor.some(o => o.v === E.filtroGestor)) E.filtroGestor = 'todos';   /* mesma regra de desenhar() */
+    return {
+      vista: E.vista, titulo, tituloCurto, filtrosAbertos: !!E.filtrosAbertos,
+      filtrosAtivos: (E.filtro !== 'todas' ? 1 : 0) + (E.filtroGestor && E.filtroGestor !== 'todos' ? 1 : 0) + (E.busca ? 1 : 0),
+      pilulas, filtro: E.filtro, agrupar: E.agrupar, ordem: E.ordem, opcoesArea: _escOpcoesArea(), opcoesGestor, filtroGestor: E.filtroGestor,
+      busca: E.busca || '', edita: areasEditaveis().length > 0, pintandoOn: !!(E.pincelAberto || E.pincel),
+    };
+  }
+  /* corpo no modo React: [barra (React)] [paleta (React)] [.esc-conteudo (grades, ainda em HTML daqui)] */
+  function _escCorpoReact(corpo) {
+    let barra = corpo.querySelector(':scope > .sir-esc-barra');
+    if (!barra) {
+      corpo.textContent = '';
+      barra = document.createElement('div'); barra.className = 'sir-esc-barra'; barra.style.display = 'contents';
+      const pal = document.createElement('div'); pal.className = 'sir-esc-paleta'; pal.style.display = 'contents';
+      const cont = document.createElement('div'); cont.className = 'esc-conteudo';
+      corpo.append(barra, pal, cont);
+    }
+    return { barra, paleta: corpo.querySelector(':scope > .sir-esc-paleta'), conteudo: corpo.querySelector(':scope > .esc-conteudo') };
+  }
+
   /* ── Desenho ── */
   function opcoesFiltro() {
     const reg = typeof REGIONS === 'object' ? REGIONS : {};
@@ -1088,12 +1157,22 @@
     if (E.carregando) conteudo = `<div class="esc-vazio"><div class="esc-spin" aria-hidden="true"></div><p>Carregando a escala…</p></div>`;
     else if (E.erro) conteudo = `<div class="esc-vazio esc-erro"><i data-lucide="cloud-off"></i><p>${esc(E.erro)}</p><button type="button" class="esc-hoje" data-esc="recarregar">Tentar de novo</button></div>`;
     else conteudo = E.vista === 'ano' ? vistaAno() : E.vista === 'dia' ? vistaDia() : E.vista === 'semana' ? (ehCel() ? vistaSemanaGrade() : vistaSemana()) : vistaMes();
-    corpo.innerHTML = cabecalho() + (E.carregando || E.erro ? '' : paleta()) + `<div class="esc-conteudo">${conteudo}</div>`;
-    const sel = corpo.querySelector('[data-esc="filtro"]'); if (sel) sel.value = E.filtro;
-    const selG = corpo.querySelector('[data-esc="filtro-gestor"]');
-    if (selG) {
-      if (![...selG.options].some(o => o.value === E.filtroGestor)) E.filtroGestor = 'todos';
-      selG.value = E.filtroGestor;
+    if (_escReact()) {   /* v294 (parte 10): barra e paleta pelo React; as grades seguem em HTML */
+      const h = _escCorpoReact(corpo);
+      window.SirReact.montarEscala({ barra: h.barra, paleta: h.paleta }, {
+        barra: _escPropsBarra(),
+        paleta: { mostrar: !(E.carregando || E.erro) && E.vista === 'mes' && areasEditaveis().length > 0 && !!(E.pincelAberto || E.pincel), tipos: TIPOS, pincel: E.pincel },
+      });
+      h.barra.querySelector('details.esc-exp')?.removeAttribute('open');   /* como antes: redesenhar fecha o menu Exportar */
+      h.conteudo.innerHTML = conteudo;
+    } else {
+      corpo.innerHTML = cabecalho() + (E.carregando || E.erro ? '' : paleta()) + `<div class="esc-conteudo">${conteudo}</div>`;
+      const sel = corpo.querySelector('[data-esc="filtro"]'); if (sel) sel.value = E.filtro;
+      const selG = corpo.querySelector('[data-esc="filtro-gestor"]');
+      if (selG) {
+        if (![...selG.options].some(o => o.value === E.filtroGestor)) E.filtroGestor = 'todos';
+        selG.value = E.filtroGestor;
+      }
     }
     if (E.legendaAberta) {
       const pop = ov.querySelector('#esc-leg-pop');

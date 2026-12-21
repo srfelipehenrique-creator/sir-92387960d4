@@ -11,6 +11,7 @@
 //   SirReact.montarGrafico(el, props) / montarLinhaTempo(el, props)            (parte 8: gráficos)
 //   SirReact.montarMapaPainel({ cabecalho, filtros, rodape }, props)          (parte 9: card do mapa de calor)
 //   SirReact.montarDashMapa(parte, el, props)   parte: filtros|kpis|hotspots|graficos|tabela (parte 9: Gestão)
+//   SirReact.montarEscala({ barra, paleta }, props)                            (parte 10: Escala)
 //   SirReact.desmontar(elemento)
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
@@ -24,6 +25,7 @@ import { EditorNota, BarraEvento } from './EdicaoTicket.jsx';
 import { GraficoAreas, LinhaTempo } from './Graficos.jsx';
 import { CabecalhoMapa, FiltrosMapa, RodapeMapa } from './MapaPainel.jsx';
 import { FiltrosDash, KpisDash, HotspotsDash, GraficosDash, TabelaDash } from './MapaDash.jsx';
+import { EscalaBarra, EscalaPaleta } from './EscalaBarra.jsx';
 import { Fragment } from 'react';
 import CSS from './estilos.css';
 
@@ -158,6 +160,14 @@ function montarDashMapa(parte, el, props) {
   flushSync(() => raiz.render(<C {...props} />));
 }
 
+function montarEscala(els, p) {
+  if (!els) return;
+  flushSync(() => {
+    if (els.barra) raizDe(els.barra).render(<EscalaBarra {...p.barra} />);
+    if (els.paleta) raizDe(els.paleta).render(<EscalaPaleta {...p.paleta} />);
+  });
+}
+
 function desmontar(el) {
   const raiz = raizes.get(el);
   if (raiz) {
@@ -167,7 +177,7 @@ function desmontar(el) {
 }
 
 window.SirReact = {
-  versao: 10, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
+  versao: 11, montarCartoes, montarTotais, montarTiles, montarBarraTickets, montarRodapeTickets,
   montarMenuClassificar, montarMenuStatus, montarTbody, montarEditorNota, montarBarraEvento,
-  montarGrafico, montarLinhaTempo, montarMapaPainel, montarDashMapa, desmontar,
+  montarGrafico, montarLinhaTempo, montarMapaPainel, montarDashMapa, montarEscala, desmontar,
 };
