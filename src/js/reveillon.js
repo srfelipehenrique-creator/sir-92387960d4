@@ -5,14 +5,19 @@
    - ANTES da virada: a cada 2 min, duas taças brindam (animação curta)
      sobre os cartões de CF que estão com RAL zerado.
    - NA virada (00:00 de 01/01/2027): janela "FELIZ 2027!" + fogos.
-   - DEPOIS da virada (até 06/01/2027): fogos curtos a cada 2 min.
+   - DEPOIS da virada (só em 01/01/2027): fogos curtos a cada 2 min.
+   v314: fase PRATA (2026) e fase OURO (01/01/2027 00:00:01 → 23:59:59)
+   em <html data-rev-fase>; o CSS troca as cores pela fase.
    Tudo leve: nada roda com a aba escondida, com "reduzir movimento"
    ou em alto contraste; o canvas dos fogos só existe enquanto há fogos.
    ══════════════════════════════════════════════════════════════ */
 (function () {
   const TARGET_AT = new Date('2027-01-01T00:00:00-03:00').getTime();
   const INICIO_ANO = new Date('2026-01-01T00:00:00-03:00').getTime();
-  const FIM_FOGOS = new Date('2027-01-07T00:00:00-03:00').getTime();
+  /* v314: PRATA em 2026 (até a virada) → OURO de 01/01/2027 00:00:01 até 01/01/2027 23:59:59 */
+  const OURO_INI = TARGET_AT + 1000;
+  const OURO_FIM = new Date('2027-01-01T23:59:59-03:00').getTime();
+  const FIM_FOGOS = OURO_FIM;                    /* fogos só no dia do dourado */
   const INTERVALO = 120000;                      /* 2 min: taças antes, fogos depois */
   const KEY_FELIZ = 'sir_rev_feliz_2027';        /* janela "FELIZ 2027!" já vista */
   const FW_COLORS = ['#ffffff', '#F7F8FA', '#C3C8D0', '#F2D88A', '#E0B84E', '#C99A2E', '#C98A50'];
@@ -27,6 +32,14 @@
   const podeAnimar = () => ativo() && !document.hidden && !menosMov.matches && !altoContraste();
   const _cls = (el, nome, on) => { if (el.classList.contains(nome) !== !!on) el.classList.toggle(nome, !!on); };
   const p2 = n => String(n).padStart(2, '0');
+  const faseAgora = () => (Date.now() >= OURO_INI ? 'ouro' : 'prata');
+  function aplicarFase() {
+    const h = document.documentElement, f = ativo() ? faseAgora() : null;
+    if (f) { if (h.getAttribute('data-rev-fase') !== f) h.setAttribute('data-rev-fase', f); }
+    else if (h.hasAttribute('data-rev-fase')) h.removeAttribute('data-rev-fase');
+    const meta = f && document.querySelector('meta[name="theme-color"]');
+    if (meta) { const c = f === 'ouro' ? '#E3C677' : '#D3D7DD'; if (meta.getAttribute('content') !== c) meta.setAttribute('content', c); }
+  }
 
   /* ── Contagem regressiva ── */
   function garantirHudBar() {
@@ -59,6 +72,7 @@
 
   let _ultMin = -1;
   function atualizarRelogio() {
+    aplicarFase();
     const bar = garantirHudBar();
     if (!bar) return;
     const agora = Date.now();
@@ -332,6 +346,7 @@
       if (primeiroEfeito) { clearTimeout(primeiroEfeito); primeiroEfeito = 0; }
       document.getElementById('rev-hud-bar')?.remove();
       limparBrindes();
+      aplicarFase();
     }
   }
 

@@ -548,3 +548,104 @@ html.sir-lg[data-skin="reveillon"] #app-menu .btn-offline-feed,
 html.sir-lg[data-skin="reveillon"] #app-menu .menu-layout-opt {
   color: color-mix(in srgb, #FBF6EA calc(var(--lg-cov, 0) * 100%), #C3C8D0) !important;
 }
+
+/* ══════════════════════════════════════════════════════════════
+   v314 — FASE PRATA (2026, até a virada): mesmo vidro, cores invertidas
+   Prata 60 · Dourado 30 · Bronze 10. Ligada por reveillon.js em
+   <html data-rev-fase="prata">; à 00:00:01 de 01/01/2027 vira "ouro"
+   e valem só as regras acima (o dourado).
+   ══════════════════════════════════════════════════════════════ */
+html[data-skin="reveillon"][data-rev-fase="prata"] {
+  --rv-g6: #3E444C;                                  /* "destaque escuro" passa a ser grafite prateado */
+  --hud: #3E444C !important;
+  --hud-line: rgba(62, 68, 76, 0.20) !important;
+  --line: rgba(62, 68, 76, 0.14) !important;
+  --line-strong: rgba(62, 68, 76, 0.28) !important;
+  --bg-dark: #D3D7DD !important;
+  --bg-hover: rgba(62, 68, 76, 0.07) !important;
+  --rv-sh: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(62, 68, 76, 0.08),
+           0 22px 44px -22px rgba(30, 36, 44, 0.40), 0 2px 8px rgba(30, 36, 44, 0.08);
+  --rv-sh-in: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 6px 16px -10px rgba(30, 36, 44, 0.30);
+}
+/* fundo: prata domina, um sopro de ouro no alto à direita e bronze no canto */
+html[data-skin="reveillon"][data-rev-fase="prata"] body,
+html.rec-netflix[data-skin="reveillon"][data-rev-fase="prata"][data-mode="light"] body {
+  background-color: #CDD2D9 !important;
+  background-image:
+    radial-gradient(58% 48% at 6% 0%, rgba(250, 251, 252, 0.95), transparent 70%),
+    radial-gradient(46% 42% at 100% 6%, rgba(242, 216, 138, 0.78), transparent 68%),
+    radial-gradient(38% 34% at 90% 100%, rgba(201, 138, 80, 0.55), transparent 70%),
+    radial-gradient(52% 50% at 16% 90%, rgba(178, 185, 195, 0.90), transparent 70%),
+    radial-gradient(36% 30% at 55% 45%, rgba(255, 255, 255, 0.50), transparent 70%),
+    linear-gradient(160deg, #E8EBEF 0%, #C9CED6 42%, #D6C38E 80%, #B48A5C 100%) !important;
+}
+html[data-skin="reveillon"][data-rev-fase="prata"] .app-bar-title {
+  background: linear-gradient(135deg, #6B7280 0%, #2F343B 60%, #9C7418 100%);
+  -webkit-background-clip: text; background-clip: text;
+}
+html[data-skin="reveillon"][data-rev-fase="prata"] body.layout-v2 .nf-hero::before {
+  background: linear-gradient(90deg, transparent, #C3C8D0 20%, #FFFFFF 50%, #E0B84E 80%, transparent) !important;
+}
+/* faixas dos cartões de números: prata (Total, Capital), dourado (Interior), bronze (ES) */
+html[data-skin="reveillon"][data-rev-fase="prata"] body.layout-v2 .v2-kpi { --kpi-accent: #8E95A0 !important; }
+html[data-skin="reveillon"][data-rev-fase="prata"] body.layout-v2 .v2-kpi[data-key="kpi:INTERIOR"] { --kpi-accent: #C99A2E !important; }
+html[data-skin="reveillon"][data-rev-fase="prata"] body.layout-v2 .v2-kpi[data-key="kpi:ES"] { --kpi-accent: #A86A33 !important; }
+html[data-skin="reveillon"][data-rev-fase="prata"] body.layout-v2 .v2-region-head { border-left-color: #8E95A0 !important; }
+/* pílulas escuras: grafite frio com letra prata; o dourado vira detalhe (borda) */
+html[data-skin="reveillon"][data-rev-fase="prata"] :is(.nf-btn-play, .menu-foot-login, .cpr-sub-btn, .cpr-btn-prim),
+html.rec-netflix[data-skin="reveillon"][data-rev-fase="prata"] .nf-btn-play {
+  background: #23272D !important; color: #F2F4F7 !important; border-color: rgba(224, 184, 78, 0.40) !important;
+}
+html[data-skin="reveillon"][data-rev-fase="prata"] .nf-btn-play :is(svg, i) { color: #E0B84E !important; fill: #E0B84E !important; }
+@media (hover: hover) {
+  html[data-skin="reveillon"][data-rev-fase="prata"] :is(.nf-btn-play, .menu-foot-login):hover { background: #2F343B !important; }
+  html[data-skin="reveillon"][data-rev-fase="prata"] body.layout-v2 .v2-tile:hover { border-color: rgba(142, 149, 160, 0.85) !important; }
+}
+html[data-skin="reveillon"][data-rev-fase="prata"] body.layout-v2 .v2-tile-cf,
+html.rec-netflix[data-skin="reveillon"][data-rev-fase="prata"][data-mode="light"] body.layout-v2 .v2-tile-cf {
+  background: #23272D !important; color: #E4E7EC !important; border-color: rgba(195, 200, 208, 0.35) !important;
+}
+html[data-skin="reveillon"][data-rev-fase="prata"] body.layout-v2 .v2-tile-cf::before { color: #E0B84E !important; }
+html[data-skin="reveillon"][data-rev-fase="prata"] :is(.nf-live, .nf-hero-live, .nf-badge-live) {
+  background: linear-gradient(135deg, #4A5058, #2F343B) !important; color: #F7F8FA !important;
+}
+html[data-skin="reveillon"][data-rev-fase="prata"] .nf-tk-label { background: rgba(142, 149, 160, 0.20) !important; }
+html[data-skin="reveillon"][data-rev-fase="prata"] .nf-top-rank { color: #7E4A20 !important; }
+html[data-skin="reveillon"][data-rev-fase="prata"] :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: #4A5058; }
+html[data-skin="reveillon"][data-rev-fase="prata"] :is(button, [role="button"], a):focus-visible { outline-color: #3E444C !important; }
+html[data-skin="reveillon"][data-rev-fase="prata"] .modal-overlay { background: rgba(30, 36, 44, 0.30) !important; }
+html[data-skin="reveillon"][data-rev-fase="prata"] .modal-overlay > .modal-content {
+  background: linear-gradient(135deg, rgba(250, 251, 252, 0.93), rgba(240, 242, 245, 0.88)) !important;
+}
+html[data-skin="reveillon"][data-rev-fase="prata"] { scrollbar-color: rgba(62, 68, 76, 0.45) transparent; }
+html[data-skin="reveillon"][data-rev-fase="prata"] ::-webkit-scrollbar-thumb { background: rgba(62, 68, 76, 0.40); }
+html[data-skin="reveillon"][data-rev-fase="prata"].rec-navcel .nav-celular button.on { box-shadow: inset 0 2px 0 #8E95A0 !important; }
+/* menu lateral: vidro grafite frio, pílula prata com borda dourada */
+html.sir-lg[data-skin="reveillon"][data-rev-fase="prata"] #app-menu {
+  --lg-lime: #C3C8D0; --lg-lime2: #F7F8FA; --accent: #C3C8D0 !important; --accent-soft: rgba(195, 200, 208, 0.14) !important;
+  background: linear-gradient(180deg, rgba(36, 40, 46, 0.88) 0%, rgba(26, 29, 34, 0.92) 100%) !important;
+  border-right-color: rgba(195, 200, 208, 0.18) !important;
+}
+html.sir-lg[data-skin="reveillon"][data-rev-fase="prata"] #app-menu .app-menu-foot { background: rgba(26, 29, 34, 0.94) !important; }
+html.sir-lg[data-skin="reveillon"][data-rev-fase="prata"] #app-menu .menu-conta-nivel { color: #E4E7EC !important; background: rgba(195, 200, 208, 0.14) !important; border-color: rgba(224, 184, 78, 0.40) !important; }
+html.sir-lg[data-skin="reveillon"][data-rev-fase="prata"] .lg-pill {
+  background:
+    radial-gradient(120% 70% at 10% 0%, rgba(255, 255, 255, .18), transparent 55%),
+    linear-gradient(135deg, rgba(195, 200, 208, .30) 0%, rgba(142, 149, 160, .12) 100%),
+    rgba(255, 255, 255, .05);
+  border-color: rgba(224, 184, 78, 0.30);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(224, 184, 78, .20), 0 8px 22px -10px rgba(0, 0, 0, .45);
+}
+html.sir-lg[data-skin="reveillon"][data-rev-fase="prata"] .lg-rim { background: linear-gradient(90deg, transparent, #F7F8FA 30%, #E0B84E 70%, transparent); box-shadow: 0 0 6px rgba(255, 255, 255, .5); }
+/* contagem: números prateados nos blocos grafite, barra prata → ouro */
+html[data-skin="reveillon"][data-rev-fase="prata"] .rev-hud-bar {
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(255, 255, 255, 0.9), transparent 60%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.80), rgba(236, 239, 243, 0.58));
+}
+html[data-skin="reveillon"][data-rev-fase="prata"] .rev-cd-box { background: linear-gradient(180deg, #2F343B 0%, #1F2328 100%); border-color: rgba(195, 200, 208, 0.30); }
+html[data-skin="reveillon"][data-rev-fase="prata"] .rev-cd-num { background: linear-gradient(180deg, #FFFFFF 0%, #E4E7EC 45%, #A9B0BA 100%); -webkit-background-clip: text; background-clip: text; }
+html[data-skin="reveillon"][data-rev-fase="prata"] .rev-cd-lbl { color: #E0B84E; }
+html[data-skin="reveillon"][data-rev-fase="prata"] .rev-hud-tag b { color: #6E5010; }
+html[data-skin="reveillon"][data-rev-fase="prata"] .rev-ano-fill { background: linear-gradient(90deg, #8E95A0 0%, #C3C8D0 55%, #E0B84E 100%); }
+html[data-skin="reveillon"][data-rev-fase="prata"] .rev-taca-vinho { fill: #E0B84E; }
