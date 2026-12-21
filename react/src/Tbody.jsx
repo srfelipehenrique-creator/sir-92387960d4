@@ -3,6 +3,7 @@
 // 7c-1 (v286): o React cria, ordena e remove as linhas, os separadores ("Anteriores", "Aguardando",
 //   "Normalizados"), os cabeçalhos/rodapés de EVENTO/VIDE e a linha "Demais tickets". A ordem vem do modelo
 //   (js/lista-modelo.js). Cada linha de ticket nasce uma vez, com o mesmo HTML de células de antes.
+// 7c-5 (v290): destaque da seleção de evento (vis.sel); editor de nota e barra Associar em EdicaoTicket.jsx.
 // 7c-4 (v289): decorações das células (notas, classificação, lixeira) aplicadas pelo React quando a revisão sobe.
 // 7c-3 (v288): SLA (relógio de 30 s) e brilho de SLA da linha também como estado (slaHtml, slaBrilho).
 // 7c-2 (v287): o que APARECE também é estado do React (prop `vis`): busca por texto, "Filtrar status",
@@ -58,8 +59,15 @@ function aplicar(tr, { tagOculta, textoOculto, videOculto, pilha }) {
   host.appendChild(div);
 }
 
-const LinhaTicket = memo(function LinhaTicket({ d, tagOculta, textoOculto, videOculto, pilha, pilhaRev, slaHtml, slaBrilho, decor }) {
+const LinhaTicket = memo(function LinhaTicket({ d, tagOculta, textoOculto, videOculto, pilha, pilhaRev, slaHtml, slaBrilho, decor, sel }) {
   const ref = useRef(null);
+  /* 7c-5 (v290): destaque da seleção de EVENTO/VIDE ('c' escolhido, 'p' principal, 'o' já está em outro evento) */
+  useLayoutEffect(() => {
+    const tr = ref.current; if (!tr) return;
+    tr.classList.toggle('ev-chosen', sel.includes('c'));
+    tr.classList.toggle('ev-sel-principal', sel.includes('p'));
+    tr.classList.toggle('ev-in-other', sel.includes('o'));
+  }, [sel]);
   const feitos = useRef({});
   useLayoutEffect(() => {
     if (!decor) return;
@@ -89,7 +97,7 @@ const LinhaTicket = memo(function LinhaTicket({ d, tagOculta, textoOculto, videO
   );
 }, (a, b) => a.d === b.d && a.tagOculta === b.tagOculta && a.textoOculto === b.textoOculto
   && a.videOculto === b.videOculto && a.pilha === b.pilha && a.pilhaRev === b.pilhaRev
-  && a.slaHtml === b.slaHtml && a.slaBrilho === b.slaBrilho && a.decor === b.decor);
+  && a.slaHtml === b.slaHtml && a.slaBrilho === b.slaBrilho && a.decor === b.decor && a.sel === b.sel);
 
 /* Linhas de apoio (separador, cabeçalho/rodapé de evento, "Demais", avisos): HTML fixo + marcações por efeito */
 const LinhaHTML = memo(function LinhaHTML({ classe, ev, cor, html, oculta, modoOculta, contagem, videOculto }) {
@@ -130,7 +138,7 @@ export default function Tbody({ entradas, linhas, geracao, vis = {} }) {
           <LinhaTicket key={k + 't:' + e.id} d={d} tagOculta={tagOc.has(e.id)} textoOculto={txtOc.has(e.id)}
             videOculto={videOc.has(e.id)} pilha={pilhas.get(e.id) || ''} pilhaRev={pilhas.has(e.id) ? vis.pilhaRev : 0}
             slaHtml={slaHtml.has(e.id) ? slaHtml.get(e.id) : null} slaBrilho={slaBrilho.has(e.id) ? slaBrilho.get(e.id) : null}
-            decor={decor.get(e.id) || null} />
+            decor={decor.get(e.id) || null} sel={(vis.sel && vis.sel.get(e.id)) || ''} />
         ) : null;
       }
       case 'sep':

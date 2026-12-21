@@ -27,7 +27,7 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
        seguem no código antigo até a parte 8.
 - [x] 6. Controles da lista de tickets (v281, só na BACKUP): `react/src/TicketsBarra.jsx` — botões Opções e
        Cards/Lista e o rodapé com a contagem (mesmos ids). As LINHAS da lista vivem em `modal.js` e vão na parte 7.
-- [~] 7. Janela de tickets e linhas da lista (`modal.js`). Feito na v282 (só na BACKUP): os menus flutuantes
+- [x] 7. Janela de tickets e linhas da lista (`modal.js`) — concluída na v290 (só na BACKUP). Feito na v282 (só na BACKUP): os menus flutuantes
        "Classificar ticket" e "Definir Status" em `react/src/MenusTicket.jsx`.
        FALTA — as linhas. Uns 10 módulos mexem direto nelas no DOM (events.js, ticket-tags.js, shared-notes.js,
        vide-stack.js, lixeira.js, whatsapp-copy.js, persistence.js, mapa-calor.js, pdf-cf.js, applyPinnedSort):
@@ -78,7 +78,12 @@ O resto continua em JavaScript puro até chegar a vez dele. Nada vai para a prin
                cada 30 s até o próximo redesenho — correção). Botões do mapa ficam dentro da célula de notas.
                Conferido: 300 listas com notas/classificação/SLA iguais à principal (fora a classe 'pressable', que
                depende do quadro de animação nas duas).
-           [ ] 7c-5 edição de nota (startAddObs/confirmObs) e seleção de evento (Associar) dentro do React.
+           [x] 7c-5 (v290, só na BACKUP): `react/src/EdicaoTicket.jsx` — EditorNota (nova nota / editar: contador,
+               Ctrl+Enter, Esc, responsável) no lugar de _snOpenInput, e BarraEvento ("Associar": criar evento em 2 passos
+               ou VIDE com principal) no lugar do innerHTML de _evRenderBar; destaque da seleção (ev-chosen,
+               ev-sel-principal, ev-in-other) é estado do Tbody (vis.sel). Conferido: roteiro de nota/evento/VIDE igual à
+               principal + suítes anteriores sem diferença.
+       ⇒ PARTE 7 CONCLUÍDA na backup (7a menus, 7b modelo, 7c React dono da lista).
 - [ ] 8. Gráficos (`charts-v2.js`, `mini-grafico.js`, `timeline.js`).
 - [ ] 9. Mapa de calor (`mapa-calor.js`, `mapa-calor-dash.js`).
 - [ ] 10. Escala (`escala.js`).

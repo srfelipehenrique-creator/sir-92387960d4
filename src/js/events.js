@@ -336,6 +336,15 @@ function _evBar() {
   return bar;
 }
 function _evRenderBar() {
+  /* v290 (7c-5): na BACKUP com o React pronto, a barra é a BarraEvento (react/src/EdicaoTicket.jsx) */
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarBarraEvento) {
+    if (!evSel) { const b = document.getElementById('ev-bar'); if (b) { SirReact.desmontar(b); b.remove(); } return; }
+    SirReact.montarBarraEvento(_evBar(), {
+      passo: evSel.step, k: evSel.k, n: evSel.n, pt: evSel.pt, tipo: _evTkLabel(), qtd: evSel.chosen.size, editando: !!evSel.edit,
+      aoAvancar: _evNext, aoCancelar: cancelEvSel, aoConcluir: finishEvSel,
+    });
+    return;
+  }
   const bar = _evBar();
   if (!evSel) { bar.remove(); return; }
   const n = evSel.chosen.size, L = _evTkLabel();
@@ -361,6 +370,19 @@ function _evPaintSel() {
   const ov = document.getElementById('modal-overlay');
   ov?.classList.toggle('ev-selecting', !!evSel && evSel.step !== 'name');
   ov?.classList.toggle('ev-picking-principal', !!evSel && evSel.step === 'principal');
+  /* v290 (7c-5): com as linhas do React, o destaque da seleção é estado do React */
+  const tbR = document.getElementById('modal-tbody');
+  if (typeof _tbDoReact === 'function' && _tbDoReact(tbR)) {
+    const sel = new Map();
+    _evRows().forEach(r => {
+      const id = r.dataset.identity, other = evOf(id);
+      const v = (evSel && evSel.chosen.has(id) ? 'c' : '') + (evSel && evSel.pi === id ? 'p' : '')
+        + (evSel && evSel.step === 'pick' && other && other.id !== evSel.id ? 'o' : '');
+      if (v) sel.set(r.dataset.uid, v);
+    });
+    _tbVis({ sel });
+    return;
+  }
   _evRows().forEach(r => {
     const id = r.dataset.identity;
     r.classList.toggle('ev-chosen', !!evSel && evSel.chosen.has(id));

@@ -216,6 +216,23 @@ function _snInputHTML(value, withName) {
 }
 /* onSave(texto, responsável) */
 function _snOpenInput(container, value, onSave, onCancel, withName) {
+  /* v290 (7c-5): na BACKUP com o React pronto, a caixa de nota é o EditorNota (react/src/EdicaoTicket.jsx) */
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && window.SirReact && SirReact.montarEditorNota) {
+    const host = document.createElement('div');
+    host.className = 'sir-react-nota'; host.style.display = 'contents';
+    container.appendChild(host);
+    const fechar = () => { SirReact.desmontar(host); host.remove(); };
+    SirReact.montarEditorNota(host, {
+      valor: value, comNome: !!withName, logado: _snLogado(), usuario: _snUser(),
+      aoSalvar: (v, name) => {
+        if (name) { try { localStorage.setItem(LS_USER_NAME, name); } catch (e) { window._sirIgnora?.(e, 'shared-notes:react'); } }
+        fechar(); onSave(v, name);
+      },
+      aoCancelar: () => { fechar(); onCancel(); },
+      aoAlterarNome: () => { if (typeof abrirMeusDados === 'function') abrirMeusDados(); },
+    });
+    return;
+  }
   container.insertAdjacentHTML('beforeend', _snInputHTML(value, withName));
   const wrap = container.querySelector('.obs-input-wrap:last-child');
   const inp = wrap.querySelector('.obs-input');
