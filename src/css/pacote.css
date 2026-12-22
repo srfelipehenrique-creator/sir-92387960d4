@@ -4058,6 +4058,24 @@ html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] 
 .md-aviso input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--accent, #34d399); }
 .md-aviso b { display: block; }
 .md-aviso small { display: block; opacity: .75; font-size: 12px; margin-top: 2px; }
+
+/* ── v320: histórico da REC (últimas recuperações da designação) ── */
+.btn-hist-rec[aria-expanded="true"] { background: var(--bg-hover); border-color: var(--accent); }
+.hr-painel { margin-top: 8px; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-panel-2, var(--bg-dark)); font-family: var(--font-sans); white-space: normal; }
+.hr-tit { font-size: 12px; font-weight: 700; color: var(--text-main); overflow-wrap: anywhere; }
+.hr-msg { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+.hr-pe { margin-top: 6px; font-size: 11px; color: var(--text-muted); }
+.hr-tab { margin-top: 6px; font: 500 12px/1.4 var(--font-sans); letter-spacing: 0; color: var(--text-main); }
+.hr-lin { display: grid; grid-template-columns: 84px minmax(0, 1fr) 74px; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); text-align: left; }
+.hr-lin > span { min-width: 0; overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
+.hr-cab { border-top: 0; padding-bottom: 4px; font-size: 11px; font-weight: 600; color: var(--text-muted); }
+.hr-tab small { display: block; margin-top: 1px; font-size: 11px; color: var(--text-muted); }
+#modal-overlay.v2-cards tr.ticket-row:has(.hr-painel) td:nth-child(8) { flex: 1 1 100%; }
+#modal-overlay.v2-cards tr.ticket-row:has(.hr-painel) td:nth-child(9) { margin-left: auto; }
+.hr-link { padding: 0; border: 0; background: none; color: var(--text-main); font: 700 12px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.hr-link:hover { text-decoration-thickness: 2px; }
+.hr-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+@media (pointer: coarse) { .hr-link { min-height: 40px; } .hr-lin { align-items: center; } }
 /* ── css/theme-neon.css ── */
 /* ══════════════════════════════════════════════════════════════
    Visual "Neon" — painel azul-marinho com bordas iluminadas

@@ -335,3 +335,61 @@ export function ordenarRedes(pref) {
   if (pref === '1') return [REDES[0], REDES[1], REDES[2], REDES[3]];
   return [...REDES];
 }
+
+/* ── v1.1: histórico da REC (Ficha Técnica → "Últimas recuperações") ──
+   Só leitura. Das abas da REC, segue apenas a "Ficha Téc."; nunca Assumir, Exec.Item ou Alt.Obs.
+   Não guarda contatos nem dados cadastrais do cliente. */
+export function urlFichaRec(base, num, ano, desig) {
+  const rec = parseInt(num, 10) + 17267511;
+  return `${base}/navegacao/framesetNivel2TarefaRec.cfm?exibe_msg=SIM&iorigem=Consulta&itemAtual=1&tipo=REC&num_recup=${num}&designacao=${encodeURIComponent(desig || '')}&ano_recup=${ano}&recuperacao=${rec}&acaoDesc=&flag=999`;
+}
+
+/* null = a página não tem a tabela; [] = tem a tabela, sem recuperações */
+export function extrairHistorico(html) {
+  const semAcento = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  let col = null;
+  const out = [];
+  const partes = String(html || '').split(/<tr\b[^>]*>/i);
+  for (let i = 1; i < partes.length; i++) {
+    const tr = partes[i].split(/<\/tr\s*>/i)[0];
+    const row = tr.split(/<t[dh]\b[^>]*>/i).slice(1).map(c => textoCelula(c.split(/<\/t[dh]\s*>/i)[0]));
+    if (!row.length) continue;
+    const h = row.map(semAcento);
+    const n = h.findIndex(x => /^NUMERO DA RECUPERACAO$/.test(x));
+    const c = h.findIndex(x => /^CAUSA$/.test(x));
+    if (n > -1 && c > -1) {
+      col = { n, c, r: h.findIndex(x => /^RESPONS/.test(x)), t: h.findIndex(x => /^TEMPO/.test(x)), f: h.findIndex(x => /^FECHAMENTO/.test(x)), tam: row.length };
+      continue;
+    }
+    if (!col) continue;
+    const m = RX_REC.exec(row[col.n] || '');
+    if (!m || row.length !== col.tam) { if (out.length) break; continue; }
+    const v = k => (k > -1 ? limpo(row[k]) : '');
+    out.push({ n: `REC-${m[2]}/${m[3]}`, c: v(col.c).slice(0, 80), r: v(col.r).slice(0, 12), t: v(col.t).slice(0, 12), f: v(col.f).slice(0, 16) });
+    if (out.length >= 10) break;
+  }
+  return col ? out : null;
+}
+
+/* Páginas que podem mudar algo no SIR: nunca são abertas pelo histórico */
+export function ehPaginaDeAcao(u) {
+  return /assum|exec|alt(er|_?obs)|grava|salva|exclu|encerr|cancel|fecha/i.test(String(u || '').split('?')[0]);
+}
+
+export function linksFicha(html) {
+  const s = String(html || ''), out = [];
+  const add = u => {
+    const v = decodeHtmlEntities(u || '').trim();
+    if (!v || /^(javascript:|#)/i.test(v) || !/\.cfm/i.test(v)) return;
+    if (ehPaginaDeAcao(v)) return;
+    if (!out.includes(v)) out.push(v);
+  };
+  let m;
+  const rxA = /<a\b[^>]*>([\s\S]*?)<\/a>/gi;
+  while ((m = rxA.exec(s)) !== null) if (/ficha\s*t[eé]c/i.test(textoCelula(m[1]))) add(linkDaCelula(m[0]));
+  const rxTd = /<(td|li|div|span|button)\b([^>]*onclick[^>]*)>([^<]*)/gi;
+  while ((m = rxTd.exec(s)) !== null) if (/ficha\s*t[eé]c/i.test(textoCelula(m[3]))) add(linkDaCelula(m[2]));
+  const rxTxt = /["']([^"'\s]*ficha[^"'\s]*\.cfm[^"']*)["']/gi;
+  while ((m = rxTxt.exec(s)) !== null) add(m[1]);
+  return out;
+}

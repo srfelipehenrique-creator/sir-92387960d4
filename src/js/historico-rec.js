@@ -1,0 +1,71 @@
+/* ══════════════════════════════════════════════════════════════
+   v320 — Histórico da REC: últimas recuperações da mesma designação
+   - Botão "Histórico" em cada ticket de REC; abre a tabela dentro do ticket.
+   - Os dados vêm da Ficha Técnica do SIR ("Últimas recuperações"), lidos pela
+     extensão Coletor SIR e guardados no servidor (rota /historico).
+   ══════════════════════════════════════════════════════════════ */
+const _hrAbertos = new Set();      /* RECs com o histórico aberto (continua aberto quando a célula é redesenhada) */
+const _hrDados = new Map();        /* REC → { at, d, l } | { vazio } | { erro } | { carregando } */
+const HR_VALE_MS = 5 * 60000;
+
+function _hrNum(t) {
+  const m = String(t || '').match(/^\s*(?:REC)?\s*-?\s*(\d{4,8})\s*\/\s*(20\d\d)\s*$/i);
+  return m ? `REC-${m[1]}/${m[2]}` : '';
+}
+function histBotaoHTML(ticket) {
+  const n = _hrNum(ticket);
+  if (!n) return '';
+  const ab = _hrAbertos.has(n);
+  return `<button type="button" class="btn-ev-end btn-hist-rec" data-hist-rec="${escapeHtml(n)}" aria-expanded="${ab}" title="Últimas recuperações desta designação no SIR"><span aria-hidden="true">🕘</span><span>Histórico</span></button>`;
+}
+function histPainelHTML(ticket) {
+  const n = _hrNum(ticket);
+  if (!n || !_hrAbertos.has(n)) return '';
+  const x = _hrDados.get(n) || { carregando: true };
+  let corpo;
+  if (x.carregando) corpo = '<p class="hr-msg">Buscando o histórico…</p>';
+  else if (x.erro) corpo = '<p class="hr-msg">Não consegui buscar o histórico agora. Feche e abra de novo para tentar.</p>';
+  else if (x.vazio) corpo = '<p class="hr-msg">O histórico desta REC ainda não foi lido no SIR. Ele chega pela extensão Coletor SIR, versão 1.1 ou mais nova, ligada na rede da Claro.</p>';
+  else if (!x.l.length) corpo = '<p class="hr-msg">Nenhuma recuperação anterior para esta designação.</p>';
+  else corpo = `<div class="hr-tab" role="table" aria-label="Últimas recuperações"><div class="hr-lin hr-cab" role="row"><span role="columnheader">REC</span><span role="columnheader">O que foi feito</span><span role="columnheader">Fechamento</span></div>${x.l.map(r => {
+    const url = typeof generateTicketURL === 'function' ? generateTicketURL(r.n, false, x.d) : '';
+    const sub = [r.r && `Responsável: ${r.r}`, r.t && `Interrupção: ${r.t}`].filter(Boolean).join(' · ');
+    return `<div class="hr-lin" role="row"><span role="cell">${url ? `<button type="button" class="hr-link" data-hr-url="${escapeHtml(url)}" title="Abrir a ${escapeHtml(r.n)} no SIR" aria-label="Abrir a ${escapeHtml(r.n)} no SIR">${escapeHtml(r.n.replace(/^REC-/, ''))}</button>` : escapeHtml(r.n.replace(/^REC-/, ''))}</span>
+      <span role="cell">${escapeHtml(r.c || '—').replace(/\/(?=\S)/g, '/<wbr>')}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span><span role="cell">${escapeHtml(r.f || '—')}</span></div>`;
+  }).join('')}</div>`;   /* grade, não <table>: a lista já usa tr/td e o estilo de cartão se aplicaria aqui */
+  return `<section class="hr-painel" aria-label="Histórico de ${escapeHtml(n)}" aria-live="polite">
+    <div class="hr-tit">Últimas recuperações${x.d ? ` · ${escapeHtml(x.d)}` : ''}</div>${corpo}
+    ${x.at ? `<div class="hr-pe">Lido no SIR em ${escapeHtml(_snWhen(x.at))}</div>` : ''}</section>`;
+}
+function _hrRedesenhar(n) {
+  document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(tr => { if (_hrNum(tr.dataset.ticket) === n) _renderNotesCell(tr); });
+}
+async function _hrBuscar(n) {
+  const tem = _hrDados.get(n);
+  if (tem && (tem.carregando || (tem.l && Date.now() - tem.lido < HR_VALE_MS))) return;
+  if (!tem || !tem.l) _hrDados.set(n, { carregando: true });
+  let novo;
+  try {
+    const r = await _snPost('/historico', { key: _snKey(), rec: n });
+    novo = r.status !== 200 ? { erro: true } : r.body.h ? { ...r.body.h, lido: Date.now() } : { vazio: true };
+  } catch (e) { novo = { erro: true }; }
+  if (!(novo.erro && tem && tem.l)) _hrDados.set(n, novo);
+  _hrRedesenhar(n);
+}
+document.addEventListener('click', e => {
+  /* número da REC antiga: abre a mesma janela do SIR que o número do ticket normal */
+  const lk = e.target.closest && e.target.closest('#modal-tbody [data-hr-url]');
+  if (lk) { e.stopPropagation(); openTicketWindow(lk.dataset.hrUrl); return; }
+  const b = e.target.closest && e.target.closest('#modal-tbody [data-hist-rec]');
+  if (!b) return;
+  e.stopPropagation();
+  const n = b.dataset.histRec, tr = b.closest('tr');
+  if (tr.querySelector('.obs-input')) {   /* a célula não é redesenhada enquanto se digita uma nota */
+    if (typeof showActionToast === 'function') showActionToast('Salve ou cancele a nota antes de abrir o histórico', 'error');
+    return;
+  }
+  if (_hrAbertos.has(n)) _hrAbertos.delete(n);
+  else { _hrAbertos.add(n); _hrBuscar(n); }
+  _hrRedesenhar(n);
+  tr.querySelector('[data-hist-rec]')?.focus({ preventScroll: true });
+}, true);   /* captura: a janela da lista bloqueia a propagação dos cliques */

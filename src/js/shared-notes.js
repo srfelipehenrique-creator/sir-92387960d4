@@ -216,7 +216,9 @@ function _renderNotesCell(row) {
     `<button type="button" class="btn-add-obs${list.length ? ' btn-add-more' : ''}" onclick="startAddObs(this)" title="Adicionar nota">${list.length ? '+ Nota' : '+'}</button>` +
     /* v101: "Inserir evento" ao lado de adicionar nota · v150: HFC/Qualidade pelo tipo do modal aberto */
     (typeof mapaBotaoHTML === 'function' && row.dataset.ticket
-      ? mapaBotaoHTML(_snTkEvento(row), { ticket: row.dataset.ticket, hfc: _snTkEvento(row) === 'hfc', extra: _snTkEvento(row) === 'qual' ? 'QUALIDADE' : '' }) : '');
+      ? mapaBotaoHTML(_snTkEvento(row), { ticket: row.dataset.ticket, hfc: _snTkEvento(row) === 'hfc', extra: _snTkEvento(row) === 'qual' ? 'QUALIDADE' : '' }) : '') +
+    /* v320: últimas recuperações da designação, só nas REC */
+    (typeof histBotaoHTML === 'function' && _snTkEvento(row) === 'rec' ? histBotaoHTML(row.dataset.ticket) + histPainelHTML(row.dataset.ticket) : '');
 }
 
 function _snLogado() { return typeof sirUsuario === 'function' && !!sirUsuario() && !!_snUser(); }

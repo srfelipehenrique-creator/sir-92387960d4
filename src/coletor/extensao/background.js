@@ -24,12 +24,23 @@ import {
   ehCfAlvo,
   extrairRecsDaPagina,
   formatarAssociadas,
-  ordenarRedes
+  ordenarRedes,
+  RX_REC,
+  urlFichaRec,
+  extrairHistorico,
+  linksFicha,
+  ehPaginaDeAcao
 } from './parser.js';
 
 const ALARM_NAME = 'sir-coleta';
 const STATE_KEY = 'sir_ext_state';
 const CACHE_ASS_KEY = 'sir_ext_cache_ass';
+const CACHE_HIST_KEY = 'sir_ext_hist_rec';
+const HIST_TRILHA_KEY = 'sir_ext_hist_trilha';
+const HIST_POR_CICLO = 5;                     /* poucas RECs por minuto, para não pesar no SIR */
+const HIST_PRAZO_MS = 25000;
+const HIST_RENOVA_MS = 6 * 3600 * 1000;
+const HIST_TENTA_MS = 60 * 60 * 1000;
 const SESSION_PASS_KEY = 'sir_ext_session_pass';
 
 const DEFAULT_STATE = {
@@ -441,7 +452,88 @@ async function coletarRal(base, trilha) {
   return { ...csv, nRalOp, nQual, nRalAss: comAss.nRal, nRecAss: comAss.nRec };
 }
 
-async function enviarServidor(cfg, ralCsv, recCsv, usuario, apelido) {
+/* ── v1.1: histórico das RECs (Ficha Técnica) ──
+   Roda depois do envio normal, sem segurar o ciclo; qualquer falha aqui não afeta RAL/REC.
+   O que for lido segue junto com o próximo envio. */
+let histEmAndamento = null;
+
+async function lerCacheHist() {
+  const r = await chrome.storage.local.get([CACHE_HIST_KEY]);
+  return r[CACHE_HIST_KEY] || {};
+}
+
+async function histPendente() {
+  const out = {};
+  for (const [k, x] of Object.entries(await lerCacheHist())) {
+    if (x.l && !x.env) out[k] = { d: x.d, at: x.at, l: x.l };
+  }
+  return out;
+}
+
+async function procurarHistorico(url, trilha, prazo) {
+  const host = new URL(url).host;
+  const fila = [url];
+  const vistos = new Set();
+  while (fila.length && vistos.size < 12 && Date.now() < prazo) {
+    const u = fila.shift();
+    if (vistos.has(u)) continue;
+    vistos.add(u);
+    const p = await abrir(u, { timeoutMs: 15000 }, trilha);
+    if (ehLogin(p.html)) throw new Error('sessao');
+    const h = extrairHistorico(p.html);
+    if (h) return h;
+    const mesmoSir = rel => { try { const x = juntarUrl(p.url, rel); return new URL(x).host === host ? x : ''; } catch (e) { return ''; } };
+    const fichas = linksFicha(p.html).map(mesmoSir).filter(Boolean);
+    if (fichas.length) addTrilha(trilha, `Ficha: ${fichas.map(safePath).join(', ')}`);
+    fila.unshift(...fichas);
+    fila.push(...quadros(p.html).filter(q => !ehPaginaDeAcao(q.src)).map(q => mesmoSir(q.src)).filter(Boolean));
+  }
+  return null;
+}
+
+async function coletarHistoricos(base, recCsv, enviados, seq) {
+  const cache = await lerCacheHist();
+  for (const k of enviados) if (cache[k]) cache[k].env = true;
+  const vivas = new Map();
+  for (const linha of recCsv.split('\n').slice(1)) {
+    const c = linha.split(';');
+    const m = RX_REC.exec((c[2] || '').trim());
+    if (m && ehCfAlvo(c[6] || '')) vivas.set(`REC-${m[2]}/${m[3]}`, { num: m[2], ano: m[3], desig: (c[4] || '').trim() });
+  }
+  for (const k of Object.keys(cache)) if (!vivas.has(k)) delete cache[k];
+
+  const agora = Date.now();
+  const fila = [...vivas.entries()]
+    .filter(([k]) => { const x = cache[k]; return !x || agora - (x.tent || 0) > (x.falha ? HIST_TENTA_MS : HIST_RENOVA_MS); })
+    .sort(([a], [b]) => (cache[a] ? cache[a].tent || 0 : 0) - (cache[b] ? cache[b].tent || 0 : 0))
+    .slice(0, HIST_POR_CICLO);
+  const trilha = [];
+  let ok = 0;
+  let falhas = 0;
+  const prazo = agora + HIST_PRAZO_MS;
+  for (const [k, r] of fila) {
+    if (seq !== cicloSeq || Date.now() > prazo) break;
+    const antes = cache[k] || {};
+    const passos = [];
+    try {
+      const l = await procurarHistorico(urlFichaRec(base, r.num, r.ano, r.desig), passos, prazo);
+      if (!l) throw new Error('tabela não encontrada');
+      cache[k] = { d: r.desig, at: Date.now(), tent: Date.now(), l: l.filter(x => x.n !== k), env: false };
+      ok++;
+    } catch (e) {
+      if (e && e.message === 'sessao') { addTrilha(trilha, 'Histórico: a Ficha Técnica pediu login'); break; }
+      cache[k] = { ...antes, tent: Date.now(), falha: true };
+      if (!falhas++) trilha.push(...passos.slice(-10), `Histórico ${k}: ${e && e.message ? e.message : e}`.slice(0, 180));
+    }
+  }
+  await chrome.storage.local.set({ [CACHE_HIST_KEY]: cache });
+  if (fila.length && seq === cicloSeq) {
+    /* chave própria: não regrava o estado do coletor fora do ciclo */
+    await chrome.storage.local.set({ [HIST_TRILHA_KEY]: [...trilha, `Histórico: ${ok} lida(s), ${falhas} sem tabela, de ${vivas.size} REC`] });
+  }
+}
+
+async function enviarServidor(cfg, ralCsv, recCsv, usuario, apelido, hist = {}) {
   const ident = String(apelido || usuario || '').trim();
   const by = ident ? `Extensão SIR (${ident})` : 'Extensão SIR';
   const ctrl = new AbortController();
@@ -455,6 +547,7 @@ async function enviarServidor(cfg, ralCsv, recCsv, usuario, apelido) {
         token: cfg.token,
         ral: ralCsv,
         rec: recCsv,
+        ...(Object.keys(hist).length ? { hist } : {}),
         by: by.slice(0, 40)
       }),
       signal: ctrl.signal
@@ -542,7 +635,8 @@ async function executarCicloInterno(forcarLogin = false, seq = cicloSeq) {
     }
 
     addTrilha(trilha, `Enviando ao painel (RAL ${ral.n} · REC ${rec.n})...`);
-    const j = await enviarServidor(cfg, ral.csv, rec.csv, st.usuario, st.apelido);
+    const hist = await histPendente();
+    const j = await enviarServidor(cfg, ral.csv, rec.csv, st.usuario, st.apelido, hist);
 
     if (seq !== cicloSeq) {
       await salvarEstado({ rodando: false });
@@ -565,6 +659,12 @@ async function executarCicloInterno(forcarLogin = false, seq = cicloSeq) {
       erroFriendly: '',
       trilha
     });
+    if (!histEmAndamento) {
+      const enviados = j && j.histOk ? Object.keys(hist) : [];
+      histEmAndamento = coletarHistoricos(rede.base, rec.csv, enviados, seq)
+        .catch(() => { /* o histórico é extra: não derruba a coleta */ })
+        .finally(() => { histEmAndamento = null; });
+    }
     return { ok: true };
   } catch (e) {
     if (seq !== cicloSeq) {
@@ -648,12 +748,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (tipo === 'GET_STATE') {
       let st = await lerEstado();
       if (st.rodando && !cicloEmAndamento) st = await salvarEstado({ rodando: false });
-      const [cfg, senha] = await Promise.all([lerConfig(), obterSenhaEfetiva(st)]);
+      const [cfg, senha, ht] = await Promise.all([lerConfig(), obterSenhaEfetiva(st), chrome.storage.local.get([HIST_TRILHA_KEY])]);
       sendResponse({
         ok: true,
         configOk: configValida(cfg),
         state: {
           ...st,
+          trilha: [...(st.trilha || []), ...(ht[HIST_TRILHA_KEY] || [])],
           senhaSalva: undefined,
           temSenha: Boolean(senha)
         }
@@ -734,6 +835,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       cicloSeq++;
       await configurarAlarme(false);
       await salvarSenhaSessao('');
+      await chrome.storage.local.remove([CACHE_HIST_KEY, HIST_TRILHA_KEY]);
       const stPos = await salvarEstado({
         ativo: false,
         rodando: false,

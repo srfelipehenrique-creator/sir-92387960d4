@@ -1399,6 +1399,28 @@ async function chaveCompartilhada(env, key) {
   if (!key || !env.KEY_HASH || Date.now() >= FIM_CHAVE) return false;
   return (await sha256Hex(String(key).trim())) === env.KEY_HASH;
 }
+/* v320: histórico das RECs. Só número, causa, responsável, tempo e fechamento (sem contatos do cliente).
+   Guarda por 45 dias, no máximo 700 RECs. */
+const RX_HIST_REC = /^REC-\d{4,8}\/20\d\d$/;
+const HIST_TTL_MS = 45 * 24 * 3600 * 1000, HIST_MAX = 700;
+async function guardarHistoricoRec(env, hist) {
+  if (!hist || typeof hist !== 'object' || Array.isArray(hist)) return 0;
+  const txt = (v, n) => String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n);
+  const agora = Date.now(), novos = {};
+  for (const [k, x] of Object.entries(hist).slice(0, 200)) {
+    if (!RX_HIST_REC.test(k) || !x || !Array.isArray(x.l)) continue;
+    novos[k] = {
+      d: txt(x.d, 60), at: Math.min(Number(x.at) || agora, agora),
+      l: x.l.slice(0, 10).filter(r => r && RX_HIST_REC.test(r.n)).map(r => ({ n: r.n, c: txt(r.c, 80), r: txt(r.r, 12), t: txt(r.t, 12), f: txt(r.f, 16) }))
+    };
+  }
+  const n = Object.keys(novos).length;
+  if (!n) return 0;
+  const tudo = { ...((await hotGet(env, 'hist_rec')) || {}), ...novos };
+  const vale = Object.entries(tudo).filter(([, x]) => x && agora - x.at < HIST_TTL_MS).sort((a, b) => b[1].at - a[1].at).slice(0, HIST_MAX);
+  await hotPut(env, 'hist_rec', Object.fromEntries(vale));
+  return n;
+}
 /* v104: vale a chave compartilhada OU o token de uma sessão ativa (login com 2 fatores) */
 async function authorized(env, key) {
   if (await chaveCompartilhada(env, key)) return true;
@@ -1627,8 +1649,20 @@ function mergeCsvFeeds(feedsList, field) {
         }
       } catch (e) { /* fallback seguro: usa o envio atual */ }
 
+      let histOk = 0;
+      try { histOk = await guardarHistoricoRec(env, body.hist); } catch (e) { /* extra: não atrapalha RAL/REC */ }
       const r = await processData(env, ralFinal, recFinal, 'coletor');
-      return json({ ok: !r.erro && !r.warn, ...r }, r.erro ? 500 : 200, h);
+      return json({ ok: !r.erro && !r.warn, ...r, histOk }, r.erro ? 500 : 200, h);
+    }
+
+    /* v320 — últimas recuperações de uma REC (lidas na Ficha Técnica pela extensão) */
+    if (req.method === 'POST' && url.pathname === '/historico') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
+      const rec = String(body.rec || '');
+      if (!RX_HIST_REC.test(rec)) return json({ error: 'rec' }, 400, h);
+      const tudo = (await hotGet(env, 'hist_rec')) || {};
+      return json({ h: Object.prototype.hasOwnProperty.call(tudo, rec) ? tudo[rec] : null }, 200, h);
     }
 
     /* ── Base de nodes guardada no GitHub CRIPTOGRAFADA (data/nodes.enc.json) ──
