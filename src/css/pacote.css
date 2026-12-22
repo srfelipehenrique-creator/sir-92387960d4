@@ -9926,18 +9926,6 @@ html.sir-lg[data-skin="reveillon"] .lg-pill {
 }
 html.sir-lg[data-skin="reveillon"] .lg-pill::before { background: linear-gradient(180deg, rgba(255, 255, 255, .08), transparent 35%, transparent 70%, rgba(201, 154, 46, .10)); }
 html.sir-lg[data-skin="reveillon"] .lg-rim { background: linear-gradient(90deg, transparent, #F2D88A 30%, #C98A50 70%, transparent); box-shadow: 0 0 6px rgba(224, 184, 78, .6); }
-/* telas largas: menu fixo à esquerda, como no vídeo */
-@media (min-width: 1280px) {
-  html.sir-lg[data-skin="reveillon"].sir-dock body { padding-left: 248px !important; }
-  html.sir-lg[data-skin="reveillon"].sir-dock #app-menu {
-    transform: none !important; visibility: visible !important;
-    z-index: 95 !important; box-shadow: none !important; transition: none !important;
-  }
-  html.sir-lg[data-skin="reveillon"].sir-dock :is(.app-menu-close, .app-menu-btn, .app-menu-backdrop) { display: none !important; }
-  html.sir-lg[data-skin="reveillon"].sir-dock .page-footer { left: 248px !important; }
-  html.sir-lg[data-skin="reveillon"].sir-dock body.app-menu-open { overflow: auto !important; }
-}
-
 /* ── 12. Respiro ── */
 html[data-skin="reveillon"] body.layout-v2 :is(.v2-kpis, .v2-tiles) { gap: 16px !important; }
 html[data-skin="reveillon"] body.layout-v2 .v2-regions { gap: 22px !important; }

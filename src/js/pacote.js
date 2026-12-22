@@ -6412,7 +6412,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v318';
+const SIR_APP_VERSION = 'v319';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -19874,7 +19874,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function aplicarDock() {
     const menu = document.getElementById('app-menu');
     if (!menu || !mqDock) return;
-    const dock = mqDock.matches && (ehClaro() || document.documentElement.getAttribute('data-skin') === 'reveillon');  /* v312: Virada em vidro também fixa o menu */
+    const dock = mqDock.matches && ehClaro();   /* v319: na Virada o menu volta a ficar recolhido (☰), como nos outros temas */
     document.documentElement.classList.toggle('sir-dock', dock);
     if (dock) {
       document.body.classList.remove('app-menu-open');

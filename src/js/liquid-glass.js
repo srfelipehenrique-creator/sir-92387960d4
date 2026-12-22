@@ -269,7 +269,7 @@
   function aplicarDock() {
     const menu = document.getElementById('app-menu');
     if (!menu || !mqDock) return;
-    const dock = mqDock.matches && (ehClaro() || document.documentElement.getAttribute('data-skin') === 'reveillon');  /* v312: Virada em vidro também fixa o menu */
+    const dock = mqDock.matches && ehClaro();   /* v319: na Virada o menu volta a ficar recolhido (☰), como nos outros temas */
     document.documentElement.classList.toggle('sir-dock', dock);
     if (dock) {
       document.body.classList.remove('app-menu-open');
