@@ -908,10 +908,11 @@
     const mapId = `${mapTk}:${String(it.ticket || '').trim()}`;
     const mpEv = mapRaw[mapId] || null;
 
-    const notesHtml = notes.length ? `<div class="cfh-tk-notes">
-      ${notes.map(n => `<div class="cfh-tk-note${n.cr ? ' is-cr' : ''}">
+    const aut = typeof noteAutores === 'function' ? noteAutores(notes) : null;   /* v318: uma cor por pessoa */
+    const notesHtml = notes.length ? `<div class="cfh-tk-notes">${aut ? aut.resumo() : ''}
+      ${notes.map(n => `<div class="cfh-tk-note${n.cr ? ' is-cr' : ''}${aut ? aut.classe(n) : ''}">
         <div class="note-text">${typeof formatNoteHTML === 'function' ? formatNoteHTML(n.t) : esc(n.t)}</div>
-        <div class="cfh-tk-note-meta">${typeof noteMetaHTML === 'function' ? noteMetaHTML(n) : esc((n.by || '') + ' ' + (n.t || ''))}</div>
+        <div class="cfh-tk-note-meta">${aut ? aut.selo(n) : ''}${typeof noteMetaHTML === 'function' ? noteMetaHTML(n) : esc((n.by || '') + ' ' + (n.t || ''))}</div>
       </div>`).join('')}
     </div>` : '';
 

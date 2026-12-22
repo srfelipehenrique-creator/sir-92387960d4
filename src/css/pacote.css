@@ -3465,6 +3465,30 @@ body.layout-v2 .v2-kpi-btn.v2-kpi-qual .v2-kpi-type { color: #b9a5ff; }
   background: var(--cr-cor, #38bdf8); color: #06131c; vertical-align: 1px; }
 tr.ticket-row.row-nota-cr { box-shadow: inset 3px 0 0 var(--cr-cor, #38bdf8); }
 @media (prefers-contrast: more) { .note-item.note-cr { background: transparent; border-left-width: 5px; } }
+
+/* ── v318: destaque sutil das notas; com 2+ pessoas no ticket, uma cor e as iniciais de cada uma ── */
+.note-item, .cfh-tk-note { --nota-cor: var(--accent); }
+.note-item.note-cr, .cfh-tk-note.is-cr { --nota-cor: var(--cr-cor, #38bdf8); }
+.note-a1 { --autor: #F5B942; } .note-a2 { --autor: #A78BFA; } .note-a3 { --autor: #2DD4BF; }
+.note-a4 { --autor: #F472B6; } .note-a5 { --autor: #93C5FD; } .note-a6 { --autor: #FB923C; }
+[data-mode="light"] .note-a1 { --autor: #92600A; } [data-mode="light"] .note-a2 { --autor: #6D3FD1; }
+[data-mode="light"] .note-a3 { --autor: #0F766E; } [data-mode="light"] .note-a4 { --autor: #BE2A72; }
+[data-mode="light"] .note-a5 { --autor: #1D5FC2; } [data-mode="light"] .note-a6 { --autor: #B4460E; }
+.note-item.note-autor, .cfh-tk-note.note-autor { --nota-cor: var(--autor); }
+.note-item, .note-item.note-cr, [data-mode="light"] .note-item, div.cfh-tk-notes > .cfh-tk-note {
+  border-left: 3px solid var(--nota-cor);
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--nota-cor) 13%, transparent), color-mix(in srgb, var(--nota-cor) 4%, transparent) 70%);
+}
+.note-av {
+  display: inline-grid; place-items: center; flex: none; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 11px;
+  background: var(--autor); color: #10151c; font: 800 10px/1 var(--font-sans); letter-spacing: .3px;
+}
+[data-mode="light"] .note-av { color: #fff; }
+.cfh-tk-note-meta .note-av { margin-right: 6px; vertical-align: middle; }
+.note-pessoas { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+@media (prefers-contrast: more) { .note-item, .note-item.note-cr, [data-mode="light"] .note-item, div.cfh-tk-notes > .cfh-tk-note { background-image: none; } }
+body.high-contrast .note-item, body.high-contrast .cfh-tk-note { background-image: none; border-left: 5px solid var(--nota-cor); }
+.note-autor .note-meta { white-space: normal; line-height: 1.5; }   /* selo + nome longo: o horário continua visível */
 /* ── css/tickets-ui.css ── */
 /* ══════════════════════════════════════════════════════════════
    v45 — Tela de tickets (RAL / REC / Qualidade) com o novo visual

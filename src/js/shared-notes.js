@@ -98,6 +98,28 @@ function noteMetaHTML(n) {
   return `${n.cr ? '<span class="note-cr-selo" title="Nota do Cop Rede">COP REDE</span> ' : ''}${n.by ? `<span class="note-by">${escapeHtml(n.by)}</span> · ` : ''}${escapeHtml(_snWhen(n.at))}${n.et ? ' (editada)' : ''}`;
 }
 
+/* v318: quem escreveu cada nota. Com 2+ pessoas no mesmo ticket, cada uma recebe uma cor
+   (pela ordem em que comentou) e as iniciais; com 1 pessoa só, a nota fica no destaque padrão.
+   Notas antigas sem autor não contam como pessoa. */
+function noteAutores(list) {
+  const meus = _snMeusNomes(), ordem = new Map();
+  const chave = n => { const k = _snNormName(n && n.by); return k && meus.includes(k) ? '\u0000eu' : k; };
+  (list || []).forEach(n => { const k = chave(n); if (k && !ordem.has(k)) ordem.set(k, ordem.size); });
+  const varios = ordem.size > 1;
+  return {
+    total: ordem.size, varios,
+    classe: n => { const k = chave(n); return varios && k ? ` note-autor note-a${ordem.get(k) % 6 + 1}` : ''; },
+    selo: n => varios && chave(n) ? `<span class="note-av" aria-hidden="true">${escapeHtml(_snIniciais(n.by))}</span>` : '',
+    resumo: () => varios ? `<div class="note-pessoas">${ordem.size} pessoas comentaram</div>` : ''
+  };
+}
+function _snIniciais(nome) {
+  const p = String(nome || '').trim().split(/\s+/).filter(Boolean);
+  if (!p.length) return '';
+  const a = [...p[0]], b = p.length > 1 ? [...p[p.length - 1]] : [];
+  return (a[0] + (b[0] || a[1] || '')).toUpperCase();
+}
+
 /* v150: tipo do evento para o mapa — HFC/Qualidade vêm da tela (modal) aberta,
    porque a identidade das linhas de HFC/Qualidade começa com "ral". */
 function _snTkEvento(row) {
@@ -179,11 +201,13 @@ function _renderNotesCell(row) {
   cell.classList.toggle('has-obs', list.length > 0);
   const temCr = list.some(n => n.cr);   /* v149: nota do Cop Rede destaca a linha do ticket */
   cell.classList.toggle('has-cr', temCr); row.classList.toggle('row-nota-cr', temCr);
+  const aut = noteAutores(list);
   cell.innerHTML =
-    (list.length ? `<div class="notes-list">${list.map(n => `
-      <div class="note-item${n.cr ? ' note-cr' : ''}" data-nid="${escapeHtml(n.i)}">
+    (list.length ? `<div class="notes-list">${aut.resumo()}${list.map(n => `
+      <div class="note-item${n.cr ? ' note-cr' : ''}${aut.classe(n)}" data-nid="${escapeHtml(n.i)}">
         <div class="note-text">${formatNoteHTML(n.t)}</div>
         <div class="note-foot">
+          ${aut.selo(n)}
           <span class="note-meta" title="${escapeHtml(noteMetaText(n))}">${noteMetaHTML(n)}</span>
           ${canManageNote(n) ? `<button type="button" class="note-btn" data-act="edit" title="Editar nota" aria-label="Editar nota">✎</button>
           <button type="button" class="note-btn note-del" data-act="del" title="Excluir nota" aria-label="Excluir nota">✕</button>` : `<span class="note-lock" title="Só ${escapeHtml(n.by)} pode editar ou excluir esta nota" aria-label="Nota de outra pessoa">🔒</span>`}
