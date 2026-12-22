@@ -12,7 +12,7 @@
    - Chaves VAPID geradas no primeiro uso e guardadas no KV.
    ══════════════════════════════════════════════════════════════ */
 
-import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, gestoresEscala, nomeNivel, avisoLiberado, usuariosAtivos } from './auth.js';
+import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, gestoresEscala, nomeNivel, avisoLiberado, usuariosAtivos, contaAtiva } from './auth.js';
 
 const CSV_URLS = {
   ral: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
@@ -206,7 +206,7 @@ const HB_EVERY_MS  = 8 * 60000;    /* grava o "sinal de vida" no máximo a cada 
    o coletor e os avisos gastavam esse limite e o LOGIN parava de
    funcionar até as 21h. Estas chaves agora ficam num Durable Object
    (SQLite, limite muito maior). Leitura cai no KV antigo se ainda não existir. */
-const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok', 'ingest_feeds']);
+const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok', 'ingest_tok_gest', 'ingest_feeds']);
 const _hotStub = env => env.NOTES.get(env.NOTES.idFromName('hot'));
 async function hotGet(env, k) {
   try {
@@ -1427,6 +1427,7 @@ async function authorized(env, key) {
   return !!(await usuarioDaSessao(env, String(key || '').trim()));
 }
 /* Ações de administração: chave compartilhada ou sessão de um dos níveis indicados */
+const NIVEIS_COLETOR = ['dev', 'gerencia', 'gmaster', 'gestor'];   /* v321 */
 async function authorizedNivel(env, key, niveis) {
   if (await chaveCompartilhada(env, key)) return true;
   const u = await usuarioDaSessao(env, String(key || '').trim());
@@ -1507,11 +1508,22 @@ const app = {
        Só os hashes ficam guardados. */
     if (req.method === 'POST' && url.pathname === '/collector/token') {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
-      if (!(await authorizedNivel(env, body.key, ['dev']))) return json({ error: 'chave' }, 403, h);
+      /* v321: de Gestor para cima. Cada gestor tem a própria lista (3 códigos), separada da do Desenvolvedor:
+         os downloads deles nunca derrubam o coletor principal, e o código para de valer se a conta sair do nível. */
+      const ehDev = await authorizedNivel(env, body.key, ['dev']);
+      const quem = ehDev ? null : await usuarioDaSessao(env, String(body.key || '').trim());
+      if (!ehDev && !(quem && NIVEIS_COLETOR.includes(quem.nivel))) return json({ error: 'chave' }, 403, h);
       const token = b64u(crypto.getRandomValues(new Uint8Array(24)));
+      const novo = await sha256Hex(token);
+      if (!ehDev) {   /* chave separada: o pedido de um gestor nunca regrava os códigos do Desenvolvedor */
+        const gest = { ...((await hotGet(env, 'ingest_tok_gest')) || {}) };
+        gest[quem.email] = [novo, ...(gest[quem.email] || [])].slice(0, 3);
+        await hotPut(env, 'ingest_tok_gest', gest);
+        return json({ ok: true, token }, 200, h);
+      }
       /* Valem os 10 códigos mais recentes: baixar o coletor/extensão de novo não derruba o que já está rodando */
       const prev = await hotGet(env, 'ingest_tok');
-      const hashes = [await sha256Hex(token), ...((prev && (prev.hashes || (prev.hash ? [prev.hash] : []))) || [])].slice(0, 10);
+      const hashes = [novo, ...((prev && (prev.hashes || (prev.hash ? [prev.hash] : []))) || [])].slice(0, 10);
       await hotPut(env, 'ingest_tok', { hashes, at: Date.now() });
       return json({ ok: true, token }, 200, h);
     }
@@ -1519,11 +1531,18 @@ const app = {
     if (req.method === 'POST' && (url.pathname === '/data' || url.pathname === '/ingest')) {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       /* v104: ler (/data) = qualquer acesso válido; gravar (/ingest) = chave, sessão de Desenvolvedor ou código do coletor */
+      let deGestor = false;
       let allowed = url.pathname === '/ingest' ? await authorizedNivel(env, body.key, ['dev']) : await authorized(env, body.key);
       if (!allowed && url.pathname === '/ingest' && typeof body.token === 'string' && body.token.length >= 20) {
         const tk = await hotGet(env, 'ingest_tok');
         const th = await sha256Hex(body.token);
         allowed = !!(tk && ((tk.hashes || []).includes(th) || tk.hash === th));
+        if (!allowed) {
+          const gest = (await hotGet(env, 'ingest_tok_gest')) || {};
+          const dono = Object.keys(gest).find(e => gest[e].includes(th));
+          const u = dono ? await contaAtiva(env, dono) : null;
+          allowed = deGestor = !!(u && NIVEIS_COLETOR.includes(u.nivel));
+        }
       }
       if (!allowed) return json({ error: 'chave' }, 403, h);
 
@@ -1588,7 +1607,7 @@ function cidadesDoDono(feedsList) {
 function mergeCsvFeeds(feedsList, field) {
   /* aplica do menos importante para o mais importante: outros (mais antigo → mais novo), depois o do dono */
   const ordered = feedsList.slice().sort((a, b) =>
-    (ehColetorDoDono(a.by) - ehColetorDoDono(b.by)) || ((a.at || 0) - (b.at || 0)));
+    (ehColetorDoDono(a.by) - ehColetorDoDono(b.by)) || ((b.g || 0) - (a.g || 0)) ||   /* v321: extensão de gestor não passa na frente da do Desenvolvedor */ ((a.at || 0) - (b.at || 0)));
   /* Na região que o coletor do dono enxerga (ex.: RJO), vale SÓ o que ele trouxe:
      CF sem linha no envio dele = sem chamado aberto, e não "falta dado" para completar com outro coletor.
      Os outros coletores só entram com regiões que o dono não vê (ex.: VTA / ES). */
@@ -1626,28 +1645,35 @@ function mergeCsvFeeds(feedsList, field) {
 }
 
       const now = Date.now();
-      const byStr = String(body.by || 'Coletor').slice(0, 40);
+      let byStr = String(body.by || 'Coletor').slice(0, 40);
+      if (deGestor && ehColetorDoDono(byStr)) byStr = `Extensão SIR (${byStr})`.slice(0, 40);   /* só o coletor do Desenvolvedor é o principal */
       const hb = await hotGet(env, 'data_hb');
-      if (!hb || now - hb.at > HB_EVERY_MS || hb.by !== byStr)
-        await hotPut(env, 'data_hb', { at: now, by: byStr });
+      /* envio de gestor só aparece como fonte se o do Desenvolvedor estiver parado há 25 min */
+      const principalVivo = deGestor && hb && !hb.g && now - hb.at < OWN_FRESH_MS;
+      if (!principalVivo && (!hb || now - hb.at > HB_EVERY_MS || hb.by !== byStr || !!hb.g !== deGestor))
+        await hotPut(env, 'data_hb', { at: now, by: byStr, ...(deGestor ? { g: 1 } : {}) });
 
       /* Integração multi-coletor: mantém feeds ativos nos últimos 25 min e mescla por CF */
       let ralFinal = ral, recFinal = rec;
       try {
         const feeds = (await hotGet(env, 'ingest_feeds')) || {};
-        feeds[byStr] = { at: now, ral, rec };
+        feeds[deGestor ? byStr + ' ·g' : byStr] = { at: now, ral, rec, ...(deGestor ? { g: 1 } : {}) };
         for (const k of Object.keys(feeds)) {
           if (!feeds[k] || now - (feeds[k].at || 0) > OWN_FRESH_MS) delete feeds[k];
         }
-        const entries = Object.entries(feeds).sort((a, b) => b[1].at - a[1].at).slice(0, 5);
+        const entries = Object.entries(feeds).sort((a, b) => ((a[1].g || 0) - (b[1].g || 0)) || (b[1].at - a[1].at)).slice(0, 5);
         const pruned = Object.fromEntries(entries);
-        await hotPut(env, 'ingest_feeds', pruned);
         if (entries.length > 1) {
           const list = entries.map(([k, v]) => ({ ...v, by: k }));
           ralFinal = mergeCsvFeeds(list, 'ral');
           recFinal = mergeCsvFeeds(list, 'rec');
         }
-      } catch (e) { /* fallback seguro: usa o envio atual */ }
+        await hotPut(env, 'ingest_feeds', pruned);
+      } catch (e) {
+        /* v321: sem a mescla, um envio de gestor não pode virar a base inteira */
+        if (deGestor && ralFinal === ral) return json({ error: 'mescla' }, 503, h);
+        /* do Desenvolvedor: fallback seguro, usa o envio atual */
+      }
 
       let histOk = 0;
       try { histOk = await guardarHistoricoRec(env, body.hist); } catch (e) { /* extra: não atrapalha RAL/REC */ }

@@ -212,6 +212,12 @@ export async function usuarioDaSessao(env, token) {
   return u && u.status === 'ativo' ? u : null;
 }
 
+/* v321: conta ativa pelo e-mail (confere quem baixou a extensão a cada envio) */
+export async function contaAtiva(env, email) {
+  const u = await getU(env, email);
+  return u && u.status === 'ativo' ? u : null;
+}
+
 /* ── Regras da tabela de permissões (v130) ──
    - Desenvolvedor e Gerência veem todos.
    - Gestor Master vê Gestores e Apoio das áreas dele (sem áreas = todas).

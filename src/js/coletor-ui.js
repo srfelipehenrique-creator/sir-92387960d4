@@ -18,6 +18,10 @@ let _colDevStatus = null, _colDevPoll = null, _colDevLastFetch = 0, _colDevPopPr
 
 function _colEsc(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
+/* v321: o coletor Windows (que tem prioridade no servidor) continua só com o Desenvolvedor;
+   Gestor, Gestor Master e Gerência baixam a extensão, com o próprio login do SIR */
+const _colEhDev = () => typeof sirPode === 'function' && sirPode('tecnico');
+
 function _colClassifySource(coletor) {
   if (!coletor || !coletor.ativo) {
     return {
@@ -45,8 +49,8 @@ function _colClassifySource(coletor) {
   return {
     kind: 'own',
     code: 'COL',
-    title: 'Seu coletor alimentando a base',
-    desc: 'Alimentado pelo seu coletor local.',
+    title: _colEhDev() ? 'Seu coletor alimentando a base' : 'Coletor principal alimentando a base',
+    desc: _colEhDev() ? 'Alimentado pelo seu coletor local.' : 'Alimentado pelo coletor principal do painel.',
     who: por || 'Coletor Windows',
     isOther: false
   };
@@ -112,9 +116,10 @@ function _colModal() {
         <div class="col-wait" id="col-wait" aria-live="polite" hidden></div>`;
   const celular = `
         <div class="col-intro">O coletor é ligado em um <b>computador na rede da Claro (cabo da intranet ou VPN)</b> — pelo coletor Windows ou pela extensão do Chrome/Edge. Abra este painel no computador em <b>Configurações → Dados → Meu coletor</b>. Depois disso, o celular recebe os dados sozinho, em qualquer rede.</div>`;
-  const corpoDesk = _colIsWindows ? (passos + extensaoBox) : (desktopOutro + extensaoBox);
+  const comWindows = _colIsWindows && _colEhDev();
+  const corpoDesk = comWindows ? (passos + extensaoBox) : (desktopOutro + extensaoBox);
   if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && typeof window.SirReact.montarColetor === 'function')
-    window.SirReact.montarColetor(ov, { celular: !!_colIsMobile, windows: !!_colIsWindows });   /* v309 (parte 13g) */
+    window.SirReact.montarColetor(ov, { celular: !!_colIsMobile, windows: comWindows });   /* v309 (parte 13g) */
   else ov.innerHTML = `
     <div class="modal-content coletor-modal-content" role="dialog" aria-modal="true" aria-labelledby="col-modal-title">
       <div class="modal-header">
@@ -127,6 +132,13 @@ function _colModal() {
       </div>
     </div>`;
   document.body.appendChild(ov);
+  if (!_colEhDev()) {   /* textos para quem baixa a extensão para o próprio uso (a janela é desenhada uma vez só) */
+    const txt = (sel, h) => { const e = ov.querySelector(sel); if (e) e.innerHTML = h; };
+    if (!_colIsMobile) txt('.col-intro', 'Com a extensão ligada em um computador na <b>rede da Claro (cabo da intranet ou VPN)</b>, o painel recebe as RAL, as REC e o histórico das REC pelo seu login do SIR.');
+    txt('.col-ext-head .col-step-d', 'Baixe e instale no seu Chrome ou Edge. Ela usa só o <b>seu login do SIR</b>. O arquivo é <b>pessoal</b>: não repasse para outras pessoas.');
+    txt('.col-ext-steps li:nth-child(1)', 'Extraia o <b>.zip</b> em uma pasta fixa. Já tem a extensão? Extraia por cima e clique em recarregar na página de extensões.');
+    txt('.col-ext-steps li:nth-child(3)', 'Abra a extensão, digite o seu login do SIR (ou use a sessão já aberta) e clique em <b>Ligar Coletor</b>.');
+  }
   ov.querySelector('.coletor-modal-content')?.addEventListener('click', e => e.stopPropagation());
   ov.querySelector('#col-close-btn')?.addEventListener('click', closeColetor);
   ov.querySelector('#col-ext-zip')?.addEventListener('click', _colExtensaoZip);
@@ -320,9 +332,9 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('#data-source')) { e.preventDefault(); openColetor(); }
 });
 
-/* ── Botão discreto no rodapé (exclusivo do Desenvolvedor) ── */
+/* ── Botão discreto no rodapé (v321: de Gestor para cima) ── */
 function _colDevCanSee() {
-  return typeof sirPode === 'function' && sirPode('tecnico');
+  return typeof sirPode === 'function' && sirPode('coletor');
 }
 function _colAgeFmt(iso) {
   const ms = iso ? Date.parse(iso) : 0;
@@ -343,7 +355,7 @@ function _colEnsureDevPill() {
   btn.className = 'dev-feed-pill is-idle';
   btn.setAttribute('aria-haspopup', 'dialog');
   btn.setAttribute('aria-expanded', 'false');
-  btn.setAttribute('aria-label', 'Sinal de alimentação da base (Desenvolvedor)');
+  btn.setAttribute('aria-label', 'Sinal de alimentação da base');
   btn.title = 'Consultando sinal da extensão / coletor…';
   btn.innerHTML = '<span class="dfp-dot" aria-hidden="true"></span><span class="dfp-code">···</span>';
   const brand = footer.querySelector('.footer-brand');
@@ -469,7 +481,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && pop && !pop.hidden) _colCloseDevPop();
 });
 function _colEnsureDevExportBtn() {
-  if (!_colDevCanSee() || document.getElementById('btn-dev-export-tk')) return;
+  if (!_colEhDev() || document.getElementById('btn-dev-export-tk')) return;
   const menuBody = document.querySelector('#app-menu .app-menu-body');
   if (!menuBody) return;
   const btn = document.createElement('button');
@@ -482,7 +494,7 @@ function _colEnsureDevExportBtn() {
     if (typeof closeAppMenu === 'function') closeAppMenu();
     if (typeof openExportDev === 'function') openExportDev();
   });
-  const ref = menuBody.querySelector('#coprede-submenu-wrap') || menuBody.querySelector('.header-left');
+  const ref = menuBody.querySelector('.header-left');
   if (ref && ref.nextSibling) menuBody.insertBefore(btn, ref.nextSibling);
   else menuBody.appendChild(btn);
 }

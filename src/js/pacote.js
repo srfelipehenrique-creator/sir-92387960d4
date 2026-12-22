@@ -6486,7 +6486,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v320';
+const SIR_APP_VERSION = 'v321';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -9918,6 +9918,10 @@ let _colDevStatus = null, _colDevPoll = null, _colDevLastFetch = 0, _colDevPopPr
 
 function _colEsc(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
+/* v321: o coletor Windows (que tem prioridade no servidor) continua só com o Desenvolvedor;
+   Gestor, Gestor Master e Gerência baixam a extensão, com o próprio login do SIR */
+const _colEhDev = () => typeof sirPode === 'function' && sirPode('tecnico');
+
 function _colClassifySource(coletor) {
   if (!coletor || !coletor.ativo) {
     return {
@@ -9945,8 +9949,8 @@ function _colClassifySource(coletor) {
   return {
     kind: 'own',
     code: 'COL',
-    title: 'Seu coletor alimentando a base',
-    desc: 'Alimentado pelo seu coletor local.',
+    title: _colEhDev() ? 'Seu coletor alimentando a base' : 'Coletor principal alimentando a base',
+    desc: _colEhDev() ? 'Alimentado pelo seu coletor local.' : 'Alimentado pelo coletor principal do painel.',
     who: por || 'Coletor Windows',
     isOther: false
   };
@@ -10012,9 +10016,10 @@ function _colModal() {
         <div class="col-wait" id="col-wait" aria-live="polite" hidden></div>`;
   const celular = `
         <div class="col-intro">O coletor é ligado em um <b>computador na rede da Claro (cabo da intranet ou VPN)</b> — pelo coletor Windows ou pela extensão do Chrome/Edge. Abra este painel no computador em <b>Configurações → Dados → Meu coletor</b>. Depois disso, o celular recebe os dados sozinho, em qualquer rede.</div>`;
-  const corpoDesk = _colIsWindows ? (passos + extensaoBox) : (desktopOutro + extensaoBox);
+  const comWindows = _colIsWindows && _colEhDev();
+  const corpoDesk = comWindows ? (passos + extensaoBox) : (desktopOutro + extensaoBox);
   if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && typeof window.SirReact.montarColetor === 'function')
-    window.SirReact.montarColetor(ov, { celular: !!_colIsMobile, windows: !!_colIsWindows });   /* v309 (parte 13g) */
+    window.SirReact.montarColetor(ov, { celular: !!_colIsMobile, windows: comWindows });   /* v309 (parte 13g) */
   else ov.innerHTML = `
     <div class="modal-content coletor-modal-content" role="dialog" aria-modal="true" aria-labelledby="col-modal-title">
       <div class="modal-header">
@@ -10027,6 +10032,13 @@ function _colModal() {
       </div>
     </div>`;
   document.body.appendChild(ov);
+  if (!_colEhDev()) {   /* textos para quem baixa a extensão para o próprio uso (a janela é desenhada uma vez só) */
+    const txt = (sel, h) => { const e = ov.querySelector(sel); if (e) e.innerHTML = h; };
+    if (!_colIsMobile) txt('.col-intro', 'Com a extensão ligada em um computador na <b>rede da Claro (cabo da intranet ou VPN)</b>, o painel recebe as RAL, as REC e o histórico das REC pelo seu login do SIR.');
+    txt('.col-ext-head .col-step-d', 'Baixe e instale no seu Chrome ou Edge. Ela usa só o <b>seu login do SIR</b>. O arquivo é <b>pessoal</b>: não repasse para outras pessoas.');
+    txt('.col-ext-steps li:nth-child(1)', 'Extraia o <b>.zip</b> em uma pasta fixa. Já tem a extensão? Extraia por cima e clique em recarregar na página de extensões.');
+    txt('.col-ext-steps li:nth-child(3)', 'Abra a extensão, digite o seu login do SIR (ou use a sessão já aberta) e clique em <b>Ligar Coletor</b>.');
+  }
   ov.querySelector('.coletor-modal-content')?.addEventListener('click', e => e.stopPropagation());
   ov.querySelector('#col-close-btn')?.addEventListener('click', closeColetor);
   ov.querySelector('#col-ext-zip')?.addEventListener('click', _colExtensaoZip);
@@ -10220,9 +10232,9 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('#data-source')) { e.preventDefault(); openColetor(); }
 });
 
-/* ── Botão discreto no rodapé (exclusivo do Desenvolvedor) ── */
+/* ── Botão discreto no rodapé (v321: de Gestor para cima) ── */
 function _colDevCanSee() {
-  return typeof sirPode === 'function' && sirPode('tecnico');
+  return typeof sirPode === 'function' && sirPode('coletor');
 }
 function _colAgeFmt(iso) {
   const ms = iso ? Date.parse(iso) : 0;
@@ -10243,7 +10255,7 @@ function _colEnsureDevPill() {
   btn.className = 'dev-feed-pill is-idle';
   btn.setAttribute('aria-haspopup', 'dialog');
   btn.setAttribute('aria-expanded', 'false');
-  btn.setAttribute('aria-label', 'Sinal de alimentação da base (Desenvolvedor)');
+  btn.setAttribute('aria-label', 'Sinal de alimentação da base');
   btn.title = 'Consultando sinal da extensão / coletor…';
   btn.innerHTML = '<span class="dfp-dot" aria-hidden="true"></span><span class="dfp-code">···</span>';
   const brand = footer.querySelector('.footer-brand');
@@ -10369,7 +10381,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && pop && !pop.hidden) _colCloseDevPop();
 });
 function _colEnsureDevExportBtn() {
-  if (!_colDevCanSee() || document.getElementById('btn-dev-export-tk')) return;
+  if (!_colEhDev() || document.getElementById('btn-dev-export-tk')) return;
   const menuBody = document.querySelector('#app-menu .app-menu-body');
   if (!menuBody) return;
   const btn = document.createElement('button');
@@ -10382,7 +10394,7 @@ function _colEnsureDevExportBtn() {
     if (typeof closeAppMenu === 'function') closeAppMenu();
     if (typeof openExportDev === 'function') openExportDev();
   });
-  const ref = menuBody.querySelector('#coprede-submenu-wrap') || menuBody.querySelector('.header-left');
+  const ref = menuBody.querySelector('.header-left');
   if (ref && ref.nextSibling) menuBody.insertBefore(btn, ref.nextSibling);
   else menuBody.appendChild(btn);
 }
@@ -14002,6 +14014,7 @@ function sirPode(acao) {
     inserirManual: ['dev', 'gerencia', 'gmaster', 'gestor'],
     usuarios:      ['dev', 'gerencia', 'gmaster', 'gestor'],
     tecnico:       ['dev'],                 /* coletor, servidor, chaves, versões */
+    coletor:       ['dev', 'gerencia', 'gmaster', 'gestor'],   /* v321: Meu coletor (extensão) */
     editarNotaOutro: ['dev', 'gerencia'],
     telefones:     ['dev', 'gerencia', 'gmaster', 'gestor'],
     relatorioPdf:  ['dev', 'gerencia', 'gmaster', 'gestor'],
@@ -14200,10 +14213,10 @@ document.addEventListener('DOMContentLoaded', () => {
       setTimeout(() => typeof showActionToast === 'function' && showActionToast('Autenticador trocado. Gere novos códigos de recuperação em Minha conta → Autenticador.', 'info'), 2500);
     }
   } catch (e) { window._sirIgnora?.(e, 'sessao:232'); }
-  /* Coletor, servidor e chaves: só o Desenvolvedor */
+  /* v321: Meu coletor de Gestor para cima; servidor e chaves seguem só com o Desenvolvedor */
   if (typeof openColetor === 'function') {
     const _oc = openColetor;
-    openColetor = function () { if (!sirPode('tecnico')) { if (typeof showActionToast === 'function') showActionToast('Só o Desenvolvedor configura o coletor', 'error'); return; } return _oc.apply(this, arguments); };   /* eslint-disable-line no-global-assign */
+    openColetor = function () { if (!sirPode('coletor')) { if (typeof showActionToast === 'function') showActionToast('O coletor fica disponível de Gestor para cima', 'error'); return; } return _oc.apply(this, arguments); };   /* eslint-disable-line no-global-assign */
   }
   sirConferirSessao();
   /* v132: quem aprova cadastros confere a cada 5 min (os demais, a cada 10) */
@@ -14216,318 +14229,60 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 ;/* ── js/coprede-areas.js ── */
 /* ══════════════════════════════════════════════════════════════
-   Monitoramento do Dia — COP REDE (v243)
-   - Submenu no menu lateral ("Áreas do Dia") para o perfil COP REDE
-     (também visível ao Desenvolvedor para conferência).
-   - A cada novo login (ou novo dia) do perfil COP REDE, abre
-     automaticamente o seletor para escolher quantas áreas quiser
-     monitorar no dia e sincroniza as notificações (app + Web Push).
+   Áreas do dia — COP REDE (v243; v321: usa a janela "Minhas Áreas")
+   - O campo "Monitoramento do Dia" saiu do menu: gravava a mesma lista
+     de "Minhas Áreas", que já atualiza o painel e as notificações.
+   - Continua: a cada novo login (ou novo dia) do perfil COP REDE, abre
+     "Minhas Áreas" para conferir as áreas do dia; ao aplicar, pede a
+     permissão de notificação se ela ainda não foi dada.
    ══════════════════════════════════════════════════════════════ */
-(function (global) {
+(function () {
   'use strict';
 
   const LS_CONFIRMED = 'sir_coprede_dia_conf_v1';
-  let _prevFocus = null;
+  const ehCopRede = () => typeof sirNivel === 'function' && sirNivel() === 'coprede';
 
-  function _nivel() {
-    return typeof sirNivel === 'function' ? sirNivel() : '';
-  }
-  function _ehCopRede() {
-    return _nivel() === 'coprede';
-  }
-  function _podeVerSubmenu() {
-    const n = _nivel();
-    return n === 'coprede' || n === 'dev';
-  }
-  function _hojeIso() {
+  function hojeIso() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
-  function _sessToken() {
+  function sessToken() {
+    try { const s = typeof sirSessao === 'function' ? sirSessao() : null; return (s && s.token) ? String(s.token) : ''; }
+    catch (e) { window._sirIgnora?.(e, 'coprede:tok'); return ''; }
+  }
+  function jaConfirmouHoje() {
     try {
-      const s = typeof sirSessao === 'function' ? sirSessao() : null;
-      return (s && s.token) ? String(s.token) : '';
-    } catch (e) {
-      window._sirIgnora?.(e, 'coprede:tok');
-      return '';
-    }
+      const raw = JSON.parse(localStorage.getItem(LS_CONFIRMED) || 'null'), tok = sessToken();
+      return !!raw && raw.dia === hojeIso() && !(tok && raw.tok !== tok);
+    } catch (e) { return false; }
   }
-  function _jaConfirmouHoje() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(LS_CONFIRMED) || 'null');
-      const tok = _sessToken();
-      if (!raw || raw.dia !== _hojeIso()) return false;
-      if (tok && raw.tok !== tok) return false;
-      return true;
-    } catch (e) {
-      return false;
-    }
+  function marcarConfirmado() {
+    try { localStorage.setItem(LS_CONFIRMED, JSON.stringify({ dia: hojeIso(), tok: sessToken(), at: Date.now() })); }
+    catch (e) { window._sirIgnora?.(e, 'coprede:save'); }
   }
-  function _marcarConfirmado() {
-    try {
-      localStorage.setItem(LS_CONFIRMED, JSON.stringify({ dia: _hojeIso(), tok: _sessToken(), at: Date.now() }));
-    } catch (e) {
-      window._sirIgnora?.(e, 'coprede:save');
-    }
-  }
-  function _esc(s) {
-    return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  }
-  function _areasAtuais() {
-    return typeof getUserSavedAreas === 'function' ? getUserSavedAreas().slice() : [];
-  }
-
-  /* ── Submenu no menu lateral ── */
-  function _atualizarSubmenu() {
-    const wrap = document.getElementById('coprede-submenu-wrap');
-    if (!wrap) return;
-    const areas = _areasAtuais();
-    const badge = wrap.querySelector('#coprede-sub-count');
-    if (badge) badge.textContent = areas.length ? `${areas.length} ${areas.length === 1 ? 'área' : 'áreas'}` : 'Escolher';
-    const chips = wrap.querySelector('#coprede-sub-chips');
-    if (chips) {
-      chips.innerHTML = areas.length
-        ? areas.map(cf => `<span class="cpr-chip">${_esc(cf)}</span>`).join('')
-        : '<span class="cpr-chip-empty">Nenhuma área escolhida hoje.</span>';
-    }
-    const ntEl = wrap.querySelector('#coprede-sub-nt');
-    if (ntEl) {
-      const ok = typeof Notification !== 'undefined' && Notification.permission === 'granted';
-      ntEl.textContent = ok ? 'Notificações ativas para estas áreas' : 'Ative as notificações ao escolher as áreas';
-      ntEl.classList.toggle('is-on', ok);
-    }
-  }
-
-  function _injetarSubmenu() {
-    if (!_podeVerSubmenu()) return;
-    if (document.getElementById('coprede-submenu-wrap')) { _atualizarSubmenu(); return; }
-    const menuBody = document.querySelector('#app-menu .app-menu-body');
-    if (!menuBody) return;
-
-    const wrap = document.createElement('div');
-    wrap.id = 'coprede-submenu-wrap';
-    wrap.className = 'cpr-submenu-wrap';
-    wrap.innerHTML = `
-      <button type="button" class="cpr-submenu-toggle" id="btn-coprede-submenu" data-menu-keep-open="true" aria-expanded="false" aria-controls="coprede-submenu-body">
-        <span class="cpr-sub-left">
-          <span class="cpr-sub-dot" aria-hidden="true"></span>
-          <span>Monitoramento do Dia</span>
-        </span>
-        <span class="cpr-sub-badge" id="coprede-sub-count">Escolher</span>
-      </button>
-      <div class="cpr-submenu-body" id="coprede-submenu-body" hidden>
-        <div class="cpr-sub-chips" id="coprede-sub-chips"></div>
-        <div class="cpr-sub-nt" id="coprede-sub-nt"></div>
-        <button type="button" class="cpr-sub-btn" id="btn-coprede-open">Escolher áreas de hoje</button>
-      </div>`;
-
-    const firstGroup = menuBody.querySelector('.header-left');
-    if (firstGroup && firstGroup.nextSibling) menuBody.insertBefore(wrap, firstGroup.nextSibling);
-    else menuBody.appendChild(wrap);
-
-    const toggle = wrap.querySelector('#btn-coprede-submenu');
-    const body = wrap.querySelector('#coprede-submenu-body');
-    toggle.addEventListener('click', () => {
-      const open = body.hidden;
-      body.hidden = !open;
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open) _atualizarSubmenu();
-    });
-    wrap.querySelector('#btn-coprede-open').addEventListener('click', () => {
-      if (typeof closeAppMenu === 'function') closeAppMenu();
-      openCopRedeAreas(false);
-    });
-    _atualizarSubmenu();
-  }
-
-  /* ── Modal de seleção de áreas do dia ── */
-  function _buildModal() {
-    let ov = document.getElementById('coprede-areas-modal');
-    if (ov) return ov;
-    ov = document.createElement('div');
-    ov.id = 'coprede-areas-modal';
-    ov.className = 'modal-overlay';
-    ov.innerHTML = `
-      <div class="modal-content cpr-modal-content" role="dialog" aria-modal="true" aria-labelledby="cpr-modal-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-title" id="cpr-modal-title">Monitoramento do Dia — COP REDE</div>
-            <div class="cpr-modal-sub">Escolha quantas áreas vai monitorar hoje. As notificações de novas RAL e REC irão para essas áreas.</div>
-          </div>
-          <div class="modal-tools">
-            <button type="button" class="modal-close-btn" id="cpr-close-btn" aria-label="Fechar">&times;</button>
-          </div>
-        </div>
-        <div class="cpr-modal-body">
-          <div class="cpr-toolbar">
-            <span class="cpr-sel-count" id="cpr-sel-count" aria-live="polite">0 áreas selecionadas</span>
-            <div class="cpr-toolbar-acts">
-              <button type="button" class="cpr-act-btn" id="cpr-all-btn">Selecionar todas</button>
-              <button type="button" class="cpr-act-btn" id="cpr-clear-btn">Limpar</button>
-            </div>
-          </div>
-          <div class="cpr-regions" id="cpr-regions"></div>
-          <div class="cpr-notify-box" id="cpr-notify-box"></div>
-        </div>
-        <div class="cpr-modal-foot">
-          <button type="button" class="cpr-btn-sec" id="cpr-cancel-btn">Depois</button>
-          <button type="button" class="cpr-btn-prim" id="cpr-confirm-btn">Confirmar áreas do dia</button>
-        </div>
-      </div>`;
-    document.body.appendChild(ov);
-
-    ov.addEventListener('click', e => { if (e.target === ov) closeCopRedeAreas(); });
-    ov.querySelector('#cpr-close-btn').addEventListener('click', closeCopRedeAreas);
-    ov.querySelector('#cpr-cancel-btn').addEventListener('click', closeCopRedeAreas);
-    ov.querySelector('#cpr-all-btn').addEventListener('click', () => {
-      ov.querySelectorAll('.cpr-cf-cb').forEach(cb => { cb.checked = true; });
-      _syncCounter();
-    });
-    ov.querySelector('#cpr-clear-btn').addEventListener('click', () => {
-      ov.querySelectorAll('.cpr-cf-cb').forEach(cb => { cb.checked = false; });
-      _syncCounter();
-    });
-    ov.querySelector('#cpr-confirm-btn').addEventListener('click', _confirmarAreas);
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && ov.classList.contains('active')) closeCopRedeAreas();
-    });
-    return ov;
-  }
-
-  function _syncCounter() {
-    const ov = document.getElementById('coprede-areas-modal');
-    if (!ov) return;
-    const n = ov.querySelectorAll('.cpr-cf-cb:checked').length;
-    const el = ov.querySelector('#cpr-sel-count');
-    if (el) el.textContent = n === 1 ? '1 área selecionada' : `${n} áreas selecionadas`;
-    ov.querySelectorAll('.cpr-reg-block').forEach(blk => {
-      const cbs = Array.from(blk.querySelectorAll('.cpr-cf-cb'));
-      const btn = blk.querySelector('.cpr-reg-toggle');
-      if (btn && cbs.length) btn.textContent = cbs.every(c => c.checked) ? 'Desmarcar' : 'Todas';
-    });
-  }
-
-  function _renderModalContent(ov) {
-    const atuais = new Set(_areasAtuais());
-    const regWrap = ov.querySelector('#cpr-regions');
-    let html = '';
-    for (const reg of Object.keys(REGIONS || {})) {
-      const cfs = Object.keys(REGIONS[reg] || {});
-      const allSel = cfs.length > 0 && cfs.every(cf => atuais.has(cf));
-      html += `
-        <div class="cpr-reg-block" data-reg="${_esc(reg)}">
-          <div class="cpr-reg-hd">
-            <span class="cpr-reg-name">${_esc(reg)}</span>
-            <button type="button" class="cpr-reg-toggle" data-reg="${_esc(reg)}">${allSel ? 'Desmarcar' : 'Todas'}</button>
-          </div>
-          <div class="cpr-reg-grid">`;
-      for (const cf of cfs) {
-        const nome = (typeof CF_NAMES !== 'undefined' && CF_NAMES[cf]) ? CF_NAMES[cf] : '';
-        html += `
-            <label class="cpr-cf-item">
-              <input type="checkbox" class="cpr-cf-cb" value="${_esc(cf)}" ${atuais.has(cf) ? 'checked' : ''}>
-              <span class="cpr-cf-code">${_esc(cf)}</span>
-              ${nome ? `<span class="cpr-cf-name">${_esc(nome)}</span>` : ''}
-            </label>`;
-      }
-      html += '</div></div>';
-    }
-    regWrap.innerHTML = html;
-
-    regWrap.querySelectorAll('.cpr-cf-cb').forEach(cb => cb.addEventListener('change', _syncCounter));
-    regWrap.querySelectorAll('.cpr-reg-toggle').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const blk = btn.closest('.cpr-reg-block');
-        if (!blk) return;
-        const cbs = Array.from(blk.querySelectorAll('.cpr-cf-cb'));
-        const all = cbs.every(c => c.checked);
-        cbs.forEach(c => { c.checked = !all; });
-        _syncCounter();
-      });
-    });
-
-    const ntBox = ov.querySelector('#cpr-notify-box');
-    const perm = typeof Notification !== 'undefined' ? Notification.permission : 'denied';
-    if (perm === 'granted') {
-      ntBox.innerHTML = '<span class="cpr-nt-ok">🔔 Notificações ativas — você receberá alertas automáticos para todas as áreas marcadas.</span>';
-    } else if (perm === 'default') {
-      ntBox.innerHTML = '<label class="cpr-nt-chk"><input type="checkbox" id="cpr-chk-notify" checked><span>🔔 Ativar notificações automáticas para as áreas selecionadas</span></label>';
-    } else {
-      ntBox.innerHTML = '<span class="cpr-nt-warn">⚠️ Notificações bloqueadas no navegador. Libere nas permissões do site para receber alertas das suas áreas.</span>';
-    }
-    _syncCounter();
-  }
-
-  async function _confirmarAreas() {
-    const ov = document.getElementById('coprede-areas-modal');
-    if (!ov) return;
-    const selecionadas = Array.from(ov.querySelectorAll('.cpr-cf-cb:checked')).map(cb => cb.value);
-    if (!selecionadas.length) {
-      if (typeof showActionToast === 'function') showActionToast('Selecione pelo menos 1 área para monitorar hoje.', 'error');
-      return;
-    }
-
-    const querNotif = !!ov.querySelector('#cpr-chk-notify')?.checked;
-
-    /* Atualiza estado global de Minhas Áreas (mesma base usada pelo painel e notificações) */
-    if (typeof userSavedAreas !== 'undefined') userSavedAreas = selecionadas;
-    try { localStorage.setItem('sir_minhas_areas', JSON.stringify(selecionadas)); } catch (e) { window._sirIgnora?.(e, 'coprede:ls'); }
-    if (typeof SirStore !== 'undefined' && typeof SirStore.set === 'function') SirStore.set('scope', 'mine');
-    if (typeof renderSelectedCfTags === 'function') renderSelectedCfTags();
-
-    _marcarConfirmado();
-    closeCopRedeAreas();
-    _atualizarSubmenu();
-
-    /* Sincroniza notificações (Web Push + permissão) com as áreas escolhidas */
-    try {
-      if (querNotif && typeof Notification !== 'undefined' && Notification.permission === 'default') {
-        const perm = await Notification.requestPermission();
-        if (perm === 'granted' && typeof syncPushSubscription === 'function') {
-          await syncPushSubscription({ interactive: true, test: true });
-        }
-      } else if (typeof syncPushSubscription === 'function') {
-        await syncPushSubscription();
-      }
-    } catch (e) {
-      window._sirIgnora?.(e, 'coprede:push');
-    }
-
-    if (typeof resetForReload === 'function') resetForReload();
-    if (typeof loadAll === 'function') loadAll(selecionadas);
-    if (typeof showActionToast === 'function') {
-      showActionToast(`Monitorando ${selecionadas.length} ${selecionadas.length === 1 ? 'área' : 'áreas'} hoje com notificações ativas.`, 'success');
-    }
-  }
-
-  function openCopRedeAreas(autoOpen) {
-    const ov = _buildModal();
-    _prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    _renderModalContent(ov);
-    const cancelBtn = ov.querySelector('#cpr-cancel-btn');
-    if (cancelBtn) cancelBtn.textContent = autoOpen ? 'Manter atuais' : 'Fechar';
-    ov.classList.add('active');
-    ov.querySelector('#cpr-confirm-btn')?.focus();
-  }
-
-  function closeCopRedeAreas() {
-    const ov = document.getElementById('coprede-areas-modal');
-    if (ov) ov.classList.remove('active');
-    if (_prevFocus && document.contains(_prevFocus)) _prevFocus.focus();
-    _prevFocus = null;
-  }
-
-  global.openCopRedeAreas = openCopRedeAreas;
-  global.closeCopRedeAreas = closeCopRedeAreas;
 
   document.addEventListener('DOMContentLoaded', () => {
-    _injetarSubmenu();
-    /* Toda vez que o COP REDE logar no painel (nova sessão ou novo dia), abre o seletor */
-    if (_ehCopRede() && !_jaConfirmouHoje()) {
-      setTimeout(() => openCopRedeAreas(true), 900);
+    if (!ehCopRede()) return;
+    if (typeof saveSettings === 'function') {
+      const _salvar = saveSettings;
+      saveSettings = function () {   /* eslint-disable-line no-global-assign */
+        const r = _salvar.apply(this, arguments);
+        if (getUserSavedAreas().length) {
+          marcarConfirmado();
+          if (typeof Notification !== 'undefined' && Notification.permission === 'default')
+            Promise.resolve(Notification.requestPermission())
+              .then(p => { if (p === 'granted' && typeof syncPushSubscription === 'function') return syncPushSubscription({ interactive: true, test: true }); })
+              .catch(e => window._sirIgnora?.(e, 'coprede:push'));
+        }
+        return r;
+      };
     }
+    if (!jaConfirmouHoje()) setTimeout(() => {
+      openSettings();
+      if (typeof showActionToast === 'function') showActionToast('Confira as áreas que você vai monitorar hoje e toque em Aplicar', 'info');
+    }, 900);
   });
-})(window);
+})();
 ;/* ── js/minha-conta.js ── */
 /* ══════════════════════════════════════════════════════════════
    v123 — Nome do usuário no cabeçalho + "Meus dados" (LGPD)

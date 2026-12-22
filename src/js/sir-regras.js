@@ -402,6 +402,7 @@
   /* Publica snapshot atualizado para a nuvem (Cloudflare Worker /ingest) quando
      algum usuário logado envia/recebe coleta ao vivo, atualizando os cards de todos */
   async function publishLiveSnapshotToCloud(ralCsv, recCsv, usuario) {
+    if (typeof sirPode === 'function' && !sirPode('tecnico')) return { ok: false, motivo: 'permissao' };   /* v321: pede código novo a cada envio; só o Desenvolvedor */
     if (!ralCsv || !recCsv) return { ok: false, motivo: 'vazio' };
     const url = (typeof SIR_PUSH_URL === 'string' && SIR_PUSH_URL) ? SIR_PUSH_URL.replace(/\/+$/, '') : '';
     const key = (() => { try { const s = typeof sirSessao === 'function' ? sirSessao() : null; return (s && s.token) || localStorage.getItem('sir_push_key') || ''; } catch (e) { return ''; } })();

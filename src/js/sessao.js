@@ -78,6 +78,7 @@ function sirPode(acao) {
     inserirManual: ['dev', 'gerencia', 'gmaster', 'gestor'],
     usuarios:      ['dev', 'gerencia', 'gmaster', 'gestor'],
     tecnico:       ['dev'],                 /* coletor, servidor, chaves, versões */
+    coletor:       ['dev', 'gerencia', 'gmaster', 'gestor'],   /* v321: Meu coletor (extensão) */
     editarNotaOutro: ['dev', 'gerencia'],
     telefones:     ['dev', 'gerencia', 'gmaster', 'gestor'],
     relatorioPdf:  ['dev', 'gerencia', 'gmaster', 'gestor'],
@@ -276,10 +277,10 @@ document.addEventListener('DOMContentLoaded', () => {
       setTimeout(() => typeof showActionToast === 'function' && showActionToast('Autenticador trocado. Gere novos códigos de recuperação em Minha conta → Autenticador.', 'info'), 2500);
     }
   } catch (e) { window._sirIgnora?.(e, 'sessao:232'); }
-  /* Coletor, servidor e chaves: só o Desenvolvedor */
+  /* v321: Meu coletor de Gestor para cima; servidor e chaves seguem só com o Desenvolvedor */
   if (typeof openColetor === 'function') {
     const _oc = openColetor;
-    openColetor = function () { if (!sirPode('tecnico')) { if (typeof showActionToast === 'function') showActionToast('Só o Desenvolvedor configura o coletor', 'error'); return; } return _oc.apply(this, arguments); };   /* eslint-disable-line no-global-assign */
+    openColetor = function () { if (!sirPode('coletor')) { if (typeof showActionToast === 'function') showActionToast('O coletor fica disponível de Gestor para cima', 'error'); return; } return _oc.apply(this, arguments); };   /* eslint-disable-line no-global-assign */
   }
   sirConferirSessao();
   /* v132: quem aprova cadastros confere a cada 5 min (os demais, a cada 10) */
