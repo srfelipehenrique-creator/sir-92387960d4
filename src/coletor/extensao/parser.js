@@ -393,3 +393,22 @@ export function linksFicha(html) {
   while ((m = rxTxt.exec(s)) !== null) add(m[1]);
   return out;
 }
+
+/* v1.2: mapa das telas para o diagnóstico: só nomes de páginas .cfm e de abas conhecidas.
+   Não leva parâmetros, nomes de cliente nem contatos. */
+export function mapaPagina(html) {
+  const s = String(html || ''), out = [];
+  const rx = /<(a|td|li|div|span|button|area|input)\b([^>]{0,600})>([^<]{0,60})/gi;
+  let m;
+  while ((m = rx.exec(s)) !== null && out.length < 14) {
+    if (!/(?:href|onclick)\s*=/i.test(m[2])) continue;
+    const cru = (linkDaCelula(m[2]) || '').split('?')[0].split('/').pop();
+    const alvo = /^[\w.-]+\.cfm$/i.test(cru) ? cru : '';   /* nunca e-mail, telefone ou outro link */
+    const aba = (/(ficha\s*t[eé]c|inform\.?\s*recup|detalhes|assumir|exec\.?\s*item|alt\.?\s*obs|hist[oó]rico|consulta)/i.exec(textoCelula(m[3])) || [''])[0];
+    const fn = (/(?:onclick|href)\s*=\s*["']?\s*(?:javascript:)?\s*([a-z_$][\w$]*)\s*\(/i.exec(m[2]) || [])[1];
+    if (!alvo && !aba) continue;
+    const t = `${aba || '-'}>${alvo || (fn ? fn + '()' : '?')}`;
+    if (!out.includes(t)) out.push(t);
+  }
+  return out;
+}

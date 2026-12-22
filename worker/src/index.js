@@ -206,7 +206,7 @@ const HB_EVERY_MS  = 8 * 60000;    /* grava o "sinal de vida" no máximo a cada 
    o coletor e os avisos gastavam esse limite e o LOGIN parava de
    funcionar até as 21h. Estas chaves agora ficam num Durable Object
    (SQLite, limite muito maior). Leitura cai no KV antigo se ainda não existir. */
-const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok', 'ingest_tok_gest', 'ingest_feeds']);
+const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok', 'ingest_tok_gest', 'hist_ext', 'ingest_feeds']);
 const _hotStub = env => env.NOTES.get(env.NOTES.idFromName('hot'));
 async function hotGet(env, k) {
   try {
@@ -1403,6 +1403,21 @@ async function chaveCompartilhada(env, key) {
    Guarda por 45 dias, no máximo 700 RECs. */
 const RX_HIST_REC = /^REC-\d{4,8}\/20\d\d$/;
 const HIST_TTL_MS = 45 * 24 * 3600 * 1000, HIST_MAX = 700;
+/* v322: quem está enviando e como foi a leitura. v '' = extensão anterior à 1.2; 'windows' = Coletor Windows */
+async function guardarSituacaoHist(env, ext, por) {
+  const n = x => Math.max(0, Math.min(9999, Math.floor(Number(x) || 0)));
+  const e = ext && typeof ext === 'object' ? ext : null;
+  const novo = {
+    v: e ? String(e.v || '').replace(/[^\d.]/g, '').slice(0, 10) : /^extens[aã]o\s+sir/i.test(por) ? '' : 'windows',
+    por, ok: n(e && e.ok), falhas: n(e && e.falhas), login: !!(e && e.login),
+    diag: e && Array.isArray(e.diag) ? e.diag.slice(-24).map(l => String(l).slice(0, 180)) : []
+  };
+  const ant = await hotGet(env, 'hist_ext');
+  /* o Coletor Windows não esconde a situação da extensão que está ligada ao mesmo tempo */
+  if (novo.v === 'windows' && ant && ant.v !== 'windows' && Date.now() - ant.at < OWN_FRESH_MS) return;
+  if (ant && Date.now() - ant.at < 5 * 60000 && ['v', 'por', 'ok', 'falhas', 'login'].every(k => ant[k] === novo[k])) return;
+  await hotPut(env, 'hist_ext', { ...novo, at: Date.now() });
+}
 async function guardarHistoricoRec(env, hist) {
   if (!hist || typeof hist !== 'object' || Array.isArray(hist)) return 0;
   const txt = (v, n) => String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n);
@@ -1676,7 +1691,10 @@ function mergeCsvFeeds(feedsList, field) {
       }
 
       let histOk = 0;
-      try { histOk = await guardarHistoricoRec(env, body.hist); } catch (e) { /* extra: não atrapalha RAL/REC */ }
+      try {
+        histOk = await guardarHistoricoRec(env, body.hist);
+        if (!principalVivo) await guardarSituacaoHist(env, body.ext, byStr);
+      } catch (e) { /* extra: não atrapalha RAL/REC */ }
       const r = await processData(env, ralFinal, recFinal, 'coletor');
       return json({ ok: !r.erro && !r.warn, ...r, histOk }, r.erro ? 500 : 200, h);
     }
@@ -1684,11 +1702,15 @@ function mergeCsvFeeds(feedsList, field) {
     /* v320 — últimas recuperações de uma REC (lidas na Ficha Técnica pela extensão) */
     if (req.method === 'POST' && url.pathname === '/historico') {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
-      if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
+      const ehDev = await authorizedNivel(env, body.key, ['dev']);
+      if (!ehDev && !(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
       const rec = String(body.rec || '');
       if (!RX_HIST_REC.test(rec)) return json({ error: 'rec' }, 400, h);
       const tudo = (await hotGet(env, 'hist_rec')) || {};
-      return json({ h: Object.prototype.hasOwnProperty.call(tudo, rec) ? tudo[rec] : null }, 200, h);
+      if (Object.prototype.hasOwnProperty.call(tudo, rec)) return json({ h: tudo[rec] }, 200, h);
+      const s = await hotGet(env, 'hist_ext');   /* v322: por que ainda não veio (diagnóstico só para o Desenvolvedor) */
+      const ext = s ? { v: s.v, ok: s.ok, falhas: s.falhas, login: !!s.login, ativo: Date.now() - s.at < OWN_FRESH_MS, ...(ehDev ? { por: s.por, diag: s.diag } : {}) } : null;
+      return json({ h: null, ext }, 200, h);
     }
 
     /* ── Base de nodes guardada no GitHub CRIPTOGRAFADA (data/nodes.enc.json) ──

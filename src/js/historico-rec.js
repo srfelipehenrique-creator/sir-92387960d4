@@ -12,6 +12,19 @@ function _hrNum(t) {
   const m = String(t || '').match(/^\s*(?:REC)?\s*-?\s*(\d{4,8})\s*\/\s*(20\d\d)\s*$/i);
   return m ? `REC-${m[1]}/${m[2]}` : '';
 }
+/* v322: diz o motivo de o histórico não ter vindo e o que fazer */
+function _hrPorQue(s) {
+  const p = t => `<p class="hr-msg">${t}</p>`;
+  if (!s || !s.ativo) return p('O histórico ainda não foi lido: <b>nenhum coletor está enviando agora</b>. Ligue a extensão Coletor SIR em um computador na rede da Claro.');
+  const cop = s.diag && s.diag.length ? '<button type="button" class="hr-link" data-hr-diag>Copiar diagnóstico</button>' : '';
+  const quem = s.por ? ` (${escapeHtml(s.por)})` : '';
+  if (s.v === 'windows') return p(`Quem está enviando os dados é o <b>Coletor Windows</b>, que não lê o histórico. Ligue também a extensão Coletor SIR.`);
+  if (!s.v) return p(`A extensão que está enviando os dados${quem} é uma <b>versão antiga</b>, que não lê o histórico. Baixe a nova em Meu coletor, no rodapé, substitua os arquivos e recarregue a extensão.`);
+  if (s.login && !s.ok) return p(`A extensão ${escapeHtml(s.v)} está ligada, mas o SIR <b>pediu login de novo</b> ao abrir a Ficha Técnica.`) + cop;
+  if (s.falhas && !s.ok) return p(`A extensão ${escapeHtml(s.v)} está ligada, mas <b>não conseguiu ler a Ficha Técnica</b> no SIR.`) + cop;
+  return p(`Ainda não chegou a vez desta REC. A extensão ${escapeHtml(s.v)} já leu ${s.ok} e lê até 5 por minuto. Feche e abra o Histórico daqui a pouco.`);
+}
+
 function histBotaoHTML(ticket) {
   const n = _hrNum(ticket);
   if (!n) return '';
@@ -25,7 +38,7 @@ function histPainelHTML(ticket) {
   let corpo;
   if (x.carregando) corpo = '<p class="hr-msg">Buscando o histórico…</p>';
   else if (x.erro) corpo = '<p class="hr-msg">Não consegui buscar o histórico agora. Feche e abra de novo para tentar.</p>';
-  else if (x.vazio) corpo = '<p class="hr-msg">O histórico desta REC ainda não foi lido no SIR. Ele chega pela extensão Coletor SIR, versão 1.1 ou mais nova, ligada na rede da Claro.</p>';
+  else if (x.vazio) corpo = _hrPorQue(x.ext);
   else if (!x.l.length) corpo = '<p class="hr-msg">Nenhuma recuperação anterior para esta designação.</p>';
   else corpo = `<div class="hr-tab" role="table" aria-label="Últimas recuperações"><div class="hr-lin hr-cab" role="row"><span role="columnheader">REC</span><span role="columnheader">O que foi feito</span><span role="columnheader">Fechamento</span></div>${x.l.map(r => {
     const url = typeof generateTicketURL === 'function' ? generateTicketURL(r.n, false, x.d) : '';
@@ -47,7 +60,7 @@ async function _hrBuscar(n) {
   let novo;
   try {
     const r = await _snPost('/historico', { key: _snKey(), rec: n });
-    novo = r.status !== 200 ? { erro: true } : r.body.h ? { ...r.body.h, lido: Date.now() } : { vazio: true };
+    novo = r.status !== 200 ? { erro: true } : r.body.h ? { ...r.body.h, lido: Date.now() } : { vazio: true, ext: r.body.ext };
   } catch (e) { novo = { erro: true }; }
   if (!(novo.erro && tem && tem.l)) _hrDados.set(n, novo);
   _hrRedesenhar(n);
@@ -56,6 +69,14 @@ document.addEventListener('click', e => {
   /* número da REC antiga: abre a mesma janela do SIR que o número do ticket normal */
   const lk = e.target.closest && e.target.closest('#modal-tbody [data-hr-url]');
   if (lk) { e.stopPropagation(); openTicketWindow(lk.dataset.hrUrl); return; }
+  const dg = e.target.closest && e.target.closest('#modal-tbody [data-hr-diag]');
+  if (dg) {
+    e.stopPropagation();
+    const s = [..._hrDados.values()].map(x => x.ext).find(x => x && x.diag && x.diag.length);
+    const txt = s ? `Extensão ${s.v} · lidas ${s.ok} · falhas ${s.falhas}\n${s.diag.join('\n')}` : '';
+    navigator.clipboard.writeText(txt).then(() => { dg.textContent = 'Copiado ✓'; }, () => { if (typeof showActionToast === 'function') showActionToast('Não consegui copiar', 'error'); });
+    return;
+  }
   const b = e.target.closest && e.target.closest('#modal-tbody [data-hist-rec]');
   if (!b) return;
   e.stopPropagation();

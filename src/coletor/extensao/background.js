@@ -29,7 +29,8 @@ import {
   urlFichaRec,
   extrairHistorico,
   linksFicha,
-  ehPaginaDeAcao
+  ehPaginaDeAcao,
+  mapaPagina
 } from './parser.js';
 
 const ALARM_NAME = 'sir-coleta';
@@ -315,7 +316,16 @@ async function coletarRec(base, repetindo, trilha) {
     if (repetindo) throw new Error('vazio:REC (página sem tabela mesmo depois de entrar de novo)');
     throw new Error('sessao');
   }
-  return paraCsv(linhasTabela(p.html), HEAD_REC, 'REC');
+  const tab = linhasTabela(p.html);
+  /* v1.2: guarda o link que o próprio SIR usa para abrir cada REC (2º caminho até a Ficha Técnica) */
+  const links = {};
+  tab.linhas.forEach((r, i) => {
+    const m = RX_REC.exec((r[2] || '').trim());
+    const l = m && (linkDaCelula(tab.brutas[i][2]) || tab.brutas[i].map(linkDaCelula).find(x => x && /TarefaRec/i.test(x)));
+    /* só a tela da REC (…TarefaRec.cfm), sem nenhum pedido de ação nos parâmetros */
+    if (l && /TarefaRec\.cfm$/i.test(l.split('?')[0]) && !/[?&]acao\w*=[^&]/i.test(l)) { try { links[`REC-${m[2]}/${m[3]}`] = juntarUrl(p.url, l); } catch (e) { /* link inválido */ } }
+  });
+  return { ...paraCsv(tab, HEAD_REC, 'REC'), links };
 }
 
 async function acharLista(html, url, prof, trilha) {
@@ -484,6 +494,7 @@ async function procurarHistorico(url, trilha, prazo) {
     if (h) return h;
     const mesmoSir = rel => { try { const x = juntarUrl(p.url, rel); return new URL(x).host === host ? x : ''; } catch (e) { return ''; } };
     const fichas = linksFicha(p.html).map(mesmoSir).filter(Boolean);
+    if (!fichas.length) addTrilha(trilha, `Links em ${safePath(u)}: ${mapaPagina(p.html).join(' ') || 'nenhum'}`);
     if (fichas.length) addTrilha(trilha, `Ficha: ${fichas.map(safePath).join(', ')}`);
     fila.unshift(...fichas);
     fila.push(...quadros(p.html).filter(q => !ehPaginaDeAcao(q.src)).map(q => mesmoSir(q.src)).filter(Boolean));
@@ -491,7 +502,16 @@ async function procurarHistorico(url, trilha, prazo) {
   return null;
 }
 
-async function coletarHistoricos(base, recCsv, enviados, seq) {
+/* v1.2: resumo que segue no envio, para o painel dizer por que o histórico não veio */
+async function resumoHist() {
+  const c = Object.values(await lerCacheHist());
+  const t = (await chrome.storage.local.get([HIST_TRILHA_KEY]))[HIST_TRILHA_KEY] || [];
+  const falhas = c.filter(x => x.falha && !x.l).length;
+  const login = t.some(x => /pediu login/.test(x));
+  return { v: chrome.runtime.getManifest().version, ok: c.filter(x => x.l).length, falhas, login, diag: falhas || login ? t.slice(-24) : [] };
+}
+
+async function coletarHistoricos(base, recCsv, enviados, seq, links = {}) {
   const cache = await lerCacheHist();
   for (const k of enviados) if (cache[k]) cache[k].env = true;
   const vivas = new Map();
@@ -516,14 +536,18 @@ async function coletarHistoricos(base, recCsv, enviados, seq) {
     const antes = cache[k] || {};
     const passos = [];
     try {
-      const l = await procurarHistorico(urlFichaRec(base, r.num, r.ano, r.desig), passos, prazo);
+      let l = await procurarHistorico(urlFichaRec(base, r.num, r.ano, r.desig), passos, prazo);
+      if (!l && links[k] && new URL(links[k]).host === new URL(base).host) {
+        addTrilha(passos, '2º caminho: link da lista de REC');
+        l = await procurarHistorico(links[k], passos, prazo);
+      }
       if (!l) throw new Error('tabela não encontrada');
       cache[k] = { d: r.desig, at: Date.now(), tent: Date.now(), l: l.filter(x => x.n !== k), env: false };
       ok++;
     } catch (e) {
-      if (e && e.message === 'sessao') { addTrilha(trilha, 'Histórico: a Ficha Técnica pediu login'); break; }
+      if (e && e.message === 'sessao') { trilha.push(...passos.slice(-22), 'Histórico: a Ficha Técnica pediu login'); break; }
       cache[k] = { ...antes, tent: Date.now(), falha: true };
-      if (!falhas++) trilha.push(...passos.slice(-10), `Histórico ${k}: ${e && e.message ? e.message : e}`.slice(0, 180));
+      if (!falhas++) trilha.push(...passos.slice(-22), `Histórico ${k}: ${e && e.message ? e.message : e}`.slice(0, 180));
     }
   }
   await chrome.storage.local.set({ [CACHE_HIST_KEY]: cache });
@@ -533,7 +557,7 @@ async function coletarHistoricos(base, recCsv, enviados, seq) {
   }
 }
 
-async function enviarServidor(cfg, ralCsv, recCsv, usuario, apelido, hist = {}) {
+async function enviarServidor(cfg, ralCsv, recCsv, usuario, apelido, hist = {}, ext = null) {
   const ident = String(apelido || usuario || '').trim();
   const by = ident ? `Extensão SIR (${ident})` : 'Extensão SIR';
   const ctrl = new AbortController();
@@ -548,6 +572,7 @@ async function enviarServidor(cfg, ralCsv, recCsv, usuario, apelido, hist = {}) 
         ral: ralCsv,
         rec: recCsv,
         ...(Object.keys(hist).length ? { hist } : {}),
+        ...(ext ? { ext } : {}),
         by: by.slice(0, 40)
       }),
       signal: ctrl.signal
@@ -636,7 +661,7 @@ async function executarCicloInterno(forcarLogin = false, seq = cicloSeq) {
 
     addTrilha(trilha, `Enviando ao painel (RAL ${ral.n} · REC ${rec.n})...`);
     const hist = await histPendente();
-    const j = await enviarServidor(cfg, ral.csv, rec.csv, st.usuario, st.apelido, hist);
+    const j = await enviarServidor(cfg, ral.csv, rec.csv, st.usuario, st.apelido, hist, await resumoHist().catch(() => null));
 
     if (seq !== cicloSeq) {
       await salvarEstado({ rodando: false });
@@ -661,7 +686,7 @@ async function executarCicloInterno(forcarLogin = false, seq = cicloSeq) {
     });
     if (!histEmAndamento) {
       const enviados = j && j.histOk ? Object.keys(hist) : [];
-      histEmAndamento = coletarHistoricos(rede.base, rec.csv, enviados, seq)
+      histEmAndamento = coletarHistoricos(rede.base, rec.csv, enviados, seq, rec.links)
         .catch(() => { /* o histórico é extra: não derruba a coleta */ })
         .finally(() => { histEmAndamento = null; });
     }
@@ -700,6 +725,7 @@ function executarCiclo(forcarLogin = false, seq = cicloSeq) {
 
 chrome.runtime.onInstalled.addListener(async () => {
   try {
+    await chrome.storage.local.remove([CACHE_HIST_KEY, HIST_TRILHA_KEY]);   /* versão nova tenta tudo de novo */
     const st = await lerEstado();
     const atualizado = st.rodando && !cicloEmAndamento ? await salvarEstado({ rodando: false }) : st;
     await atualizarBadge(atualizado);
