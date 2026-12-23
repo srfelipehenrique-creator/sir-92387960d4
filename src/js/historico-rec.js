@@ -34,7 +34,7 @@ function _hrSalvo(n) {
   const tudo = _hrLerSalvos();
   if (tudo[n]) return { ...tudo[n], salvo: true };
   const tr = [...document.querySelectorAll('#modal-tbody tr.ticket-row')].find(x => _hrNum(x.dataset.ticket) === n);
-  const d = _hrDesig(tr && tr.cells[3] && tr.cells[3].textContent);
+  const d = _hrDesig(typeof desigDaLinha === 'function' ? desigDaLinha(tr) : '');
   if (d.length < 5) return null;
   const x = Object.entries(tudo).filter(([, v]) => _hrDesig(v.d) === d).sort((a, b) => b[1].at - a[1].at)[0];
   return x ? { ...x[1], salvo: true, de: x[0] } : null;

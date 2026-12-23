@@ -203,6 +203,7 @@ function _renderNotesCell(row) {
   cell.classList.toggle('has-cr', temCr); row.classList.toggle('row-nota-cr', temCr);
   const aut = noteAutores(list);
   cell.innerHTML =
+    (typeof localAlertaHTML === 'function' ? localAlertaHTML(row) : '') +   /* v324: risco do local, antes das notas */
     (list.length ? `<div class="notes-list">${aut.resumo()}${list.map(n => `
       <div class="note-item${n.cr ? ' note-cr' : ''}${aut.classe(n)}" data-nid="${escapeHtml(n.i)}">
         <div class="note-text">${formatNoteHTML(n.t)}</div>
@@ -218,7 +219,8 @@ function _renderNotesCell(row) {
     (typeof mapaBotaoHTML === 'function' && row.dataset.ticket
       ? mapaBotaoHTML(_snTkEvento(row), { ticket: row.dataset.ticket, hfc: _snTkEvento(row) === 'hfc', extra: _snTkEvento(row) === 'qual' ? 'QUALIDADE' : '' }) : '') +
     /* v320: últimas recuperações da designação, só nas REC */
-    (typeof histBotaoHTML === 'function' && _snTkEvento(row) === 'rec' ? histBotaoHTML(row.dataset.ticket) + histPainelHTML(row.dataset.ticket) : '');
+    (typeof histBotaoHTML === 'function' && _snTkEvento(row) === 'rec' ? histBotaoHTML(row.dataset.ticket) + histPainelHTML(row.dataset.ticket) : '') +
+    (typeof localBotaoHTML === 'function' ? localBotaoHTML(row) : '');
 }
 
 function _snLogado() { return typeof sirUsuario === 'function' && !!sirUsuario() && !!_snUser(); }

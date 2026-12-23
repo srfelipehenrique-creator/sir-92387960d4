@@ -58,6 +58,7 @@
   "js/notify.js",
   "js/shared-notes.js",
   "js/historico-rec.js",
+  "js/locais.js",
   "js/settings.js",
   "js/torpedos.js",
   "js/mascaras.js",

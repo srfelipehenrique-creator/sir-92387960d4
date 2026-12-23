@@ -387,6 +387,28 @@ export class NotesStore {
     if (b.verNomes) out.lista = lista.map(v => ({ nome: v.nome || '(sem nome)', ver: v.ver, nivel: v.nivel, at: v.at })).sort((a, c) => a.nome.localeCompare(c.nome));
     return jsonPlain(out, 200);
   }
+  /* v324 — Alerta do local: aviso de risco preso à designação, sem prazo de validade.
+     Uma instância só ('locais'). loc:DESIGNAÇÃO → { t, by, em, at }. _u vem pronto do roteador (sessão). */
+  async locais(request) {
+    const b = await request.json(), st = this.state.storage, u = b._u || {};
+    const d = String(b.d || '').toUpperCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const pode = x => !!u.gestor || (!!x.em && x.em === u.em);
+    if (b.op === 'gravar' || b.op === 'excluir') {
+      if (d.length < 5 || d === 'N/D') return jsonPlain({ error: 'designacao' }, 400);
+      const k = 'loc:' + d, ant = await st.get(k);
+      if (ant && !pode(ant)) return jsonPlain({ error: 'autor' }, 403);
+      if (b.op === 'excluir') await st.delete(k);
+      else {
+        const t = String(b.t == null ? '' : b.t).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, 300);
+        if (!t) return jsonPlain({ error: 'texto' }, 400);
+        if (!ant && (await st.list({ prefix: 'loc:', limit: 2000 })).size >= 2000) return jsonPlain({ error: 'limite' }, 409);
+        await st.put(k, { t, by: String(u.nome || '').slice(0, 40), em: ant ? ant.em : u.em, at: Date.now() });
+      }
+    } else if (b.op !== 'lista') return jsonPlain({ error: 'op' }, 400);
+    const l = {};
+    for (const [k, x] of await st.list({ prefix: 'loc:' })) l[k.slice(4)] = { t: x.t, by: x.by, at: x.at, ...(pode(x) ? { pode: 1 } : {}) };
+    return jsonPlain({ l }, 200);
+  }
   /* v157 — Escala dos técnicos. Uma instância só ('escala'): um pedido por vez, sem perder gravação.
      esc:tec       → { id: { id, nome, cf, mat, tel, aux, auxTel, ativo, at, by } }
      esc:m:AAAA-MM → { idTecnico: { dia: { c: código, ax?: auxiliar só naquele dia,
@@ -622,6 +644,7 @@ export class NotesStore {
     if (path === '/hfc') return this.hfc(request);   /* v178 */
     if (path === '/presenca') return this.presenca(request);
     if (path === '/escala') return this.escala(request);   /* v157 */
+    if (path === '/locais') return this.locais(request);   /* v324 */
     if (path === '/gestao-dados') return this.gestaoDash(request);   /* v203 */
     if (path === '/kv') {   /* v124: armazenamento das contas/sessões (ver auth.js) */
       const b = await request.json(), K = 'kv:' + b.k, agora = Date.now(), st = this.state.storage;
@@ -1779,6 +1802,16 @@ function mergeCsvFeeds(feedsList, field) {
       const pl = { dev: body.dev, ver: body.ver, nome: sess ? sess.nome : body.nome, nivel: sess ? sess.nivel : '', conta: sess ? sess.email : '', verNomes: ehDev && !!body.verNomes };
       const r = await env.NOTES.get(env.NOTES.idFromName('notes')).fetch('https://notes/presenca', { method: 'POST', body: JSON.stringify(pl) });
       if (!ehDev) return json({ ok: true }, 200, h);
+      return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+    }
+
+    /* v324: alerta do local (só com conta; quem criou ou Gestor para cima altera) */
+    if (req.method === 'POST' && url.pathname === '/locais') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      const s = await usuarioDaSessao(env, String(body.key || '').trim());
+      if (!s) return json({ error: 'sessao' }, 401, h);
+      const _u = { nome: s.chamado || s.nome, em: (await sha256Hex('autor:' + s.email)).slice(0, 16), gestor: NIVEIS_COLETOR.includes(s.nivel) };
+      const r = await env.NOTES.get(env.NOTES.idFromName('locais')).fetch('https://notes/locais', { method: 'POST', body: JSON.stringify({ op: body.op, d: body.d, t: body.t, _u }) });
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }
 

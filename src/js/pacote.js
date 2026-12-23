@@ -2138,7 +2138,9 @@ function formatTicketWA(item, isRal, opts) {
   const incluirAberturaESla = isQual || isHfc;
 
   /* v58 — classificação primeiro; v228 — RAL e REC padrão sem Abertura e SLA (mantém em Qualidade e HFC) */
+  const alertaLocal = typeof localAlerta === 'function' ? localAlerta(item.designacao) : null;   /* v324: vai junto na mensagem para o técnico */
   const lines = [
+    ...(alertaLocal ? [`⚠️ *ALERTA DO LOCAL:* ${alertaLocal.t}`] : []),
     ...(typeof getTicketTag === 'function' && getTicketTag(st.eventColor)
         ? [`${getTicketTag(st.eventColor).emoji} *${getTicketTag(st.eventColor).label}*`] : []),
     `🏷️ *${item.hfc ? 'HFC · OUTAGE ' + item.ticket : _waTicketLabel(item.ticket, isRal)}* -📍 CF ${item.cfOrigem || 'N/D'}`,
@@ -3555,6 +3557,7 @@ function _renderNotesCell(row) {
   cell.classList.toggle('has-cr', temCr); row.classList.toggle('row-nota-cr', temCr);
   const aut = noteAutores(list);
   cell.innerHTML =
+    (typeof localAlertaHTML === 'function' ? localAlertaHTML(row) : '') +   /* v324: risco do local, antes das notas */
     (list.length ? `<div class="notes-list">${aut.resumo()}${list.map(n => `
       <div class="note-item${n.cr ? ' note-cr' : ''}${aut.classe(n)}" data-nid="${escapeHtml(n.i)}">
         <div class="note-text">${formatNoteHTML(n.t)}</div>
@@ -3570,7 +3573,8 @@ function _renderNotesCell(row) {
     (typeof mapaBotaoHTML === 'function' && row.dataset.ticket
       ? mapaBotaoHTML(_snTkEvento(row), { ticket: row.dataset.ticket, hfc: _snTkEvento(row) === 'hfc', extra: _snTkEvento(row) === 'qual' ? 'QUALIDADE' : '' }) : '') +
     /* v320: últimas recuperações da designação, só nas REC */
-    (typeof histBotaoHTML === 'function' && _snTkEvento(row) === 'rec' ? histBotaoHTML(row.dataset.ticket) + histPainelHTML(row.dataset.ticket) : '');
+    (typeof histBotaoHTML === 'function' && _snTkEvento(row) === 'rec' ? histBotaoHTML(row.dataset.ticket) + histPainelHTML(row.dataset.ticket) : '') +
+    (typeof localBotaoHTML === 'function' ? localBotaoHTML(row) : '');
 }
 
 function _snLogado() { return typeof sirUsuario === 'function' && !!sirUsuario() && !!_snUser(); }
@@ -3906,7 +3910,7 @@ function _hrSalvo(n) {
   const tudo = _hrLerSalvos();
   if (tudo[n]) return { ...tudo[n], salvo: true };
   const tr = [...document.querySelectorAll('#modal-tbody tr.ticket-row')].find(x => _hrNum(x.dataset.ticket) === n);
-  const d = _hrDesig(tr && tr.cells[3] && tr.cells[3].textContent);
+  const d = _hrDesig(typeof desigDaLinha === 'function' ? desigDaLinha(tr) : '');
   if (d.length < 5) return null;
   const x = Object.entries(tudo).filter(([, v]) => _hrDesig(v.d) === d).sort((a, b) => b[1].at - a[1].at)[0];
   return x ? { ...x[1], salvo: true, de: x[0] } : null;
@@ -4000,6 +4004,117 @@ document.addEventListener('click', e => {
   _hrRedesenhar(n);
   tr.querySelector('[data-hist-rec]')?.focus({ preventScroll: true });
 }, true);   /* captura: a janela da lista bloqueia a propagação dos cliques */
+;/* ── js/locais.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v324 — Alerta do local (só BACKUP até o usuário liberar)
+   - Aviso de risco preso à DESIGNAÇÃO, não ao ticket: aparece sozinho em
+     todo chamado da mesma designação e não vence (as notas do ticket somem em 15 dias).
+   - Fica no servidor (rota /locais) para todos com login; cópia no aparelho para uso sem rede.
+   - Cria: qualquer conta. Altera/exclui: quem criou ou Gestor para cima (o servidor confere).
+   ══════════════════════════════════════════════════════════════ */
+const LS_LOCAIS = 'sir_locais_v1';
+const LOCAIS_VALE_MS = 5 * 60000;
+let _locais = {}, _locaisLido = 0, _locaisBuscando = false;
+try { const j = JSON.parse(localStorage.getItem(LS_LOCAIS) || '{}'); if (j && typeof j === 'object' && !Array.isArray(j)) _locais = j; } catch (e) { window._sirIgnora?.(e, 'locais:ler'); }
+
+const _locaisOn = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+/* Mesma regra do servidor: só junta espaços e barras; designações diferentes nunca viram a mesma */
+function localChave(d) {
+  const k = String(d || '').toUpperCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return k.length >= 5 && k !== 'N/D' ? k : '';
+}
+function localAlerta(d) {
+  const k = _locaisOn() ? localChave(d) : '';
+  return k && Object.prototype.hasOwnProperty.call(_locais, k) ? _locais[k] : null;
+}
+/* A célula da designação também recebe o selo "PRINCIPAL" e a pilha do VIDE: lê só a designação */
+function desigDaLinha(row) {
+  const c = row && row.cells && row.cells[3];
+  if (!c) return '';
+  const x = c.cloneNode(true);
+  x.querySelectorAll('.ev-badge, .vide-pilha').forEach(e => e.remove());
+  return x.textContent.trim();
+}
+const _localDaLinha = row => localChave(desigDaLinha(row));
+/* Texto digitado cujo envio falhou: volta quando a pessoa reabrir o alerta deste local */
+const _locaisRascunho = new Map();
+
+function localAlertaHTML(row) {
+  const a = localAlerta(_localDaLinha(row));
+  if (!a) return '';
+  return `<div class="loc-alerta" role="note" aria-label="Alerta do local">
+    <div class="loc-tit"><span aria-hidden="true">⚠️</span> Alerta do local</div>
+    <div class="loc-txt">${escapeHtml(a.t)}</div>
+    <div class="loc-pe"><span>${escapeHtml(a.by || '')}${a.by ? ' · ' : ''}${escapeHtml(new Date(a.at).toLocaleDateString('pt-BR'))}</span>
+      ${a.pode ? '<button type="button" class="loc-btn" data-loc="editar">Editar</button><button type="button" class="loc-btn" data-loc="excluir">Excluir</button>' : ''}</div></div>`;
+}
+function localBotaoHTML(row) {
+  const k = _locaisOn() ? _localDaLinha(row) : '';
+  if (!k || localAlerta(k)) return '';
+  return `<button type="button" class="btn-ev-end" data-loc="editar" title="Aviso que aparece em todo chamado da designação ${escapeHtml(k)}"><span aria-hidden="true">⚠️</span><span>Alerta do local</span></button>`;
+}
+
+function _locaisGuardar(l) {
+  _locais = l;
+  try { localStorage.setItem(LS_LOCAIS, JSON.stringify(l)); } catch (e) { window._sirIgnora?.(e, 'locais:guardar'); }
+  document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(tr => renderNotesCell(tr));
+  try { if (window.SirVide && document.querySelector('#modal-tbody .vide-pilha')) SirVide.atualizar(); } catch (e) { window._sirIgnora?.(e, 'locais:vide'); }
+}
+async function locaisPuxar(forcar) {
+  if (!_locaisOn() || _locaisBuscando || !_snUrl() || !_snKey()) return;
+  if (!forcar && Date.now() - _locaisLido < LOCAIS_VALE_MS) return;
+  _locaisBuscando = true;
+  try {
+    const r = await _snPost('/locais', { key: _snKey(), op: 'lista' });
+    if (r.status === 200 && r.body.l && !Array.isArray(r.body.l)) {
+      _locaisLido = Date.now();
+      if (JSON.stringify(r.body.l) !== JSON.stringify(_locais)) _locaisGuardar(r.body.l);
+    }
+  } catch (e) { window._sirIgnora?.(e, 'locais:puxar'); }   /* sem rede: segue com a cópia do aparelho */
+  finally { _locaisBuscando = false; }
+}
+async function _localEnviar(op, d, t) {
+  let r = null;
+  try { r = await _snPost('/locais', { key: _snKey(), op, d, t }); } catch (e) { window._sirIgnora?.(e, 'locais:enviar'); }
+  if (r && r.status === 200 && r.body.l) { _locaisLido = Date.now(); _locaisGuardar(r.body.l); return true; }
+  if (typeof showActionToast === 'function') showActionToast(r && r.status === 401 ? 'Sua sessão expirou. O alerta NÃO foi salvo: entre de novo' : r && r.status === 403 ? 'Só quem criou ou um Gestor pode mudar este alerta' : 'O alerta NÃO foi salvo. Confira a conexão e tente de novo', 'error');
+  return false;
+}
+function _localEditar(row) {
+  const cell = row.querySelector('td.obs-cell'), d = _localDaLinha(row);
+  if (!cell || !d) return;
+  if (cell.querySelector('.obs-input, .sir-react-nota')) {   /* já há um texto sendo digitado aqui */
+    if (typeof showActionToast === 'function') showActionToast('Salve ou cancele o que está digitando antes', 'error');
+    return;
+  }
+  const atual = localAlerta(d);
+  /* sugere a última nota do ticket que já fale de risco */
+  const nota = getTicketNotes(row.dataset.identity).filter(n => /risco|assalt|roub|tirote|perig|violen|amea[cç]/i.test(n.t || '')).pop();
+  cell.innerHTML = `<div class="loc-dica">Aparece em todo chamado de <b>${escapeHtml(d)}</b>, para toda a equipe. Não escreva dados pessoais.</div>`;
+  const fechar = () => { cell.innerHTML = ''; renderNotesCell(row); };
+  const voltar = () => { _locaisRascunho.delete(d); fechar(); };
+  _snOpenInput(cell, _locaisRascunho.get(d) ?? (atual ? atual.t : nota ? nota.t : ''), async v => {
+    _locaisRascunho.set(d, v);
+    fechar();
+    if (await _localEnviar('gravar', d, v)) { _locaisRascunho.delete(d); if (typeof showActionToast === 'function') showActionToast('Alerta salvo para este local'); }
+    else if (row.isConnected && !cell.querySelector('.obs-input, .sir-react-nota')) _localEditar(row);   /* reabre com o texto; senão fica no rascunho */
+  }, voltar, false);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('#modal-tbody [data-loc]');
+  if (!b) return;
+  e.stopPropagation();
+  const row = b.closest('tr'), d = _localDaLinha(row);
+  if (b.dataset.loc === 'editar') _localEditar(row);
+  else if (b.dataset.loc === 'excluir' && confirm(`Excluir o alerta do local ${d}?\n\nEle deixa de aparecer para toda a equipe.`)) _localEnviar('excluir', d);
+}, true);   /* captura: a janela da lista bloqueia a propagação dos cliques */
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (!_locaisOn()) return;
+  setTimeout(() => locaisPuxar(true), 1500);
+  setInterval(() => { if (!document.hidden) locaisPuxar(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) locaisPuxar(); });
+});
 ;/* ── js/settings.js ── */
 let userSavedAreas = (JSON.parse(localStorage.getItem('sir_minhas_areas')) || []).filter(cf => cf !== 'ESRC');   /* v123: ESRC saiu do grupo ES */
 let userPresets    = (JSON.parse(localStorage.getItem('sir_presets')) || []).map(p => (p && Array.isArray(p.areas) ? { ...p, areas: p.areas.filter(cf => cf !== 'ESRC') } : p));
@@ -6545,7 +6660,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v323';
+const SIR_APP_VERSION = 'v324';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -8427,6 +8542,20 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     });
   }
 
+  /* v324 (só BACKUP até o usuário liberar): o destaque nunca diz "estável"/"ao vivo" sem dados recentes.
+     Vale o mais novo entre a última mudança dos dados e o último envio do coletor. */
+  const NF_VELHO_MS = 25 * 60000;   /* mesmo limite do servidor para "coletor parado" */
+  function nfDados() {
+    if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return { ok: true };
+    const ds = appState.dataSource;
+    const col = typeof _colDevStatus !== 'undefined' && _colDevStatus && _colDevStatus.coletor;
+    const at = Math.max((ds && ds.at) || 0, (ds && col && Date.parse(col.ultimoEnvio)) || 0,
+      (ds && !ds.at && typeof _staleGh !== 'undefined' && _staleGh.at) || 0);
+    if (!ds) return { ok: false, at: 0, vazio: true };
+    if (!appState.isOffline && at && Date.now() - at < NF_VELHO_MS) return { ok: true, at };
+    const quando = at ? new Date(at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
+    return { ok: false, at, quando };
+  }
   function renderHero() {
     const existing = document.getElementById('nf-hero');
     if (typeof sirPreviaAplicar === 'function') sirPreviaAplicar();
@@ -8446,13 +8575,19 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     el.classList.toggle('nf-hero-crit', !!(critico || d.fora > 0));
 
     const escopoLbl = d.scope === 'mine' ? 'MINHAS ÁREAS' : 'TODAS AS ÁREAS';
-    const titulo = critico
+    const dados = nfDados();
+    const titulo = !dados.ok && d.ral + d.rec === 0
+      ? (dados.vazio ? 'Aguardando os primeiros dados' : dados.quando ? `Sem dados novos desde ${dados.quando}` : 'Sem dados do SIR')
+      : critico
       ? `Destaque crítico: ${d.top[0].cf} · ${d.top[0].ral} RAL e ${d.top[0].rec} REC`
       : (d.ral + d.rec > 0
           ? `${d.ral} RAL · ${d.rec} REC em tela`
           : 'Operação estável · nenhum chamado aberto');
 
-    const sub = critico
+    const sub = !dados.ok
+      ? (dados.vazio ? 'Ainda não dá para dizer se há chamados abertos.'
+        : `${dados.quando && d.ral + d.rec > 0 ? `Dados de ${dados.quando}. ` : ''}Pode haver chamados novos que não aparecem aqui.`)
+      : critico
       ? `${d.top[0].nome ? d.top[0].nome + ' — ' : ''}${d.ral} RAL e ${d.rec} REC no total (${escopoLbl.toLowerCase()}).`
       : `Acompanhamento em tempo real do COP REDE Fibra RJ/ES (${escopoLbl.toLowerCase()}).`;
 
@@ -8516,7 +8651,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
         <div class="nf-eyebrow">
           <span class="nf-n-mark" aria-hidden="true">S</span>
           <span>COP REDE FIBRA · ${esc(escopoLbl)}</span>
-          <span class="nf-live-pill">AO VIVO</span>
+          ${dados.ok ? '<span class="nf-live-pill">AO VIVO</span>' : `<span class="nf-live-pill nf-live-off">${dados.vazio ? 'AGUARDANDO' : 'DESATUALIZADO'}</span>`}
         </div>
         <h2 class="nf-hero-title">${esc(titulo)}</h2>
         <p class="nf-hero-sub">${esc(sub)}</p>
@@ -8610,7 +8745,8 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     const pref = tkPref();
     const vel = TK_VEL.find(v => v.k === pref.vel) || TK_VEL[2];
     const mode = novas.length ? 'n' : (fallback.length ? 'a' : 'v');
-    const sig = mode + ':' + (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + '#' + lista.map(e => e.tk + e.ticket).join('|') + '#' + (_tickOpts.totalAbertos || 0);
+    const dados = nfDados();
+    const sig = (dados.ok ? '' : 'x' + (dados.at || 0)) + mode + ':' + (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + '#' + lista.map(e => e.tk + e.ticket).join('|') + '#' + (_tickOpts.totalAbertos || 0);
     if (sig === _tickSig && !box.hidden) return;   /* nada mudou: deixa correndo */
     _tickSig = sig;
     box.hidden = false;
@@ -8619,10 +8755,10 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
       box.classList.remove('nf-tk-off');
       box.innerHTML = `
       <button type="button" class="nf-tk-label" data-nf-act="inbox" title="Abrir novas entradas" aria-label="Novas entradas: 0">
-        <span class="nf-tk-live nf-tk-live-ok" aria-hidden="true"></span><span class="nf-tk-lbl-txt">Novas entradas</span>
+        <span class="nf-tk-live${dados.ok ? ' nf-tk-live-ok' : ''}" aria-hidden="true"></span><span class="nf-tk-lbl-txt">Novas entradas</span>
         <span class="nf-tk-count">0</span>
       </button>
-      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">Operação estável · aguardando novas entradas</span></div>
+      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">${dados.ok ? 'Operação estável · aguardando novas entradas' : dados.vazio ? 'Aguardando os primeiros dados' : 'Sem dados novos' + (dados.quando ? ' desde ' + dados.quando : '')}</span></div>
       <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista de novas entradas">Ver todas</button>`;
       return;
     }
@@ -8792,6 +8928,20 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
   });
   document.addEventListener('DOMContentLoaded', () => {
     try { renderHero(); setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:557'); }
+  });
+  /* v324: redesenha só quando os dados passam de recentes para parados (ou voltam) */
+  let _nfDadosSig = '';
+  const nfConferirDados = () => {
+    const x = nfDados(), sig = `${x.ok}|${x.ok ? '' : x.at}`;
+    if (sig === _nfDadosSig) return;
+    _nfDadosSig = sig;
+    try { renderHero(); setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:dados'); }
+  };
+  document.addEventListener('sir-coletor-status', nfConferirDados);
+  document.addEventListener('DOMContentLoaded', () => {
+    if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return;
+    setInterval(() => { if (!document.hidden) nfConferirDados(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) nfConferirDados(); });
   });
 
   /* API pública mínima (usada pelos ganchos acima e por verificações) */
@@ -10399,6 +10549,7 @@ function _colAvisarParada(s) {
 function _colUpdateDevPill(s) {
   _colDevStatus = s || null;
   _colAvisarParada(s);
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) document.dispatchEvent(new CustomEvent('sir-coletor-status'));   /* v324: o destaque confere se os dados são recentes */
   const btn = _colEnsureDevPill();
   if (!btn) return;
   const col = s && s.coletor;
@@ -12486,11 +12637,12 @@ function _evRelabel() {
   function _linhaHTML(r, isRal) {
     const info = _sla(r.dataset.abertura || '', isRal, r.dataset.slaH);
     const desigEl = r.querySelector('td:nth-child(4)');
-    const desig = desigEl ? desigEl.textContent.trim() : '';
+    const desig = desigEl ? (typeof desigDaLinha === 'function' ? desigDaLinha(r) : desigEl.textContent.trim()) : '';
+    const alerta = typeof localAlerta === 'function' ? localAlerta(desig) : null;   /* v324: risco do local também no ticket empilhado */
     return `<div class="vide-linha ${info ? _glow(info.cls) : ''}" data-ab="${esc(r.dataset.abertura || '')}" data-slah="${esc(r.dataset.slaH || '')}">
         <span class="vide-num">${esc(r.dataset.ticket || '')}</span>
         <span class="vide-desig">${esc(desig) || '—'}</span>
-        ${info ? `<span class="sla-badge vide-sla sla-${info.cls}">${esc(info.txt)}</span>` : ''}
+        ${info ? `<span class="sla-badge vide-sla sla-${info.cls}">${esc(info.txt)}</span>` : ''}${alerta ? `<span class="vide-alerta"><b>⚠️ Alerta do local:</b> ${esc(alerta.t)}</span>` : ''}
       </div>`;
   }
 

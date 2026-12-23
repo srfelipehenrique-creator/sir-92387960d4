@@ -59,11 +59,12 @@
   function _linhaHTML(r, isRal) {
     const info = _sla(r.dataset.abertura || '', isRal, r.dataset.slaH);
     const desigEl = r.querySelector('td:nth-child(4)');
-    const desig = desigEl ? desigEl.textContent.trim() : '';
+    const desig = desigEl ? (typeof desigDaLinha === 'function' ? desigDaLinha(r) : desigEl.textContent.trim()) : '';
+    const alerta = typeof localAlerta === 'function' ? localAlerta(desig) : null;   /* v324: risco do local também no ticket empilhado */
     return `<div class="vide-linha ${info ? _glow(info.cls) : ''}" data-ab="${esc(r.dataset.abertura || '')}" data-slah="${esc(r.dataset.slaH || '')}">
         <span class="vide-num">${esc(r.dataset.ticket || '')}</span>
         <span class="vide-desig">${esc(desig) || '—'}</span>
-        ${info ? `<span class="sla-badge vide-sla sla-${info.cls}">${esc(info.txt)}</span>` : ''}
+        ${info ? `<span class="sla-badge vide-sla sla-${info.cls}">${esc(info.txt)}</span>` : ''}${alerta ? `<span class="vide-alerta"><b>⚠️ Alerta do local:</b> ${esc(alerta.t)}</span>` : ''}
       </div>`;
   }
 

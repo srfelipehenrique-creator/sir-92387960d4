@@ -440,6 +440,7 @@ function _colAvisarParada(s) {
 function _colUpdateDevPill(s) {
   _colDevStatus = s || null;
   _colAvisarParada(s);
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) document.dispatchEvent(new CustomEvent('sir-coletor-status'));   /* v324: o destaque confere se os dados são recentes */
   const btn = _colEnsureDevPill();
   if (!btn) return;
   const col = s && s.coletor;

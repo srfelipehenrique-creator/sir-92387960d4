@@ -354,6 +354,20 @@
     });
   }
 
+  /* v324 (só BACKUP até o usuário liberar): o destaque nunca diz "estável"/"ao vivo" sem dados recentes.
+     Vale o mais novo entre a última mudança dos dados e o último envio do coletor. */
+  const NF_VELHO_MS = 25 * 60000;   /* mesmo limite do servidor para "coletor parado" */
+  function nfDados() {
+    if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return { ok: true };
+    const ds = appState.dataSource;
+    const col = typeof _colDevStatus !== 'undefined' && _colDevStatus && _colDevStatus.coletor;
+    const at = Math.max((ds && ds.at) || 0, (ds && col && Date.parse(col.ultimoEnvio)) || 0,
+      (ds && !ds.at && typeof _staleGh !== 'undefined' && _staleGh.at) || 0);
+    if (!ds) return { ok: false, at: 0, vazio: true };
+    if (!appState.isOffline && at && Date.now() - at < NF_VELHO_MS) return { ok: true, at };
+    const quando = at ? new Date(at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
+    return { ok: false, at, quando };
+  }
   function renderHero() {
     const existing = document.getElementById('nf-hero');
     if (typeof sirPreviaAplicar === 'function') sirPreviaAplicar();
@@ -373,13 +387,19 @@
     el.classList.toggle('nf-hero-crit', !!(critico || d.fora > 0));
 
     const escopoLbl = d.scope === 'mine' ? 'MINHAS ÁREAS' : 'TODAS AS ÁREAS';
-    const titulo = critico
+    const dados = nfDados();
+    const titulo = !dados.ok && d.ral + d.rec === 0
+      ? (dados.vazio ? 'Aguardando os primeiros dados' : dados.quando ? `Sem dados novos desde ${dados.quando}` : 'Sem dados do SIR')
+      : critico
       ? `Destaque crítico: ${d.top[0].cf} · ${d.top[0].ral} RAL e ${d.top[0].rec} REC`
       : (d.ral + d.rec > 0
           ? `${d.ral} RAL · ${d.rec} REC em tela`
           : 'Operação estável · nenhum chamado aberto');
 
-    const sub = critico
+    const sub = !dados.ok
+      ? (dados.vazio ? 'Ainda não dá para dizer se há chamados abertos.'
+        : `${dados.quando && d.ral + d.rec > 0 ? `Dados de ${dados.quando}. ` : ''}Pode haver chamados novos que não aparecem aqui.`)
+      : critico
       ? `${d.top[0].nome ? d.top[0].nome + ' — ' : ''}${d.ral} RAL e ${d.rec} REC no total (${escopoLbl.toLowerCase()}).`
       : `Acompanhamento em tempo real do COP REDE Fibra RJ/ES (${escopoLbl.toLowerCase()}).`;
 
@@ -443,7 +463,7 @@
         <div class="nf-eyebrow">
           <span class="nf-n-mark" aria-hidden="true">S</span>
           <span>COP REDE FIBRA · ${esc(escopoLbl)}</span>
-          <span class="nf-live-pill">AO VIVO</span>
+          ${dados.ok ? '<span class="nf-live-pill">AO VIVO</span>' : `<span class="nf-live-pill nf-live-off">${dados.vazio ? 'AGUARDANDO' : 'DESATUALIZADO'}</span>`}
         </div>
         <h2 class="nf-hero-title">${esc(titulo)}</h2>
         <p class="nf-hero-sub">${esc(sub)}</p>
@@ -537,7 +557,8 @@
     const pref = tkPref();
     const vel = TK_VEL.find(v => v.k === pref.vel) || TK_VEL[2];
     const mode = novas.length ? 'n' : (fallback.length ? 'a' : 'v');
-    const sig = mode + ':' + (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + '#' + lista.map(e => e.tk + e.ticket).join('|') + '#' + (_tickOpts.totalAbertos || 0);
+    const dados = nfDados();
+    const sig = (dados.ok ? '' : 'x' + (dados.at || 0)) + mode + ':' + (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + '#' + lista.map(e => e.tk + e.ticket).join('|') + '#' + (_tickOpts.totalAbertos || 0);
     if (sig === _tickSig && !box.hidden) return;   /* nada mudou: deixa correndo */
     _tickSig = sig;
     box.hidden = false;
@@ -546,10 +567,10 @@
       box.classList.remove('nf-tk-off');
       box.innerHTML = `
       <button type="button" class="nf-tk-label" data-nf-act="inbox" title="Abrir novas entradas" aria-label="Novas entradas: 0">
-        <span class="nf-tk-live nf-tk-live-ok" aria-hidden="true"></span><span class="nf-tk-lbl-txt">Novas entradas</span>
+        <span class="nf-tk-live${dados.ok ? ' nf-tk-live-ok' : ''}" aria-hidden="true"></span><span class="nf-tk-lbl-txt">Novas entradas</span>
         <span class="nf-tk-count">0</span>
       </button>
-      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">Operação estável · aguardando novas entradas</span></div>
+      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">${dados.ok ? 'Operação estável · aguardando novas entradas' : dados.vazio ? 'Aguardando os primeiros dados' : 'Sem dados novos' + (dados.quando ? ' desde ' + dados.quando : '')}</span></div>
       <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista de novas entradas">Ver todas</button>`;
       return;
     }
@@ -719,6 +740,20 @@
   });
   document.addEventListener('DOMContentLoaded', () => {
     try { renderHero(); setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:557'); }
+  });
+  /* v324: redesenha só quando os dados passam de recentes para parados (ou voltam) */
+  let _nfDadosSig = '';
+  const nfConferirDados = () => {
+    const x = nfDados(), sig = `${x.ok}|${x.ok ? '' : x.at}`;
+    if (sig === _nfDadosSig) return;
+    _nfDadosSig = sig;
+    try { renderHero(); setupRails(); } catch (e) { window._sirIgnora?.(e, 'netflix:dados'); }
+  };
+  document.addEventListener('sir-coletor-status', nfConferirDados);
+  document.addEventListener('DOMContentLoaded', () => {
+    if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return;
+    setInterval(() => { if (!document.hidden) nfConferirDados(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) nfConferirDados(); });
   });
 
   /* API pública mínima (usada pelos ganchos acima e por verificações) */

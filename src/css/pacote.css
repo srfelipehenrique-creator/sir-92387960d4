@@ -4063,6 +4063,21 @@ html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] 
 .hr-link:hover { text-decoration-thickness: 2px; }
 .hr-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
 @media (pointer: coarse) { .hr-link { min-height: 40px; } .hr-lin { align-items: center; } }
+
+/* ── v324: alerta do local (preso à designação) ── */
+.loc-alerta { margin: 0 0 8px; padding: 9px 11px; border: 1px solid #f59e0b; border-left-width: 4px; border-radius: 8px; background: rgba(245,158,11,.14); font-family: var(--font-sans); white-space: normal; text-align: left; }
+.loc-tit { font-size: 12px; font-weight: 800; color: #fbbf24; }
+[data-mode="light"] .loc-tit { color: #92400e; }
+.loc-txt { margin-top: 3px; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--text-main); white-space: pre-line; overflow-wrap: anywhere; }
+.loc-pe { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 5px; font-size: 11px; color: var(--text-muted); }
+.loc-btn { padding: 4px 0; border: 0; background: none; color: var(--text-main); font: 700 12px/1.4 var(--font-sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.loc-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+@media (pointer: coarse) { .loc-btn { min-height: 44px; min-width: 44px; } }
+.loc-dica { margin-bottom: 6px; font: 500 12px/1.45 var(--font-sans); color: var(--text-muted); white-space: normal; }
+.vide-linha:has(.vide-alerta) { flex-wrap: wrap; }
+.vide-alerta { flex: 1 1 100%; font: 500 12px/1.4 var(--font-sans); color: var(--text-main); white-space: normal; overflow-wrap: anywhere; }
+.vide-alerta b { color: #fbbf24; }
+[data-mode="light"] .vide-alerta b { color: #92400e; }
 /* ── css/theme-neon.css ── */
 /* ══════════════════════════════════════════════════════════════
    Visual "Neon" — painel azul-marinho com bordas iluminadas
@@ -8875,6 +8890,9 @@ html.rec-netflix body.high-contrast :is(.nf-tk-onoff, .nf-tk-vel) { color: var(-
 @media (max-width: 760px) and (max-height: 520px) {
   html.rec-netflix body.layout-v2 .nf-hero { min-height: 0; }
 }
+
+/* v324: dados parados — o selo deixa de dizer AO VIVO */
+html .nf-live-pill.nf-live-off { background: #f59e0b; color: #1c1300; animation: none; }
 /* ── css/campo.css ── */
 /* ══════════════════════════════════════════════════════════════
    v132 — Uso em campo (celular): sol forte, uma mão, rede instável

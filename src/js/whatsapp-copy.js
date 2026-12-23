@@ -38,7 +38,9 @@ function formatTicketWA(item, isRal, opts) {
   const incluirAberturaESla = isQual || isHfc;
 
   /* v58 — classificação primeiro; v228 — RAL e REC padrão sem Abertura e SLA (mantém em Qualidade e HFC) */
+  const alertaLocal = typeof localAlerta === 'function' ? localAlerta(item.designacao) : null;   /* v324: vai junto na mensagem para o técnico */
   const lines = [
+    ...(alertaLocal ? [`⚠️ *ALERTA DO LOCAL:* ${alertaLocal.t}`] : []),
     ...(typeof getTicketTag === 'function' && getTicketTag(st.eventColor)
         ? [`${getTicketTag(st.eventColor).emoji} *${getTicketTag(st.eventColor).label}*`] : []),
     `🏷️ *${item.hfc ? 'HFC · OUTAGE ' + item.ticket : _waTicketLabel(item.ticket, isRal)}* -📍 CF ${item.cfOrigem || 'N/D'}`,
