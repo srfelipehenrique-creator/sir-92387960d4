@@ -221,7 +221,7 @@
     {
       id: 'ferramentas',
       nome: 'FERRAMENTAS',
-      descricao: 'Portais operacionais, busca de sites, workflow e mapas',
+      descricao: 'Portais operacionais, busca de sites, workflow, mapas e testes',
       itens: [
         {
           id: 'gestao-tecnica-360',
@@ -289,6 +289,18 @@
           accent: '#0369a1',
           accent2: '#38bdf8',
           tag: 'Construção FO',
+        },
+        {
+          id: 'sit',
+          titulo: 'SIT',
+          subtitulo: 'Sistema Integrado de Testes',
+          url: 'http://10.53.5.77/Arcos/SitDefault.aspx',
+          img: 'assets/apoio/sit.png',
+          mode: 'logo',
+          plaqueBg: '#ffffff',
+          accent: '#0a5fc4',
+          accent2: '#ef4444',
+          tag: 'Testes',
         },
       ],
     },
