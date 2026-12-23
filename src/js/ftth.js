@@ -40,7 +40,7 @@ function isFtthKey(k) { return typeof k === 'string' && k.startsWith(FKEY); }
 
 let _portalCache = null;
 const _portalForma = v => ({ rev: v.rev || 0, at: v.at || 0, by: v.by || '', itens: Array.isArray(v.itens) ? v.itens : [], fora: Array.isArray(v.fora) ? v.fora : [],
-  interna: !!v.interna, areas: v.areas || {}, manual: Array.isArray(v.manual) ? v.manual : [], orig: v.orig || {} });
+  interna: !!v.interna, areas: v.areas || {}, manual: Array.isArray(v.manual) ? v.manual : [], orig: v.orig || {}, zer: v.zer || {} });
 function _portalLer() {   /* cópia do servidor neste aparelho (vale sem internet) */
   if (_portalCache) return _portalCache;
   let v = null;
@@ -53,7 +53,7 @@ function _portalTodos() { const p = _portalLer(); return (_portalCsvVale(p) ? p.
 
 /* ── Servidor: ele manda; aqui só fica a cópia ── */
 const PORTAL_ERROS = { nivel: 'Seu nível de acesso não permite fazer isso.', sessao: 'Sua sessão terminou. Entre de novo.', nocsv: 'Este incidente já veio no CSV do SGO, que atualiza os dados dele.',
-  cf: 'Escolha o CF.', numero: 'Confira o número do incidente.', inicio: 'Confira o início: use dia/mês/ano hora:minuto.', itens: 'O servidor não aceitou o arquivo.', limite: 'Há incidentes demais inseridos à mão. Encerre alguns.' };
+  cf: 'Escolha o CF.', numero: 'Confira o número do incidente.', inicio: 'Confira o início: use dia/mês/ano hora:minuto.', itens: 'O servidor não aceitou o arquivo.', desfazer: 'Não dá mais para desfazer.', limite: 'Há incidentes demais inseridos à mão. Encerre alguns.' };
 async function _portalPost(payload) {
   if (!_hfcSrv()) return { erro: 'Sem conexão com o servidor. Tente de novo.' };
   try {
@@ -310,13 +310,14 @@ function abrirAlimentacao() {
         <section class="alim-sec" id="alim-csv" aria-labelledby="alim-t2"><h3 id="alim-t2">Arquivo CSV do SGO</h3>
           <p class="mpe-sub">Envie o arquivo exportado do SGO e o painel preenche FTTH e HFC em cada área. Nomes e matrículas não são enviados.</p>
           <label class="mt-campo"><span>Escolha ou arraste o arquivo</span><input type="file" id="portal-arq" class="mpe-input" accept=".csv,text/csv,text/comma-separated-values,application/csv,application/vnd.ms-excel,text/plain"></label></section>
-        <div class="mt-aviso" id="portal-aviso" role="status"></div><div id="portal-resumo"></div></div></div>`;
+        <div class="mt-aviso" id="portal-aviso" role="status"></div><div id="portal-resumo"></div><section class="alim-sec" id="alim-zerar" aria-labelledby="alim-t3" hidden></section></div></div>`;
     document.body.appendChild(ov);
     ov.addEventListener('click', e => {
       if (e.target === ov) return fecharPortalCsv();
       const a = e.target.closest('[data-portal]')?.dataset.portal;
       if (a === 'fechar') fecharPortalCsv();
       else if (a && a.startsWith('ins-')) { fecharPortalCsv(); (a === 'ins-ftth' ? abrirInserirFtth : a === 'ins-hfc' ? abrirInserirHfc : abrirInserirManual)(); }
+      else if (a && /^(zerar|desfazer)-/.test(a)) _portalZerar(...a.split('-'));
       else if (a === 'sem') { fecharPortalCsv(); abrirFtth(FTTH_SEM_AREA); }
       else if (a === 'apagar' && confirm('Apagar os dados do CSV para todos que veem? O que foi inserido à mão continua.')) _portalPost({ op: 'limpar' }).then(_portalFim);
     });
@@ -358,7 +359,37 @@ function _portalFim(r) {
   if (av) av.textContent = r.erro || '';
   _portalResumo();
 }
+/* ── v341: zerar FTTH ou HFC de todas as áreas (só Desenvolvedor; o servidor confere) ── */
+const _portalQtd = rede => _portalLer().itens.concat(_portalLer().manual).filter(r => r.rede === rede).length + (rede === 'hfc' ? _hfcRead().items.length : 0);
+function _portalZerarUI() {
+  const el = document.getElementById('alim-zerar'); if (!el) return;
+  el.hidden = sirNivel() !== 'dev'; if (el.hidden) { el.innerHTML = ''; return; }
+  const z = _portalLer().zer, h = `<h3 id="alim-t3">Zerar dados</h3><p class="mpe-sub">Tira de todas as áreas o que veio do CSV e o que foi inserido à mão. As notas ficam guardadas. Só o Desenvolvedor vê esta parte.</p>
+    <div class="alim-bts alim-bts-2">${['ftth', 'hfc'].map(r => { const n = _portalQtd(r); return `<button type="button" class="mpe-btn alim-zera" data-portal="zerar-${r}" ${n ? '' : 'disabled'}>Zerar ${r.toUpperCase()} (${n})</button>`; }).join('')}</div>
+    ${['ftth', 'hfc'].filter(r => z[r] && Date.now() - z[r].at < 86400000).map(r => `<p class="mpe-sub alim-volta">${r.toUpperCase()} zerado: ${z[r].n} incidente(s). <button type="button" class="hr-link" data-portal="desfazer-${r}">Desfazer</button></p>`).join('')}`;
+  if (el._h !== h) { el._h = h; el.innerHTML = h; }
+}
+let _portalZerando = false;
+async function _portalZerar(op, rede) {
+  if (_portalZerando) return;
+  const R = rede.toUpperCase(), av = document.getElementById('portal-aviso');
+  _portalZerando = true;
+  try {
+    if (rede === 'hfc') await hfcSincronizar();   /* envia o que está pendente aqui, para a conta e a cópia saírem completas */
+    if (rede === 'hfc' && (_hfcRead().del?.length || _hfcRead().items.some(r => r.srv !== true && r.srv !== 'erro'))) { av.textContent = 'Há HFC deste aparelho que ainda não chegou ao servidor. Confira a internet e tente de novo.'; return; }
+    if (op === 'zerar' && !confirm(`Zerar ${R} em todas as áreas?\n\n${_portalQtd(rede)} incidente(s) saem da tela ${rede === 'hfc' ? 'de toda a equipe, inclusive os inseridos à mão por outras pessoas' : 'de todos que veem o FTTH'}. Dá para desfazer em até 24 horas, se ninguém enviar um CSV novo antes.${_portalLer().zer[rede] ? ` O ${R} zerado antes não poderá mais voltar.` : ''}`)) return;
+    av.textContent = op === 'zerar' ? 'Zerando…' : 'Desfazendo…';
+    const r = await _portalPost({ op, rede });
+    if (!r.erro && rede === 'hfc') {
+      if (op === 'zerar') { const c = _hfcRead(); _hfcWrite({ ...c, items: c.items.filter(r => r.srv === false) }); _hfcAtualizarTela(); }
+      await hfcSincronizar();
+    }
+    _portalFim(r);
+    if (!r.erro && typeof showActionToast === 'function') showActionToast(op === 'zerar' ? `${R} zerado em todas as áreas` : `${R} voltou como estava`, 'success');
+  } finally { _portalZerando = false; }
+}
 function _portalTotais() {
+  _portalZerarUI();
   const el = document.getElementById('portal-tot'); if (!el) return;
   const v = _portalValendo(), sem = v.filter(r => !_portalCf(r));
   el.innerHTML = `Contando agora: <b>${v.filter(r => r.rede === 'ftth').length} FTTH</b> e <b>${v.filter(r => r.rede === 'hfc').length} HFC</b>.`

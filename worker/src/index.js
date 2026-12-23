@@ -12,7 +12,7 @@
    - Chaves VAPID geradas no primeiro uso e guardadas no KV.
    ══════════════════════════════════════════════════════════════ */
 
-import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, gestoresEscala, nomeNivel, avisoLiberado, avisosDe, usuariosAtivos, contaAtiva } from './auth.js';
+import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, gestoresEscala, nomeNivel, avisoLiberado, avisosDe, usuariosAtivos, contaAtiva, auditar } from './auth.js';
 
 const CSV_URLS = {
   ral: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
@@ -1023,9 +1023,26 @@ export class NotesStore {
       if (b.itens.length && !itens.length) return jsonPlain({ error: 'itens' }, 400);
       for (const m of p.manual) if (vistos.has(m.t) && !p.areas[m.t]) p.areas[m.t] = m.cf;   /* o CSV assume o que foi inserido à mão; a área escolhida fica */
       p.manual = p.manual.filter(m => !vistos.has(m.t));
-      p.itens = itens; p.at = now; p.by = txt(b.by, 40);
+      p.itens = itens; p.at = now; p.by = txt(b.by, 40); p.zer = {};   /* CSV novo: não dá mais para desfazer o zerar */
     } else if (b.op === 'opcoes') {
       p.fora = (Array.isArray(b.fora) ? b.fora : []).slice(0, 20).map(x => txt(x, 30).toUpperCase()); p.interna = !!b.interna;
+    } else if (b.op === 'zerar') {   /* v341: tira uma rede inteira (CSV + à mão), com cópia para desfazer; b.hfc = { g, n } da última cópia dos HFC à mão */
+      const rede = b.rede === 'hfc' ? 'hfc' : 'ftth', sai = x => x.rede === rede, itens = p.itens.filter(sai), manual = p.manual.filter(sai);
+      const g = rede === 'hfc' && b.hfc && b.hfc.g && b.hfc.g !== p.zg ? b.hfc.g : 0, n = itens.length + manual.length + (g ? b.hfc.n : 0);   /* cópia já contada antes não conta de novo */
+      if (!n) return jsonPlain(p, 200);
+      await st.put('z:' + rede, { itens, manual, at: p.at, by: p.by });
+      p.itens = p.itens.filter(x => !sai(x)); p.manual = p.manual.filter(x => !sai(x));
+      if (!p.itens.length) { p.at = 0; p.by = ''; }
+      if (g) p.zg = g;
+      p.zer = { ...p.zer, [rede]: { n, at: now, g } };
+    } else if (b.op === 'desfazer' || b.op === 'conferir') {
+      const rede = b.rede === 'hfc' ? 'hfc' : 'ftth', z = (p.zer || {})[rede], c = await st.get('z:' + rede);
+      if (!z || !c || now - z.at > 86400000) return jsonPlain({ error: 'desfazer' }, 409);
+      if (b.op === 'conferir') return jsonPlain({ g: z.g || 0 }, 200);
+      const tem = new Set(p.itens.concat(p.manual).map(x => x.t)), falta = x => !tem.has(x.t);
+      p.itens = p.itens.concat(c.itens.filter(falta)); p.manual = p.manual.concat(c.manual.filter(falta));
+      if (c.itens.length && !p.at) { p.at = c.at; p.by = c.by; }
+      p.zer = { ...p.zer }; delete p.zer[rede]; await st.delete('z:' + rede);
     } else if (b.op === 'limpar') { p.itens = []; p.at = 0; p.by = ''; }
     else if (b.op === 'set') {
       const r = limpa({ ...(b.item || {}), rede: 'ftth' });
@@ -1066,6 +1083,26 @@ export class NotesStore {
       for (let i = 0; i < velhos.length; i += 128) await st.delete(velhos.slice(i, i + 128));
       return jsonPlain({ itens, encerrados, at: now }, 200);
     }
+    if (op === 'zerar') {   /* v341: só chega pela rota /portal, que confere o Desenvolvedor */
+      const all = await st.list({ prefix: 'h:' });
+      if (!all.size) return jsonPlain((await st.get('zg')) || { g: 0, n: 0 }, 200);   /* nada a tirar: devolve a última cópia (o portal sabe se já a contou) */
+      for (const k of (await st.list({ prefix: 'z:' })).keys()) await st.delete(k);
+      await st.put('zg', { g: now, n: all.size });
+      for (const [k, v] of all) {
+        await st.put('z:' + k.slice(2), v); await st.delete(k);
+        await st.put('x:' + k.slice(2), { ticket: k.slice(2), fim: now, by: txt(b.by, 40), zerado: true });   /* com o registro, os aparelhos tiram e não reenviam */
+      }
+      return jsonPlain({ g: now, n: all.size }, 200);
+    }
+    if (op === 'desfazer') {
+      if (((await st.get('zg')) || {}).g !== b.g) return jsonPlain({ ok: true }, 200);   /* cópia de outro zerar: não mexe */
+      for (const [k, v] of await st.list({ prefix: 'z:' })) {
+        const t = k.slice(2);
+        if (!(await st.get('h:' + t))) { await st.put('h:' + t, v); await st.delete('x:' + t); }
+        await st.delete(k);
+      }
+      return jsonPlain({ ok: true }, 200);
+    }
     const ticket = norm(op === 'del' ? b.ticket : (b.item || {}).ticket);
     if (!/^[A-Z0-9/_.-]{1,40}$/.test(ticket)) return jsonPlain({ error: 'outage' }, 400);
     if (op === 'del') {
@@ -1074,6 +1111,8 @@ export class NotesStore {
       return jsonPlain({ ok: true }, 200);
     }
     if (op !== 'set') return jsonPlain({ error: 'op' }, 400);
+    const xz = await st.get('x:' + ticket), quando = Math.max(Number((b.item || {}).et) || 0, Number((b.item || {}).at) || 0);
+    if (xz && xz.zerado && quando <= xz.fim) return jsonPlain({ ok: true, zerado: true }, 200);   /* v341: aparelho que estava sem internet não traz de volta o que foi zerado */
     await st.delete('x:' + ticket);   /* reinserido: deixa de constar como encerrado */
     const e = b.item || {}, cf = txt(e.cfOrigem, 12).toUpperCase();
     if (!/^[A-Z0-9]{2,12}$/.test(cf)) return jsonPlain({ error: 'cf' }, 400);
@@ -2270,6 +2309,7 @@ function mergeCsvFeeds(feedsList, field) {
     if (req.method === 'POST' && url.pathname === '/hfc') {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
+      if (['zerar', 'desfazer'].includes(String(body.op))) return json({ error: 'nivel' }, 403, h);   /* v341: só pela rota /portal */
       const r = await env.NOTES.get(env.NOTES.idFromName('hfc')).fetch('https://notes/hfc', { method: 'POST', body: JSON.stringify(body) });
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }
@@ -2281,9 +2321,28 @@ function mergeCsvFeeds(feedsList, field) {
       if (!s) return json({ error: 'sessao' }, 401, h);
       if (PORTAL_RESTRITO && !NIVEIS_COLETOR.includes(s.nivel)) return json({ error: 'nivel' }, 403, h);
       const op = String(body.op || 'list');
-      if (!['list', 'csv', 'opcoes', 'limpar', 'set', 'del', 'area'].includes(op)) return json({ error: 'op' }, 400, h);
+      if (!['list', 'csv', 'opcoes', 'limpar', 'set', 'del', 'area', 'zerar', 'desfazer'].includes(op)) return json({ error: 'op' }, 400, h);
       if (['csv', 'opcoes', 'limpar'].includes(op) ? !NIVEIS_COLETOR.includes(s.nivel) : (op === 'set' || op === 'del') && s.nivel === 'apoio') return json({ error: 'nivel' }, 403, h);
       delete body.key;
+      if (op === 'zerar' || op === 'desfazer') {   /* v341: zerar FTTH ou HFC de todas as áreas, só o Desenvolvedor */
+        if (s.nivel !== 'dev') return json({ error: 'nivel' }, 403, h);
+        if (!['ftth', 'hfc'].includes(body.rede)) return json({ error: 'op' }, 400, h);
+        const doc = (n, b) => env.NOTES.get(env.NOTES.idFromName(n)).fetch('https://notes/' + n, { method: 'POST', body: JSON.stringify({ op, rede: body.rede, by: s.chamado || s.nome, ...b }) });
+        const sai = r => new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+        /* os HFC à mão vêm antes: se algo falhar no meio, repetir completa o que faltou */
+        let hfc = null;
+        if (op === 'desfazer') {
+          const c = await doc('portal', { op: 'conferir' }); if (!c.ok) return sai(c);
+          const g = (await c.json()).g;
+          if (g && !(await doc('hfc', { g })).ok) return json({ error: 'servidor' }, 502, h);
+        } else if (body.rede === 'hfc') {
+          const x = await doc('hfc', {}); if (!x.ok) return json({ error: 'servidor' }, 502, h);
+          hfc = await x.json();
+        }
+        const r = await doc('portal', { hfc });
+        if (r.ok) ctx.waitUntil(auditar(env, s.email, (op === 'zerar' ? 'zerou ' : 'desfez o zerar ') + body.rede.toUpperCase(), 'todas as áreas'));
+        return sai(r);
+      }
       const r = await env.NOTES.get(env.NOTES.idFromName('portal')).fetch('https://notes/portal', { method: 'POST', body: JSON.stringify({ ...body, op, by: s.chamado || s.nome }) });
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }

@@ -311,19 +311,21 @@ function hfcSincronizar() {
        Se ele simplesmente não estiver no servidor, volta a ser enviado — nada some sem motivo. */
     const fimPor = new Map((j.encerrados || []).map(x => [_hfcNorm(x.ticket), x]));
     const pend = [];
-    let sumiram = 0;
+    let sumiram = 0, zerados = 0;
     for (const r of atual.items) {
       const k = _hfcNorm(r.ticket);
       if (doSrv.some(x => _hfcNorm(x.ticket) === k)) continue;
       const fim = fimPor.get(k);
       if (fim && (fim.fim || 0) >= Math.max(r.et || 0, r.at || 0)) {
-        if (r.srv === true && typeof showActionToast === 'function')
+        if (fim.zerado) zerados++;   /* v341: um aviso só, no fim */
+        else if (r.srv === true && typeof showActionToast === 'function')
           showActionToast(`OUTAGE ${r.ticket} foi encerrado${fim.by ? ' por ' + fim.by : ''}`, 'success');
         continue;
       }
       if (r.srv === true) sumiram++;
       pend.push(r.srv === true ? { ...r, srv: false } : r);
     }
+    if (zerados && typeof showActionToast === 'function') showActionToast(`HFC zerado: ${zerados} incidente(s) saíram da tela`, 'success');
     if (sumiram) setTimeout(hfcSincronizar, 2000);   /* reenvia já o que faltava no servidor */
     /* mantém notas/classificação quando outra pessoa muda CF, designação ou tipo */
     for (const n of doSrv) {

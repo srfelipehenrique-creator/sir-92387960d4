@@ -158,7 +158,7 @@ async function listarUsuarios(env) {
   }
   return out;
 }
-async function auditar(env, quem, acao, alvo, extra) {
+export async function auditar(env, quem, acao, alvo, extra) {
   try {
     const log = (await KV(env).get('audit', 'json')) || [];
     log.unshift({ at: now(), quem, acao, alvo: alvo || '', extra: extra || '' });
