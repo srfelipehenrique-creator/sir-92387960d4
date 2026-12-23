@@ -435,6 +435,42 @@ async function importNodesFromGithub(env, force) {
    Guarda o mapa de notas com consistência imediata. Na 1ª vez,
    importa o que existia no KV (versões anteriores). */
 const jsonPlain = (obj, status) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
+/* v330 — junta o arquivo enviado com os fechamentos atuais. Só campos conhecidos entram; célula vazia não apaga */
+const BFM_CAMPOS = ['ID_DADOS', 'OS_WF', 'SERVICO', 'AREA', 'AREA_USUARIO', 'TIPO_CAIXA', 'EMPRESA', 'CLUSTER', 'GESTOR', 'NOME_TECNICO', 'USR_TECNICO', 'TELEFONE', 'UF', 'CIDADE', 'BAIRRO', 'ENDERECO', 'TAG', 'POP_ORIGEM', 'NOME_PROJETO', 'DT_INICIO', 'DT_TERMINO', 'CAIXA_CRITICA', 'DESCRICAO_CRITICIDADE', 'LATLONG', 'OCORRENCIA', 'USR_ALTERACAO', 'EVENTO_GERADO', 'NUMERO_EVENTO', 'OBSERVACAO_EVENTO', 'OBSERVACAO', 'OBSERVACAO2'];
+const _limpo = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, n);
+const _mesmo = v => _limpo(v, 5000).replace(/_x000D_/g, '').replace(/\s+/g, ' ');   /* o Excel deixa _x000D_ e espaços: não é mudança */
+const _chaveNome = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+function mesclarBfm(data, b) {
+  const linhas = Array.isArray(b.linhas) ? b.linhas.slice(0, 8000) : [], trocar = b.modo === 'trocar';
+  const atuais = Array.isArray(data.fechamentos) ? data.fechamentos : [], por = new Map(atuais.map(r => [_chaveNome(r.ID_DADOS), r]));
+  const res = { novos: 0, atualizados: 0, iguais: 0, retirados: 0, gestores: 0, exemplos: [] }, novos = [], mudou = new Map(), vistos = new Set();
+  for (const l of linhas) {
+    if (!l || typeof l !== 'object') continue;
+    const o = {}; for (const k of BFM_CAMPOS) { const v = _limpo(l[k], 600); if (v) o[k] = v; }
+    const ch = _chaveNome(o.ID_DADOS); if (!ch || vistos.has(ch)) continue; vistos.add(ch);
+    const a = por.get(ch);
+    if (!a) { const n = {}; for (const k of BFM_CAMPOS) n[k] = o[k] || ''; if (!n.CAIXA_CRITICA) n.CAIXA_CRITICA = 'NÃO'; novos.push(n); res.novos++; continue; }
+    const dif = Object.keys(o).filter(k => k !== 'ID_DADOS' && _mesmo(a[k]) !== _mesmo(o[k]));
+    if (!dif.length) { res.iguais++; continue; }
+    res.atualizados++; mudou.set(ch, { ...a, ...o, ID_DADOS: a.ID_DADOS });
+    if (res.exemplos.length < 12) res.exemplos.push({ id: a.ID_DADOS, campo: dif[0], de: String(a[dif[0]] ?? '').slice(0, 80), para: o[dif[0]].slice(0, 80) });
+  }
+  if (!vistos.size) return { erro: 'vazio' };
+  const ficam = atuais.filter(r => !trocar || vistos.has(_chaveNome(r.ID_DADOS))); res.retirados = atuais.length - ficam.length;
+  const fechamentos = [...novos, ...ficam.map(r => mudou.get(_chaveNome(r.ID_DADOS)) || r)];
+  const gestores = (data.gestores || []).map(g => ({ ...g })), gPor = new Map(gestores.map(g => [_chaveNome(g.gestor), g]));
+  const AREAS = ['Capital', 'Interior', 'FTTH', 'Madrugada', 'Sem área'];
+  for (const x of (Array.isArray(b.gestores) ? b.gestores : []).slice(0, 300)) {
+    const nome = _limpo(x && x.gestor, 80).toUpperCase(), ch = _chaveNome(nome); if (!ch) continue;
+    const area = AREAS.find(z => _chaveNome(z) === _chaveNome(x.area)) || '', meta = Math.max(0, Math.min(1e6, Number(x.meta) || 0)), g = gPor.get(ch);
+    if (!g) { const n = { id: 'g_' + Date.now() + '_' + gestores.length, gestor: nome, area: area || 'Sem área', meta }; gestores.push(n); gPor.set(ch, n); res.gestores++; }
+    else if ((meta && Number(g.meta) !== meta) || (area && g.area !== area)) { if (meta) g.meta = meta; if (area) g.area = area; res.gestores++; }
+  }
+  const tecnicos = (data.tecnicos || []).slice(), tem = new Set(tecnicos.map(t => _chaveNome(t.nome)));
+  for (const r of novos) { const ch = _chaveNome(r.NOME_TECNICO); if (ch && !tem.has(ch)) { tem.add(ch); tecnicos.push({ id: 't_' + Date.now() + '_' + tecnicos.length, nome: r.NOME_TECNICO.toUpperCase() }); } }
+  return { res: { ...res, total: fechamentos.length }, data: { ...data, fechamentos, gestores, tecnicos } };
+}
+
 export class NotesStore {
   constructor(state, env) { this.state = state; this.env = env; this.pres = new Map(); }
   /* v107 — Pessoas ativas agora: só na memória (sem gravar nada). Cada aparelho avisa a cada 2 min;
@@ -663,10 +699,52 @@ export class NotesStore {
     }
     return err('op');
   }
+  /* v330 — arquivo enviado por um gestor (BFM). A mescla é feita aqui, sobre os dados do momento.
+     Antes de gravar, guarda uma cópia; "desfazer" só vale se ninguém mexeu depois. */
+  async _gdLer(prefix) {
+    const st = this.state.storage, meta = await st.get(prefix + ':meta');
+    if (!meta || !meta.chunks) return { meta: null, data: null };
+    let raw = ''; for (let i = 0; i < meta.chunks; i++) raw += (await st.get(prefix + ':c' + i)) || '';
+    return { meta, data: JSON.parse(raw) };
+  }
+  async _gdGravar(prefix, data, extra) {
+    const raw = JSON.stringify(data), n = Math.max(1, Math.ceil(raw.length / 60000));
+    /* transação: ou grava tudo, ou nada */
+    await this.state.storage.transaction(async st => {
+    const ant = await st.get(prefix + ':meta');
+    for (let i = 0; i < n; i += 100) { const m = {}; for (let k = i; k < Math.min(n, i + 100); k++) m[prefix + ':c' + k] = raw.slice(k * 60000, (k + 1) * 60000); await st.put(m); }
+    await st.put(prefix + ':meta', { ...extra, chunks: n });
+    for (let i = n; ant && i < ant.chunks; i++) await st.delete(prefix + ':c' + i);
+    });
+  }
+  async bfmArquivo(request) {
+    const b = await request.json(), err = (e, c) => jsonPlain({ error: e }, c || 400), P = 'gd:bfm', A = 'gd:bfm:ant';
+    return this.state.blockConcurrencyWhile(async () => {
+      try {
+        const cur = await this._gdLer(P), agora = new Date().toISOString();
+        if (b.op === 'desfazer') {
+          const a = await this._gdLer(A);
+          if (!a.data || !cur.meta || a.meta.revDepois !== cur.meta.rev) return err('mudou', 409);
+          await this._gdGravar(P, a.data, { rev: cur.meta.rev + 1, updatedAt: agora, updatedBy: b.by });
+          return jsonPlain({ ok: true }, 200);
+        }
+        const data = cur.data || b.base; if (!data) return err('base', 503);
+        const r = mesclarBfm(data, b);
+        if (r.erro) return err(r.erro);
+        if (b.op === 'importar') {
+          const rev = ((cur.meta && cur.meta.rev) || 0) + 1;
+          await this._gdGravar(A, data, { revDepois: rev, at: agora });
+          await this._gdGravar(P, r.data, { rev, updatedAt: agora, updatedBy: b.by });
+        }
+        return jsonPlain({ ok: true, ...r.res }, 200);
+      } catch (e) { console.log('bfm arquivo', e && e.message); return err('servidor', 500); }
+    });
+  }
   /* v203: Dashboards de Gestão (Tratamento OPS e BFM Fechamentos) com chunking <=60k chars */
   async gestaoDash(request) {
     const b = await request.json();
     const mod = b.modulo === 'bfm' ? 'bfm' : (b.modulo === 'ops' ? 'ops' : '');
+    const err = (e, c) => jsonPlain({ error: e }, c || 400);
     if (!mod) return err('modulo');
     const st = this.state.storage, prefix = 'gd:' + mod;
     if (b.op === 'get') {
@@ -674,7 +752,8 @@ export class NotesStore {
       if (!meta || !meta.chunks) return jsonPlain({ ok: true, found: false }, 200);
       const keys = [];
       for (let i = 0; i < meta.chunks; i++) keys.push(prefix + ':c' + i);
-      const got = await st.get(keys);
+      const got = new Map();   /* o armazenamento devolve no máximo 128 pedaços por vez */
+      for (let i = 0; i < keys.length; i += 100) for (const [k, v] of await st.get(keys.slice(i, i + 100))) got.set(k, v);
       let raw = '';
       for (let i = 0; i < meta.chunks; i++) raw += (got.get(prefix + ':c' + i) || '');
       let data = null;
@@ -683,6 +762,7 @@ export class NotesStore {
     }
     if (b.op === 'save') {
       const prev = (await st.get(prefix + ':meta')) || { rev: 0, chunks: 0 };
+      if (Number(b.rev) && Number(b.rev) !== Number(prev.rev || 0)) return err('mudou', 409);   /* v330 */
       const rev = (Number(prev.rev) || 0) + 1;
       const updatedAt = new Date().toISOString();
       const updatedBy = String(b.by || '');
@@ -719,6 +799,7 @@ export class NotesStore {
     if (path === '/locais') return this.locais(request);   /* v324 */
     if (path === '/enviar') return jsonPlain(await _enviarAqui(this.env, (await request.json()).itens || []), 200);   /* v328 */
     if (path === '/gestao-dados') return this.gestaoDash(request);   /* v203 */
+    if (path === '/bfm-arquivo') return this.bfmArquivo(request);   /* v330 */
     if (path === '/kv') {   /* v124: armazenamento das contas/sessões (ver auth.js) */
       const b = await request.json(), K = 'kv:' + b.k, agora = Date.now(), st = this.state.storage;
       if (b.op === 'put') { await st.put(K, { s: b.s, exp: b.ttl ? agora + b.ttl * 1000 : 0 }); return jsonPlain({ ok: true }, 200); }
@@ -1089,10 +1170,50 @@ export class OtsStore {
     return users[s.uid] ? { uid: s.uid, ...users[s.uid] } : null;
   }
   async bump() { const r = (await this.get('rev', 0)) + 1; await this.state.storage.put('rev', r); return r; }
+  /* v330 — planilha enviada por um gestor pelo SIR (o roteador confere a sessão e o nível; a rota /ots pública não chega aqui) */
+  async arquivoGestor(b) {
+    const ots = await this.get('ots', {}), rev = await this.get('rev', 0), now = Date.now();
+    if (b.op === 'desfazer') {
+      const a = await this.get('ots_ant', null);
+      if (!a || a.revDepois !== rev) return jsonPlain({ error: 'mudou' }, 409);
+      await this.state.storage.put('ots', a.ots);
+      return jsonPlain({ ok: true, rev: await this.bump() }, 200);
+    }
+    const novo = JSON.parse(JSON.stringify(ots)), por = new Map(Object.entries(novo).map(([id, o]) => [_chaveNome(o.designacao || id), o]));
+    const res = { novos: 0, atualizados: 0, iguais: 0, retirados: 0, gestores: 0, exemplos: [] }, vistos = new Set();
+    let linha = Math.max(0, ...Object.values(novo).map(o => Number(o.linha) || 0));
+    for (const l of (Array.isArray(b.linhas) ? b.linhas : []).slice(0, 2000)) {
+      const des = _limpo(l && l.designacao, 80), ch = _chaveNome(des); if (!ch || vistos.has(ch)) continue; vistos.add(ch);
+      let o = por.get(ch); const criar = !o;
+      if (criar) {
+        const base = ch.replace(/ /g, '-').slice(0, 70); let id = base, i = 2; while (Object.prototype.hasOwnProperty.call(novo, id)) id = base + '-' + i++;
+        o = novo[id] = { designacao: des, linha: ++linha, legado: [], hist: [] }; for (const k of Object.keys(OTS_FIELDS)) o[k] = OTS_FIELDS[k] === 'n' ? null : ''; o.ral = 'Não'; por.set(ch, o); res.novos++;
+      }
+      o.hist = Array.isArray(o.hist) ? o.hist : []; let n = 0;
+      for (const k of Object.keys(OTS_FIELDS)) {
+        if (l[k] === undefined || l[k] === null || String(l[k]).trim() === '') continue;   /* vazio não apaga */
+        const nv = otsClean(k, OTS_FIELDS[k] === 'n' ? String(l[k]).replace(',', '.') : l[k]), ov = o[k] ?? (OTS_FIELDS[k] === 'n' ? null : '');
+        if (nv === null || nv === ov) continue;
+        if (!criar) { o.hist.push({ byName: b.by + ' (arquivo)', at: now, campo: k, de: String(ov ?? ''), para: String(nv) });
+          if (!n && res.exemplos.length < 12) res.exemplos.push({ id: o.designacao, campo: k, de: String(ov ?? '').slice(0, 80), para: String(nv).slice(0, 80) }); }
+        o[k] = nv; n++;
+      }
+      if (n || criar) { o.hist = o.hist.slice(-60); o.upd = { byName: b.by, at: now }; }
+      if (!criar) { if (n) res.atualizados++; else res.iguais++; }
+    }
+    if (!vistos.size) return jsonPlain({ error: 'vazio' }, 400);
+    res.fora = [...por.keys()].filter(k => !vistos.has(k)).length;
+    if (b.op === 'importar') {
+      await this.state.storage.put('ots', novo); const depois = await this.bump();
+      await this.state.storage.put('ots_ant', { revDepois: depois, at: now, ots });
+    }
+    return jsonPlain({ ok: true, ...res, total: Object.keys(novo).length }, 200);
+  }
   async fetch(request) {
     let b; try { b = await request.json(); } catch (e) { return jsonPlain({ error: 'json' }, 400); }
     const op = String(b.op || ''), now = Date.now();
     await this.autoSeed();
+    if (new URL(request.url).pathname === '/arquivo') return this.arquivoGestor(b);
     if (op === 'diag') return jsonPlain({ ots: Object.keys(await this.get('ots', {})).length, usuarios: Object.keys(await this.get('users', {})).length, seed: await this.get('seedInfo', null), erro: await this.get('seedErr', null) }, 200);
 
     if (op === 'login') {
@@ -2049,8 +2170,27 @@ function mergeCsvFeeds(feedsList, field) {
         try { return json({ ok: true, data: await baseGestao(env, body.modulo) }, 200, h); }
         catch (e) { console.log('base gestao', e && e.message); return json({ error: 'base' }, 502, h); }
       }
-      const pl = { op: body.op, modulo: body.modulo, data: body.data, by: sess.chamado || sess.nome || sess.email || '' };
+      const pl = { op: body.op, modulo: body.modulo, data: body.data, rev: body.rev, by: sess.chamado || sess.nome || sess.email || '' };
       const r = await env.NOTES.get(env.NOTES.idFromName('gestao-dados')).fetch('https://notes/gestao-dados', { method: 'POST', body: JSON.stringify(pl) });
+      return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+    }
+
+    /* v330: planilha do BFM ou do Fidere enviada pelo próprio gestor ("conferir" não grava nada) */
+    if (req.method === 'POST' && url.pathname === '/gestao-importar') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      const s = await usuarioDaSessao(env, String(body.key || '').trim());
+      if (!s) return json({ error: 'sessao' }, 401, h);
+      if (!NIVEIS_COLETOR.includes(s.nivel)) return json({ error: 'nivel' }, 403, h);
+      if (!['conferir', 'importar', 'desfazer'].includes(body.op)) return json({ error: 'op' }, 400, h);
+      const pl = { op: body.op, modo: body.modo === 'trocar' ? 'trocar' : 'somar', linhas: body.linhas, gestores: body.gestores, by: String(s.chamado || s.nome || '').slice(0, 60) };
+      let r;
+      if (body.destino === 'fidere') r = await env.OTS.get(env.OTS.idFromName('ots')).fetch('https://ots/arquivo', { method: 'POST', body: JSON.stringify(pl) });
+      else if (body.destino === 'bfm') {
+        const stub = env.NOTES.get(env.NOTES.idFromName('gestao-dados'));
+        const manda = () => stub.fetch('https://notes/bfm-arquivo', { method: 'POST', body: JSON.stringify(pl) });
+        r = await manda();
+        if (r.status === 503) { try { pl.base = await baseGestao(env, 'bfm'); r = await manda(); } catch (e) {} }   /* ninguém salvou ainda: parte da planilha original */
+      } else return json({ error: 'destino' }, 400, h);
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }
 

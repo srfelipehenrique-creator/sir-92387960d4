@@ -6767,7 +6767,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v329';
+const SIR_APP_VERSION = 'v330';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -10843,7 +10843,7 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },
   { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v157: escala dos técnicos (Gestor para cima) */
   { id: 'cfg-ops',        label: 'Tratamento OPS', icon: 'activity',   onclick: 'openTratamentoOps()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard OPS (Gestor para cima) */
-  { id: 'cfg-bfm',        label: 'BFM · Fechamentos', icon: 'bar-chart-3', onclick: 'openBfmDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard BFM (Gestor para cima) */
+  { id: 'cfg-bfm',        label: 'BFM · Fechamentos', icon: 'bar-chart-3', onclick: 'abrirBfmMenu()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard BFM (Gestor para cima) */
   { id: 'cfg-mapa-calor', label: 'Mapa de Calor', icon: 'flame',       onclick: 'openMapaCalorDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v205: dashboard interativo Mapa de Calor (Gestor para cima) */
   { id: 'cfg-rede-externa', label: 'Gestão Rede Externa', icon: 'external-link', onclick: 'openGestaoRedeExterna()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v208: link externo Gestão Rede Externa (Gestor para cima) */
   { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster', parent: 'gestao' },  /* v152: só Gestor Master para cima */
@@ -10993,7 +10993,10 @@ function renderToolbarButtons() {
 
 /* ── Link externo: Projeto OTS - FIDERE ── */
 const OTS_FIDERE_URL = 'https://ots-fidere.pages.dev';
+/* v330 (Gestor para cima): BFM e Fidere abrem na tela simples; as telas completas continuam dentro dela */
+function abrirBfmMenu() { openGestaoSimples('bfm'); }
 function openOtsFidere() {
+  if (['gestor', 'gmaster', 'gerencia', 'dev'].includes(sirNivel())) { openGestaoSimples('fidere'); return; }   /* v330 */
   const w = window.open(OTS_FIDERE_URL, '_blank');
   if (w) w.opener = null;
   else location.href = OTS_FIDERE_URL; /* bloqueador de pop-up: abre na mesma aba */
@@ -11406,6 +11409,7 @@ function updatePreview() {
   registerLazy('openRelatorios', ['css/relatorios.css'], ['js/relatorios.js']);
   registerLazy('openTratamentoOps', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/tratamento-ops.js']);
   registerLazy('openBfmDash', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/bfm-dash.js']);
+  registerLazy('openGestaoSimples', ['css/gestao-simples.css'], ['js/gestao-simples.js']);
   registerLazy('openBuscadorDev', ['css/buscador-dev.css'], ['js/buscador-dev.js']);
   registerLazy('openMapaCalorDash', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/mapa-calor-dash.js']);
   registerLazy('openCfHub', ['css/escala.css', 'css/gestao-dash.css', 'css/cf-hub.css'], ['js/gestao-shared.js', 'js/cf-hub.js']);

@@ -72,6 +72,8 @@
     try { localStorage.setItem(lsKey, JSON.stringify(payload)); } catch (e) {}
   }
 
+  /* v330: versão carregada; se outra pessoa salvou ou enviou arquivo depois, o servidor recusa em vez de apagar */
+  const _rev = {}, _fila = {}, _comRev = () => true;
   async function apiGestao(op, modulo, data) {
     const token = sessToken();
     const base = typeof SIR_PUSH_URL === 'string' ? SIR_PUSH_URL : '';
@@ -79,10 +81,11 @@
     const res = await fetch(base + '/gestao-dados', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: token, op, modulo, data })
+      body: JSON.stringify({ key: token, op, modulo, data, ...(op === 'save' && _comRev() && _rev[modulo] ? { rev: _rev[modulo] } : {}) })
     });
     if (!res.ok) throw new Error('http-' + res.status);
-    return res.json();
+    const j = await res.json(); if (j && j.rev) _rev[modulo] = j.rev;
+    return j;
   }
 
   /* v327: a base inicial vem do servidor (só Gestor para cima); não fica mais aberta no site */
@@ -94,15 +97,26 @@
 
   async function syncSave(opts) {
     const { lsKey, modulo, data, onState } = opts;
-    writeLocal(lsKey, { data, ts: Date.now() });
+    writeLocal(lsKey, { data, ts: Date.now(), rev: _rev[modulo] });
     localStorage.setItem(lsKey + '_dirty', '1');
     if (onState) onState('saving', 'Salvando na nuvem…');
     try {
-      const r = await apiGestao('save', modulo, data);
+      let r;
+      if (_comRev()) {   /* um salvamento por vez: dois seguidos não podem se recusar entre si */
+        const p = (_fila[modulo] || Promise.resolve()).catch(() => null).then(() => apiGestao('save', modulo, data));
+        _fila[modulo] = p; r = await p;
+      } else r = await apiGestao('save', modulo, data);
+      const c = readLocal(lsKey); if (c && r && r.rev) writeLocal(lsKey, { ...c, rev: r.rev });   /* a cópia do aparelho acompanha a versão salva */
       localStorage.removeItem(lsKey + '_dirty');
       if (onState) onState('ok', 'Sincronizado · rev ' + (r.rev || 1));
       return r;
     } catch (e) {
+      if (e.message === 'http-409') {
+        localStorage.removeItem(lsKey + '_dirty'); localStorage.removeItem(lsKey);
+        if (onState) onState('offline', 'Outra pessoa atualizou antes');
+        notify('Outra pessoa atualizou estes dados antes. Sua última alteração não foi salva: feche, abra de novo e repita', 'error');
+        return null;
+      }
       if (onState) onState('offline', 'Salvo no aparelho (aguardando rede)');
       return null;
     }
@@ -112,18 +126,19 @@
     const { lsKey, modulo, onData, onState } = opts;
     const cached = readLocal(lsKey);
     if (cached && cached.data) {
+      if (cached.rev) _rev[modulo] = cached.rev;   /* a versão que está na tela é a do aparelho até o servidor responder */
       onData(cached.data, { source: 'cache' });
     }
     const isDirty = localStorage.getItem(lsKey + '_dirty') === '1';
     if (isDirty && cached && cached.data) {
       await syncSave({ lsKey, modulo, data: cached.data, onState });
-      return;
+      if (!_comRev() || localStorage.getItem(lsKey)) return;   /* recusado: segue e busca os dados novos */
     }
     if (onState) onState('saving', 'Sincronizando…');
     try {
       const srv = await apiGestao('get', modulo);
       if (srv && srv.found && srv.data) {
-        writeLocal(lsKey, { data: srv.data, ts: Date.now() });
+        writeLocal(lsKey, { data: srv.data, ts: Date.now(), rev: srv.rev });
         onData(srv.data, { source: 'server', rev: srv.rev, updatedBy: srv.updatedBy });
         if (onState) onState('ok', 'Sincronizado · rev ' + (srv.rev || 1));
         return;

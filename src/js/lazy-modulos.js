@@ -102,6 +102,7 @@
   registerLazy('openRelatorios', ['css/relatorios.css'], ['js/relatorios.js']);
   registerLazy('openTratamentoOps', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/tratamento-ops.js']);
   registerLazy('openBfmDash', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/bfm-dash.js']);
+  registerLazy('openGestaoSimples', ['css/gestao-simples.css'], ['js/gestao-simples.js']);
   registerLazy('openBuscadorDev', ['css/buscador-dev.css'], ['js/buscador-dev.js']);
   registerLazy('openMapaCalorDash', ['css/gestao-dash.css'], ['js/gestao-shared.js', 'js/mapa-calor-dash.js']);
   registerLazy('openCfHub', ['css/escala.css', 'css/gestao-dash.css', 'css/cf-hub.css'], ['js/gestao-shared.js', 'js/cf-hub.js']);

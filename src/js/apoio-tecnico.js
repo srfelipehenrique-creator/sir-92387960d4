@@ -293,6 +293,14 @@
       ],
     },
   ];
+  /* v330 (por enquanto só Gestor para cima, pedido do usuário): a Rede 1 aparece como Rede Embratel e a Rede 2 como Rede NET. Só os textos mudam; ids, links e favoritos ficam iguais */
+  const _novoVisual = () => typeof sirNivel === 'function' && ['gestor', 'gmaster', 'gerencia', 'dev'].includes(sirNivel());
+  let _renomeado = false;
+  function _renomearRedes() {
+    if (_renomeado || !_novoVisual()) return; _renomeado = true;
+    const t = x => (typeof x === 'string' ? x.replace(/REDE 1\b/g, 'REDE EMBRATEL').replace(/Rede 1\b/g, 'Rede Embratel').replace(/REDE 2\b/g, 'REDE NET').replace(/Rede 2\b/g, 'Rede NET').replace(/^GPON R2$/, 'GPON NET') : x);
+    for (const g of AT_GRUPOS) { for (const k of ['nome', 'descricao']) g[k] = t(g[k]); for (const it of g.itens) for (const k of ['titulo', 'subtitulo', 'descricao', 'tag', 'stamp']) if (it[k]) it[k] = t(it[k]); }
+  }
 
   const _state = {
     busca: '',
@@ -916,16 +924,72 @@
     if (typeof lucide !== 'undefined') {
       lucide.createIcons({ nodes: Array.from(mainEl.querySelectorAll('[data-lucide]')) });
     }
+    if (_state.aberto) _carrossel3D(hub);
+  }
+
+  /* v330 (Gestor para cima): carrossel 3D. A rolagem continua a do próprio aparelho (dedo, roda, teclado);
+     aqui só se calcula a posição de cada cartão em relação ao centro, e o CSS faz a profundidade. */
+  function _posicionar3D(track) {
+    const cards = track.querySelectorAll('.at-card'); if (!cards.length || !track.clientWidth) return;
+    const passo = cards[1] ? cards[1].offsetLeft - cards[0].offsetLeft : cards[0].offsetWidth, meio = track.scrollLeft + track.clientWidth / 2;
+    let perto = 0, menor = Infinity;
+    cards.forEach((c, i) => {
+      const d = (c.offsetLeft + c.offsetWidth / 2 - meio) / passo, a = Math.abs(d), v = Math.max(-3, Math.min(3, d));
+      c.style.setProperty('--d', v.toFixed(3)); c.style.setProperty('--a', Math.min(3, a).toFixed(3));
+      c.style.setProperty('--giro', Math.max(-1, Math.min(1, d)).toFixed(3)); c.style.zIndex = String(100 - Math.round(a * 10));
+      if (a < menor) { menor = a; perto = i; }
+    });
+    if (track._atual === perto && track._total === cards.length) return;
+    track._atual = perto; track._total = cards.length;
+    cards.forEach((c, i) => c.classList.toggle('is-centro', i === perto));
+    const p = track.closest('.at-stage').parentElement.querySelector('.at-pos3d');
+    if (p) p.innerHTML = Array.from(cards, (c, i) => `<i class="${i === perto ? 'on' : ''}"></i>`).join('');
+  }
+  function _irPara3D(track, i) {
+    const cards = track.querySelectorAll('.at-card'), c = cards[(i + cards.length) % cards.length]; if (!c) return;
+    track.scrollTo({ left: c.offsetLeft + c.offsetWidth / 2 - track.clientWidth / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  function _carrossel3D(hub) {
+    if (!_novoVisual()) return;
+    if (!hub._3d) {
+      hub._3d = true; hub.classList.add('at-3d');
+      let noCentro = true;
+      hub.addEventListener('pointerdown', e => { const c = e.target.closest('.at-card'); noCentro = !c || c.classList.contains('is-centro'); }, true);
+      hub.addEventListener('click', e => {
+        const n = e.target.closest('.at-nav-btn'), c = e.target.closest('.at-card');
+        if (n) { const t = n.closest('.at-stage').querySelector('.at-track'); e.stopPropagation(); _irPara3D(t, (t._atual || 0) + (Number(n.dataset.dir) || 1)); }
+        else if (c && e.detail && !noCentro) {   /* cartão do lado: o toque traz para a frente; o próximo abre */
+          e.preventDefault(); e.stopPropagation(); const t = c.closest('.at-track'); _irPara3D(t, Array.from(t.querySelectorAll('.at-card')).indexOf(c));
+        }
+      }, true);
+      hub.addEventListener('focusin', e => { const c = e.target.closest('.at-card'); if (c && c.matches(':focus-visible, :has(:focus-visible)')) { const t = c.closest('.at-track'); _irPara3D(t, Array.from(t.querySelectorAll('.at-card')).indexOf(c)); } });
+      window.addEventListener('resize', () => { if (_state.aberto) hub.querySelectorAll('.at-track').forEach(_posicionar3D); });
+    }
+    requestAnimationFrame(() => hub.querySelectorAll('.at-track').forEach(t => {
+      if (!t._3d) {
+        t._3d = true; let q = 0, fim = 0, dedo = false;
+        /* encaixe no centro feito aqui: o do navegador mede o cartão já girado e pularia cartões */
+        const encaixa = () => { clearTimeout(fim); fim = setTimeout(() => { if (dedo) return; const c = t.querySelectorAll('.at-card')[t._atual]; if (c && Math.abs(c.offsetLeft + c.offsetWidth / 2 - t.clientWidth / 2 - t.scrollLeft) > 2) _irPara3D(t, t._atual); }, 110); };
+        t.addEventListener('touchstart', () => { dedo = true; }, { passive: true });
+        for (const ev of ['touchend', 'touchcancel']) t.addEventListener(ev, () => { dedo = false; encaixa(); }, { passive: true });
+        const cs = t.querySelectorAll('.at-card'); if (cs.length > 2 && !t.scrollLeft) t.scrollLeft = cs[1].offsetLeft + cs[1].offsetWidth / 2 - t.clientWidth / 2;   /* começa com um cartão de cada lado */
+        t.addEventListener('scroll', () => { encaixa(); if (!q) q = requestAnimationFrame(() => { q = 0; _posicionar3D(t); }); }, { passive: true });
+        const p = document.createElement('div'); p.className = 'at-pos3d'; p.setAttribute('aria-hidden', 'true'); t.closest('.at-stage').after(p);
+      }
+      t._total = -1; _posicionar3D(t);
+    }));
   }
 
   let _favPullAt = 0;   /* v269: última consulta dos favoritos ao servidor */
   window.openApoioTecnico = function () {
     if (!_podeAbrir()) return;
     if (typeof closeAppMenu === 'function') closeAppMenu();
+    _renomearRedes();
     const hub = _criarHub();
     _state.aberto = true;
     _render();
     hub.classList.add('active');
+    _carrossel3D(hub);
     document.body.style.overflow = 'hidden';
     if (typeof pushModalHistory === 'function') pushModalHistory('apoio-tecnico');
     /* v269: os favoritos já vêm do aparelho; o servidor só é consultado na 1ª abertura
