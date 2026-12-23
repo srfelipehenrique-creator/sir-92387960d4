@@ -471,6 +471,7 @@ function mesclarBfm(data, b) {
   return { res: { ...res, total: fechamentos.length }, data: { ...data, fechamentos, gestores, tecnicos } };
 }
 
+const CFS_PORTAL = new Set(Object.values(REGIONS).flatMap(c => Object.keys(c)));   /* v337 */
 export class NotesStore {
   constructor(state, env) { this.state = state; this.env = env; this.pres = new Map(); }
   /* v107 — Pessoas ativas agora: só na memória (sem gravar nada). Cada aparelho avisa a cada 2 min;
@@ -794,6 +795,7 @@ export class NotesStore {
     const path = new URL(request.url).pathname;
     if (path === '/mapa') return this.mapa(request);
     if (path === '/hfc') return this.hfc(request);   /* v178 */
+    if (path === '/portal') return this.portal(request);   /* v337 */
     if (path === '/presenca') return this.presenca(request);
     if (path === '/escala') return this.escala(request);   /* v157 */
     if (path === '/locais') return this.locais(request);   /* v324 */
@@ -990,6 +992,59 @@ export class NotesStore {
     if (MAPA_CLASSES.includes(classe)) item.classe = classe;
     await st.put('m:' + id, item);
     return jsonPlain({ ok: true, id, item }, 200);
+  }
+
+  /* ── v337: FTTH e HFC do portal (CSV) + FTTH inserido à mão, iguais para toda a equipe ──
+     Uma chave só ('portal'). Sem nomes nem matrículas: o painel nem envia essas colunas, e aqui só entram os campos abaixo.
+     op: list {rev} | area {ticket, cf} — qualquer pessoa logada
+         set {item} | del {ticket} — todos menos o Apoio · csv {itens} | opcoes {fora, interna} | limpar — Gestor para cima (conferido na rota)
+     orig = CF, topologia e tipo da 1ª vez: é a identidade do ticket, para as notas não se perderem quando algo muda. */
+  async portal(request) {
+    const b = await request.json().catch(() => ({})), st = this.state.storage, now = Date.now();
+    const p = (await st.get('portal')) || { rev: 0, at: 0, by: '', itens: [], fora: [], interna: false, areas: {}, manual: [], orig: {} };
+    if (b.op === 'cf') { const t = String(b.ticket || ''), r = p.itens.concat(p.manual).find(x => x.t === t); return jsonPlain({ cf: r ? r.cf || p.areas[t] || '' : '' }, 200); }
+    if (!b.op || b.op === 'list') return jsonPlain(b.rev === p.rev ? { same: true, rev: p.rev } : p, 200);
+    const txt = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
+    const num = t => txt(t, 40).toUpperCase().replace(/\s+/g, ''), rx = /^[A-Z0-9/_.-]{3,40}$/;
+    const area = c => { const x = txt(c, 12).toUpperCase(); return CFS_PORTAL.has(x) ? x : ''; };
+    const data = d => (/^\d{1,2}\/\d{1,2}\/\d{4}\s*-?\s*\d{1,2}:\d{2}/.test(txt(d, 20)) ? txt(d, 20) : '');
+    const limpa = e => ({ t: num(e.t), ini: data(e.ini), top: txt(e.top, 160), rede: e.rede === 'hfc' ? 'hfc' : 'ftth', tipo: e.tipo === 'PERFORMANCE' ? 'PERFORMANCE' : 'INTERRUPÇÃO', cf: area(e.cf) });
+    const marca = r => { p.orig[r.t] = { o: (p.orig[r.t] || {}).o || [r.cf || p.areas[r.t] || '', r.top, r.tipo], u: now }; };
+    if (b.op === 'csv') {
+      if (!Array.isArray(b.itens) || b.itens.length > 1500) return jsonPlain({ error: 'itens' }, 400);
+      const vistos = new Set(), itens = [];
+      for (const e of b.itens) {
+        const r = e && typeof e === 'object' ? limpa(e) : null;
+        if (!r || !rx.test(r.t) || !r.ini || vistos.has(r.t)) continue;
+        vistos.add(r.t);
+        itens.push({ ...r, st: txt(e.st, 30).toUpperCase(), interna: !!e.interna, prev: txt(e.prev, 20), mot: txt(e.mot, 80), off: Math.max(0, Math.min(99999, parseInt(e.off, 10) || 0)) });
+      }
+      if (b.itens.length && !itens.length) return jsonPlain({ error: 'itens' }, 400);
+      for (const m of p.manual) if (vistos.has(m.t) && !p.areas[m.t]) p.areas[m.t] = m.cf;   /* o CSV assume o que foi inserido à mão; a área escolhida fica */
+      p.manual = p.manual.filter(m => !vistos.has(m.t));
+      p.itens = itens; p.at = now; p.by = txt(b.by, 40);
+    } else if (b.op === 'opcoes') {
+      p.fora = (Array.isArray(b.fora) ? b.fora : []).slice(0, 20).map(x => txt(x, 30).toUpperCase()); p.interna = !!b.interna;
+    } else if (b.op === 'limpar') { p.itens = []; p.at = 0; p.by = ''; }
+    else if (b.op === 'set') {
+      const r = limpa({ ...(b.item || {}), rede: 'ftth' });
+      if (!rx.test(r.t)) return jsonPlain({ error: 'numero' }, 400);
+      if (!r.cf) return jsonPlain({ error: 'cf' }, 400);
+      if (!r.ini) return jsonPlain({ error: 'inicio' }, 400);
+      if (p.itens.some(x => x.t === r.t)) return jsonPlain({ error: 'nocsv' }, 409);
+      if (p.manual.length >= 500 && !p.manual.some(x => x.t === r.t)) return jsonPlain({ error: 'limite' }, 400);
+      p.manual = p.manual.filter(x => x.t !== r.t).concat({ ...r, st: '', manual: true, by: txt(b.by, 40), at: now });
+    } else if (b.op === 'del') p.manual = p.manual.filter(x => x.t !== num(b.ticket));
+    else if (b.op === 'area') {
+      const t = num(b.ticket), cf = area(b.cf);
+      if (!p.itens.some(x => x.t === t)) return jsonPlain({ error: 'numero' }, 400);
+      if (cf) p.areas[t] = cf; else delete p.areas[t];
+    } else return jsonPlain({ error: 'op' }, 400);
+    p.itens.forEach(marca); p.manual.forEach(marca);
+    for (const t of Object.keys(p.orig)) if (now - p.orig[t].u > 30 * 86400000) { delete p.orig[t]; delete p.areas[t]; }
+    p.rev = Math.max(now, p.rev + 1);
+    await st.put('portal', p);
+    return jsonPlain(p, 200);
   }
 
   /* ── HFC (v178): OUTAGEs inseridos à mão, vistos por toda a equipe ──
@@ -1468,6 +1523,14 @@ async function avisarPendente(env, alvo) {
 
 /* v149 — nota do Cop Rede: avisa os aparelhos das contas da área do CF, do Apoio técnico ao
    Gestor Master (inclusive com as notificações de ticket desligadas: é um recado da operação). */
+/* v337: ticket do portal que nasceu sem área — o aviso vai para a área que a equipe escolheu depois */
+async function idComArea(env, id) {
+  const x = String(id || ''), p = x.split('::');
+  if (p[2] !== 'SEM AREA') return x;
+  try { const r = await env.NOTES.get(env.NOTES.idFromName('portal')).fetch('https://notes/portal', { method: 'POST', body: JSON.stringify({ op: 'cf', ticket: p[1] }) }); p[2] = (await r.json()).cf || ''; }
+  catch (e) { p[2] = ''; }
+  return p.join('::');
+}
 async function avisarNotaCopRede(env, autor, id, texto) {
   const p = id.split('::'), tk = p[0] === 'rec' ? 'REC' : 'RAL', ticket = p[1] || '', cf = p[2] || '';
   if (!cf) return 0;
@@ -2019,7 +2082,7 @@ function mergeCsvFeeds(feedsList, field) {
         body.by = sess.chamado || sess.nome;   /* v105: notas, classificações (meta) e eventos (evset) sempre com o nome da conta; v146: como a pessoa quer ser chamada */
         body._em = (await sha256Hex('autor:' + sess.email)).slice(0, 16);         /* v146: autor conferido por um código do e-mail (o e-mail não vai para as notas) */
         body._nomes = [sess.nome, sess.chamado, ...(sess.nomesAnt || [])].filter(Boolean);   /* notas antigas, assinadas com nome anterior */
-        const cf = String(body.id || '').split('::')[2] || '';
+        const cf = (await idComArea(env, body.id)).split('::')[2] || '';
         if (sess.nivel === 'dev' || sess.nivel === 'gerencia' || ((sess.nivel === 'gestor' || sess.nivel === 'gmaster') && (sess.areas || []).includes(cf))) body._admin = true;
         if (sess.nivel === 'coprede') body._cr = true;   /* v149: nota do Cop Rede fica marcada (destaque no painel) */
       }
@@ -2027,15 +2090,15 @@ function mergeCsvFeeds(feedsList, field) {
       const r = await stub.fetch('https://notes' + url.pathname, { method: 'POST', body: JSON.stringify(body) });
       /* v149: nota nova do Cop Rede → aviso no celular/PC da equipe da área do CF (Apoio técnico ao Gestor Master) */
       if (sess && body._cr && body.op === 'add' && r.status === 200 && String(body.text || '').trim() && !body.semAviso)   /* v253: nota em lote avisa 1 vez */
-        ctx.waitUntil(avisarNotaCopRede(env, sess, String(body.id || ''), String(body.text).trim()).catch(() => {}));
+        ctx.waitUntil(avisarNotaCopRede(env, sess, await idComArea(env, body.id), String(body.text).trim()).catch(() => {}));
       /* v251: nota nova de outra pessoa → Gestor/Gestor Master da área (nota em lote: só o 1º pedido avisa) */
       if (sess && !body._cr && body.op === 'add' && r.status === 200 && String(body.text || '').trim() && !body.semAviso)
-        ctx.waitUntil(avisarNotaGestor(env, sess, String(body.id || ''), String(body.text).trim(), Math.min(200, Number(body.lote) || 0)).catch(() => {}));
+        ctx.waitUntil(avisarNotaGestor(env, sess, await idComArea(env, body.id), String(body.text).trim(), Math.min(200, Number(body.lote) || 0)).catch(() => {}));
       /* v251: classificação mudou para VALIDAR → Cop Rede que monitora o CF */
       if (sess && (body.op === 'meta' || !body.op) && body.tag === 'validacao' && r.status === 200) {
         const txt = await r.text();
         let j = {}; try { j = JSON.parse(txt); } catch (e) {}
-        if (j.ok && j.tagAntes !== 'validacao') ctx.waitUntil(avisarValidar(env, sess, String(body.id || '')).catch(() => {}));
+        if (j.ok && j.tagAntes !== 'validacao') ctx.waitUntil(avisarValidar(env, sess, await idComArea(env, body.id)).catch(() => {}));
         return new Response(txt, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
       }
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
@@ -2207,6 +2270,19 @@ function mergeCsvFeeds(feedsList, field) {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
       const r = await env.NOTES.get(env.NOTES.idFromName('hfc')).fetch('https://notes/hfc', { method: 'POST', body: JSON.stringify(body) });
+      return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+    }
+
+    /* ── v337: FTTH e HFC do portal, compartilhados ── */
+    if (req.method === 'POST' && url.pathname === '/portal') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      const s = await usuarioDaSessao(env, String(body.key || '').trim());
+      if (!s) return json({ error: 'sessao' }, 401, h);
+      const op = String(body.op || 'list');
+      if (!['list', 'csv', 'opcoes', 'limpar', 'set', 'del', 'area'].includes(op)) return json({ error: 'op' }, 400, h);
+      if (['csv', 'opcoes', 'limpar'].includes(op) ? !NIVEIS_COLETOR.includes(s.nivel) : (op === 'set' || op === 'del') && s.nivel === 'apoio') return json({ error: 'nivel' }, 403, h);
+      delete body.key;
+      const r = await env.NOTES.get(env.NOTES.idFromName('portal')).fetch('https://notes/portal', { method: 'POST', body: JSON.stringify({ ...body, op, by: s.chamado || s.nome }) });
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
     }
 

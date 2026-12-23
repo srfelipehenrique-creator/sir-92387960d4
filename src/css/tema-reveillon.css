@@ -242,8 +242,6 @@ html.rec-netflix[data-skin="reveillon"][data-mode="light"] body.layout-v2 .v2-ti
 }
 html[data-skin="reveillon"] body.layout-v2 .v2-tile::after { border-radius: 20px 20px 0 0; height: 3px !important; }
 html[data-skin="reveillon"] body.layout-v2 .v2-tile::before { display: none !important; }
-html[data-skin="reveillon"] body.layout-v2 .v2-tile:has(.v2-cell.v2-hfc:not(.v2-zero)),
-html[data-skin="reveillon"] body.layout-v2 .v2-tile:has(.v2-cell.v2-qual:not(.v2-zero)) { --tile-sev: #8E95A0 !important; }
 @media (hover: hover) {
   html[data-skin="reveillon"] body.layout-v2 .v2-tile:hover {
     transform: translateY(-2px);

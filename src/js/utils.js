@@ -28,7 +28,7 @@ function sirHtml(partes, ...vals) {
 }
 const normTicket   = t => String(t||'').replace(/\s+/g,'').replace(/[^A-Za-z0-9/-]/g,'').toUpperCase();
 
-const makeIdentityRaw = (tk, i) =>
+const makeIdentityRaw = (tk, i) => i.idFixa ||   /* v337: tickets do portal têm identidade fixa, igual em todos os aparelhos */
   `${tk}::${normTicket(i.ticket)}::${normalizeStr(i.cfOrigem)}::${normalizeStr(i.designacao)}::${normalizeStr(i.extra)}`;
 
 /* v101 — apelidos de identidade: quando os dados de um ticket mudam (inserção manual

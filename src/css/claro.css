@@ -148,8 +148,6 @@ html.sir-lg[data-skin="claro"]:not([data-mode="light"]) body.layout-v2 .v2-kpi-v
   --btn-lbl: rgba(255, 255, 255, 0.70) !important;
   --btn-num: #FFFFFF !important;
 }
-html.sir-lg[data-skin="claro"] body.layout-v2 .v2-tile:has(.v2-cell.v2-hfc:not(.v2-zero)),
-html.sir-lg[data-skin="claro"] body.layout-v2 .v2-tile:has(.v2-cell.v2-qual:not(.v2-zero)) { --tile-sev: #ADAFAF !important; }
 html.sir-lg[data-skin="claro"] body.layout-v2 .v2-tile::after { border-radius: 20px 20px 0 0; height: 3px !important; }
 html.sir-lg[data-skin="claro"]:not([data-mode="light"]) body.layout-v2 .v2-tile-cf {
   background: rgba(255, 255, 255, 0.05) !important; border-color: rgba(255, 255, 255, 0.10) !important;

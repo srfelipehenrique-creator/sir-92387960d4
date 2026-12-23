@@ -1162,13 +1162,9 @@ html.rec-netflix[data-mode="light"] body.layout-v2 .v2-tile {
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.07);
 }
 /* Hierarquia de gravidade do card (menor -> maior prioridade) */
-html.rec-netflix body.layout-v2 .v2-tile:has(.v2-cell.v2-hfc:not(.v2-zero))  { --tile-sev: #2DD4BF; }
-html.rec-netflix body.layout-v2 .v2-tile:has(.v2-cell.v2-qual:not(.v2-zero)) { --tile-sev: var(--sk-qual-fg, #A78BFA); }
 html.rec-netflix body.layout-v2 .v2-tile:has(.v2-cell.v2-ok)                 { --tile-sev: var(--v2-ok); }
 html.rec-netflix body.layout-v2 .v2-tile:has(.v2-cell.v2-warn)               { --tile-sev: var(--v2-warn); }
 html.rec-netflix body.layout-v2 .v2-tile:has(.v2-cell.v2-crit)               { --tile-sev: var(--nf-red); }
-html.rec-netflix[data-mode="light"] body.layout-v2 .v2-tile:has(.v2-cell.v2-hfc:not(.v2-zero))  { --tile-sev: #0D9488; }
-html.rec-netflix[data-mode="light"] body.layout-v2 .v2-tile:has(.v2-cell.v2-qual:not(.v2-zero)) { --tile-sev: #7C3AED; }
 
 /* Barra de progresso/gravidade HUD no topo do card */
 html.rec-netflix body.layout-v2 .v2-tile::after {
