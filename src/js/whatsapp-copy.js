@@ -128,7 +128,7 @@ function _waOpenNotesPicker(btn, item, isRal, notes) {
   bd.id = 'wa-notes-backdrop';
   bd.className = 'wa-np-backdrop';
 
-  const ticketTit = `${_waTicketLabel(item.ticket, isRal)} · CF ${item.cfOrigem || 'N/D'}`;
+  const ticketTit = `${item.hfc ? 'HFC · OUTAGE ' + item.ticket : _waTicketLabel(item.ticket, isRal)} · CF ${item.cfOrigem || 'N/D'}`;
   const notesHtml = notes.map((n, idx) => {
     const isLast = notes.length > 1 && idx === notes.length - 1;
     const author = n.by ? esc(n.by) : 'Equipe';
@@ -152,7 +152,7 @@ function _waOpenNotesPicker(btn, item, isRal, notes) {
     <div class="wa-np-hd">
       <div class="wa-np-hd-info">
         <div class="wa-np-title" id="wa-np-title">${esc(ticketTit)}</div>
-        <div class="wa-np-sub">Escolha quais notas enviar na atualização (sem abertura e SLA)</div>
+        <div class="wa-np-sub">Escolha quais notas enviar na atualização (${item.extra === 'QUALIDADE' || item.hfc ? 'com' : 'sem'} abertura e SLA)</div>
       </div>
       <button type="button" class="wa-np-x" id="wa-np-close" aria-label="Fechar" title="Fechar">&times;</button>
     </div>
@@ -261,16 +261,7 @@ async function copyTicketWA(btn) {
             || (modalData[tk]['ALL'] || []).find(i => makeIdentity(tk, i) === id);
   if (!item) return;
 
-  const isQual = (item.extra === 'QUALIDADE') || (typeof isQualKey === 'function' && isQualKey(appState.currentModalKey));
-  const isHfc = !!item.hfc || (typeof isHfcKey === 'function' && isHfcKey(appState.currentModalKey));
-  if (isQual || isHfc) {
-    const ok = await _waWrite(formatTicketWA(item, isRal));
-    _waFlash(btn, ok);
-    if (typeof showActionToast === 'function')
-      showActionToast(ok ? 'Copiado — cole no WhatsApp' : 'Não foi possível copiar', ok ? 'success' : 'error');
-    return;
-  }
-
+  /* v333: RAL Qualidade e HFC também abrem a escolha das notas (seguem com Abertura e SLA na mensagem) */
   const st = appState.ticketStates[id] || {};
   const notes = typeof getTicketNotes === 'function'
     ? getTicketNotes(id)
