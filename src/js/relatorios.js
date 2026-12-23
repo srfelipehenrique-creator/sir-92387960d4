@@ -227,7 +227,7 @@
         img(_barras(ab.ral.porDia, ab.rec.porDia, p), W - 2 * M, (W - 2 * M) * 190 / 520);
 
         h2('Fechados dentro / fora do prazo (SLA)');
-        txt('Fechamento considerado pela saída da tela (RAL 6h · REC 4h · HFC conforme o tipo).', [107, 114, 128]);
+        txt('Fechamento considerado pela saída da tela (RAL 6h · REC 4h · HFC 6h).', [107, 114, 128]);
         img(_barraSLA([
           { nome: 'RAL', dentro: fe.ral.dentro, fora: fe.ral.fora },
           { nome: 'REC', dentro: fe.rec.dentro, fora: fe.rec.fora },

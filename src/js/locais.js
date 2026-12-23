@@ -25,7 +25,7 @@ function desigDaLinha(row) {
   const c = row && row.cells && row.cells[3];
   if (!c) return '';
   const x = c.cloneNode(true);
-  x.querySelectorAll('.ev-badge, .vide-pilha').forEach(e => e.remove());
+  x.querySelectorAll('.ev-badge, .vide-pilha, .portal-rot').forEach(e => e.remove());
   return x.textContent.trim();
 }
 const _localDaLinha = row => localChave(desigDaLinha(row));

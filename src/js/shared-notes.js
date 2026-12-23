@@ -37,6 +37,9 @@ function sharedNotesReady() { return !!(_snUrl() && location.protocol === 'https
 function _snNewId() { return 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
 async function _snPost(path, payload) {
+  if (path === '/note' && typeof portalSoLocal === 'function') {   /* v336: ticket do CSV do portal nunca vai para a equipe */
+    const l = portalSoLocal(payload); if (l) { if (l.fim) return l.fim; payload = l.payload; }
+  }
   const r = await fetch(_snUrl() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   let j = {}; try { j = await r.json(); } catch (e) { window._sirIgnora?.(e, 'shared-notes:41'); }
   return { status: r.status, body: j };
@@ -125,6 +128,7 @@ function _snIniciais(nome) {
 function _snTkEvento(row) {
   const k = (typeof appState !== 'undefined' && appState.currentModalKey) || '';
   if (typeof isHfcKey === 'function' && isHfcKey(k)) return 'hfc';
+  if (typeof isFtthKey === 'function' && isFtthKey(k)) return 'ftth';   /* v336: ainda fora do mapa */
   if (typeof QKEY === 'string' && k.startsWith(QKEY)) return 'qual';
   return String(row.dataset.identity || '').startsWith('rec') ? 'rec' : 'ral';
 }
@@ -216,11 +220,11 @@ function _renderNotesCell(row) {
       </div>`).join('')}</div>` : '') +
     `<button type="button" class="btn-add-obs${list.length ? ' btn-add-more' : ''}" onclick="startAddObs(this)" title="Adicionar nota">${list.length ? '+ Nota' : '+'}</button>` +
     /* v101: "Inserir evento" ao lado de adicionar nota · v150: HFC/Qualidade pelo tipo do modal aberto */
-    (typeof mapaBotaoHTML === 'function' && row.dataset.ticket
+    (typeof mapaBotaoHTML === 'function' && row.dataset.ticket && !(typeof _portalTicket === 'function' && _portalTicket(row.dataset.ticket))
       ? mapaBotaoHTML(_snTkEvento(row), { ticket: row.dataset.ticket, hfc: _snTkEvento(row) === 'hfc', extra: _snTkEvento(row) === 'qual' ? 'QUALIDADE' : '' }) : '') +
     /* v320: últimas recuperações da designação, só nas REC */
     (typeof histBotaoHTML === 'function' && _snTkEvento(row) === 'rec' ? histBotaoHTML(row.dataset.ticket) + histPainelHTML(row.dataset.ticket) : '') +
-    (typeof localBotaoHTML === 'function' ? localBotaoHTML(row) : '');
+    (typeof localBotaoHTML === 'function' && !(typeof _portalTicket === 'function' && _portalTicket(row.dataset.ticket)) ? localBotaoHTML(row) : '');
 }
 
 function _snLogado() { return typeof sirUsuario === 'function' && !!sirUsuario() && !!_snUser(); }

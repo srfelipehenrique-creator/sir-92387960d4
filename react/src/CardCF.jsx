@@ -82,7 +82,7 @@ export default function CardCF({ c, acoes }) {
             className={`v2-cell v2-ftth${ftth.valor ? '' : ' v2-zero'}`}
             data-ftth-cf={cf}
             title={`FTTH ${cf}`}
-            aria-label={`FTTH ${cf}: ${ftth.valor == null ? 'ainda sem dados' : plural(ftth.valor, 'OUTAGE', 'OUTAGEs')}`}
+            aria-label={`FTTH ${cf}: ${ftth.valor == null ? 'sem dados, escolher o CSV' : plural(ftth.valor, 'incidente', 'incidentes')}`}
             onClick={() => acoes.abrirFtth(cf)}
           >
             <span className="v2-cell-lbl">FTTH</span>

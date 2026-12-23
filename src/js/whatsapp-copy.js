@@ -34,7 +34,7 @@ function formatTicketWA(item, isRal, opts) {
   const status = st.obsStatus && st.obsStatus !== 'none'
     ? (OBS_STATUSES.find(s => s.key === st.obsStatus) || {}).label : '';
   const isQual = !!(item && item.extra === 'QUALIDADE');
-  const isHfc = !!(item && item.hfc);
+  const isHfc = !!(item && (item.hfc || item.ftth));   /* v336 */
   const incluirAberturaESla = isQual || isHfc;
 
   /* v58 — classificação primeiro; v228 — RAL e REC padrão sem Abertura e SLA (mantém em Qualidade e HFC) */
@@ -43,9 +43,9 @@ function formatTicketWA(item, isRal, opts) {
     ...(alertaLocal ? [`⚠️ *ALERTA DO LOCAL:* ${alertaLocal.t}`] : []),
     ...(typeof getTicketTag === 'function' && getTicketTag(st.eventColor)
         ? [`${getTicketTag(st.eventColor).emoji} *${getTicketTag(st.eventColor).label}*`] : []),
-    `🏷️ *${item.hfc ? 'HFC · OUTAGE ' + item.ticket : _waTicketLabel(item.ticket, isRal)}* -📍 CF ${item.cfOrigem || 'N/D'}`,
-    ...(item.hfc ? [`📶 Tipo: ${item.extra}`] : []),
-    `📋 Designação: ${item.designacao || 'N/D'}`,
+    `🏷️ *${item.ftth ? 'FTTH · ' + item.ticket : item.hfc ? 'HFC · OUTAGE ' + item.ticket : _waTicketLabel(item.ticket, isRal)}* -📍 CF ${item.cfOrigem || 'N/D'}`,
+    ...(isHfc ? [`📶 Tipo: ${item.extra}`] : []),
+    `📋 ${item.portal ? 'Topologia' : 'Designação'}: ${item.designacao || 'N/D'}`,
   ];
   if (!isRal && item.extra && item.extra !== 'N/D') lines.push(`👤 Cliente: ${item.extra}`);
   if (incluirAberturaESla) {
@@ -128,7 +128,7 @@ function _waOpenNotesPicker(btn, item, isRal, notes) {
   bd.id = 'wa-notes-backdrop';
   bd.className = 'wa-np-backdrop';
 
-  const ticketTit = `${item.hfc ? 'HFC · OUTAGE ' + item.ticket : _waTicketLabel(item.ticket, isRal)} · CF ${item.cfOrigem || 'N/D'}`;
+  const ticketTit = `${item.ftth ? 'FTTH · ' + item.ticket : item.hfc ? 'HFC · OUTAGE ' + item.ticket : _waTicketLabel(item.ticket, isRal)} · CF ${item.cfOrigem || 'N/D'}`;
   const notesHtml = notes.map((n, idx) => {
     const isLast = notes.length > 1 && idx === notes.length - 1;
     const author = n.by ? esc(n.by) : 'Equipe';
@@ -152,7 +152,7 @@ function _waOpenNotesPicker(btn, item, isRal, notes) {
     <div class="wa-np-hd">
       <div class="wa-np-hd-info">
         <div class="wa-np-title" id="wa-np-title">${esc(ticketTit)}</div>
-        <div class="wa-np-sub">Escolha quais notas enviar na atualização (${item.extra === 'QUALIDADE' || item.hfc ? 'com' : 'sem'} abertura e SLA)</div>
+        <div class="wa-np-sub">Escolha quais notas enviar na atualização (${item.extra === 'QUALIDADE' || item.hfc || item.ftth ? 'com' : 'sem'} abertura e SLA)</div>
       </div>
       <button type="button" class="wa-np-x" id="wa-np-close" aria-label="Fechar" title="Fechar">&times;</button>
     </div>

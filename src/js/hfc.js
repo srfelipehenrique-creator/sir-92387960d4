@@ -3,7 +3,7 @@
    - Botão "HFC" em cada card de CF, ao lado de RAL / REC / QUAL.
    - Tudo é inserido à mão (botão "Inserir" na aba HFC da tela do CF).
      O número do ticket é o OUTAGE.
-   - SLA por tipo: PERFORMANCE = 6h · INTERRUPÇÃO = 4h.
+   - SLA: 6h para todos (v336; antes Interrupção era 4h).
    - Mesma tela de RAL/REC: notas, classificação, status, inserir evento,
      copiar, associar, filtro e CSV. Lista em modalData.ral['H:<área>'].
    - Se o OUTAGE já existe, só as informações são atualizadas (notas,
@@ -14,10 +14,10 @@
 
 const HKEY = 'H:';
 const LS_HFC = 'sir_hfc_v1';   /* { items: [{ ticket, cfOrigem, designacao, abertura, extra, by, at }] } */
-const HFC_TIPOS = { 'PERFORMANCE': 6, 'INTERRUPÇÃO': 4 };
+const HFC_TIPOS = { 'PERFORMANCE': 6, 'INTERRUPÇÃO': 6 };
 
 function isHfcKey(k) { return typeof k === 'string' && k.startsWith(HKEY); }
-function hfcSlaHoras(tipo) { return String(tipo || '').toUpperCase().startsWith('INTERRUP') ? 4 : 6; }
+function hfcSlaHoras() { return 6; }
 
 function _hfcRead() {
   try { const v = JSON.parse(localStorage.getItem(LS_HFC) || 'null'); if (v && Array.isArray(v.items)) return v; } catch (e) { window._sirIgnora?.(e, 'hfc:22'); }
@@ -175,7 +175,7 @@ function _hfcJanela() {
     <form class="mpe-body mt-form" onsubmit="event.preventDefault(); _hfcSalvarForm();">
       <div class="mt-seg" role="radiogroup" aria-label="Tipo de HFC">
         <label><input type="radio" name="hfc-tipo" value="PERFORMANCE" onchange="_hfcConferir()"> Performance · 6h</label>
-        <label><input type="radio" name="hfc-tipo" value="INTERRUPÇÃO" onchange="_hfcConferir()"> Interrupção · 4h</label>
+        <label><input type="radio" name="hfc-tipo" value="INTERRUPÇÃO" onchange="_hfcConferir()"> Interrupção · 6h</label>
       </div>
       <div class="mt-grid">
         <label class="mt-campo"><span>OUTAGE *</span><input id="hfc-out" class="mpe-input" required placeholder="Número do OUTAGE" autocomplete="off" oninput="_hfcConferir()"></label>
@@ -208,6 +208,7 @@ function _hfcSeloSrv(item) {
   return `<span class="hfc-srv hfc-srv-pend" title="Ainda só neste aparelho — será enviado à equipe assim que houver conexão">⏳ enviando</span>`;
 }
 function hfcTicketHTML(item) {
+  if (item.portal) return portalTicketHTML(item);   /* v336: veio do CSV do portal */
   return `<span class="hfc-out" title="OUTAGE">${escapeHtml(item.ticket)}</span>${_hfcSeloSrv(item)}`
     + `<button type="button" class="manual-badge hfc-encerrar" data-hfc-fim="${escapeHtml(item.ticket)}" title="Encerrar este OUTAGE (sai da tela; as notas ficam guardadas)">Encerrar</button>`;
 }

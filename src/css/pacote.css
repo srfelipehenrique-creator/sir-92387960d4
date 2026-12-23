@@ -3835,6 +3835,32 @@ html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual { grid-column: 1 / -1; flex-
 html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual .v2-cell-val { font-size: 24px !important; }
 @media (max-width: 640px) { html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual { height: 44px !important; } }
 .hfc-out { font-weight: 800; }
+/* ── v336: CSV do portal (FTTH e HFC) ── */
+.portal-st, .portal-off { display: inline-block; margin: 3px 0 0 6px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line-strong); font: 700 10.5px/1.4 var(--font-sans); color: var(--text-main); white-space: nowrap; }
+.portal-off { border-color: transparent; padding-inline: 0; color: var(--text-muted); }
+.portal-rot { margin-right: 4px; font: 700 11px/1.4 var(--font-sans); color: var(--text-muted); }
+.portal-btn { min-height: 36px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: transparent; color: var(--text-main); font: 700 12.5px/1 var(--font-sans); cursor: pointer; }
+.portal-btn:hover { background: var(--bg-hover); } .portal-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#modal-overlay #modal-tbody td.portal-tk { white-space: normal !important; overflow: visible; flex-wrap: wrap; min-width: 0; }
+#modal-overlay.v2-cards #modal-tbody tr.ticket-row td.portal-tk { flex: 1 1 100%; max-width: 100%; }
+.portal-tipo { display: inline-block; margin: 3px 0 0 6px; padding: 2px 8px; border-radius: 6px; font: 800 10.5px/1.5 var(--font-sans); white-space: nowrap; color: #fff; }
+.portal-tipo.pt-int { background: #b91c1c; } .portal-tipo.pt-perf { background: #92400e; }
+.portal-area { display: flex; align-items: center; gap: 8px; margin-top: 8px; font: 700 11px/1 var(--font-sans); color: var(--text-main); }
+.portal-sel { min-height: 40px; flex: 0 1 260px; width: 260px; min-width: 0; max-width: 100%; text-overflow: ellipsis; font-size: 13px; }
+.portal-sem { display: grid; gap: 6px; margin-top: 8px; max-height: 260px; overflow-y: auto; }
+.portal-lin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; }
+.portal-lin small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-muted); }
+.portal-lin > span { min-width: 0; overflow-wrap: anywhere; }
+#portal-arq { height: auto; padding-block: 9px; }
+#portal-modal .mpe-box { max-height: 92dvh; overflow-y: auto; }
+.portal-corpo { display: grid; gap: 12px; }
+.portal-ops { display: grid; gap: 2px; margin: 12px 0 0; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; }
+.portal-ops legend { padding: 0 6px; font-size: 12px; font-weight: 700; color: var(--text-main); }
+.portal-op { display: flex; align-items: center; gap: 9px; min-height: 36px; font-size: 13px; color: var(--text-main); cursor: pointer; }
+.portal-op input { width: 18px; height: 18px; accent-color: var(--accent); }
+.portal-op b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.portal-tot { margin: 12px 0; font-size: 13px; color: var(--text-main); }
+#modal-overlay.is-ftth :is(#btn-modal-pdf-tab, #btn-modal-pdf-all, #btn-modal-assoc) { display: none !important; }
 /* v103: HFC nos cards de total */
 html.rec-netflix body.layout-v2 .v2-kpi-vals:has(.v2-kpi-hfc), .v2-kpi-vals:has(.v2-kpi-hfc) { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 body.layout-v2 .v2-kpi-btn.v2-kpi-hfc { color: #5eead4 !important; background: rgba(20,184,166,.12) !important; border-color: rgba(20,184,166,.40) !important; }
