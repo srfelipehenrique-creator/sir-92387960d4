@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   v331 — "Atacar agora" de cada área: fica dentro da página do CF (só BACKUP até o usuário liberar)
+   v331 — "Atacar agora" de cada área: fica dentro da página do CF
    Ordem por faixa: vence em até 2 h, vencidos, com folga, equipe acionada.
    Na 1ª faixa vale só a hora (quem vence antes vem antes). Nas outras: hora, reincidência, VIDE com vários tickets e RAL de backbone/fotônico.
    NORMALIZADO e VALIDAR não entram: só falta encerrar.
@@ -9,7 +9,7 @@
 (function () {
   const H = 3600000, MIN = 60000;
   /* v327: só Gestor Master e Gerência (e o Desenvolvedor, que mantém e testa) */
-  const on = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && ['gmaster', 'gerencia', 'dev'].includes(sirNivel());
+  const on = () => ['gmaster', 'gerencia', 'dev'].includes(sirNivel());
   const esc = s => escapeHtml(String(s ?? ''));
   const FORA = new Set(['pend-encerramento', 'validacao']);
   let aberta = false, cfAtual = '', ultSig = '';

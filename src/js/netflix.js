@@ -354,11 +354,10 @@
     });
   }
 
-  /* v324 (só BACKUP até o usuário liberar): o destaque nunca diz "estável"/"ao vivo" sem dados recentes.
+  /* v324: o destaque nunca diz "estável"/"ao vivo" sem dados recentes.
      Vale o mais novo entre a última mudança dos dados e o último envio do coletor. */
   const NF_VELHO_MS = 25 * 60000;   /* mesmo limite do servidor para "coletor parado" */
   function nfDados() {
-    if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return { ok: true };
     const ds = appState.dataSource;
     const col = typeof _colDevStatus !== 'undefined' && _colDevStatus && _colDevStatus.coletor;
     const at = Math.max((ds && ds.at) || 0, (ds && col && Date.parse(col.ultimoEnvio)) || 0,
@@ -752,7 +751,6 @@
   };
   document.addEventListener('sir-coletor-status', nfConferirDados);
   document.addEventListener('DOMContentLoaded', () => {
-    if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return;
     setInterval(() => { if (!document.hidden) nfConferirDados(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) nfConferirDados(); });
   });

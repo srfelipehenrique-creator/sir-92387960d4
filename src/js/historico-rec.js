@@ -12,9 +12,9 @@ function _hrNum(t) {
   const m = String(t || '').match(/^\s*(?:REC)?\s*-?\s*(\d{4,8})\s*\/\s*(20\d\d)\s*$/i);
   return m ? `REC-${m[1]}/${m[2]}` : '';
 }
-/* v323 (só BACKUP até o usuário liberar): cópia do histórico no aparelho, texto por nível e idade da leitura */
+/* v323: cópia do histórico no aparelho, texto por nível e idade da leitura */
 const HR_LS = 'sir_hist_rec_v1', HR_LS_MAX = 80, HR_LS_TTL = 45 * 24 * 3600000;
-const _hrNovo = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+const _hrNovo = () => true;
 const _hrDesig = t => String(t || '').toUpperCase().replace(/[^A-Z0-9/]/g, '');
 function _hrLerSalvos() {
   try {

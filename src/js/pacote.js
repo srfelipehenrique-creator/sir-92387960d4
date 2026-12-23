@@ -3888,9 +3888,9 @@ function _hrNum(t) {
   const m = String(t || '').match(/^\s*(?:REC)?\s*-?\s*(\d{4,8})\s*\/\s*(20\d\d)\s*$/i);
   return m ? `REC-${m[1]}/${m[2]}` : '';
 }
-/* v323 (só BACKUP até o usuário liberar): cópia do histórico no aparelho, texto por nível e idade da leitura */
+/* v323: cópia do histórico no aparelho, texto por nível e idade da leitura */
 const HR_LS = 'sir_hist_rec_v1', HR_LS_MAX = 80, HR_LS_TTL = 45 * 24 * 3600000;
-const _hrNovo = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+const _hrNovo = () => true;
 const _hrDesig = t => String(t || '').toUpperCase().replace(/[^A-Z0-9/]/g, '');
 function _hrLerSalvos() {
   try {
@@ -4006,7 +4006,7 @@ document.addEventListener('click', e => {
 }, true);   /* captura: a janela da lista bloqueia a propagação dos cliques */
 ;/* ── js/locais.js ── */
 /* ══════════════════════════════════════════════════════════════
-   v324 — Alerta do local (só BACKUP até o usuário liberar)
+   v324 — Alerta do local
    - Aviso de risco preso à DESIGNAÇÃO, não ao ticket: aparece sozinho em
      todo chamado da mesma designação e não vence (as notas do ticket somem em 15 dias).
    - Fica no servidor (rota /locais) para todos com login; cópia no aparelho para uso sem rede.
@@ -4017,7 +4017,7 @@ const LOCAIS_VALE_MS = 5 * 60000;
 let _locais = {}, _locaisLido = 0, _locaisBuscando = false;
 try { const j = JSON.parse(localStorage.getItem(LS_LOCAIS) || '{}'); if (j && typeof j === 'object' && !Array.isArray(j)) _locais = j; } catch (e) { window._sirIgnora?.(e, 'locais:ler'); }
 
-const _locaisOn = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+const _locaisOn = () => true;
 /* Mesma regra do servidor: só junta espaços e barras; designações diferentes nunca viram a mesma */
 function localChave(d) {
   const k = String(d || '').toUpperCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -4118,7 +4118,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 ;/* ── js/causa.js ── */
 /* ══════════════════════════════════════════════════════════════
-   v325 — Reincidência e causa provável (só BACKUP até o usuário liberar)
+   v325 — Reincidência e causa provável
    Junta duas fontes da mesma designação:
      - "Últimas recuperações" do SIR (rota /historico, com a causa);
      - Lixeira (chamados que já saíram da tela; dá a contagem, sem a causa).
@@ -4137,7 +4137,7 @@ function _causaHistDe(n) {
   return _causaPorNum.get(n);
 }
 
-const _causaOn = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+const _causaOn = () => true;
 function _causaNum(t) { const m = String(t || '').match(/(\d{4,8})\s*\/\s*(20\d\d)/); return m ? +m[1] + '/' + m[2] : ''; }
 function _causaData(f) {   /* "10/11/2026", "10/11/26 14:30"… */
   const m = String(f || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\D+(\d{1,2}):(\d{2}))?/);
@@ -8649,11 +8649,10 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     });
   }
 
-  /* v324 (só BACKUP até o usuário liberar): o destaque nunca diz "estável"/"ao vivo" sem dados recentes.
+  /* v324: o destaque nunca diz "estável"/"ao vivo" sem dados recentes.
      Vale o mais novo entre a última mudança dos dados e o último envio do coletor. */
   const NF_VELHO_MS = 25 * 60000;   /* mesmo limite do servidor para "coletor parado" */
   function nfDados() {
-    if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return { ok: true };
     const ds = appState.dataSource;
     const col = typeof _colDevStatus !== 'undefined' && _colDevStatus && _colDevStatus.coletor;
     const at = Math.max((ds && ds.at) || 0, (ds && col && Date.parse(col.ultimoEnvio)) || 0,
@@ -9047,7 +9046,6 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
   };
   document.addEventListener('sir-coletor-status', nfConferirDados);
   document.addEventListener('DOMContentLoaded', () => {
-    if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP) return;
     setInterval(() => { if (!document.hidden) nfConferirDados(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) nfConferirDados(); });
   });
@@ -10644,11 +10642,11 @@ function _colRenderDevPop(pop, s) {
     }
   }
 }
-/* v323 (só BACKUP até o usuário liberar): avisa quem pode ligar um coletor (Gestor para cima), uma vez por parada, que o último coletor parou.
+/* v323: avisa quem pode ligar um coletor (Gestor para cima), uma vez por parada, que o último coletor parou.
    O servidor considera parado depois de 25 min sem envio. */
 const COL_LS_PARADA = 'sir_col_parada_v1';
 function _colAvisarParada(s) {
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || !_colDevCanSee()) return;
+  if (!_colDevCanSee()) return;
   const col = s && s.coletor, em = col && col.ultimoEnvio ? Date.parse(col.ultimoEnvio) : 0;
   if (!em) return;
   let avisado = 0;
@@ -10668,7 +10666,7 @@ function _colAvisarParada(s) {
 function _colUpdateDevPill(s) {
   _colDevStatus = s || null;
   _colAvisarParada(s);
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) document.dispatchEvent(new CustomEvent('sir-coletor-status'));   /* v324: o destaque confere se os dados são recentes */
+  document.dispatchEvent(new CustomEvent('sir-coletor-status'));   /* v324: o destaque confere se os dados são recentes */
   const btn = _colEnsureDevPill();
   if (!btn) return;
   const col = s && s.coletor;
@@ -18166,7 +18164,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 ;/* ── js/fila.js ── */
 /* ══════════════════════════════════════════════════════════════
-   v331 — "Atacar agora" de cada área: fica dentro da página do CF (só BACKUP até o usuário liberar)
+   v331 — "Atacar agora" de cada área: fica dentro da página do CF
    Ordem por faixa: vence em até 2 h, vencidos, com folga, equipe acionada.
    Na 1ª faixa vale só a hora (quem vence antes vem antes). Nas outras: hora, reincidência, VIDE com vários tickets e RAL de backbone/fotônico.
    NORMALIZADO e VALIDAR não entram: só falta encerrar.
@@ -18176,7 +18174,7 @@ document.addEventListener('DOMContentLoaded', () => {
 (function () {
   const H = 3600000, MIN = 60000;
   /* v327: só Gestor Master e Gerência (e o Desenvolvedor, que mantém e testa) */
-  const on = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && ['gmaster', 'gerencia', 'dev'].includes(sirNivel());
+  const on = () => ['gmaster', 'gerencia', 'dev'].includes(sirNivel());
   const esc = s => escapeHtml(String(s ?? ''));
   const FORA = new Set(['pend-encerramento', 'validacao']);
   let aberta = false, cfAtual = '', ultSig = '';
@@ -18282,7 +18280,7 @@ document.addEventListener('DOMContentLoaded', () => {
 ;/* ── js/resultado.js ── */
 /* ══════════════════════════════════════════════════════════════
    v325 — Resultado: tempo de reparo e prazo, antes e depois de uma data
-   (só BACKUP até o usuário liberar; Gestor Master para cima)
+   (Gestor Master para cima)
    Fonte: Lixeira. "Fechamento" = hora em que o chamado saiu da tela.
    Quando o painel ficou mais de 3 h sem registrar nada e 3 ou mais chamados
    saíram juntos, a hora real é desconhecida: esses ficam fora da conta.
@@ -18373,7 +18371,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function fechar() { ov?.classList.remove('active'); if (foco && document.contains(foco)) foco.focus(); foco = null; }
   window.abrirResultado = function () {
-    if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || !['gmaster', 'gerencia', 'dev'].includes(sirNivel())) return;
+    if (!['gmaster', 'gerencia', 'dev'].includes(sirNivel())) return;
     try { marco = localStorage.getItem(LS) || ''; } catch (e) { window._sirIgnora?.(e, 'resultado:ler'); }
     if (!ov) {
       ov = document.createElement('div'); ov.className = 'modal-overlay'; ov.id = 'resultado-modal';
@@ -18399,12 +18397,12 @@ document.addEventListener('DOMContentLoaded', () => {
 })();
 ;/* ── js/quem-recebe.js ── */
 /* ══════════════════════════════════════════════════════════════
-   v329 — "Quem recebe avisos" (só BACKUP até o usuário liberar; Gestor para cima)
+   v329 — "Quem recebe avisos" (Gestor para cima)
    Mostra, por área, quais gestores recebem o aviso de nota nova e por que os outros não.
    O servidor só devolve pessoas das áreas de quem pergunta; sem e-mail e sem dados do aparelho.
    ══════════════════════════════════════════════════════════════ */
 (function () {
-  const on = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && sirPode('usuarios');
+  const on = () => sirPode('usuarios');
   const esc = s => escapeHtml(String(s ?? ''));
   const hora = ms => new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
   const MOTIVO = {
@@ -18524,33 +18522,8 @@ async function updateStaleWarning() {
     foot.classList.toggle('ds-off', serverOff);
   }
 
-  /* v326 (só BACKUP): o aviso flutuante "Coletor parado" e o selo do destaque substituem esta faixa no meio dos cartões */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) { bar?.remove(); return; }
-
-  if (min < STALE_WARN_MIN) { bar?.remove(); _staleDismissed = 0; return; }
-  /* Fechado pelo usuário: volta a aparecer quando piorar (passar para vermelho) */
-  const level = min >= STALE_CRIT_MIN ? 'crit' : 'warn';
-  if (_staleDismissed && !(level === 'crit' && _staleDismissed === 1)) { bar?.remove(); return; }
-
-  if (!bar) {
-    bar = document.createElement('div');
-    bar.id = 'stale-banner'; bar.setAttribute('role', 'alert');
-    /* No topo da coluna do painel (acima dos totais), nos dois layouts */
-    const anchor = document.getElementById('main-grid');
-    anchor?.parentNode.insertBefore(bar, anchor);
-  }
-  bar.className = 'stale-banner ' + level;
-  bar.innerHTML = `
-    <span class="stale-ic" aria-hidden="true">${level === 'crit' ? '⛔' : '⚠️'}</span>
-    <div class="stale-txt"><b>Dados sem atualizar ${_staleAgo(min)}</b>
-      <span>Os números na tela são de ${hhmm}. Para voltar a atualizar, ligue o seu coletor.</span></div>
-    ${typeof openColetor === 'function' ? '<button type="button" class="stale-btn stale-btn-main" id="stale-coletor">Ligar meu coletor</button>' : ''}
-    <button type="button" class="stale-btn" id="stale-reload">Tentar de novo</button>
-    <button type="button" class="stale-x" id="stale-x" aria-label="Fechar aviso" title="Fechar (volta se piorar)">&times;</button>`;
-  bar.querySelector('#stale-reload').onclick = () => { _staleGh.checked = 0; if (typeof loadNow === 'function') loadNow(); else location.reload(); };
-  const colBtn = bar.querySelector('#stale-coletor');
-  if (colBtn) colBtn.onclick = () => openColetor();
-  bar.querySelector('#stale-x').onclick = () => { _staleDismissed = level === 'crit' ? 2 : 1; bar.remove(); };
+  /* v326: o aviso flutuante "Coletor parado" e o selo do destaque substituem esta faixa no meio dos cartões */
+  bar?.remove();
 }
 
 document.addEventListener('DOMContentLoaded', () => {

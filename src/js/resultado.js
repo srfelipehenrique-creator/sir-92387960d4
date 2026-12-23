@@ -1,6 +1,6 @@
 /* ══════════════════════════════════════════════════════════════
    v325 — Resultado: tempo de reparo e prazo, antes e depois de uma data
-   (só BACKUP até o usuário liberar; Gestor Master para cima)
+   (Gestor Master para cima)
    Fonte: Lixeira. "Fechamento" = hora em que o chamado saiu da tela.
    Quando o painel ficou mais de 3 h sem registrar nada e 3 ou mais chamados
    saíram juntos, a hora real é desconhecida: esses ficam fora da conta.
@@ -91,7 +91,7 @@
   }
   function fechar() { ov?.classList.remove('active'); if (foco && document.contains(foco)) foco.focus(); foco = null; }
   window.abrirResultado = function () {
-    if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || !['gmaster', 'gerencia', 'dev'].includes(sirNivel())) return;
+    if (!['gmaster', 'gerencia', 'dev'].includes(sirNivel())) return;
     try { marco = localStorage.getItem(LS) || ''; } catch (e) { window._sirIgnora?.(e, 'resultado:ler'); }
     if (!ov) {
       ov = document.createElement('div'); ov.className = 'modal-overlay'; ov.id = 'resultado-modal';

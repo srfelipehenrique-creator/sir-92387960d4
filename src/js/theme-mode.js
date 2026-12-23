@@ -28,8 +28,8 @@
   function reveillonLiberado() { return ehDev() || viradaPublica(); }
   /* v265: 4º tema "Claro Telecom" — por enquanto só na versão backup (testes) */
   function claroLiberado() { return /\/backup(\/|$)/.test(location.pathname); }
-  /* v326 (só BACKUP até o usuário liberar): o tema Claro usa o visual de vidro prata da Virada, sem contagem, taças ou fogos */
-  function claroVidro() { return /\/backup(\/|$)/.test(location.pathname); }
+  /* v326 (v331: nas duas versões): o tema Claro usa o visual de vidro prata da Virada, sem contagem, taças ou fogos */
+  function claroVidro() { return true; }
   if (claroVidro()) LABEL.light = 'Claro';
   function ordem() {
     var o = viradaPublica() ? ['reveillon', 'dark', 'light']

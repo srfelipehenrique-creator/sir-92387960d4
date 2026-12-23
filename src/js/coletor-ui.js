@@ -427,11 +427,11 @@ function _colRenderDevPop(pop, s) {
     }
   }
 }
-/* v323 (só BACKUP até o usuário liberar): avisa quem pode ligar um coletor (Gestor para cima), uma vez por parada, que o último coletor parou.
+/* v323: avisa quem pode ligar um coletor (Gestor para cima), uma vez por parada, que o último coletor parou.
    O servidor considera parado depois de 25 min sem envio. */
 const COL_LS_PARADA = 'sir_col_parada_v1';
 function _colAvisarParada(s) {
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || !_colDevCanSee()) return;
+  if (!_colDevCanSee()) return;
   const col = s && s.coletor, em = col && col.ultimoEnvio ? Date.parse(col.ultimoEnvio) : 0;
   if (!em) return;
   let avisado = 0;
@@ -451,7 +451,7 @@ function _colAvisarParada(s) {
 function _colUpdateDevPill(s) {
   _colDevStatus = s || null;
   _colAvisarParada(s);
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) document.dispatchEvent(new CustomEvent('sir-coletor-status'));   /* v324: o destaque confere se os dados são recentes */
+  document.dispatchEvent(new CustomEvent('sir-coletor-status'));   /* v324: o destaque confere se os dados são recentes */
   const btn = _colEnsureDevPill();
   if (!btn) return;
   const col = s && s.coletor;

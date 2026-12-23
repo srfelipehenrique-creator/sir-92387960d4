@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   v324 — Alerta do local (só BACKUP até o usuário liberar)
+   v324 — Alerta do local
    - Aviso de risco preso à DESIGNAÇÃO, não ao ticket: aparece sozinho em
      todo chamado da mesma designação e não vence (as notas do ticket somem em 15 dias).
    - Fica no servidor (rota /locais) para todos com login; cópia no aparelho para uso sem rede.
@@ -10,7 +10,7 @@ const LOCAIS_VALE_MS = 5 * 60000;
 let _locais = {}, _locaisLido = 0, _locaisBuscando = false;
 try { const j = JSON.parse(localStorage.getItem(LS_LOCAIS) || '{}'); if (j && typeof j === 'object' && !Array.isArray(j)) _locais = j; } catch (e) { window._sirIgnora?.(e, 'locais:ler'); }
 
-const _locaisOn = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+const _locaisOn = () => true;
 /* Mesma regra do servidor: só junta espaços e barras; designações diferentes nunca viram a mesma */
 function localChave(d) {
   const k = String(d || '').toUpperCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().slice(0, 80);

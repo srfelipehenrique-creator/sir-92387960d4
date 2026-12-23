@@ -57,33 +57,8 @@ async function updateStaleWarning() {
     foot.classList.toggle('ds-off', serverOff);
   }
 
-  /* v326 (só BACKUP): o aviso flutuante "Coletor parado" e o selo do destaque substituem esta faixa no meio dos cartões */
-  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) { bar?.remove(); return; }
-
-  if (min < STALE_WARN_MIN) { bar?.remove(); _staleDismissed = 0; return; }
-  /* Fechado pelo usuário: volta a aparecer quando piorar (passar para vermelho) */
-  const level = min >= STALE_CRIT_MIN ? 'crit' : 'warn';
-  if (_staleDismissed && !(level === 'crit' && _staleDismissed === 1)) { bar?.remove(); return; }
-
-  if (!bar) {
-    bar = document.createElement('div');
-    bar.id = 'stale-banner'; bar.setAttribute('role', 'alert');
-    /* No topo da coluna do painel (acima dos totais), nos dois layouts */
-    const anchor = document.getElementById('main-grid');
-    anchor?.parentNode.insertBefore(bar, anchor);
-  }
-  bar.className = 'stale-banner ' + level;
-  bar.innerHTML = `
-    <span class="stale-ic" aria-hidden="true">${level === 'crit' ? '⛔' : '⚠️'}</span>
-    <div class="stale-txt"><b>Dados sem atualizar ${_staleAgo(min)}</b>
-      <span>Os números na tela são de ${hhmm}. Para voltar a atualizar, ligue o seu coletor.</span></div>
-    ${typeof openColetor === 'function' ? '<button type="button" class="stale-btn stale-btn-main" id="stale-coletor">Ligar meu coletor</button>' : ''}
-    <button type="button" class="stale-btn" id="stale-reload">Tentar de novo</button>
-    <button type="button" class="stale-x" id="stale-x" aria-label="Fechar aviso" title="Fechar (volta se piorar)">&times;</button>`;
-  bar.querySelector('#stale-reload').onclick = () => { _staleGh.checked = 0; if (typeof loadNow === 'function') loadNow(); else location.reload(); };
-  const colBtn = bar.querySelector('#stale-coletor');
-  if (colBtn) colBtn.onclick = () => openColetor();
-  bar.querySelector('#stale-x').onclick = () => { _staleDismissed = level === 'crit' ? 2 : 1; bar.remove(); };
+  /* v326: o aviso flutuante "Coletor parado" e o selo do destaque substituem esta faixa no meio dos cartões */
+  bar?.remove();
 }
 
 document.addEventListener('DOMContentLoaded', () => {

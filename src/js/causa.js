@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   v325 — Reincidência e causa provável (só BACKUP até o usuário liberar)
+   v325 — Reincidência e causa provável
    Junta duas fontes da mesma designação:
      - "Últimas recuperações" do SIR (rota /historico, com a causa);
      - Lixeira (chamados que já saíram da tela; dá a contagem, sem a causa).
@@ -18,7 +18,7 @@ function _causaHistDe(n) {
   return _causaPorNum.get(n);
 }
 
-const _causaOn = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+const _causaOn = () => true;
 function _causaNum(t) { const m = String(t || '').match(/(\d{4,8})\s*\/\s*(20\d\d)/); return m ? +m[1] + '/' + m[2] : ''; }
 function _causaData(f) {   /* "10/11/2026", "10/11/26 14:30"… */
   const m = String(f || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\D+(\d{1,2}):(\d{2}))?/);
