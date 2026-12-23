@@ -30,7 +30,8 @@ for (const cfs of Object.values(REGIONS))
   for (const [cf, pats] of Object.entries(cfs)) for (const p of pats) PATTERN_TO_CF[p] = cf;
 
 const CF_COL = 'CF Exec.';
-const MAX_SUBS = 20;
+const MAX_SUBS = 400;   /* v328: era 20 — do 21º aparelho em diante a inscrição era recusada */
+const PUSH_LOTE = 30, PUSH_DIRETO = 8;
 
 /* ─────────────────────────── Utilidades ─────────────────────────── */
 const enc = new TextEncoder();
@@ -148,7 +149,7 @@ async function encryptPayload(sub, payload) {
   const rs = new Uint8Array([0, 0, 16, 0]);   /* 4096 */
   return concat(salt, rs, new Uint8Array([asPub.length]), asPub, ct);
 }
-async function sendPush(env, vapid, sub, payloadObj) {
+async function _enviarPush(env, vapid, sub, payloadObj) {
   const body = await encryptPayload(sub, JSON.stringify(payloadObj));
   const res = await fetch(sub.endpoint, {
     method: 'POST',
@@ -156,20 +157,83 @@ async function sendPush(env, vapid, sub, payloadObj) {
       'Authorization': await vapidAuth(sub.endpoint, vapid, env.VAPID_SUBJECT),
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
-      'TTL': '3600',
+      'TTL': String(payloadObj.data && (payloadObj.data.notaNova || payloadObj.data.notaCr) ? 12 * 3600 : 3600),   /* v328: nota espera o celular voltar por até 12 h */
       'Urgency': 'high',
     },
     body,
   });
-  /* Registro das últimas tentativas (diagnóstico) */
-  try {
-    let reason = '';
-    if (res.status >= 300) { try { reason = (await res.text()).slice(0, 200); } catch (e) {} }
-    const log = (await hotGet(env, 'pushlog')) || [];
-    log.unshift({ at: Date.now(), host: new URL(sub.endpoint).host, status: res.status, reason, title: payloadObj.title });
-    await hotPut(env, 'pushlog', log.slice(0, 10));
-  } catch (e) {}
-  return res.status;
+  let reason = '';
+  if (res.status >= 300) { try { reason = (await res.text()).slice(0, 200); } catch (e) {} }
+  return { status: res.status, log: { at: Date.now(), host: new URL(sub.endpoint).host, status: res.status, reason, title: payloadObj.title } };
+}
+/* Registro das últimas tentativas (diagnóstico): uma gravação por envio, não uma por aparelho */
+async function _registrarPush(env, logs) {
+  if (!logs.length) return;
+  try { await hotPut(env, 'pushlog', [...logs.reverse(), ...((await hotGet(env, 'pushlog')) || [])].slice(0, 10)); } catch (e) {}
+}
+async function sendPush(env, vapid, sub, payloadObj) {
+  const r = await _enviarPush(env, vapid, sub, payloadObj);
+  await _registrarPush(env, [r.log]);
+  return r.status;
+}
+
+/* ══ v328 — Aparelhos inscritos ══════════════════════════════════
+   Antes, cada aviso listava o KV e lia um aparelho por vez: com a equipe crescendo, passava dos
+   limites do plano grátis (chamadas por pedido e operações por dia) e o aviso se perdia sem erro.
+   Agora há um índice com todos os aparelhos no armazenamento rápido (uma leitura por aviso).
+   O KV continua sendo a cópia de segurança: serve para montar o índice se ele não existir. */
+async function _hotOp(env, corpo) {
+  const r = await _hotStub(env).fetch('https://notes/hot', { method: 'POST', body: JSON.stringify(corpo) });
+  if (!r.ok) throw new Error('hot ' + r.status);
+  return r.json();
+}
+async function lerSubs(env) {
+  const idx = await hotGet(env, 'subs_idx');
+  if (idx && idx.m) return Object.entries(idx.m);
+  const m = {}, nomes = []; let c;
+  do { const l = await env.SIR_KV.list({ prefix: 'sub:', cursor: c }); nomes.push(...l.keys.map(k => k.name)); c = l.list_complete === false ? l.cursor : null; } while (c);
+  for (let i = 0; i < nomes.length; i += 6)
+    await Promise.all(nomes.slice(i, i + 6).map(async k => { const r = await env.SIR_KV.get(k, 'json'); if (r) m[k] = r; }));
+  await _hotOp(env, { op: 'juntar', k: 'subs_idx', m });   /* junta dentro do objeto: não apaga quem se inscreveu nesse meio-tempo */
+  return Object.entries(m);
+}
+async function apagarSub(env, id) {
+  try { await _hotOp(env, { op: 'item', k: 'subs_idx', id, v: null }); } catch (e) {}
+  try { await env.SIR_KV.delete(id); } catch (e) {}
+}
+/* itens: [{ id, sub, payload }] → { ok, falhas }. Vários ao mesmo tempo; um aparelho com erro não segura os outros */
+async function enviarLote(env, itens) {
+  if (itens.length <= PUSH_DIRETO) return _enviarAqui(env, itens);
+  /* cada pedido só pode fazer ~50 chamadas no plano grátis: divide em objetos separados, cada um com o seu limite */
+  const partes = []; for (let i = 0; i < itens.length; i += PUSH_LOTE) partes.push(itens.slice(i, i + PUSH_LOTE));
+  const rs = await Promise.all(partes.map(async (p, i) => {
+    try {
+      const r = await env.NOTES.get(env.NOTES.idFromName('push:' + i)).fetch('https://notes/enviar', { method: 'POST', body: JSON.stringify({ itens: p }) });
+      if (r.ok) return await r.json();
+    } catch (e) {}
+    return { ok: 0, falhas: p.length };
+  }));
+  return rs.reduce((a, r) => ({ ok: a.ok + r.ok, falhas: a.falhas + r.falhas }), { ok: 0, falhas: 0 });
+}
+async function _enviarAqui(env, itens) {
+  if (!itens.length) return { ok: 0, falhas: 0 };
+  const vapid = await getVapid(env), logs = [], mortos = []; let ok = 0, falhas = 0;
+  for (let i = 0; i < itens.length; i += 6)
+    await Promise.all(itens.slice(i, i + 6).map(async x => {
+      try {
+        const r = await _enviarPush(env, vapid, x.sub, x.payload);
+        logs.push(r.log);
+        if (r.status === 404 || r.status === 410) { mortos.push(x.id); falhas++; } else if (r.status < 300) ok++; else falhas++;
+      } catch (e) { falhas++; }
+    }));
+  for (const id of mortos) await apagarSub(env, id);   /* inscrição expirou */
+  await _registrarPush(env, logs);
+  return { ok, falhas };
+}
+/* true = pode avisar. Se o controle falhar, avisa mesmo assim: repetir é melhor do que perder */
+async function umaVez(env, chave, seg) {
+  try { return !!(await _hotOp(env, { op: 'umavez', id: (await sha256Hex(chave)).slice(0, 24), ttl: seg * 1000 })).nova; }
+  catch (e) { return true; }
 }
 
 /* ─────────────────────────── Mensagem ─────────────────────────── */
@@ -254,21 +318,13 @@ async function processData(env, ralTxt, recTxt, src) {
   catch (e) { return { changed: true, erro: 'kv' }; }
   if (!fresh.length) return { changed: true, novos: 0, fonte: src };
 
-  const list = await env.SIR_KV.list({ prefix: 'sub:' });
-  if (!list.keys.length) return { changed: true, novos: fresh.length, enviados: 0, fonte: src };
-  const vapid = await getVapid(env);
   let sent = 0;
-  for (const k of list.keys) {
-    const rec = await env.SIR_KV.get(k.name, 'json');
-    if (!rec || rec.enabled === false) continue;
-    const mine = fresh.filter(t => (rec.areas || []).includes(t.cf));
-    if (!mine.length) continue;
-    try {
-      const st = await sendPush(env, vapid, rec.subscription, buildPayload(mine));
-      if (st === 404 || st === 410) await env.SIR_KV.delete(k.name);   /* inscrição expirou */
-      else if (st < 300) sent++;
-    } catch (e) { /* segue para o próximo aparelho */ }
-  }
+  try {
+    const itens = (await lerSubs(env)).filter(([, r]) => r && r.enabled !== false)
+      .map(([id, r]) => ({ id, sub: r.subscription, mine: fresh.filter(t => (r.areas || []).includes(t.cf)) }))
+      .filter(x => x.mine.length).map(x => ({ id: x.id, sub: x.sub, payload: buildPayload(x.mine) }));
+    sent = (await enviarLote(env, itens)).ok;
+  } catch (e) { console.log('avisos', e && e.message); }   /* os dados já foram guardados: o aviso não derruba o envio */
   return { changed: true, novos: fresh.length, enviados: sent, fonte: src };
 }
 
@@ -661,6 +717,7 @@ export class NotesStore {
     if (path === '/presenca') return this.presenca(request);
     if (path === '/escala') return this.escala(request);   /* v157 */
     if (path === '/locais') return this.locais(request);   /* v324 */
+    if (path === '/enviar') return jsonPlain(await _enviarAqui(this.env, (await request.json()).itens || []), 200);   /* v328 */
     if (path === '/gestao-dados') return this.gestaoDash(request);   /* v203 */
     if (path === '/kv') {   /* v124: armazenamento das contas/sessões (ver auth.js) */
       const b = await request.json(), K = 'kv:' + b.k, agora = Date.now(), st = this.state.storage;
@@ -705,6 +762,25 @@ export class NotesStore {
     if (path === '/hot') {   /* v124: chaves gravadas o tempo todo (fora do KV, que só aceita 1.000 gravações/dia) */
       const b = await request.json();
       if (b.op === 'put') { await this.state.storage.put('hot:' + b.k, b.v); return jsonPlain({ ok: true }, 200); }
+      if (b.op === 'item') {   /* v328: muda um item do índice sem regravar por cima de outro pedido */
+        const o = await this.state.storage.get('hot:' + b.k);
+        if (!o || !o.m) return jsonPlain({ ok: false }, 200);
+        if (b.v) o.m[b.id] = b.v; else delete o.m[b.id];
+        await this.state.storage.put('hot:' + b.k, o);
+        return jsonPlain({ ok: true }, 200);
+      }
+      if (b.op === 'juntar') {
+        const o = (await this.state.storage.get('hot:' + b.k)) || {};
+        await this.state.storage.put('hot:' + b.k, { at: Date.now(), m: { ...(b.m || {}), ...(o.m || {}) } });
+        return jsonPlain({ ok: true }, 200);
+      }
+      if (b.op === 'umavez') {   /* v328: em memória; se o objeto reiniciar, no pior caso um aviso repete */
+        const t = Date.now(); this.vez = this.vez || new Map();
+        for (const [k, ate] of this.vez) if (ate <= t) this.vez.delete(k);
+        const nova = !this.vez.has(b.id);
+        if (nova) this.vez.set(b.id, t + Math.min(600000, Number(b.ttl) || 0));
+        return jsonPlain({ nova }, 200);
+      }
       const v = await this.state.storage.get('hot:' + b.k);
       return jsonPlain({ v: v === undefined ? null : v }, 200);
     }
@@ -1263,23 +1339,10 @@ export class OtsStore {
 async function avisarPendente(env, alvo) {
   const quem = new Set(await aprovadoresDe(env, alvo));
   if (!quem.size) return 0;
-  const list = await env.SIR_KV.list({ prefix: 'sub:' });
-  if (!list.keys.length) return 0;
-  const vapid = await getVapid(env);
   const area = (alvo.areas || []).join(', ');
   const perfil = alvo.nivel && alvo.nivel !== 'apoio' ? ' · pede ' + nomeNivel(alvo.nivel) : '';   /* v149: ex.: "pede Cop Rede" */
   const payload = { title: 'Cadastro aguardando aprovação', body: `${alvo.nome}${area ? ' · área ' + area : ''}${perfil}\nAbra o SIR em Usuários e acessos › Pendentes`, data: { pendentes: true } };
-  let n = 0;
-  for (const k of list.keys) {
-    const rec = await env.SIR_KV.get(k.name, 'json');
-    if (!rec || !rec.email || !quem.has(rec.email)) continue;
-    try {
-      const st = await sendPush(env, vapid, rec.subscription, payload);
-      if (st === 404 || st === 410) await env.SIR_KV.delete(k.name);
-      else if (st < 300) n++;
-    } catch (e) {}
-  }
-  return n;
+  return _pushPara(env, quem, payload, null, true);
 }
 
 /* v149 — nota do Cop Rede: avisa os aparelhos das contas da área do CF, do Apoio técnico ao
@@ -1287,48 +1350,32 @@ async function avisarPendente(env, alvo) {
 async function avisarNotaCopRede(env, autor, id, texto) {
   const p = id.split('::'), tk = p[0] === 'rec' ? 'REC' : 'RAL', ticket = p[1] || '', cf = p[2] || '';
   if (!cf) return 0;
-  /* no máximo 1 aviso por pessoa e ticket a cada 60 s (várias notas seguidas viram um aviso só) */
-  const lim = 'crav:' + (await sha256Hex(autor.email + '|' + id)).slice(0, 24);
-  if (await env.SIR_KV.get(lim)) return 0;
-  await env.SIR_KV.put(lim, '1', { expirationTtl: 60 });
+  if (!(await umaVez(env, ['nota', autor.email, id, texto].join('|'), 60))) return 0;   /* v328: só o mesmo texto repetido não avisa de novo; o celular agrupa por ticket */
   const ativos = await usuariosAtivos(env);
   /* v251: Gestor/Gestor Master que desligou ou silenciou os avisos de nota não recebe */
   const quem = new Set((await equipeDaArea(env, cf)).filter(e => e !== autor.email && (ativos.get(e)?.nivel === 'apoio' || avisoLiberado(ativos.get(e), 'notas'))));
-  if (!quem.size) return 0;
-  const list = await env.SIR_KV.list({ prefix: 'sub:' });
-  if (!list.keys.length) return 0;
-  const vapid = await getVapid(env);
   const nome = autor.chamado || autor.nome || 'Cop Rede';
   const payload = { title: `Nota do Cop Rede · ${cf}`, body: `${tk} ${ticket} — ${nome}:\n${texto.slice(0, 180)}`, data: { cf, tk: tk.toLowerCase(), ticket, notaCr: true } };
-  let n = 0;
-  for (const k of list.keys) {
-    const rec = await env.SIR_KV.get(k.name, 'json');
-    if (!rec || !rec.email || !quem.has(rec.email) || rec.soAcompanhar) continue;
-    try {
-      const st = await sendPush(env, vapid, rec.subscription, payload);
-      if (st === 404 || st === 410) await env.SIR_KV.delete(k.name); else if (st < 300) n++;
-    } catch (e) {}
-  }
-  return n;
+  return avisoDeNota(env, quem, payload);
 }
 
 /* v253 — envia o mesmo aviso para os aparelhos de um conjunto de e-mails (com filtro opcional por inscrição) */
-async function _pushPara(env, quem, payload, filtroSub) {
+async function _pushPara(env, quem, payload, filtroSub, comAcompanhar) {
   if (!quem.size) return 0;
-  const list = await env.SIR_KV.list({ prefix: 'sub:' });
-  if (!list.keys.length) return 0;
-  const vapid = await getVapid(env);
-  let n = 0;
-  for (const k of list.keys) {
-    const rec = await env.SIR_KV.get(k.name, 'json');
-    if (!rec || !rec.email || !quem.has(rec.email) || rec.soAcompanhar) continue;
-    if (filtroSub && !filtroSub(rec)) continue;
-    try {
-      const st = await sendPush(env, vapid, rec.subscription, payload);
-      if (st === 404 || st === 410) await env.SIR_KV.delete(k.name); else if (st < 300) n++;
-    } catch (e) {}
-  }
-  return n;
+  const itens = (await lerSubs(env)).filter(([, r]) => r && r.email && quem.has(r.email) && (comAcompanhar || !r.soAcompanhar) && (!filtroSub || filtroSub(r)));
+  return (await enviarLote(env, itens.map(([id, r]) => ({ id, sub: r.subscription, payload })))).ok;
+}
+/* v328: aviso de nota com registro do resultado (só números, sem o texto da nota) para o Desenvolvedor */
+async function avisoDeNota(env, quem, payload) {
+  const reg = { at: Date.now(), cf: payload.data.cf, ticket: payload.data.ticket, pessoas: quem.size, semAparelho: 0, aparelhos: 0, enviados: 0, erro: '' };
+  try {
+    const itens = (await lerSubs(env)).filter(([, r]) => r && r.email && quem.has(r.email) && !r.soAcompanhar);
+    reg.aparelhos = itens.length;
+    reg.semAparelho = quem.size - new Set(itens.map(([, r]) => r.email)).size;
+    reg.enviados = (await enviarLote(env, itens.map(([id, r]) => ({ id, sub: r.subscription, payload })))).ok;
+  } catch (e) { reg.erro = String(e && e.message || e).slice(0, 120); }
+  try { await hotPut(env, 'avisos_nota', [reg, ...((await hotGet(env, 'avisos_nota')) || [])].slice(0, 30)); } catch (e) {}
+  return reg.enviados;
 }
 /* v253 — nota nova (de qualquer pessoa): avisa o Gestor e o Gestor Master da área do CF.
    A nota do Cop Rede já avisa a equipe toda (avisarNotaCopRede), então não repete aqui.
@@ -1336,9 +1383,7 @@ async function _pushPara(env, quem, payload, filtroSub) {
 async function avisarNotaGestor(env, autor, id, texto, lote) {
   const p = id.split('::'), tk = p[0] === 'rec' ? 'REC' : 'RAL', ticket = p[1] || '', cf = p[2] || '';
   if (!cf) return 0;
-  const lim = 'ngav:' + (await sha256Hex(autor.email + '|' + id)).slice(0, 24);
-  if (await env.SIR_KV.get(lim)) return 0;
-  await env.SIR_KV.put(lim, '1', { expirationTtl: 60 });
+  if (!(await umaVez(env, ['nota', autor.email, id, texto].join('|'), 60))) return 0;
   const ativos = await usuariosAtivos(env);
   const quem = new Set();
   for (const [e, u] of ativos) {
@@ -1350,16 +1395,14 @@ async function avisarNotaGestor(env, autor, id, texto, lote) {
   const payload = lote > 1
     ? { title: `Nota nova em ${lote} tickets · ${cf}`, body: `${nome}: ${texto.slice(0, 180)}`, data: { cf, tk: tk.toLowerCase(), ticket, notaNova: true } }
     : { title: `Nota nova · ${cf}`, body: `${tk} ${ticket} — ${nome}:\n${texto.slice(0, 180)}`, data: { cf, tk: tk.toLowerCase(), ticket, notaNova: true } };
-  return _pushPara(env, quem, payload);
+  return avisoDeNota(env, quem, payload);
 }
 /* v253 — ticket passou para VALIDAR: avisa o Cop Rede que está monitorando o CF
    (áreas escolhidas no "Áreas do Dia", gravadas na inscrição do aparelho). */
 async function avisarValidar(env, autor, id) {
   const p = id.split('::'), tk = p[0] === 'rec' ? 'REC' : 'RAL', ticket = p[1] || '', cf = p[2] || '';
   if (!cf) return 0;
-  const lim = 'vlav:' + (await sha256Hex(id)).slice(0, 24);
-  if (await env.SIR_KV.get(lim)) return 0;
-  await env.SIR_KV.put(lim, '1', { expirationTtl: 60 });
+  if (!(await umaVez(env, 'validar|' + id, 60))) return 0;
   const ativos = await usuariosAtivos(env);
   const quem = new Set([...ativos].filter(([e, u]) => u.nivel === 'coprede' && e !== (autor && autor.email) && avisoLiberado(u, 'validar')).map(([e]) => e));
   const nome = autor ? (autor.chamado || autor.nome || '') : '';
@@ -1369,24 +1412,14 @@ async function avisarValidar(env, autor, id) {
 
 /* v145 — avisa a pessoa (no aparelho em que fez o cadastro) que o acesso foi aprovado ou recusado */
 async function avisarDecisao(env, alvo, decisao) {
-  const list = await env.SIR_KV.list({ prefix: 'sub:' });
-  if (!list.keys.length) return 0;
-  const vapid = await getVapid(env);
   const payload = decisao === 'autenticador'
     ? { title: 'Seu autenticador do SIR foi trocado', body: 'Os outros aparelhos foram desconectados. Não foi você? Fale com seu gestor agora.', data: { acesso: 'autenticador' } }
     : decisao === 'aprovado'
     ? { title: 'Seu acesso ao SIR foi aprovado', body: 'Entre com e-mail, senha e o código do autenticador.', data: { acesso: 'aprovado' } }
     : { title: 'Seu cadastro no SIR não foi aprovado', body: 'Fale com o seu gestor para saber o motivo.', data: { acesso: 'recusado' } };
-  let n = 0;
-  for (const k of list.keys) {
-    const rec = await env.SIR_KV.get(k.name, 'json');
-    if (!rec || rec.email !== alvo.email) continue;
-    try {
-      const st = await sendPush(env, vapid, rec.subscription, payload);
-      if (st === 404 || st === 410) await env.SIR_KV.delete(k.name); else if (st < 300) n++;
-      if (rec.soAcompanhar && decisao !== 'autenticador') await env.SIR_KV.delete(k.name);   /* inscrição só para esse aviso: sai depois dele */
-    } catch (e) {}
-  }
+  const itens = (await lerSubs(env)).filter(([, r]) => r && r.email === alvo.email);
+  const n = (await enviarLote(env, itens.map(([id, r]) => ({ id, sub: r.subscription, payload })))).ok;
+  if (decisao !== 'autenticador') for (const [id, r] of itens) if (r.soAcompanhar) await apagarSub(env, id);   /* inscrição só para esse aviso: sai depois dele */
   return n;
 }
 
@@ -1400,9 +1433,7 @@ async function avisarFalta(env, autor, b) {
   const tudo = autor.nivel === 'dev' || autor.nivel === 'gerencia';
   if (!tudo && !(autor.areas || []).map(String).includes(cf)) return { n: 0, erro: 'area' };
   /* no máximo 1 aviso por técnico, dia e tipo a cada 2 min (cliques repetidos viram um aviso só) */
-  const lim = 'falta:' + (await sha256Hex([cf, nome, dia, tipo].join('|'))).slice(0, 24);
-  if (await env.SIR_KV.get(lim)) return { n: 0, repetido: true };
-  await env.SIR_KV.put(lim, '1', { expirationTtl: 120 });
+  if (!(await umaVez(env, ['falta', cf, nome, dia, tipo].join('|'), 120))) return { n: 0, repetido: true };
   const gestores = await gestoresEscala(env);
   /* só gestores que têm a área do técnico (o gestor vinculado entra se também tiver a área) */
   const quem = new Set(gestores.filter(g => {
@@ -1411,23 +1442,11 @@ async function avisarFalta(env, autor, b) {
     return (g.nivel === 'gestor' && areas.includes(cf)) || (g.nivel === 'gmaster' && (!areas.length || areas.includes(cf)));
   }).map(g => g.email));
   if (!quem.size) return { n: 0 };
-  const list = await env.SIR_KV.list({ prefix: 'sub:' });
-  if (!list.keys.length) return { n: 0 };
-  const vapid = await getVapid(env);
   const por = autor.chamado || autor.nome || '';
   const payload = tipo === 'aux'
     ? { title: `Falta do auxiliar · ${cf}`, body: `${nome} está como TÉCNICO SOLO em ${dia}.${por ? '\nRegistrado por ' + por : ''}`, data: { escala: true, cf } }
     : { title: `Falta do técnico · ${cf}`, body: `${nome} faltou em ${dia}.${por ? '\nRegistrado por ' + por : ''}`, data: { escala: true, cf } };
-  let n = 0;
-  for (const k of list.keys) {
-    const rec = await env.SIR_KV.get(k.name, 'json');
-    if (!rec || !rec.email || !quem.has(rec.email) || rec.soAcompanhar) continue;
-    try {
-      const st = await sendPush(env, vapid, rec.subscription, payload);
-      if (st === 404 || st === 410) await env.SIR_KV.delete(k.name); else if (st < 300) n++;
-    } catch (e) {}
-  }
-  return { n };
+  return { n: await _pushPara(env, quem, payload) };
 }
 
 /* ─────────────────────────── API ─────────────────────────── */
@@ -1532,13 +1551,14 @@ const app = {
       const ehDev = await authorizedNivel(env, body.key, ['dev']);
       const st = await hotGet(env, 'state');
       const le = ehDev ? await hotGet(env, 'lasterr') : null;
-      const subs = ehDev ? (await env.SIR_KV.list({ prefix: 'sub:' })).keys.length : 0;
+      const subs = ehDev ? (await lerSubs(env)).length : 0;
       const hb = await hotGet(env, 'data_hb');
       const tk = await hotGet(env, 'ingest_tok');
       return json({ ok: true, coletorConfigurado: !!tk, ultimaMudanca: st ? new Date(st.at).toISOString() : null, ticketsConhecidos: st ? st.ids.length : 0,
                     fonte: st ? (st.src || 'espelho') : null, dadosGuardados: !!(st && st.dfp),
                     coletor: hb ? { ultimoEnvio: new Date(hb.at).toISOString(), ativo: Date.now() - hb.at < OWN_FRESH_MS, por: hb.by || '' } : null,
                     ...(ehDev ? { aparelhos: subs, ultimoErro: le ? { em: new Date(le.at).toISOString(), msg: le.msg } : null,
+                    avisosNota: (await hotGet(env, 'avisos_nota')) || [],
                     envios: ((await hotGet(env, 'pushlog')) || []).map(x => ({ em: new Date(x.at).toISOString(), servico: x.host, status: x.status, motivo: x.reason, titulo: x.title })) } : {}) }, 200, h);
     }
     /* Diagnóstico: roda a verificação agora e devolve só contagens (sem dados de tickets) */
@@ -2033,15 +2053,15 @@ function mergeCsvFeeds(feedsList, field) {
         ? await acompanhamentoValido(env, body.key) : null;
       if (!pendente && !(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
       const sub = body.subscription;
-      if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint)) return json({ error: 'inscricao' }, 400, h);
+      if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || sub.endpoint.length > 1500) return json({ error: 'inscricao' }, 400, h);
       const id = 'sub:' + (await sha256Hex(sub.endpoint)).slice(0, 32);
 
-      if (url.pathname === '/unsubscribe') { await env.SIR_KV.delete(id); return json({ ok: true }, 200, h); }
+      if (url.pathname === '/unsubscribe') { await apagarSub(env, id); return json({ ok: true }, 200, h); }
 
       if (url.pathname === '/subscribe') {
-        if (!sub.keys || !sub.keys.p256dh || !sub.keys.auth) return json({ error: 'inscricao' }, 400, h);
+        if (!sub.keys || !sub.keys.p256dh || !sub.keys.auth || String(sub.keys.p256dh).length > 200 || String(sub.keys.auth).length > 100) return json({ error: 'inscricao' }, 400, h);
         const exists = await env.SIR_KV.get(id);
-        if (!exists && (await env.SIR_KV.list({ prefix: 'sub:' })).keys.length >= MAX_SUBS) return json({ error: 'limite' }, 429, h);
+        if (!exists && (await lerSubs(env)).length >= MAX_SUBS) return json({ error: 'limite' }, 429, h);
         const areas = pendente ? [] : Array.isArray(body.areas) ? body.areas.filter(a => typeof a === 'string' && a.length <= 6).slice(0, 40) : [];
         /* v132: inscrito com a sessão → guarda o e-mail da conta (avisos de cadastro pendente) */
         const dono = pendente || await usuarioDaSessao(env, String(body.key || '').trim());
@@ -2050,12 +2070,16 @@ function mergeCsvFeeds(feedsList, field) {
         const record = { subscription: { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }, areas, enabled: body.enabled !== false, device: String(body.device || '').slice(0, 60), email: dono ? dono.email : ((prev && prev.email) || ''), at: Date.now(), ...(pendente ? { soAcompanhar: true } : {}) };
         /* Só grava se algo mudou (o plano grátis tem limite de gravações por dia) */
         if (!prev || JSON.stringify(prev.areas) !== JSON.stringify(record.areas) || prev.enabled !== record.enabled || prev.subscription.keys.auth !== record.subscription.keys.auth || (prev.email || '') !== record.email)
-          await env.SIR_KV.put(id, JSON.stringify(record));
+          try { await env.SIR_KV.put(id, JSON.stringify(record)); } catch (e) { record.soIdx = 1; }   /* v328: KV no limite do dia: fica no índice e volta ao KV na próxima abertura */
+        await lerSubs(env).catch(() => {});   /* garante que o índice existe */
+        let noIdx = false;
+        try { noIdx = (await _hotOp(env, { op: 'item', k: 'subs_idx', id, v: record })).ok; } catch (e) {}
+        if (!noIdx) { if (record.soIdx) return json({ error: 'servidor' }, 503, h); }   /* não ficou em nenhum dos dois */
         return json({ ok: true, areas: areas.length }, 200, h);
       }
 
       if (url.pathname === '/test') {
-        const rec = await env.SIR_KV.get(id, 'json');
+        const rec = (await env.SIR_KV.get(id, 'json')) || ((await lerSubs(env)).find(([k]) => k === id) || [])[1];
         if (!rec) return json({ error: 'nao inscrito' }, 404, h);
         const v = await getVapid(env);
         const payload = { title: 'SIR · notificações ativas', body: 'Teste: as RAL/REC novas das suas áreas vão chegar assim, mesmo com o app fechado.', data: {} };
