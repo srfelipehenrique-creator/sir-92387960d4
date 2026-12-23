@@ -471,7 +471,7 @@ function mesclarBfm(data, b) {
   return { res: { ...res, total: fechamentos.length }, data: { ...data, fechamentos, gestores, tecnicos } };
 }
 
-const PORTAL_TESTE = true;   /* v338: em teste, /portal só responde ao Desenvolvedor (ver js/ftth.js) */
+const PORTAL_RESTRITO = true;   /* v340: /portal só responde de Gestor para cima (ver js/ftth.js) */
 const CFS_PORTAL = new Set(Object.values(REGIONS).flatMap(c => Object.keys(c)));   /* v337 */
 export class NotesStore {
   constructor(state, env) { this.state = state; this.env = env; this.pres = new Map(); }
@@ -2279,7 +2279,7 @@ function mergeCsvFeeds(feedsList, field) {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       const s = await usuarioDaSessao(env, String(body.key || '').trim());
       if (!s) return json({ error: 'sessao' }, 401, h);
-      if (PORTAL_TESTE && s.nivel !== 'dev') return json({ error: 'nivel' }, 403, h);
+      if (PORTAL_RESTRITO && !NIVEIS_COLETOR.includes(s.nivel)) return json({ error: 'nivel' }, 403, h);
       const op = String(body.op || 'list');
       if (!['list', 'csv', 'opcoes', 'limpar', 'set', 'del', 'area'].includes(op)) return json({ error: 'op' }, 400, h);
       if (['csv', 'opcoes', 'limpar'].includes(op) ? !NIVEIS_COLETOR.includes(s.nivel) : (op === 'set' || op === 'del') && s.nivel === 'apoio') return json({ error: 'nivel' }, 403, h);
