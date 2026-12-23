@@ -27,7 +27,8 @@
   let celebrationActive = false, autoLaunch = null, cdTimer = 0, efeitoTimer = 0, primeiroEfeito = 0;
   let jaVirou = Date.now() >= TARGET_AT;
 
-  const ativo = () => document.documentElement.getAttribute('data-skin') === 'reveillon';
+  /* v326: o tema Claro usa o mesmo visual, mas a festa (contagem, taças, fogos) é só do tema Virada */
+  const ativo = () => document.documentElement.getAttribute('data-skin') === 'reveillon' && document.documentElement.getAttribute('data-mode-pref') !== 'light';
   const altoContraste = () => !!document.body && document.body.classList.contains('high-contrast');
   const podeAnimar = () => ativo() && !document.hidden && !menosMov.matches && !altoContraste();
   const _cls = (el, nome, on) => { if (el.classList.contains(nome) !== !!on) el.classList.toggle(nome, !!on); };
@@ -36,7 +37,7 @@
   function aplicarFase() {
     const h = document.documentElement, f = ativo() ? faseAgora() : null;
     if (f) { if (h.getAttribute('data-rev-fase') !== f) h.setAttribute('data-rev-fase', f); }
-    else if (h.hasAttribute('data-rev-fase')) h.removeAttribute('data-rev-fase');
+    else if (h.getAttribute('data-skin') !== 'reveillon' && h.hasAttribute('data-rev-fase')) h.removeAttribute('data-rev-fase');
     const meta = f && document.querySelector('meta[name="theme-color"]');
     if (meta) { const c = f === 'ouro' ? '#E3C677' : '#D3D7DD'; if (meta.getAttribute('content') !== c) meta.setAttribute('content', c); }
   }
@@ -351,7 +352,7 @@
   }
 
   window.SirVirada = { brindar, fogos: () => launchFireworksBurst(4) };   /* para conferir à mão no console */
-  new MutationObserver(sincronizarSeMudou).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] });
+  new MutationObserver(sincronizarSeMudou).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin', 'data-mode-pref'] });
   const obsBody = () => new MutationObserver(sincronizarSeMudou).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   if (document.body) obsBody(); else document.addEventListener('DOMContentLoaded', obsBody);
   document.addEventListener('visibilitychange', () => {

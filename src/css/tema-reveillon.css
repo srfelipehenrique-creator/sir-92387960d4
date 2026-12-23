@@ -637,3 +637,7 @@ html[data-skin="reveillon"][data-rev-fase="prata"] .rev-cd-lbl { color: #E0B84E;
 html[data-skin="reveillon"][data-rev-fase="prata"] .rev-hud-tag b { color: #6E5010; }
 html[data-skin="reveillon"][data-rev-fase="prata"] .rev-ano-fill { background: linear-gradient(90deg, #8E95A0 0%, #C3C8D0 55%, #E0B84E 100%); }
 html[data-skin="reveillon"][data-rev-fase="prata"] .rev-taca-vinho { fill: #E0B84E; }
+
+/* ── v326: tema Claro com o visual da Virada — sem os enfeites de festa ── */
+html[data-mode-pref="light"][data-skin="reveillon"] body::after { display: none; }
+html[data-mode-pref="light"][data-skin="reveillon"] :is(.rev-hud-bar, .rev-brinde, #celebrationOverlay, #reveillon-fx) { display: none !important; }

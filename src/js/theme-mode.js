@@ -28,6 +28,9 @@
   function reveillonLiberado() { return ehDev() || viradaPublica(); }
   /* v265: 4º tema "Claro Telecom" — por enquanto só na versão backup (testes) */
   function claroLiberado() { return /\/backup(\/|$)/.test(location.pathname); }
+  /* v326 (só BACKUP até o usuário liberar): o tema Claro usa o visual de vidro prata da Virada, sem contagem, taças ou fogos */
+  function claroVidro() { return /\/backup(\/|$)/.test(location.pathname); }
+  if (claroVidro()) LABEL.light = 'Claro';
   function ordem() {
     var o = viradaPublica() ? ['reveillon', 'dark', 'light']
           : reveillonLiberado() ? ['natal', 'reveillon', 'dark', 'light'] : ['natal', 'dark', 'light'];
@@ -87,13 +90,16 @@
     if (pref === 'natal') root.setAttribute('data-skin', 'natal');
     else if (pref === 'reveillon' && reveillonLiberado()) root.setAttribute('data-skin', 'reveillon');
     else if (pref === 'claro') root.setAttribute('data-skin', 'claro');
+    else if (pref === 'light' && claroVidro()) { root.setAttribute('data-rev-fase', 'prata'); root.setAttribute('data-skin', 'reveillon'); }
     else root.removeAttribute('data-skin');
+    if (root.getAttribute('data-skin') !== 'reveillon') root.removeAttribute('data-rev-fase');
     root.style.colorScheme = mode;
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', pref === 'claro' ? '#0A0A0A' : pref === 'reveillon' ? '#E3C677' : pref === 'natal' ? '#08140F' : mode === 'light' ? '#ECE8E1' : '#141414');
+    if (meta) meta.setAttribute('content', pref === 'claro' ? '#0A0A0A' : pref === 'reveillon' ? '#E3C677' : pref === 'natal' ? '#08140F' : mode === 'light' ? (claroVidro() ? '#D3D7DD' : '#ECE8E1') : '#141414');
     updateButton();
   }
 
+  window.sirClaroVidro = claroVidro;
   window.getThemeModePref = getPref;
   window.sirNatalLiberado = natalLiberado;
   window.sirReveillonLiberado = reveillonLiberado;

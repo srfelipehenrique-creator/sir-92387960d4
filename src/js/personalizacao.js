@@ -304,7 +304,7 @@ function renderThemePicker() {
     if (t.id === 'reveillon') return typeof window.sirReveillonLiberado === 'function' && window.sirReveillonLiberado();
     if (t.id === 'claro') return typeof window.sirClaroLiberado === 'function' && window.sirClaroLiberado();
     return true;
-  }).map(t => `
+  }).map(t => t.id === 'light' && typeof window.sirClaroVidro === 'function' && window.sirClaroVidro() ? { ...t, label: 'Claro', color: '#8E95A0', bg: '#E8EBEF' } : t).map(t => `
     <button type="button" class="theme-swatch${t.id === current ? ' theme-active' : ''}"
             onclick="_selectTheme(this,'${t.id}')" title="${t.label}" data-theme-btn="${t.id}" aria-pressed="${t.id === current}">
       <span class="theme-swatch-dot" style="background:${t.bg};box-shadow:0 0 0 4px ${t.color} inset"></span>

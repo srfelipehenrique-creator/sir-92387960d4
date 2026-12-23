@@ -57,6 +57,9 @@ async function updateStaleWarning() {
     foot.classList.toggle('ds-off', serverOff);
   }
 
+  /* v326 (só BACKUP): o aviso flutuante "Coletor parado" e o selo do destaque substituem esta faixa no meio dos cartões */
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) { bar?.remove(); return; }
+
   if (min < STALE_WARN_MIN) { bar?.remove(); _staleDismissed = 0; return; }
   /* Fechado pelo usuário: volta a aparecer quando piorar (passar para vermelho) */
   const level = min >= STALE_CRIT_MIN ? 'crit' : 'warn';

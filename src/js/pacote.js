@@ -6767,7 +6767,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v325';
+const SIR_APP_VERSION = 'v326';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -10358,7 +10358,7 @@ function _colModal() {
   }
   ov.querySelector('.coletor-modal-content')?.addEventListener('click', e => e.stopPropagation());
   ov.querySelector('#col-close-btn')?.addEventListener('click', closeColetor);
-  ov.querySelector('#col-ext-zip')?.addEventListener('click', _colExtensaoZip);
+  ov.querySelector('#col-ext-zip')?.addEventListener('click', () => _colExtensaoZip());
   ov.querySelector('#col-win')?.addEventListener('click', () => _colWindows(false));
   ov.querySelector('#col-win-zip')?.addEventListener('click', e => { e.preventDefault(); _colWindows(true); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('active')) closeColetor(); });
@@ -10469,20 +10469,22 @@ const _COL_EXT_TEXT_FILES = [
 ];
 const _COL_EXT_BIN_FILES = ['icons/icon16.png', 'icons/icon48.png', 'icons/icon128.png'];
 
-async function _colExtensaoZip() {
-  const btn = document.getElementById('col-ext-zip');
+/* v326: também usada pelo passo a passo (outro botão e outra linha de aviso). Devolve true se baixou */
+async function _colExtensaoZip(btnId = 'col-ext-zip', nota = 'col-ext-note') {
+  const btn = document.getElementById(btnId);
+  let baixou = false;
   if (!_colUrl() || !_colKey()) {
-    _colNote('Este aparelho não tem sessão ativa. Entre novamente no painel e tente de novo.', true, 'col-ext-note');
+    _colNote('Este aparelho não tem sessão ativa. Entre novamente no painel e tente de novo.', true, nota);
     return;
   }
   btn.disabled = true;
-  _colNote('Gerando extensão personalizada…', false, 'col-ext-note');
+  _colNote('Gerando extensão personalizada…', false, nota);
   try {
     if (typeof JSZip === 'undefined' && window.SirLazy) {
       await window.SirLazy.loadJs('assets/vendor/jszip-3.10.1.min.js');
     }
     if (typeof JSZip === 'undefined') {
-      _colNote('Não foi possível carregar o compactador ZIP. Tente novamente.', true, 'col-ext-note');
+      _colNote('Não foi possível carregar o compactador ZIP. Tente novamente.', true, nota);
       btn.disabled = false;
       return;
     }
@@ -10517,13 +10519,14 @@ async function _colExtensaoZip() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 
-    _colNote('Extensão baixada (Extensao-Coletor-SIR.zip). Extraia a pasta e carregue em chrome://extensions ou edge://extensions.', false, 'col-ext-note');
-    _colWaiting = Date.now();
+    _colNote('Extensão baixada (Extensao-Coletor-SIR.zip). Extraia a pasta e carregue em chrome://extensions ou edge://extensions.', false, nota);
+    _colWaiting = Date.now(); baixou = true;
     _colRefreshStatus();
   } catch (e) {
-    _colNote(e.message === 'chave' ? 'Sua sessão não foi aceita pelo servidor.' : 'Não consegui montar o pacote da extensão. Tente novamente.', true, 'col-ext-note');
+    _colNote(e.message === 'chave' ? 'Sua sessão não foi aceita pelo servidor.' : 'Não consegui montar o pacote da extensão. Tente novamente.', true, nota);
   }
   btn.disabled = false;
+  return baixou;
 }
 
 function openColetor() {
@@ -10633,11 +10636,11 @@ function _colRenderDevPop(pop, s) {
     }
   }
 }
-/* v323 (só BACKUP até o usuário liberar): avisa o Desenvolvedor, uma vez por parada, que o último coletor parou.
+/* v323 (só BACKUP até o usuário liberar): avisa quem pode ligar um coletor (Gestor para cima), uma vez por parada, que o último coletor parou.
    O servidor considera parado depois de 25 min sem envio. */
 const COL_LS_PARADA = 'sir_col_parada_v1';
 function _colAvisarParada(s) {
-  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || !_colEhDev()) return;
+  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || !_colDevCanSee()) return;
   const col = s && s.coletor, em = col && col.ultimoEnvio ? Date.parse(col.ultimoEnvio) : 0;
   if (!em) return;
   let avisado = 0;
@@ -10648,10 +10651,10 @@ function _colAvisarParada(s) {
     <div class="nt-head"><span class="nt-badge nt-ral">Coletor parado</span>
       <button class="nt-close" type="button" aria-label="Fechar">×</button></div>
     <div class="nt-desig">Nenhum coletor está enviando dados. Último envio: ${_colEsc(_colFmt(em))}${col.por ? ', por ' + _colEsc(col.por) : ''}.</div>
-    <div class="nt-actions"><button type="button" class="nt-btn nt-primary" data-act="coletor">Meu coletor</button></div>`, card => {
+    <div class="nt-actions"><button type="button" class="nt-btn nt-primary" data-act="coletor">Ligar o meu coletor</button></div>`, card => {
     card._left = 2e9;   /* fica na tela até a pessoa fechar */
     card.querySelector('.nt-progress')?.remove();
-    card.querySelector('[data-act="coletor"]').addEventListener('click', () => { _ntRemove(card); openColetor(); });
+    card.querySelector('[data-act="coletor"]').addEventListener('click', () => { _ntRemove(card); abrirGuiaColetor(); });
   });
 }
 function _colUpdateDevPill(s) {
@@ -10750,6 +10753,73 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!document.hidden && Date.now() - _colDevLastFetch > 60000) _colPollDevFeed(true);
   });
 });
+
+/* ── v326: "Ligar o meu coletor" — passo a passo numa janela pequena (só BACKUP até o usuário liberar) ── */
+let _guia = 0, _guiaAntes = null, _guiaGer = 0, _guiaT = 0, _guiaFoco = null, _guiaBaixou = false;
+const _guiaEdge = /Edg\//.test(navigator.userAgent || '');
+const _guiaPagina = _guiaEdge ? 'edge://extensions' : 'chrome://extensions';
+const GUIA_PASSOS = [
+  { t: 'Baixe o coletor', h: () => `<p>Use um computador na <b>rede da Claro</b> (cabo ou VPN), com Chrome ou Edge.</p><button type="button" class="guia-acao" id="guia-baixar">Baixar o coletor</button><p class="guia-nota" id="guia-nota" role="status"></p><p class="guia-dica">O arquivo é pessoal. Não envie para outra pessoa.</p>` },
+  { t: 'Extraia a pasta', h: () => `<p>Abra <b>Downloads</b>, clique com o botão direito em <b>Extensao-Coletor-SIR</b> e escolha <b>Extrair tudo</b>.</p><p class="guia-dica">Guarde a pasta em Documentos. Se ela for apagada, o coletor para.</p>` },
+  { t: 'Abra as extensões', h: () => `<p>Copie o endereço, cole na barra do navegador e aperte Enter.</p><button type="button" class="guia-acao guia-end" id="guia-copiar"><span>${_guiaPagina}</span><b>Copiar</b></button><p>Depois ligue <b>Modo do desenvolvedor</b>, nessa mesma página.</p>` },
+  { t: 'Instale', h: () => `<p>Clique em <b>Carregar sem compactação</b> e escolha a pasta <b>Coletor-SIR-Extensao</b>.</p><p class="guia-dica">Já tinha o coletor? Extraia por cima da pasta antiga e clique em recarregar ↻.</p>` },
+  { t: 'Ligue', h: () => `<p>Clique no ícone de quebra-cabeça do navegador e abra <b>Coletor SIR</b>. Entre com o <b>seu login do SIR</b> e clique em <b>Ligar Coletor</b>.</p><p class="guia-espera" id="guia-espera" role="status">Aguardando o primeiro envio…</p><p class="guia-dica">Deixe o navegador aberto. Se fechar, o painel para de atualizar.</p>` },
+];
+function _guiaDesenhar() {
+  const ov = document.getElementById('guia-coletor'); if (!ov) return;
+  const n = GUIA_PASSOS.length, p = GUIA_PASSOS[_guia], fim = _guia === n - 1;
+  ov.querySelector('.guia-corpo').innerHTML = `<p class="guia-n">Passo ${_guia + 1} de ${n}</p><h3 tabindex="-1" id="guia-tit">${p.t}</h3>${_colIsMobile && !_guia ? `<p>O coletor não funciona no celular. Abra o painel em um <b>computador na rede da Claro</b> e toque neste mesmo aviso.</p><button type="button" class="guia-acao" id="guia-link">Copiar o endereço do painel</button><p class="guia-dica">Quer ver antes como é? Toque em Próximo.</p>` : p.h()}`;
+  ov.querySelector('#guia-volta').hidden = !_guia;
+  ov.querySelector('#guia-vai').textContent = fim ? 'Concluir' : 'Próximo';
+  ov.querySelector('.guia-barra span').style.width = (_guia + 1) / n * 100 + '%';
+  const copiar = (sel, txt) => ov.querySelector(sel)?.addEventListener('click', async () => { const ok = await _waWrite(txt); showActionToast(ok ? 'Copiado' : `Não consegui copiar. Digite: ${txt}`, ok ? 'success' : 'error'); });
+  copiar('#guia-copiar', _guiaPagina); copiar('#guia-link', location.origin + location.pathname);
+  ov.querySelector('#guia-baixar')?.addEventListener('click', async () => {
+    if (await _colExtensaoZip('guia-baixar', 'guia-nota')) { _guiaBaixou = true; _colNote('Baixado. Toque em Próximo.', false, 'guia-nota'); }
+  });
+  if (_guiaBaixou && !_guia) _colNote('Baixado. Toque em Próximo.', false, 'guia-nota');
+  if (fim) _guiaConferir();
+}
+/* último passo: confere a cada 10 s se chegou um envio novo desde que a janela abriu */
+async function _guiaConferir() {
+  clearTimeout(_guiaT);
+  const ger = ++_guiaGer, ov = document.getElementById('guia-coletor');
+  if (!ov || !ov.classList.contains('active') || _guia !== GUIA_PASSOS.length - 1) return;
+  await _colPollDevFeed(true);
+  if (ger !== _guiaGer || !ov.classList.contains('active')) return;   /* mudou de passo ou fechou durante a consulta */
+  const c = _colDevStatus && _colDevStatus.coletor, el = document.getElementById('guia-espera');
+  if (el && c && c.ativo && c.ultimoEnvio !== _guiaAntes) {
+    el.className = 'guia-espera ok'; el.textContent = `Funcionou! O painel está recebendo dados${c.por ? ' de ' + c.por : ''}.`;
+    if (typeof loadNow === 'function') loadNow();
+    return;
+  }
+  _guiaT = setTimeout(_guiaConferir, 10000);
+}
+function _guiaFechar() {
+  clearTimeout(_guiaT); _guiaGer++; document.getElementById('guia-coletor')?.classList.remove('active');
+  if (_guiaFoco && document.contains(_guiaFoco)) _guiaFoco.focus(); _guiaFoco = null;
+}
+function abrirGuiaColetor() {
+  if (!_colDevCanSee()) return;
+  let ov = document.getElementById('guia-coletor');
+  if (!ov) {
+    ov = document.createElement('div'); ov.id = 'guia-coletor'; ov.className = 'modal-overlay';
+    ov.innerHTML = `<div class="modal-content guia-janela" role="dialog" aria-modal="true" aria-labelledby="guia-nome">
+      <div class="guia-topo"><b id="guia-nome">Ligar o meu coletor</b><button type="button" class="modal-close-btn" id="guia-x" aria-label="Fechar">&times;</button></div>
+      <div class="guia-barra" aria-hidden="true"><span></span></div><div class="guia-corpo"></div>
+      <div class="guia-pe"><button type="button" id="guia-volta">Voltar</button><button type="button" id="guia-vai">Próximo</button></div></div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener('click', e => { if (e.target === ov) _guiaFechar(); });
+    ov.querySelector('#guia-x').addEventListener('click', _guiaFechar);
+    const ir = d => { _guia += d; _guiaDesenhar(); ov.querySelector('#guia-tit').focus(); };
+    ov.querySelector('#guia-volta').addEventListener('click', () => ir(-1));
+    ov.querySelector('#guia-vai').addEventListener('click', () => { if (_guia === GUIA_PASSOS.length - 1) _guiaFechar(); else ir(1); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('active')) _guiaFechar(); });
+  }
+  _guiaFoco = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  _guia = 0; _guiaAntes = (_colDevStatus && _colDevStatus.coletor && _colDevStatus.coletor.ultimoEnvio) || null; _guiaBaixou = false;
+  ov.classList.add('active'); _guiaDesenhar(); ov.querySelector('#guia-tit').focus();
+}
 ;/* ── js/personalizacao.js ── */
 /* ── Personalização: tema, densidade, toolbar, modos de exibição ── */
 
@@ -11057,7 +11127,7 @@ function renderThemePicker() {
     if (t.id === 'reveillon') return typeof window.sirReveillonLiberado === 'function' && window.sirReveillonLiberado();
     if (t.id === 'claro') return typeof window.sirClaroLiberado === 'function' && window.sirClaroLiberado();
     return true;
-  }).map(t => `
+  }).map(t => t.id === 'light' && typeof window.sirClaroVidro === 'function' && window.sirClaroVidro() ? { ...t, label: 'Claro', color: '#8E95A0', bg: '#E8EBEF' } : t).map(t => `
     <button type="button" class="theme-swatch${t.id === current ? ' theme-active' : ''}"
             onclick="_selectTheme(this,'${t.id}')" title="${t.label}" data-theme-btn="${t.id}" aria-pressed="${t.id === current}">
       <span class="theme-swatch-dot" style="background:${t.bg};box-shadow:0 0 0 4px ${t.color} inset"></span>
@@ -15724,7 +15794,8 @@ async function _usAcao(e) {
   let celebrationActive = false, autoLaunch = null, cdTimer = 0, efeitoTimer = 0, primeiroEfeito = 0;
   let jaVirou = Date.now() >= TARGET_AT;
 
-  const ativo = () => document.documentElement.getAttribute('data-skin') === 'reveillon';
+  /* v326: o tema Claro usa o mesmo visual, mas a festa (contagem, taças, fogos) é só do tema Virada */
+  const ativo = () => document.documentElement.getAttribute('data-skin') === 'reveillon' && document.documentElement.getAttribute('data-mode-pref') !== 'light';
   const altoContraste = () => !!document.body && document.body.classList.contains('high-contrast');
   const podeAnimar = () => ativo() && !document.hidden && !menosMov.matches && !altoContraste();
   const _cls = (el, nome, on) => { if (el.classList.contains(nome) !== !!on) el.classList.toggle(nome, !!on); };
@@ -15733,7 +15804,7 @@ async function _usAcao(e) {
   function aplicarFase() {
     const h = document.documentElement, f = ativo() ? faseAgora() : null;
     if (f) { if (h.getAttribute('data-rev-fase') !== f) h.setAttribute('data-rev-fase', f); }
-    else if (h.hasAttribute('data-rev-fase')) h.removeAttribute('data-rev-fase');
+    else if (h.getAttribute('data-skin') !== 'reveillon' && h.hasAttribute('data-rev-fase')) h.removeAttribute('data-rev-fase');
     const meta = f && document.querySelector('meta[name="theme-color"]');
     if (meta) { const c = f === 'ouro' ? '#E3C677' : '#D3D7DD'; if (meta.getAttribute('content') !== c) meta.setAttribute('content', c); }
   }
@@ -16048,7 +16119,7 @@ async function _usAcao(e) {
   }
 
   window.SirVirada = { brindar, fogos: () => launchFireworksBurst(4) };   /* para conferir à mão no console */
-  new MutationObserver(sincronizarSeMudou).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] });
+  new MutationObserver(sincronizarSeMudou).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin', 'data-mode-pref'] });
   const obsBody = () => new MutationObserver(sincronizarSeMudou).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   if (document.body) obsBody(); else document.addEventListener('DOMContentLoaded', obsBody);
   document.addEventListener('visibilitychange', () => {
@@ -18399,6 +18470,9 @@ async function updateStaleWarning() {
     const serverOff = !!appState.isOffline || ds.src === 'publica' || min >= STALE_WARN_MIN;
     foot.classList.toggle('ds-off', serverOff);
   }
+
+  /* v326 (só BACKUP): o aviso flutuante "Coletor parado" e o selo do destaque substituem esta faixa no meio dos cartões */
+  if (typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP) { bar?.remove(); return; }
 
   if (min < STALE_WARN_MIN) { bar?.remove(); _staleDismissed = 0; return; }
   /* Fechado pelo usuário: volta a aparecer quando piorar (passar para vermelho) */
