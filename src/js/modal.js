@@ -512,7 +512,7 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
         <td style="white-space:nowrap;font-size:12px;color:var(--text-muted);">${escapeHtml(item.abertura || '—')}</td>
         <td class="sla-col">${buildSlaCellHTML(item.abertura || '', isRal, item.slaH || 0)}</td>
         <td>${escapeHtml(item.extra)}</td>
-        <td class="obs-cell">${buildObsHTML('')}${typeof mapaBotaoHTML === 'function' && !item.ftth ? mapaBotaoHTML(tk, item) : ''}</td>
+        <td class="obs-cell">${buildObsHTML('')}${typeof mapaBotaoHTML === 'function' && !item.ftth && !(item.portal && PORTAL_TESTE) ? mapaBotaoHTML(tk, item) : ''}</td>
         <td class="obs-status-col">${buildObsStatusHTML('none')}</td>
         <td class="copy-col"><button class="btn-copy-ticket" onclick="copyTicketWA(this)" title="Copiar para enviar no WhatsApp">Copiar</button></td>
       </tr>`;

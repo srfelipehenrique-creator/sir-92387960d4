@@ -1948,7 +1948,7 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
         <td style="white-space:nowrap;font-size:12px;color:var(--text-muted);">${escapeHtml(item.abertura || '—')}</td>
         <td class="sla-col">${buildSlaCellHTML(item.abertura || '', isRal, item.slaH || 0)}</td>
         <td>${escapeHtml(item.extra)}</td>
-        <td class="obs-cell">${buildObsHTML('')}${typeof mapaBotaoHTML === 'function' && !item.ftth ? mapaBotaoHTML(tk, item) : ''}</td>
+        <td class="obs-cell">${buildObsHTML('')}${typeof mapaBotaoHTML === 'function' && !item.ftth && !(item.portal && PORTAL_TESTE) ? mapaBotaoHTML(tk, item) : ''}</td>
         <td class="obs-status-col">${buildObsStatusHTML('none')}</td>
         <td class="copy-col"><button class="btn-copy-ticket" onclick="copyTicketWA(this)" title="Copiar para enviar no WhatsApp">Copiar</button></td>
       </tr>`;
@@ -3393,6 +3393,7 @@ function sharedNotesReady() { return !!(_snUrl() && location.protocol === 'https
 function _snNewId() { return 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
 async function _snPost(path, payload) {
+  if (path === '/note' && payload.id && typeof portalTicketTeste === 'function' && portalTicketTeste(payload.id)) payload = { ...payload, semAviso: true };   /* v338 */
   const r = await fetch(_snUrl() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   let j = {}; try { j = await r.json(); } catch (e) { window._sirIgnora?.(e, 'shared-notes:41'); }
   return { status: r.status, body: j };
@@ -3573,11 +3574,11 @@ function _renderNotesCell(row) {
       </div>`).join('')}</div>` : '') +
     `<button type="button" class="btn-add-obs${list.length ? ' btn-add-more' : ''}" onclick="startAddObs(this)" title="Adicionar nota">${list.length ? '+ Nota' : '+'}</button>` +
     /* v101: "Inserir evento" ao lado de adicionar nota · v150: HFC/Qualidade pelo tipo do modal aberto */
-    (typeof mapaBotaoHTML === 'function' && row.dataset.ticket && _snTkEvento(row) !== 'ftth'
+    (typeof mapaBotaoHTML === 'function' && row.dataset.ticket && _snTkEvento(row) !== 'ftth' && !(typeof portalTicketTeste === 'function' && portalTicketTeste(row.dataset.identity))
       ? mapaBotaoHTML(_snTkEvento(row), { ticket: row.dataset.ticket, hfc: _snTkEvento(row) === 'hfc', extra: _snTkEvento(row) === 'qual' ? 'QUALIDADE' : '' }) : '') +
     /* v320: últimas recuperações da designação, só nas REC */
     (typeof histBotaoHTML === 'function' && _snTkEvento(row) === 'rec' ? histBotaoHTML(row.dataset.ticket) + histPainelHTML(row.dataset.ticket) : '') +
-    (typeof localBotaoHTML === 'function' ? localBotaoHTML(row) : '');
+    (typeof localBotaoHTML === 'function' && !(typeof portalTicketTeste === 'function' && portalTicketTeste(row.dataset.identity)) ? localBotaoHTML(row) : '');
 }
 
 function _snLogado() { return typeof sirUsuario === 'function' && !!sirUsuario() && !!_snUser(); }
@@ -6801,7 +6802,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v337';
+const SIR_APP_VERSION = 'v338';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -10904,7 +10905,7 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-bfm',        label: 'BFM · Fechamentos', icon: 'bar-chart-3', onclick: 'abrirBfmMenu()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard BFM (Gestor para cima) */
   { id: 'cfg-mapa-calor', label: 'Mapa de Calor', icon: 'flame',       onclick: 'openMapaCalorDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v205: dashboard interativo Mapa de Calor (Gestor para cima) */
   { id: 'cfg-rede-externa', label: 'Gestão Rede Externa', icon: 'external-link', onclick: 'openGestaoRedeExterna()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v208: link externo Gestão Rede Externa (Gestor para cima) */
-  { id: 'cfg-alimentacao', label: 'Alimentação manual', icon: 'file-input', onclick: 'abrirAlimentacao()', visible: true, group: 'util', minNivel: 'gestor' },  /* v337: inserir tickets e enviar o CSV do SGO */
+  { id: 'cfg-alimentacao', label: 'Alimentação manual', icon: 'file-input', onclick: 'abrirAlimentacao()', visible: true, group: 'util', minNivel: 'dev' },  /* v337: inserir tickets e enviar o CSV do SGO · v338: em teste, só Desenvolvedor */
   { id: 'cfg-coletor',    label: 'Baixar coletor', icon: 'download', onclick: 'abrirGuiaColetor()', visible: true, group: 'util', minNivel: 'gestor' },  /* v331: extensão Coletor SIR, com passo a passo (Gestor para cima) */
   { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster', parent: 'gestao' },  /* v152: só Gestor Master para cima */
   { id: 'cfg-apoio-tecnico', label: 'Apoio Técnico', icon: 'headset', onclick: 'openApoioTecnico()', visible: true, group: 'consulta', minNivel: 'apoio' },  /* v202: Apoio Técnico para cima */
@@ -14440,9 +14441,14 @@ const PORTAL_AREAS = {
 const PORTAL_COLS = ['Incidente', 'Início', 'Status', 'Cat. Op. 1', 'Cat. Op. 2', 'Cat. Prod. 3', 'Topologia', 'Sumário'];
 
 const PORTAL_VALE_MS = 24 * 3600000, PORTAL_SYNC_MS = 60000;
-function ftthLiberado() { return typeof sirNivel === 'function' && !!sirNivel(); }
+/* v338: em teste, só o Desenvolvedor vê. Para liberar à equipe: false aqui e no worker (PORTAL_TESTE),
+   e minNivel 'gestor' em cfg-alimentacao (personalizacao.js). */
+const PORTAL_TESTE = true;
+function ftthLiberado() { const n = typeof sirNivel === 'function' ? sirNivel() : ''; return PORTAL_TESTE ? n === 'dev' : !!n; }
+/* Em teste: ticket do portal não gera aviso, evento no mapa nem alerta de local para a equipe */
+function portalTicketTeste(id) { return PORTAL_TESTE && ftthLiberado() && _portalTodos().some(r => _portalItem(r).idFixa === id); }
 function portalPodeInserir() { return ftthLiberado() && sirNivel() !== 'apoio'; }   /* mesma regra do HFC: o Apoio só vê */
-function portalPodeCsv() { return typeof sirPode === 'function' && sirPode('inserirManual'); }   /* Gestor para cima; o servidor confere */
+function portalPodeCsv() { return ftthLiberado() && typeof sirPode === 'function' && sirPode('inserirManual'); }   /* Gestor para cima; o servidor confere */
 function isFtthKey(k) { return typeof k === 'string' && k.startsWith(FKEY); }
 
 let _portalCache = null;
@@ -14498,6 +14504,7 @@ async function _portalSubirAntigo(v) {
   for (const m of v.manual) if (!_portalTodos().some(x => x.t === m.t)) await _portalPost({ op: 'set', item: m });
 }
 setTimeout(portalSincronizar, 1800);
+setTimeout(() => { if (!ftthLiberado()) { try { localStorage.removeItem(LS_PORTAL); } catch (e) { window._sirIgnora?.(e, 'ftth:limpar'); } } }, 2000);   /* quem não participa do teste não guarda cópia */
 setInterval(() => { if (!document.hidden) portalSincronizar(); }, PORTAL_SYNC_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) portalSincronizar(); });
 
@@ -14649,7 +14656,7 @@ function abrirInserirFtth() {
     ov.className = 'modal-overlay mpe-overlay'; ov.id = 'ftth-modal';
     ov.innerHTML = `<div class="modal-content mpe-box mt-box" role="dialog" aria-modal="true" aria-labelledby="ftth-tit">
       <div class="modal-header"><div><div class="modal-title" id="ftth-tit">Inserir FTTH</div>
-        <div class="mpe-sub">Se o incidente já existir, só as informações dele são atualizadas. Toda a equipe vê.</div></div>
+        <div class="mpe-sub">Se o incidente já existir, só as informações dele são atualizadas. ${PORTAL_TESTE ? 'Em teste: só você vê.' : 'Toda a equipe vê.'}</div></div>
         <button type="button" class="modal-close-btn" data-ftth="fechar" aria-label="Fechar">&times;</button></div>
       <form class="mpe-body mt-form">
         <div class="mt-seg" role="radiogroup" aria-label="Tipo de FTTH">
@@ -14692,7 +14699,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-ftth-fim]');
   if (!b) return;
   e.stopPropagation();
-  if (!confirm(`Encerrar ${b.dataset.ftthFim}? Ele sai da tela de toda a equipe; as notas ficam guardadas.`)) return;
+  if (!confirm(`Encerrar ${b.dataset.ftthFim}? Ele sai da tela; as notas ficam guardadas.`)) return;
   _portalPost({ op: 'del', ticket: b.dataset.ftthFim }).then(r => { if (typeof showActionToast === 'function') showActionToast(r.erro || `${b.dataset.ftthFim} encerrado`, r.erro ? 'error' : 'success'); });
 }, true);
 
@@ -14708,7 +14715,7 @@ function abrirAlimentacao() {
     ov.className = 'modal-overlay mpe-overlay'; ov.id = 'portal-modal';
     ov.innerHTML = `<div class="modal-content mpe-box mt-box" role="dialog" aria-modal="true" aria-labelledby="portal-tit">
       <div class="modal-header"><div><div class="modal-title" id="portal-tit">Alimentação manual</div>
-        <div class="mpe-sub">O que entra aqui aparece para toda a equipe.</div></div>
+        <div class="mpe-sub">${PORTAL_TESTE ? 'Em teste: o FTTH e o CSV do SGO só aparecem para você. RAL, REC e HFC inseridos à mão vão para a equipe.' : 'O que entra aqui aparece para toda a equipe.'}</div></div>
         <button type="button" class="modal-close-btn" data-portal="fechar" aria-label="Fechar">&times;</button></div>
       <div class="mpe-body portal-corpo">
         <section class="alim-sec" aria-labelledby="alim-t1"><h3 id="alim-t1">Inserir um ticket</h3>
@@ -14724,7 +14731,7 @@ function abrirAlimentacao() {
       if (a === 'fechar') fecharPortalCsv();
       else if (a && a.startsWith('ins-')) { fecharPortalCsv(); (a === 'ins-ftth' ? abrirInserirFtth : a === 'ins-hfc' ? abrirInserirHfc : abrirInserirManual)(); }
       else if (a === 'sem') { fecharPortalCsv(); abrirFtth(FTTH_SEM_AREA); }
-      else if (a === 'apagar' && confirm('Apagar os dados do CSV para toda a equipe? O que foi inserido à mão continua.')) _portalPost({ op: 'limpar' }).then(_portalFim);
+      else if (a === 'apagar' && confirm('Apagar os dados do CSV? O que foi inserido à mão continua.')) _portalPost({ op: 'limpar' }).then(_portalFim);
     });
     ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); fecharPortalCsv(); } });
     ov.addEventListener('change', e => {
@@ -14752,12 +14759,12 @@ async function _portalImportar(arq) {
   const r = portalLerCsv(txt);
   if (r.erro) { av.textContent = r.erro; return; }
   if (r.itens.length > 1500) { av.textContent = 'São mais de 1.500 incidentes. Exporte só os abertos.'; return; }
-  av.textContent = 'Enviando para a equipe…';
+  av.textContent = 'Enviando…';
   const j = await _portalPost({ op: 'csv', itens: r.itens });
   _portalFim(j);
   if (j.erro) return;
   av.textContent = (r.ruins ? `${r.ruins} linha(s) sem número ou data válida ficaram de fora. ` : '') + (r.outros ? `${r.outros} linha(s) sem GPON nem NODE na Cat. Prod. 3 ficaram de fora. ` : '');
-  if (typeof showActionToast === 'function') showActionToast(`CSV lido: ${r.itens.length} incidente(s), já para toda a equipe`, 'success');
+  if (typeof showActionToast === 'function') showActionToast(`CSV lido: ${r.itens.length} incidente(s)${PORTAL_TESTE ? '' : ', já para toda a equipe'}`, 'success');
 }
 function _portalFim(r) {
   const av = document.getElementById('portal-aviso');

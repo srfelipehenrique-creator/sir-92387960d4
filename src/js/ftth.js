@@ -29,9 +29,14 @@ const PORTAL_AREAS = {
 const PORTAL_COLS = ['Incidente', 'Início', 'Status', 'Cat. Op. 1', 'Cat. Op. 2', 'Cat. Prod. 3', 'Topologia', 'Sumário'];
 
 const PORTAL_VALE_MS = 24 * 3600000, PORTAL_SYNC_MS = 60000;
-function ftthLiberado() { return typeof sirNivel === 'function' && !!sirNivel(); }
+/* v338: em teste, só o Desenvolvedor vê. Para liberar à equipe: false aqui e no worker (PORTAL_TESTE),
+   e minNivel 'gestor' em cfg-alimentacao (personalizacao.js). */
+const PORTAL_TESTE = true;
+function ftthLiberado() { const n = typeof sirNivel === 'function' ? sirNivel() : ''; return PORTAL_TESTE ? n === 'dev' : !!n; }
+/* Em teste: ticket do portal não gera aviso, evento no mapa nem alerta de local para a equipe */
+function portalTicketTeste(id) { return PORTAL_TESTE && ftthLiberado() && _portalTodos().some(r => _portalItem(r).idFixa === id); }
 function portalPodeInserir() { return ftthLiberado() && sirNivel() !== 'apoio'; }   /* mesma regra do HFC: o Apoio só vê */
-function portalPodeCsv() { return typeof sirPode === 'function' && sirPode('inserirManual'); }   /* Gestor para cima; o servidor confere */
+function portalPodeCsv() { return ftthLiberado() && typeof sirPode === 'function' && sirPode('inserirManual'); }   /* Gestor para cima; o servidor confere */
 function isFtthKey(k) { return typeof k === 'string' && k.startsWith(FKEY); }
 
 let _portalCache = null;
@@ -87,6 +92,7 @@ async function _portalSubirAntigo(v) {
   for (const m of v.manual) if (!_portalTodos().some(x => x.t === m.t)) await _portalPost({ op: 'set', item: m });
 }
 setTimeout(portalSincronizar, 1800);
+setTimeout(() => { if (!ftthLiberado()) { try { localStorage.removeItem(LS_PORTAL); } catch (e) { window._sirIgnora?.(e, 'ftth:limpar'); } } }, 2000);   /* quem não participa do teste não guarda cópia */
 setInterval(() => { if (!document.hidden) portalSincronizar(); }, PORTAL_SYNC_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) portalSincronizar(); });
 
@@ -238,7 +244,7 @@ function abrirInserirFtth() {
     ov.className = 'modal-overlay mpe-overlay'; ov.id = 'ftth-modal';
     ov.innerHTML = `<div class="modal-content mpe-box mt-box" role="dialog" aria-modal="true" aria-labelledby="ftth-tit">
       <div class="modal-header"><div><div class="modal-title" id="ftth-tit">Inserir FTTH</div>
-        <div class="mpe-sub">Se o incidente já existir, só as informações dele são atualizadas. Toda a equipe vê.</div></div>
+        <div class="mpe-sub">Se o incidente já existir, só as informações dele são atualizadas. ${PORTAL_TESTE ? 'Em teste: só você vê.' : 'Toda a equipe vê.'}</div></div>
         <button type="button" class="modal-close-btn" data-ftth="fechar" aria-label="Fechar">&times;</button></div>
       <form class="mpe-body mt-form">
         <div class="mt-seg" role="radiogroup" aria-label="Tipo de FTTH">
@@ -281,7 +287,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-ftth-fim]');
   if (!b) return;
   e.stopPropagation();
-  if (!confirm(`Encerrar ${b.dataset.ftthFim}? Ele sai da tela de toda a equipe; as notas ficam guardadas.`)) return;
+  if (!confirm(`Encerrar ${b.dataset.ftthFim}? Ele sai da tela; as notas ficam guardadas.`)) return;
   _portalPost({ op: 'del', ticket: b.dataset.ftthFim }).then(r => { if (typeof showActionToast === 'function') showActionToast(r.erro || `${b.dataset.ftthFim} encerrado`, r.erro ? 'error' : 'success'); });
 }, true);
 
@@ -297,7 +303,7 @@ function abrirAlimentacao() {
     ov.className = 'modal-overlay mpe-overlay'; ov.id = 'portal-modal';
     ov.innerHTML = `<div class="modal-content mpe-box mt-box" role="dialog" aria-modal="true" aria-labelledby="portal-tit">
       <div class="modal-header"><div><div class="modal-title" id="portal-tit">Alimentação manual</div>
-        <div class="mpe-sub">O que entra aqui aparece para toda a equipe.</div></div>
+        <div class="mpe-sub">${PORTAL_TESTE ? 'Em teste: o FTTH e o CSV do SGO só aparecem para você. RAL, REC e HFC inseridos à mão vão para a equipe.' : 'O que entra aqui aparece para toda a equipe.'}</div></div>
         <button type="button" class="modal-close-btn" data-portal="fechar" aria-label="Fechar">&times;</button></div>
       <div class="mpe-body portal-corpo">
         <section class="alim-sec" aria-labelledby="alim-t1"><h3 id="alim-t1">Inserir um ticket</h3>
@@ -313,7 +319,7 @@ function abrirAlimentacao() {
       if (a === 'fechar') fecharPortalCsv();
       else if (a && a.startsWith('ins-')) { fecharPortalCsv(); (a === 'ins-ftth' ? abrirInserirFtth : a === 'ins-hfc' ? abrirInserirHfc : abrirInserirManual)(); }
       else if (a === 'sem') { fecharPortalCsv(); abrirFtth(FTTH_SEM_AREA); }
-      else if (a === 'apagar' && confirm('Apagar os dados do CSV para toda a equipe? O que foi inserido à mão continua.')) _portalPost({ op: 'limpar' }).then(_portalFim);
+      else if (a === 'apagar' && confirm('Apagar os dados do CSV? O que foi inserido à mão continua.')) _portalPost({ op: 'limpar' }).then(_portalFim);
     });
     ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); fecharPortalCsv(); } });
     ov.addEventListener('change', e => {
@@ -341,12 +347,12 @@ async function _portalImportar(arq) {
   const r = portalLerCsv(txt);
   if (r.erro) { av.textContent = r.erro; return; }
   if (r.itens.length > 1500) { av.textContent = 'São mais de 1.500 incidentes. Exporte só os abertos.'; return; }
-  av.textContent = 'Enviando para a equipe…';
+  av.textContent = 'Enviando…';
   const j = await _portalPost({ op: 'csv', itens: r.itens });
   _portalFim(j);
   if (j.erro) return;
   av.textContent = (r.ruins ? `${r.ruins} linha(s) sem número ou data válida ficaram de fora. ` : '') + (r.outros ? `${r.outros} linha(s) sem GPON nem NODE na Cat. Prod. 3 ficaram de fora. ` : '');
-  if (typeof showActionToast === 'function') showActionToast(`CSV lido: ${r.itens.length} incidente(s), já para toda a equipe`, 'success');
+  if (typeof showActionToast === 'function') showActionToast(`CSV lido: ${r.itens.length} incidente(s)${PORTAL_TESTE ? '' : ', já para toda a equipe'}`, 'success');
 }
 function _portalFim(r) {
   const av = document.getElementById('portal-aviso');

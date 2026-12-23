@@ -37,6 +37,7 @@ function sharedNotesReady() { return !!(_snUrl() && location.protocol === 'https
 function _snNewId() { return 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
 async function _snPost(path, payload) {
+  if (path === '/note' && payload.id && typeof portalTicketTeste === 'function' && portalTicketTeste(payload.id)) payload = { ...payload, semAviso: true };   /* v338 */
   const r = await fetch(_snUrl() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   let j = {}; try { j = await r.json(); } catch (e) { window._sirIgnora?.(e, 'shared-notes:41'); }
   return { status: r.status, body: j };
@@ -217,11 +218,11 @@ function _renderNotesCell(row) {
       </div>`).join('')}</div>` : '') +
     `<button type="button" class="btn-add-obs${list.length ? ' btn-add-more' : ''}" onclick="startAddObs(this)" title="Adicionar nota">${list.length ? '+ Nota' : '+'}</button>` +
     /* v101: "Inserir evento" ao lado de adicionar nota · v150: HFC/Qualidade pelo tipo do modal aberto */
-    (typeof mapaBotaoHTML === 'function' && row.dataset.ticket && _snTkEvento(row) !== 'ftth'
+    (typeof mapaBotaoHTML === 'function' && row.dataset.ticket && _snTkEvento(row) !== 'ftth' && !(typeof portalTicketTeste === 'function' && portalTicketTeste(row.dataset.identity))
       ? mapaBotaoHTML(_snTkEvento(row), { ticket: row.dataset.ticket, hfc: _snTkEvento(row) === 'hfc', extra: _snTkEvento(row) === 'qual' ? 'QUALIDADE' : '' }) : '') +
     /* v320: últimas recuperações da designação, só nas REC */
     (typeof histBotaoHTML === 'function' && _snTkEvento(row) === 'rec' ? histBotaoHTML(row.dataset.ticket) + histPainelHTML(row.dataset.ticket) : '') +
-    (typeof localBotaoHTML === 'function' ? localBotaoHTML(row) : '');
+    (typeof localBotaoHTML === 'function' && !(typeof portalTicketTeste === 'function' && portalTicketTeste(row.dataset.identity)) ? localBotaoHTML(row) : '');
 }
 
 function _snLogado() { return typeof sirUsuario === 'function' && !!sirUsuario() && !!_snUser(); }

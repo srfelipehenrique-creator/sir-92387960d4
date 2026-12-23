@@ -471,6 +471,7 @@ function mesclarBfm(data, b) {
   return { res: { ...res, total: fechamentos.length }, data: { ...data, fechamentos, gestores, tecnicos } };
 }
 
+const PORTAL_TESTE = true;   /* v338: em teste, /portal só responde ao Desenvolvedor (ver js/ftth.js) */
 const CFS_PORTAL = new Set(Object.values(REGIONS).flatMap(c => Object.keys(c)));   /* v337 */
 export class NotesStore {
   constructor(state, env) { this.state = state; this.env = env; this.pres = new Map(); }
@@ -2095,7 +2096,7 @@ function mergeCsvFeeds(feedsList, field) {
       if (sess && !body._cr && body.op === 'add' && r.status === 200 && String(body.text || '').trim() && !body.semAviso)
         ctx.waitUntil(avisarNotaGestor(env, sess, await idComArea(env, body.id), String(body.text).trim(), Math.min(200, Number(body.lote) || 0)).catch(() => {}));
       /* v251: classificação mudou para VALIDAR → Cop Rede que monitora o CF */
-      if (sess && (body.op === 'meta' || !body.op) && body.tag === 'validacao' && r.status === 200) {
+      if (sess && (body.op === 'meta' || !body.op) && body.tag === 'validacao' && !body.semAviso && r.status === 200) {
         const txt = await r.text();
         let j = {}; try { j = JSON.parse(txt); } catch (e) {}
         if (j.ok && j.tagAntes !== 'validacao') ctx.waitUntil(avisarValidar(env, sess, await idComArea(env, body.id)).catch(() => {}));
@@ -2278,6 +2279,7 @@ function mergeCsvFeeds(feedsList, field) {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       const s = await usuarioDaSessao(env, String(body.key || '').trim());
       if (!s) return json({ error: 'sessao' }, 401, h);
+      if (PORTAL_TESTE && s.nivel !== 'dev') return json({ error: 'nivel' }, 403, h);
       const op = String(body.op || 'list');
       if (!['list', 'csv', 'opcoes', 'limpar', 'set', 'del', 'area'].includes(op)) return json({ error: 'op' }, 400, h);
       if (['csv', 'opcoes', 'limpar'].includes(op) ? !NIVEIS_COLETOR.includes(s.nivel) : (op === 'set' || op === 'del') && s.nivel === 'apoio') return json({ error: 'nivel' }, 403, h);
