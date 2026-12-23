@@ -6767,7 +6767,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v330';
+const SIR_APP_VERSION = 'v331';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -10511,6 +10511,14 @@ async function _colExtensaoZip(btnId = 'col-ext-zip', nota = 'col-ext-note') {
     for (const [rel, buf] of binEntries) root.file(rel, buf);
 
     const blob = await z.generateAsync({ type: 'blob' });
+    /* v331: no celular, abre o compartilhar do aparelho (mandar para o próprio e-mail); se ele não aceitar .zip, baixa */
+    if (_colIsMobile && navigator.canShare) {
+      const f = new File([blob], 'Extensao-Coletor-SIR.zip', { type: 'application/zip' });
+      if (navigator.canShare({ files: [f] })) {
+        try { await navigator.share({ files: [f] }); _colNote('Pronto. Abra o arquivo no seu computador.', false, nota); btn.disabled = false; return true; }
+        catch (e) { if (e.name === 'AbortError') { _colNote('Envio cancelado.', false, nota); btn.disabled = false; return false; } }
+      }
+    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'Extensao-Coletor-SIR.zip';
@@ -10754,12 +10762,22 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-/* ── v326: "Ligar o meu coletor" — passo a passo numa janela pequena (só BACKUP até o usuário liberar) ── */
-let _guia = 0, _guiaAntes = null, _guiaGer = 0, _guiaT = 0, _guiaFoco = null, _guiaBaixou = false;
+/* ── v326: "Ligar o meu coletor" — passo a passo numa janela pequena (v331: no menu, de Gestor para cima) ── */
+let _guia = 0, _guiaAntes = null, _guiaGer = 0, _guiaT = 0, _guiaFoco = null, _guiaBaixou = false, _guiaModo = '', _guiaVer = '';
 const _guiaEdge = /Edg\//.test(navigator.userAgent || '');
 const _guiaPagina = _guiaEdge ? 'edge://extensions' : 'chrome://extensions';
+/* v331: primeiro a pessoa diz se é a primeira vez ou se já tem; quem já tem faz só 3 passos */
+const _guiaBaixar = () => _colIsMobile
+  ? `<p>O coletor funciona em um <b>computador na rede da Claro</b>. Daqui você já baixa o arquivo e manda para o seu computador.</p><button type="button" class="guia-acao" id="guia-baixar">Baixar o coletor${_guiaVer}</button><p class="guia-nota" id="guia-nota" role="status"></p><button type="button" class="guia-acao" id="guia-link">Copiar o endereço do painel</button><p class="guia-dica">O arquivo é pessoal. Não envie para outra pessoa.</p>`
+  : `<p>Use um computador na <b>rede da Claro</b> (cabo ou VPN), com Chrome ou Edge.</p><button type="button" class="guia-acao" id="guia-baixar">Baixar o coletor${_guiaVer}</button><p class="guia-nota" id="guia-nota" role="status"></p><p class="guia-dica">O arquivo é pessoal. Não envie para outra pessoa.</p>`;
+const GUIA_ATUALIZAR = [
+  { t: 'Baixe a versão nova', h: _guiaBaixar },
+  { t: 'Troque os arquivos', h: () => `<p>Extraia o <b>.zip</b> no <b>mesmo lugar da pasta antiga</b> e confirme a troca dos arquivos.</p><p class="guia-dica">A pasta se chama Coletor-SIR-Extensao. Não lembra onde ela está? Em ${_guiaPagina}, abra <b>Detalhes</b> do Coletor SIR.</p>` },
+  { t: 'Recarregue', h: () => `<p>Copie o endereço, cole na barra do navegador e aperte Enter.</p><button type="button" class="guia-acao guia-end" id="guia-copiar"><span>${_guiaPagina}</span><b>Copiar</b></button><p>No quadro <b>Coletor SIR</b>, clique em recarregar ↻. Depois abra o coletor e confira se ele está ligado.</p><p class="guia-espera" id="guia-espera" role="status">Aguardando o próximo envio…</p>` },
+];
+const _guiaPassos = () => (_guiaModo === 'atualizar' ? GUIA_ATUALIZAR : GUIA_PASSOS);
 const GUIA_PASSOS = [
-  { t: 'Baixe o coletor', h: () => `<p>Use um computador na <b>rede da Claro</b> (cabo ou VPN), com Chrome ou Edge.</p><button type="button" class="guia-acao" id="guia-baixar">Baixar o coletor</button><p class="guia-nota" id="guia-nota" role="status"></p><p class="guia-dica">O arquivo é pessoal. Não envie para outra pessoa.</p>` },
+  { t: 'Baixe o coletor', h: _guiaBaixar },
   { t: 'Extraia a pasta', h: () => `<p>Abra <b>Downloads</b>, clique com o botão direito em <b>Extensao-Coletor-SIR</b> e escolha <b>Extrair tudo</b>.</p><p class="guia-dica">Guarde a pasta em Documentos. Se ela for apagada, o coletor para.</p>` },
   { t: 'Abra as extensões', h: () => `<p>Copie o endereço, cole na barra do navegador e aperte Enter.</p><button type="button" class="guia-acao guia-end" id="guia-copiar"><span>${_guiaPagina}</span><b>Copiar</b></button><p>Depois ligue <b>Modo do desenvolvedor</b>, nessa mesma página.</p>` },
   { t: 'Instale', h: () => `<p>Clique em <b>Carregar sem compactação</b> e escolha a pasta <b>Coletor-SIR-Extensao</b>.</p><p class="guia-dica">Já tinha o coletor? Extraia por cima da pasta antiga e clique em recarregar ↻.</p>` },
@@ -10767,9 +10785,15 @@ const GUIA_PASSOS = [
 ];
 function _guiaDesenhar() {
   const ov = document.getElementById('guia-coletor'); if (!ov) return;
-  const n = GUIA_PASSOS.length, p = GUIA_PASSOS[_guia], fim = _guia === n - 1;
-  ov.querySelector('.guia-corpo').innerHTML = `<p class="guia-n">Passo ${_guia + 1} de ${n}</p><h3 tabindex="-1" id="guia-tit">${p.t}</h3>${_colIsMobile && !_guia ? `<p>O coletor não funciona no celular. Abra o painel em um <b>computador na rede da Claro</b> e toque neste mesmo aviso.</p><button type="button" class="guia-acao" id="guia-link">Copiar o endereço do painel</button><p class="guia-dica">Quer ver antes como é? Toque em Próximo.</p>` : p.h()}`;
-  ov.querySelector('#guia-volta').hidden = !_guia;
+  if (!_guiaModo) {   /* tela inicial */
+    ov.querySelector('.guia-corpo').innerHTML = '<h3 tabindex="-1" id="guia-tit">Você já tem o coletor?</h3><button type="button" class="guia-acao" data-guia-modo="novo">É a minha primeira vez</button><button type="button" class="guia-acao" data-guia-modo="atualizar">Já tenho, quero atualizar</button><p class="guia-dica">O coletor manda para o painel as RAL, as REC e o histórico, com o seu login do SIR.</p>';
+    ov.querySelector('.guia-pe').hidden = true; ov.querySelector('.guia-barra span').style.width = '0';
+    ov.querySelectorAll('[data-guia-modo]').forEach(b => b.addEventListener('click', () => { _guiaModo = b.dataset.guiaModo; _guia = 0; _guiaDesenhar(); ov.querySelector('#guia-tit').focus(); }));
+    return;
+  }
+  ov.querySelector('.guia-pe').hidden = false;
+  const PASSOS = _guiaPassos(), n = PASSOS.length, p = PASSOS[_guia], fim = _guia === n - 1;
+  ov.querySelector('.guia-corpo').innerHTML = `<p class="guia-n">Passo ${_guia + 1} de ${n}</p><h3 tabindex="-1" id="guia-tit">${p.t}</h3>${p.h()}`;
   ov.querySelector('#guia-vai').textContent = fim ? 'Concluir' : 'Próximo';
   ov.querySelector('.guia-barra span').style.width = (_guia + 1) / n * 100 + '%';
   const copiar = (sel, txt) => ov.querySelector(sel)?.addEventListener('click', async () => { const ok = await _waWrite(txt); showActionToast(ok ? 'Copiado' : `Não consegui copiar. Digite: ${txt}`, ok ? 'success' : 'error'); });
@@ -10784,7 +10808,7 @@ function _guiaDesenhar() {
 async function _guiaConferir() {
   clearTimeout(_guiaT);
   const ger = ++_guiaGer, ov = document.getElementById('guia-coletor');
-  if (!ov || !ov.classList.contains('active') || _guia !== GUIA_PASSOS.length - 1) return;
+  if (!ov || !ov.classList.contains('active') || !_guiaModo || _guia !== _guiaPassos().length - 1) return;
   await _colPollDevFeed(true);
   if (ger !== _guiaGer || !ov.classList.contains('active')) return;   /* mudou de passo ou fechou durante a consulta */
   const c = _colDevStatus && _colDevStatus.coletor, el = document.getElementById('guia-espera');
@@ -10805,19 +10829,21 @@ function abrirGuiaColetor() {
   if (!ov) {
     ov = document.createElement('div'); ov.id = 'guia-coletor'; ov.className = 'modal-overlay';
     ov.innerHTML = `<div class="modal-content guia-janela" role="dialog" aria-modal="true" aria-labelledby="guia-nome">
-      <div class="guia-topo"><b id="guia-nome">Ligar o meu coletor</b><button type="button" class="modal-close-btn" id="guia-x" aria-label="Fechar">&times;</button></div>
+      <div class="guia-topo"><b id="guia-nome">Coletor SIR</b><button type="button" class="modal-close-btn" id="guia-x" aria-label="Fechar">&times;</button></div>
       <div class="guia-barra" aria-hidden="true"><span></span></div><div class="guia-corpo"></div>
       <div class="guia-pe"><button type="button" id="guia-volta">Voltar</button><button type="button" id="guia-vai">Próximo</button></div></div>`;
     document.body.appendChild(ov);
     ov.addEventListener('click', e => { if (e.target === ov) _guiaFechar(); });
     ov.querySelector('#guia-x').addEventListener('click', _guiaFechar);
     const ir = d => { _guia += d; _guiaDesenhar(); ov.querySelector('#guia-tit').focus(); };
-    ov.querySelector('#guia-volta').addEventListener('click', () => ir(-1));
-    ov.querySelector('#guia-vai').addEventListener('click', () => { if (_guia === GUIA_PASSOS.length - 1) _guiaFechar(); else ir(1); });
+    ov.querySelector('#guia-volta').addEventListener('click', () => { if (_guia) ir(-1); else { _guiaModo = ''; ir(0); } });
+    ov.querySelector('#guia-vai').addEventListener('click', () => { if (_guia === _guiaPassos().length - 1) _guiaFechar(); else ir(1); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('active')) _guiaFechar(); });
   }
   _guiaFoco = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  _guia = 0; _guiaAntes = (_colDevStatus && _colDevStatus.coletor && _colDevStatus.coletor.ultimoEnvio) || null; _guiaBaixou = false;
+  if (typeof closeAppMenu === 'function') closeAppMenu();
+  if (!_guiaVer) fetch('coletor/extensao/manifest.json?v=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => { if (/^[\d.]+$/.test(j.version)) _guiaVer = ` (versão ${j.version})`; }).catch(e => window._sirIgnora?.(e, 'coletor-ui:versao'));
+  _guiaModo = ''; _guia = 0; _guiaAntes = (_colDevStatus && _colDevStatus.coletor && _colDevStatus.coletor.ultimoEnvio) || null; _guiaBaixou = false;
   ov.classList.add('active'); _guiaDesenhar(); ov.querySelector('#guia-tit').focus();
 }
 ;/* ── js/personalizacao.js ── */
@@ -10846,6 +10872,7 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-bfm',        label: 'BFM · Fechamentos', icon: 'bar-chart-3', onclick: 'abrirBfmMenu()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard BFM (Gestor para cima) */
   { id: 'cfg-mapa-calor', label: 'Mapa de Calor', icon: 'flame',       onclick: 'openMapaCalorDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v205: dashboard interativo Mapa de Calor (Gestor para cima) */
   { id: 'cfg-rede-externa', label: 'Gestão Rede Externa', icon: 'external-link', onclick: 'openGestaoRedeExterna()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v208: link externo Gestão Rede Externa (Gestor para cima) */
+  { id: 'cfg-coletor',    label: 'Baixar coletor', icon: 'download', onclick: 'abrirGuiaColetor()', visible: true, group: 'util', minNivel: 'gestor' },  /* v331: extensão Coletor SIR, com passo a passo (Gestor para cima) */
   { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster', parent: 'gestao' },  /* v152: só Gestor Master para cima */
   { id: 'cfg-apoio-tecnico', label: 'Apoio Técnico', icon: 'headset', onclick: 'openApoioTecnico()', visible: true, group: 'consulta', minNivel: 'apoio' },  /* v202: Apoio Técnico para cima */
   { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util', oculto: true }  /* v172: fora do menu a pedido */,
@@ -10940,10 +10967,10 @@ function renderToolbarButtons() {
   const gestaoBtns = config
     .filter(b => b.parent === 'gestao')
     .sort((a, b) => gestaoOrdem.indexOf(a.id) - gestaoOrdem.indexOf(b.id));
-  const qualBtn = config.find(b => b.id === 'cfg-qualidade');
+  const qualBtn = config.find(b => b.id === 'cfg-qualidade'), colBtn = config.find(b => b.id === 'cfg-coletor');
   const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-historico'];
   const mainBtns = [
-    ...config.filter(b => b.parent !== 'gestao' && b.id !== 'cfg-qualidade'),
+    ...config.filter(b => b.parent !== 'gestao' && b.id !== 'cfg-qualidade' && b.id !== 'cfg-coletor'),
     { id: 'cfg-areas', label: 'Minhas Áreas', icon: 'layers', onclick: 'openSettings()' }
   ].sort((a, b) => {
     const ia = opOrdem.indexOf(a.id), ib = opOrdem.indexOf(b.id);
@@ -10978,8 +11005,8 @@ function renderToolbarButtons() {
         <div class="menu-gestao-sub" id="menu-gestao-sub" hidden>${subItems}</div>
       </div>`;
   }
-  if (qualBtn) {
-    html += '<div class="menu-sec-lbl">Painel</div>' + btnHtml(qualBtn, '');
+  if (qualBtn || colBtn) {
+    html += '<div class="menu-sec-lbl">Painel</div>' + (qualBtn ? btnHtml(qualBtn, '') : '') + (colBtn ? btnHtml(colBtn, '') : '');
   }
   html += '</div>';
 
@@ -18139,12 +18166,12 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 ;/* ── js/fila.js ── */
 /* ══════════════════════════════════════════════════════════════
-   v325 — "Atacar agora": fila de decisão (só BACKUP até o usuário liberar)
+   v331 — "Atacar agora" de cada área: fica dentro da página do CF (só BACKUP até o usuário liberar)
    Ordem por faixa: vence em até 2 h, vencidos, com folga, equipe acionada.
    Na 1ª faixa vale só a hora (quem vence antes vem antes). Nas outras: hora, reincidência, VIDE com vários tickets e RAL de backbone/fotônico.
    NORMALIZADO e VALIDAR não entram: só falta encerrar.
    Risco do local não muda a ordem; aparece como cuidado.
-   A equipe vem da escala do CF (não há localização dos técnicos).
+   Quem está em campo já aparece na própria página do CF.
    ══════════════════════════════════════════════════════════════ */
 (function () {
   const H = 3600000, MIN = 60000;
@@ -18152,8 +18179,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const on = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && ['gmaster', 'gerencia', 'dev'].includes(sirNivel());
   const esc = s => escapeHtml(String(s ?? ''));
   const FORA = new Set(['pend-encerramento', 'validacao']);
-  const TRAB = { M: ['07:00', '16:00'], T: ['13:00', '22:00'], N: ['22:00', '07:00'], P: ['08:00', '20:00'] };   /* TR e BP não atendem chamado */
-  let aberta = false, equipes = new Map(), ultSig = '';
+  let aberta = false, cfAtual = '', ultSig = '';
 
   function dur(ms) {
     const m = Math.floor(Math.abs(ms) / MIN), h = Math.floor(m / 60);
@@ -18177,10 +18203,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const risco = local ? local.t : (st.eventColor === 'area-risco' || st.obsStatus === 'area-de-risco') ? 'Classificado como área de risco' : '';
     return { tk, it, id, pts, faixa, falta: s ? s.remaining : Infinity, cls, por, causa: causaTexto(c, tk), risco };
   }
-  function calcular() {
-    const areas = typeof getUserSavedAreas === 'function' ? getUserSavedAreas() || [] : [];
-    const key = areas.length && typeof getV2Scope === 'function' && getV2Scope() === 'mine' ? 'MY_AREAS_V2' : 'ALL';
-    const md = typeof modalData !== 'undefined' ? modalData : {};
+  function calcular(cf) {
+    const md = typeof modalData !== 'undefined' ? modalData : {}, key = cf || 'ALL';
     const itens = [...((md.ral && md.ral[key]) || []).filter(i => !i.assoc && !i.ralMae).map(i => ['ral', i]),
       ...((md.rec && md.rec[key]) || []).map(i => ['rec', i])];
     /* VIDE: conta os membros em tela e só esconde o associado se o principal também estiver em tela */
@@ -18201,48 +18225,15 @@ document.addEventListener('DOMContentLoaded', () => {
     return out.sort((a, b) => a.faixa - b.faixa || (a.faixa === 0 ? a.falta - b.falta : 0) || b.pts - a.pts || (parseAbertura(a.it.abertura) - parseAbertura(b.it.abertura)));
   }
 
-  /* ── Quem está na escala agora, por CF ── */
-  const min = h => { const m = /^(\d\d):(\d\d)$/.exec(h || ''); return m ? +m[1] * 60 + +m[2] : null; };
-  function emServico(cel, t, agora, ontem) {
-    const p = cel && TRAB[cel.c]; if (!p) return false;
-    const a = min(cel.hi || t.hi || p[0]), b = min(cel.hf || t.hf || p[1]);
-    if (a === null || b === null) return null;   /* escalado, sem horário */
-    if (ontem) return b <= a && agora < b;   /* turno de ontem que virou a noite */
-    return b > a ? agora >= a && agora < b : agora >= a;
-  }
-  async function buscarEquipe(cf) {
-    const e = equipes.get(cf);
-    if (e && (e.busca || Date.now() - e.at < 10 * MIN)) return;
-    equipes.set(cf, { ...(e || {}), at: Date.now(), busca: true });
-    const d = new Date(), agora = d.getHours() * 60 + d.getMinutes();
-    let nomes = null, temEscala = false;
-    try {
-      const dia = async (x, ontem) => {
-        const r = await _snPost('/escala', { key: _snKey(), op: 'hoje', mes: `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`, dia: x.getDate(), cf });
-        if (r.status !== 200) throw new Error('escala ' + r.status);
-        if (!ontem && Object.keys(r.body.dias || {}).length) temEscala = true;
-        return Object.values(r.body.tec || {}).filter(t => emServico(((r.body.dias || {})[t.id] || {})[x.getDate()], t, agora, ontem));
-      };
-      const l = await dia(d, false);
-      if (agora < 12 * 60) { const o = new Date(d); o.setDate(o.getDate() - 1); l.push(...await dia(o, true)); }
-      nomes = [...new Map(l.map(t => [t.id, String(t.nome || '').trim().split(/\s+/)])).values()].map(p => p.length > 1 ? p[0] + ' ' + p[p.length - 1] : p[0]).filter(Boolean).sort();
-    } catch (err) { window._sirIgnora?.(err, 'fila:escala'); }
-    equipes.set(cf, { at: Date.now(), nomes, temEscala });
-    desenhar();
-  }
-  function equipeTxt(cf) {
-    const e = equipes.get(cf);
-    if (!e || (e.busca && !e.nomes)) return '';
-    if (!e.nomes) return 'Escala não carregou';
-    if (!e.nomes.length) return e.temEscala ? 'Sem equipe na escala agora' : 'Escala de hoje não preenchida';
-    return `Na escala agora: ${e.nomes.slice(0, 3).join(', ')}${e.nomes.length > 3 ? ` e mais ${e.nomes.length - 3}` : ''}`;
-  }
-
-  function garantir() {
-    let el = document.getElementById('sir-fila');
-    if (!el) {
-      el = document.createElement('section');
-      el.id = 'sir-fila'; el.className = 'sir-fila'; el.setAttribute('aria-labelledby', 'sir-fila-tit');
+  function desenhar() {
+    const el = document.getElementById('cfh-fila-slot');
+    if (!el || el.closest('[hidden]:not(#cfh-fila-slot)')) return;
+    if (!on() || !appState.dataSource) { el.hidden = true; return; }
+    el.hidden = false;
+    const cf = el.dataset.cf;
+    if (cf !== cfAtual) { cfAtual = cf; aberta = false; }
+    if (!el._fila) {
+      el._fila = true; ultSig = '';
       el.addEventListener('click', e => {
         const b = e.target.closest('[data-fila]'); if (!b) return;
         if (b.dataset.fila === 'mais') { aberta = !aberta; desenhar(); el.querySelector('[data-fila="mais"]')?.focus({ preventScroll: true }); }
@@ -18250,35 +18241,24 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (b.dataset.fila === 'abrir') notifyOpenTicket(b.dataset.cf, b.dataset.tk, b.dataset.ticket);
       });
     }
-    const grid = document.getElementById('main-grid');
-    /* v327: sempre logo abaixo do destaque, antes dos cartões de CF */
-    const ref = grid;
-    if (!ref) return null;
-    if (el.nextElementSibling !== ref) ref.parentNode.insertBefore(el, ref);
-    return el;
-  }
-  function desenhar() {
-    if (!on() || !appState.dataSource) return;
-    const el = garantir(); if (!el) return;
-    const l = calcular(), mostra = l.slice(0, aberta ? 10 : 3);
-    new Set(mostra.map(x => x.it.cfOrigem).filter(Boolean)).forEach(buscarEquipe);
+    const l = calcular(cf), mostra = l.slice(0, aberta ? 10 : 3);
     const dados = window.SirDados ? SirDados() : { ok: true };
-    const html = `<div class="sf-top"><h2 id="sir-fila-tit">Atacar agora</h2>
+    const html = `<div class="sf-top"><h2 id="sir-fila-tit">Atacar agora em ${esc(cf)}</h2>
         <button type="button" class="sf-link" data-fila="resultado">Resultado</button></div>
       ${dados.ok ? '' : `<p class="sf-velho">${dados.quando ? `Dados de ${esc(dados.quando)}.` : 'Sem dados recentes.'} Confira no SIR antes.</p>`}
-      ${mostra.length ? `<ol class="sf-lista">${mostra.map((x, i) => `<li><button type="button" class="sf-item sf-${x.cls || 'ok'}" data-fila="abrir" data-cf="${esc(x.it.cfOrigem)}" data-tk="${x.tk}" data-ticket="${esc(x.it.ticket)}">
+      ${mostra.length ? `<ol class="sf-lista">${mostra.map((x, i) => `<li><button type="button" class="sf-item sf-${x.cls || 'ok'}" data-fila="abrir" data-cf="${esc(cf)}" data-tk="${x.tk}" data-ticket="${esc(x.it.ticket)}">
           <span class="sf-n" aria-hidden="true">${i + 1}</span>
-          <span class="sf-corpo"><span class="sf-tk"><b>${x.tk.toUpperCase()} ${esc(String(x.it.ticket).replace(/^(RAL|REC)-?/i, ''))}</b> · ${esc(x.it.cfOrigem)}</span>
+          <span class="sf-corpo"><span class="sf-tk"><b>${x.tk.toUpperCase()} ${esc(String(x.it.ticket).replace(/^(RAL|REC)-?/i, ''))}</b></span>
+            ${x.it.designacao ? `<span class="sf-des">${esc(x.it.designacao)}</span>` : ''}
             <span class="sf-por">${esc(x.por.join(' · ').replace(/^./, c => c.toUpperCase()))}</span>
             ${x.causa ? `<span class="sf-causa">🔁 ${esc(x.causa)}</span>` : ''}
-            ${x.risco ? `<span class="sf-risco">⚠️ ${esc(x.risco)}</span>` : ''}
-            ${equipeTxt(x.it.cfOrigem) ? `<span class="sf-eq">${esc(equipeTxt(x.it.cfOrigem))}</span>` : ''}</span></button></li>`).join('')}</ol>`
-        : `<p class="sf-vazio">${dados.ok ? 'Nenhum chamado para atacar agora.' : 'Sem chamados na tela.'}</p>`}
+            ${x.risco ? `<span class="sf-risco">⚠️ ${esc(x.risco)}</span>` : ''}</span></button></li>`).join('')}</ol>`
+        : `<p class="sf-vazio">${dados.ok ? 'Nenhum chamado para atacar agora nesta área.' : 'Sem chamados desta área na tela.'}</p>`}
       <div class="sf-pe">${l.length > 3 ? `<button type="button" class="sf-mais" data-fila="mais" aria-expanded="${aberta}">${aberta ? 'Mostrar só os 3 primeiros' : `Ver mais (${Math.min(10, l.length) - 3})`}</button>` : ''}
-      <details class="sf-regra"${el.querySelector('.sf-regra')?.open ? ' open' : ''}><summary>Como é a ordem</summary>Primeiro o que vence em até 2 horas: quem vence antes vem antes. Depois os vencidos, depois o que ainda tem folga e, por último, quem já tem equipe acionada. Nesses grupos pesam a hora, a reincidência, o VIDE com vários tickets e a RAL de backbone ou fotônico. NORMALIZADO e VALIDAR não entram.</details></div>`;
+      ${mostra.length ? `<details class="sf-regra"${el.querySelector('.sf-regra')?.open ? ' open' : ''}><summary>Como é a ordem</summary>Primeiro o que vence em até 2 horas: quem vence antes vem antes. Depois os vencidos, depois o que ainda tem folga e, por último, quem já tem equipe acionada. Nesses grupos pesam a hora, a reincidência, o VIDE com vários tickets e a RAL de backbone ou fotônico. NORMALIZADO e VALIDAR não entram.</details>` : ''}</div>`;
     if (html === ultSig && el.childElementCount) return;   /* nada mudou: não tira o foco */
-    const foco = el.contains(document.activeElement) ? document.activeElement.dataset : null;
-    const alvo = foco && foco.fila ? `[data-fila="${foco.fila}"]${foco.ticket ? `[data-ticket="${CSS.escape(foco.ticket)}"]` : ''}` : '';
+    const foco = el.contains(document.activeElement) ? document.activeElement : null;
+    const fd = foco && foco.dataset, alvo = !foco ? '' : foco.tagName === 'SUMMARY' ? '.sf-regra summary' : fd.fila ? `[data-fila="${fd.fila}"]${fd.ticket ? `[data-ticket="${CSS.escape(fd.ticket)}"]` : ''}` : '';
     ultSig = html; el.innerHTML = html;
     if (alvo) el.querySelector(alvo)?.focus({ preventScroll: true });
   }

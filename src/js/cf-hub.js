@@ -685,6 +685,7 @@
       </header>
 
       <main class="cfh-main">
+        <section id="cfh-fila-slot" class="sir-fila" data-cf="${esc(cf)}" aria-labelledby="sir-fila-tit" hidden></section>
         <section id="cfh-kpis-slot" class="cfh-kpis-slot" aria-label="Indicadores do CF ${esc(cf)}"></section>
         <section id="cfh-plantao-slot" class="cfh-sec" aria-label="Técnicos de plantão hoje no CF ${esc(cf)}"></section>
         <section id="cfh-tickets-slot" class="cfh-sec" aria-label="Tickets em aberto por categoria no CF ${esc(cf)}"></section>
@@ -1565,6 +1566,7 @@
   }
 
   function renderDynamicParts() {
+    global.SirFila?.desenhar();   /* v331: Atacar agora deste CF (js/fila.js) */
     renderKpis();
     renderPlantao();
     renderTicketsCols();
@@ -1869,6 +1871,7 @@
       S.slaTimer = setInterval(() => {
         if (!S.open || document.hidden) return;
         renderPlantao();
+        global.SirFila?.desenhar();
         if (!S.tkFilter.openNoteId && !document.activeElement?.closest('#cfh-tickets-slot')) renderTicketsCols();
       }, 30000);
     }

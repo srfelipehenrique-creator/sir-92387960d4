@@ -294,6 +294,14 @@ async function _colExtensaoZip(btnId = 'col-ext-zip', nota = 'col-ext-note') {
     for (const [rel, buf] of binEntries) root.file(rel, buf);
 
     const blob = await z.generateAsync({ type: 'blob' });
+    /* v331: no celular, abre o compartilhar do aparelho (mandar para o próprio e-mail); se ele não aceitar .zip, baixa */
+    if (_colIsMobile && navigator.canShare) {
+      const f = new File([blob], 'Extensao-Coletor-SIR.zip', { type: 'application/zip' });
+      if (navigator.canShare({ files: [f] })) {
+        try { await navigator.share({ files: [f] }); _colNote('Pronto. Abra o arquivo no seu computador.', false, nota); btn.disabled = false; return true; }
+        catch (e) { if (e.name === 'AbortError') { _colNote('Envio cancelado.', false, nota); btn.disabled = false; return false; } }
+      }
+    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'Extensao-Coletor-SIR.zip';
@@ -537,12 +545,22 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-/* ── v326: "Ligar o meu coletor" — passo a passo numa janela pequena (só BACKUP até o usuário liberar) ── */
-let _guia = 0, _guiaAntes = null, _guiaGer = 0, _guiaT = 0, _guiaFoco = null, _guiaBaixou = false;
+/* ── v326: "Ligar o meu coletor" — passo a passo numa janela pequena (v331: no menu, de Gestor para cima) ── */
+let _guia = 0, _guiaAntes = null, _guiaGer = 0, _guiaT = 0, _guiaFoco = null, _guiaBaixou = false, _guiaModo = '', _guiaVer = '';
 const _guiaEdge = /Edg\//.test(navigator.userAgent || '');
 const _guiaPagina = _guiaEdge ? 'edge://extensions' : 'chrome://extensions';
+/* v331: primeiro a pessoa diz se é a primeira vez ou se já tem; quem já tem faz só 3 passos */
+const _guiaBaixar = () => _colIsMobile
+  ? `<p>O coletor funciona em um <b>computador na rede da Claro</b>. Daqui você já baixa o arquivo e manda para o seu computador.</p><button type="button" class="guia-acao" id="guia-baixar">Baixar o coletor${_guiaVer}</button><p class="guia-nota" id="guia-nota" role="status"></p><button type="button" class="guia-acao" id="guia-link">Copiar o endereço do painel</button><p class="guia-dica">O arquivo é pessoal. Não envie para outra pessoa.</p>`
+  : `<p>Use um computador na <b>rede da Claro</b> (cabo ou VPN), com Chrome ou Edge.</p><button type="button" class="guia-acao" id="guia-baixar">Baixar o coletor${_guiaVer}</button><p class="guia-nota" id="guia-nota" role="status"></p><p class="guia-dica">O arquivo é pessoal. Não envie para outra pessoa.</p>`;
+const GUIA_ATUALIZAR = [
+  { t: 'Baixe a versão nova', h: _guiaBaixar },
+  { t: 'Troque os arquivos', h: () => `<p>Extraia o <b>.zip</b> no <b>mesmo lugar da pasta antiga</b> e confirme a troca dos arquivos.</p><p class="guia-dica">A pasta se chama Coletor-SIR-Extensao. Não lembra onde ela está? Em ${_guiaPagina}, abra <b>Detalhes</b> do Coletor SIR.</p>` },
+  { t: 'Recarregue', h: () => `<p>Copie o endereço, cole na barra do navegador e aperte Enter.</p><button type="button" class="guia-acao guia-end" id="guia-copiar"><span>${_guiaPagina}</span><b>Copiar</b></button><p>No quadro <b>Coletor SIR</b>, clique em recarregar ↻. Depois abra o coletor e confira se ele está ligado.</p><p class="guia-espera" id="guia-espera" role="status">Aguardando o próximo envio…</p>` },
+];
+const _guiaPassos = () => (_guiaModo === 'atualizar' ? GUIA_ATUALIZAR : GUIA_PASSOS);
 const GUIA_PASSOS = [
-  { t: 'Baixe o coletor', h: () => `<p>Use um computador na <b>rede da Claro</b> (cabo ou VPN), com Chrome ou Edge.</p><button type="button" class="guia-acao" id="guia-baixar">Baixar o coletor</button><p class="guia-nota" id="guia-nota" role="status"></p><p class="guia-dica">O arquivo é pessoal. Não envie para outra pessoa.</p>` },
+  { t: 'Baixe o coletor', h: _guiaBaixar },
   { t: 'Extraia a pasta', h: () => `<p>Abra <b>Downloads</b>, clique com o botão direito em <b>Extensao-Coletor-SIR</b> e escolha <b>Extrair tudo</b>.</p><p class="guia-dica">Guarde a pasta em Documentos. Se ela for apagada, o coletor para.</p>` },
   { t: 'Abra as extensões', h: () => `<p>Copie o endereço, cole na barra do navegador e aperte Enter.</p><button type="button" class="guia-acao guia-end" id="guia-copiar"><span>${_guiaPagina}</span><b>Copiar</b></button><p>Depois ligue <b>Modo do desenvolvedor</b>, nessa mesma página.</p>` },
   { t: 'Instale', h: () => `<p>Clique em <b>Carregar sem compactação</b> e escolha a pasta <b>Coletor-SIR-Extensao</b>.</p><p class="guia-dica">Já tinha o coletor? Extraia por cima da pasta antiga e clique em recarregar ↻.</p>` },
@@ -550,9 +568,15 @@ const GUIA_PASSOS = [
 ];
 function _guiaDesenhar() {
   const ov = document.getElementById('guia-coletor'); if (!ov) return;
-  const n = GUIA_PASSOS.length, p = GUIA_PASSOS[_guia], fim = _guia === n - 1;
-  ov.querySelector('.guia-corpo').innerHTML = `<p class="guia-n">Passo ${_guia + 1} de ${n}</p><h3 tabindex="-1" id="guia-tit">${p.t}</h3>${_colIsMobile && !_guia ? `<p>O coletor não funciona no celular. Abra o painel em um <b>computador na rede da Claro</b> e toque neste mesmo aviso.</p><button type="button" class="guia-acao" id="guia-link">Copiar o endereço do painel</button><p class="guia-dica">Quer ver antes como é? Toque em Próximo.</p>` : p.h()}`;
-  ov.querySelector('#guia-volta').hidden = !_guia;
+  if (!_guiaModo) {   /* tela inicial */
+    ov.querySelector('.guia-corpo').innerHTML = '<h3 tabindex="-1" id="guia-tit">Você já tem o coletor?</h3><button type="button" class="guia-acao" data-guia-modo="novo">É a minha primeira vez</button><button type="button" class="guia-acao" data-guia-modo="atualizar">Já tenho, quero atualizar</button><p class="guia-dica">O coletor manda para o painel as RAL, as REC e o histórico, com o seu login do SIR.</p>';
+    ov.querySelector('.guia-pe').hidden = true; ov.querySelector('.guia-barra span').style.width = '0';
+    ov.querySelectorAll('[data-guia-modo]').forEach(b => b.addEventListener('click', () => { _guiaModo = b.dataset.guiaModo; _guia = 0; _guiaDesenhar(); ov.querySelector('#guia-tit').focus(); }));
+    return;
+  }
+  ov.querySelector('.guia-pe').hidden = false;
+  const PASSOS = _guiaPassos(), n = PASSOS.length, p = PASSOS[_guia], fim = _guia === n - 1;
+  ov.querySelector('.guia-corpo').innerHTML = `<p class="guia-n">Passo ${_guia + 1} de ${n}</p><h3 tabindex="-1" id="guia-tit">${p.t}</h3>${p.h()}`;
   ov.querySelector('#guia-vai').textContent = fim ? 'Concluir' : 'Próximo';
   ov.querySelector('.guia-barra span').style.width = (_guia + 1) / n * 100 + '%';
   const copiar = (sel, txt) => ov.querySelector(sel)?.addEventListener('click', async () => { const ok = await _waWrite(txt); showActionToast(ok ? 'Copiado' : `Não consegui copiar. Digite: ${txt}`, ok ? 'success' : 'error'); });
@@ -567,7 +591,7 @@ function _guiaDesenhar() {
 async function _guiaConferir() {
   clearTimeout(_guiaT);
   const ger = ++_guiaGer, ov = document.getElementById('guia-coletor');
-  if (!ov || !ov.classList.contains('active') || _guia !== GUIA_PASSOS.length - 1) return;
+  if (!ov || !ov.classList.contains('active') || !_guiaModo || _guia !== _guiaPassos().length - 1) return;
   await _colPollDevFeed(true);
   if (ger !== _guiaGer || !ov.classList.contains('active')) return;   /* mudou de passo ou fechou durante a consulta */
   const c = _colDevStatus && _colDevStatus.coletor, el = document.getElementById('guia-espera');
@@ -588,18 +612,20 @@ function abrirGuiaColetor() {
   if (!ov) {
     ov = document.createElement('div'); ov.id = 'guia-coletor'; ov.className = 'modal-overlay';
     ov.innerHTML = `<div class="modal-content guia-janela" role="dialog" aria-modal="true" aria-labelledby="guia-nome">
-      <div class="guia-topo"><b id="guia-nome">Ligar o meu coletor</b><button type="button" class="modal-close-btn" id="guia-x" aria-label="Fechar">&times;</button></div>
+      <div class="guia-topo"><b id="guia-nome">Coletor SIR</b><button type="button" class="modal-close-btn" id="guia-x" aria-label="Fechar">&times;</button></div>
       <div class="guia-barra" aria-hidden="true"><span></span></div><div class="guia-corpo"></div>
       <div class="guia-pe"><button type="button" id="guia-volta">Voltar</button><button type="button" id="guia-vai">Próximo</button></div></div>`;
     document.body.appendChild(ov);
     ov.addEventListener('click', e => { if (e.target === ov) _guiaFechar(); });
     ov.querySelector('#guia-x').addEventListener('click', _guiaFechar);
     const ir = d => { _guia += d; _guiaDesenhar(); ov.querySelector('#guia-tit').focus(); };
-    ov.querySelector('#guia-volta').addEventListener('click', () => ir(-1));
-    ov.querySelector('#guia-vai').addEventListener('click', () => { if (_guia === GUIA_PASSOS.length - 1) _guiaFechar(); else ir(1); });
+    ov.querySelector('#guia-volta').addEventListener('click', () => { if (_guia) ir(-1); else { _guiaModo = ''; ir(0); } });
+    ov.querySelector('#guia-vai').addEventListener('click', () => { if (_guia === _guiaPassos().length - 1) _guiaFechar(); else ir(1); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('active')) _guiaFechar(); });
   }
   _guiaFoco = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  _guia = 0; _guiaAntes = (_colDevStatus && _colDevStatus.coletor && _colDevStatus.coletor.ultimoEnvio) || null; _guiaBaixou = false;
+  if (typeof closeAppMenu === 'function') closeAppMenu();
+  if (!_guiaVer) fetch('coletor/extensao/manifest.json?v=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => { if (/^[\d.]+$/.test(j.version)) _guiaVer = ` (versão ${j.version})`; }).catch(e => window._sirIgnora?.(e, 'coletor-ui:versao'));
+  _guiaModo = ''; _guia = 0; _guiaAntes = (_colDevStatus && _colDevStatus.coletor && _colDevStatus.coletor.ultimoEnvio) || null; _guiaBaixou = false;
   ov.classList.add('active'); _guiaDesenhar(); ov.querySelector('#guia-tit').focus();
 }

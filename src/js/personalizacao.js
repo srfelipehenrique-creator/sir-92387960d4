@@ -23,6 +23,7 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-bfm',        label: 'BFM · Fechamentos', icon: 'bar-chart-3', onclick: 'abrirBfmMenu()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard BFM (Gestor para cima) */
   { id: 'cfg-mapa-calor', label: 'Mapa de Calor', icon: 'flame',       onclick: 'openMapaCalorDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v205: dashboard interativo Mapa de Calor (Gestor para cima) */
   { id: 'cfg-rede-externa', label: 'Gestão Rede Externa', icon: 'external-link', onclick: 'openGestaoRedeExterna()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v208: link externo Gestão Rede Externa (Gestor para cima) */
+  { id: 'cfg-coletor',    label: 'Baixar coletor', icon: 'download', onclick: 'abrirGuiaColetor()', visible: true, group: 'util', minNivel: 'gestor' },  /* v331: extensão Coletor SIR, com passo a passo (Gestor para cima) */
   { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster', parent: 'gestao' },  /* v152: só Gestor Master para cima */
   { id: 'cfg-apoio-tecnico', label: 'Apoio Técnico', icon: 'headset', onclick: 'openApoioTecnico()', visible: true, group: 'consulta', minNivel: 'apoio' },  /* v202: Apoio Técnico para cima */
   { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util', oculto: true }  /* v172: fora do menu a pedido */,
@@ -117,10 +118,10 @@ function renderToolbarButtons() {
   const gestaoBtns = config
     .filter(b => b.parent === 'gestao')
     .sort((a, b) => gestaoOrdem.indexOf(a.id) - gestaoOrdem.indexOf(b.id));
-  const qualBtn = config.find(b => b.id === 'cfg-qualidade');
+  const qualBtn = config.find(b => b.id === 'cfg-qualidade'), colBtn = config.find(b => b.id === 'cfg-coletor');
   const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-historico'];
   const mainBtns = [
-    ...config.filter(b => b.parent !== 'gestao' && b.id !== 'cfg-qualidade'),
+    ...config.filter(b => b.parent !== 'gestao' && b.id !== 'cfg-qualidade' && b.id !== 'cfg-coletor'),
     { id: 'cfg-areas', label: 'Minhas Áreas', icon: 'layers', onclick: 'openSettings()' }
   ].sort((a, b) => {
     const ia = opOrdem.indexOf(a.id), ib = opOrdem.indexOf(b.id);
@@ -155,8 +156,8 @@ function renderToolbarButtons() {
         <div class="menu-gestao-sub" id="menu-gestao-sub" hidden>${subItems}</div>
       </div>`;
   }
-  if (qualBtn) {
-    html += '<div class="menu-sec-lbl">Painel</div>' + btnHtml(qualBtn, '');
+  if (qualBtn || colBtn) {
+    html += '<div class="menu-sec-lbl">Painel</div>' + (qualBtn ? btnHtml(qualBtn, '') : '') + (colBtn ? btnHtml(colBtn, '') : '');
   }
   html += '</div>';
 
