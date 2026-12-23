@@ -355,8 +355,9 @@ export function extrairHistorico(html) {
     const row = tr.split(/<t[dh]\b[^>]*>/i).slice(1).map(c => textoCelula(c.split(/<\/t[dh]\s*>/i)[0]));
     if (!row.length) continue;
     const h = row.map(semAcento);
-    const n = h.findIndex(x => /^NUMERO DA RECUPERACAO$/.test(x));
-    const c = h.findIndex(x => /^CAUSA$/.test(x));
+    /* v1.3: aceita variações do título (Nº Recuperação, Num.Recup., Causa do defeito…) */
+    const n = h.findIndex(x => x.length < 40 && /^(N(UMERO|UM|RO|[O.º°])?[\s.º°]*(D[AE]\s+)?RECUP|RECUPERACAO$|REC$)/.test(x));
+    const c = h.findIndex(x => x.length < 40 && /^(TIPO DE |COD\.? ?)?CAUSA\b/.test(x));
     if (n > -1 && c > -1) {
       col = { n, c, r: h.findIndex(x => /^RESPONS/.test(x)), t: h.findIndex(x => /^TEMPO/.test(x)), f: h.findIndex(x => /^FECHAMENTO/.test(x)), tam: row.length };
       continue;
@@ -373,7 +374,7 @@ export function extrairHistorico(html) {
 
 /* Páginas que podem mudar algo no SIR: nunca são abertas pelo histórico */
 export function ehPaginaDeAcao(u) {
-  return /assum|exec|alt(er|_?obs)|grava|salva|exclu|encerr|cancel|fecha/i.test(String(u || '').split('?')[0]);
+  return /assum|exec|alt(er|_?obs)|grava|salva|exclu|encerr|cancel|fecha|finaliz|delet|remov|designa(r|_?tec)|logout|logoff|sair\b/i.test(String(u || '').split('?')[0]);
 }
 
 export function linksFicha(html) {
@@ -385,11 +386,11 @@ export function linksFicha(html) {
     if (!out.includes(v)) out.push(v);
   };
   let m;
-  const rxA = /<a\b[^>]*>([\s\S]*?)<\/a>/gi;
+  const rxA = /<a\b[^>]{0,600}>([\s\S]{0,300}?)<\/a>/gi;
   while ((m = rxA.exec(s)) !== null) if (/ficha\s*t[eé]c/i.test(textoCelula(m[1]))) add(linkDaCelula(m[0]));
   const rxTd = /<(td|li|div|span|button)\b([^>]*onclick[^>]*)>([^<]*)/gi;
   while ((m = rxTd.exec(s)) !== null) if (/ficha\s*t[eé]c/i.test(textoCelula(m[3]))) add(linkDaCelula(m[2]));
-  const rxTxt = /["']([^"'\s]*ficha[^"'\s]*\.cfm[^"']*)["']/gi;
+  const rxTxt = /["']([^"'\s]{0,200}ficha[^"'\s]{0,200}\.cfm[^"']{0,600})["']/gi;
   while ((m = rxTxt.exec(s)) !== null) add(m[1]);
   return out;
 }
@@ -411,4 +412,118 @@ export function mapaPagina(html) {
     if (!out.includes(t)) out.push(t);
   }
   return out;
+}
+
+/* ── v1.3: a Ficha Técnica abre por script (formulário do menu ou redirecionamento) ──
+   Só monta consultas: páginas e parâmetros de ação (assumir, gravar, encerrar…) ficam de fora. */
+const TERMO = String.raw`(?:"[^"\n]*"|'[^'\n]*'|[\w$][\w$.\[\]]*(?:\(\s*[\w$.]*\s*\))?)`;
+const EXPR = `(${TERMO}(?:\\s*\\+\\s*${TERMO})*)`;
+
+function variaveisJs(html) {
+  const v = {};
+  const rx = /(?:^|[^\w$.])([a-z_$][\w$]*)\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)'|(\d+))\s*(?=[;,\n\r<])/gi;
+  let m;
+  while ((m = rx.exec(html)) !== null) v[m[1]] = m[2] ?? m[3] ?? m[4];
+  return v;
+}
+
+/* 'a.cfm?x=' + form1.x.value + '&y=' + y  →  texto montado; o que não for conhecido fica vazio */
+function montarTexto(expr, vars, campos) {
+  let out = '';
+  for (const t of String(expr).match(new RegExp(TERMO, 'g')) || []) {
+    if (/^["']/.test(t)) { out += t.slice(1, -1); continue; }
+    const dentro = (/\(\s*([\w$.]+)\s*\)$/.exec(t) || [])[1] || t;
+    const nome = dentro.replace(/\.value$/, '').split('.').pop();
+    out += encodeURIComponent(campos[nome] ?? vars[nome] ?? '');
+  }
+  return decodeHtmlEntities(out).trim();
+}
+
+/* Parâmetro que ficou vazio recebe o dado da própria REC */
+export function preencherParametros(u, rec) {
+  const [cam, q] = String(u || '').split(/\?(.*)/s);
+  if (!q) return cam;
+  return cam + '?' + q.split('&').map(par => {
+    const [n, ...r] = par.split('=');
+    return r.join('=') !== '' ? par : `${n}=${encodeURIComponent(valorDaRec(n, rec))}`;
+  }).join('&');
+}
+function valorDaRec(nome, rec) {
+  if (/desig/i.test(nome)) return rec.desig || '';
+  if (/^(num|nro|numero)_?(da_?)?rec/i.test(nome)) return rec.num;
+  if (/^ano/i.test(nome)) return rec.ano;
+  if (/^tipo(_?recup)?$/i.test(nome)) return 'REC';
+  if (/^recuperacao$/i.test(nome)) return String(parseInt(rec.num, 10) + 17267511);
+  return '';
+}
+const ACAO_PERIGOSA = /assum|exec|grav|salv|inclu[ií]|exclu|encerr|alter|cancel|fecha|baixa|finaliz|delet|remov|designa|logout|logoff|sair|confirm/i;
+const NOME_DE_ACAO = /^(?:btn_?|bt_?|acao_?)?(assumir|excluir|gravar|salvar|encerrar|alterar|cancelar|fechar|baixar|finalizar|deletar|remover|confirmar|incluir|designar|exec(utar)?|sair)$/i;
+/* Só telas de consulta: vale para redirecionamento, janela e formulário achados em script */
+const TELA_CONSULTA = /ficha|consult|hist[oó]?r?|detalh|visualiz|direcion|dados/i;
+/* Nenhum parâmetro ou campo pode pedir ação (qualquer nome: acao, flag, tipo_acao…); a designação é dado, não pedido */
+export function consultaSegura(u, campos) {
+  if (!u || /^(javascript:|mailto:|#)/i.test(u) || ehPaginaDeAcao(u)) return false;
+  const pares = [...String(u).matchAll(/[?&]([^=&]+)=([^&]*)/g)].map(m => [m[1], m[2]]).concat(Object.entries(campos || {}));
+  return !pares.some(([n, v]) => (NOME_DE_ACAO.test(n) && String(v) !== '') || (!/^desig/i.test(n) && ACAO_PERIGOSA.test(String(v))));
+}
+
+/* Próximas telas a consultar a partir desta: [{ url, method, campos }] (url relativa à página).
+   naFicha = a página já é da Ficha Técnica: aí também segue redirecionamento e formulário automático. */
+export function proximasTelas(html, rec, naFicha) {
+  const s = String(html || ''), todos = formularios(s), vars = variaveisJs(s);
+  /* formulário de ação (ou com botão de ação) nunca é enviado nem copiado */
+  const forms = todos.filter(f => !ehPaginaDeAcao(f.action) && consultaSegura('x.cfm', f.campos) && !Object.entries(f.botoes).flat().some(b => ACAO_PERIGOSA.test(b)));
+  const campos = Object.assign({}, ...forms.map(f => f.campos));
+  const out = [], vistos = new Set();
+  const add = (u, method = 'GET', c = null) => {
+    const url = preencherParametros(u, rec);
+    if (!TELA_CONSULTA.test(url.split('?')[0]) || !consultaSegura(url, c)) return;
+    const k = method + url + JSON.stringify(c);
+    if (!vistos.has(k)) { vistos.add(k); out.push({ url, method, campos: c }); }
+  };
+  const doForm = f => Object.fromEntries(Object.entries(f.campos).map(([k, v]) => [k, v !== '' ? v : valorDaRec(k, rec)]));
+
+  const alvos = [];
+  for (const m of s.matchAll(new RegExp(`(?=["'][^"'\\s]{0,200}ficha[^"'\\s]{0,200}\\.cfm)${EXPR}`, 'gi'))) alvos.push(montarTexto(m[1], vars, campos));
+  alvos.push(...linksFicha(s));
+  /* endereço completo primeiro; o mesmo endereço cortado ("…?designacao=") não precisa ir de novo */
+  for (const u of alvos) add(u);
+  for (const cam of new Set(alvos.map(u => u.split('?')[0]).filter(u => /ficha/i.test(u)))) {
+    for (const f of forms) {
+      const c = doForm(f);
+      if (!Object.keys(c).length) continue;
+      add(cam, 'POST', c);
+      add(cam, 'GET', c);
+    }
+    if (!naFicha) add(cam, 'GET', { designacao: rec.desig || '', num_recup: rec.num, ano_recup: rec.ano, tipo: 'REC' });
+  }
+  if (naFicha) {
+    const meta = /<meta\b[^>]{0,200}http-equiv\s*=\s*["']?refresh[^>]{0,200}?url\s*=\s*["']?([^"'>\s]+)/i.exec(s);
+    if (meta) add(decodeHtmlEntities(meta[1]));
+    const rxs = [`\\blocation(?:\\.href)?\\s*=(?!=)\\s*${EXPR}`, `\\blocation\\.(?:replace|assign)\\(\\s*${EXPR}`, `\\bopen\\(\\s*${EXPR}`, `\\.src\\s*=\\s*${EXPR}`];
+    for (const rx of rxs) for (const m of s.matchAll(new RegExp(rx, 'gi'))) {
+      const u = montarTexto(m[1], vars, campos);
+      if (/[./]/.test(u)) add(u);
+    }
+    if (/\.submit\s*\(/i.test(s)) {
+      const troca = new RegExp(`\\.action\\s*=\\s*${EXPR}`, 'i').exec(s);
+      for (const f of forms) {
+        const u = troca ? montarTexto(troca[1], vars, campos) : f.action;
+        if (/ficha|consult|hist|detalh|visualiz|direcion/i.test(u.split('?')[0])) add(u, f.method, doForm(f));
+      }
+    }
+    for (const m of s.matchAll(/<a\b[^>]{0,600}>([\s\S]{0,300}?)<\/a>/gi)) if (/recupera|hist[oó]rico/i.test(textoCelula(m[1]))) add(linkDaCelula(m[0]));
+  }
+  return out;
+}
+
+/* Retrato da página da Ficha para o diagnóstico: tamanho, destinos (sem parâmetros), nomes de campos e
+   palavras de uma lista fixa. Nunca leva valores, cliente ou contatos. */
+export function retratoFicha(html) {
+  const s = String(html || ''), uniq = a => [...new Set(a)];
+  const alvos = uniq([...s.matchAll(/["'=]\s*((?:https?:\/\/|\.{0,2}\/)?[\w./:-]+\.(?:cfm|asp|aspx|jsp|php|do|html?))\b/gi)].map(m => m[1])).slice(0, 5);
+  const nomes = uniq([...s.matchAll(/[?&]([a-z_]\w{1,24})=/gi)].map(m => m[1]).concat(Object.keys(Object.assign({}, ...formularios(s).map(f => f.campos))))).slice(0, 8);
+  const pal = uniq((textoCelula(s).toLowerCase().match(/recupera[cç][oõãa]\w*|causa|fechamento|designa[cç][aã]o|inv[aá]lid[ao]|erro|sess[aã]o|expirad[ao]|permiss[aã]o|acesso|n[aã]o (?:encontrad|existe|informad|cadastrad|autorizad)\w*|undefined|variable/g) || [])).slice(0, 8);
+  const js = uniq((s.match(/location|\.submit|window\.open|XMLHttpRequest|\$\.(?:ajax|get|post|load)|history\.back|alert/g) || [])).join(',');
+  return `${s.length}b vai:[${alvos.join(',')}] par:[${nomes.join(',')}] js:[${js}] txt:[${pal.join(',')}]`;
 }

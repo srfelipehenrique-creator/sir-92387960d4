@@ -47,6 +47,33 @@ function _hrIdade(at) {
 }
 
 /* v322: diz o motivo de o histórico não ter vindo e o que fazer */
+/* v334: enquanto o SIR não responde, mostra o que o painel já guardou: RECs anteriores da mesma designação (Lixeira) */
+function _hrDoPainel(n) {
+  if (typeof window.trashEntries !== 'function' || typeof localChave !== 'function') return [];
+  const it = ((typeof modalData !== 'undefined' && modalData.rec && modalData.rec.ALL) || []).find(i => _hrNum(i.ticket) === n);
+  const d = it ? localChave(it.designacao) : '';
+  if (!d) return [];
+  const por = new Map();
+  for (const e of window.trashEntries()) {
+    if (!e || e.tk !== 'rec' || !e.item || localChave(e.item.designacao) !== d) continue;
+    const k = _hrNum(e.item.ticket);
+    if (k && k !== n && (!por.has(k) || por.get(k).at < e.at)) por.set(k, { n: k, at: e.at || 0, st: e.st || {}, d: e.item.designacao });
+  }
+  return [...por.values()].sort((a, b) => b.at - a.at).slice(0, 10);
+}
+function _hrDoPainelHTML(n) {
+  const l = _hrDoPainel(n);
+  if (!l.length) return '';
+  return `<div class="hr-tit hr-tit-painel">Anteriores guardadas no painel</div><div class="hr-tab" role="table" aria-label="RECs anteriores guardadas no painel"><div class="hr-lin hr-cab" role="row"><span role="columnheader">REC</span><span role="columnheader">Última nota</span><span role="columnheader">Saiu da tela</span></div>${l.map(r => {
+    const notas = Array.isArray(r.st.notes) ? r.st.notes.slice().sort((a, b) => (a.at || 0) - (b.at || 0)) : [];
+    const nota = String(notas.length ? notas[notas.length - 1].t : r.st.obs || '').trim();
+    const tag = typeof getTicketTag === 'function' ? getTicketTag(r.st.eventColor) : null;
+    const url = typeof generateTicketURL === 'function' ? generateTicketURL(r.n, false, r.d) : '';
+    const num = escapeHtml(r.n.replace(/^REC-/, ''));
+    return `<div class="hr-lin" role="row"><span role="cell">${url ? `<button type="button" class="hr-link" data-hr-url="${escapeHtml(url)}" title="Abrir a ${escapeHtml(r.n)} no SIR" aria-label="Abrir a ${escapeHtml(r.n)} no SIR">${num}</button>` : num}</span>
+      <span role="cell">${escapeHtml(nota || 'Sem nota')}${tag ? `<small>${escapeHtml(tag.label)}</small>` : ''}</span><span role="cell">${r.at ? new Date(r.at).toLocaleDateString('pt-BR') : '—'}</span></div>`;
+  }).join('')}</div>`;
+}
 function _hrPorQue(s) {
   const p = t => `<p class="hr-msg">${t}</p>`;
   /* v323: a instrução do coletor só ajuda quem pode ligá-lo (Gestor para cima) */
@@ -57,6 +84,7 @@ function _hrPorQue(s) {
   if (s.v === 'windows') return p(`Quem está enviando os dados é o <b>Coletor Windows</b>, que não lê o histórico. Ligue também a extensão Coletor SIR.`);
   if (!s.v) return p(`A extensão que está enviando os dados${quem} é uma <b>versão antiga</b>, que não lê o histórico. Baixe a nova em Meu coletor, no rodapé, substitua os arquivos e recarregue a extensão.`);
   if (s.login && !s.ok) return p(`A extensão ${escapeHtml(s.v)} está ligada, mas o SIR <b>pediu login de novo</b> ao abrir a Ficha Técnica.`) + cop;
+  if (s.falhas && !s.ok && /^1\.[0-2](\.|$)/.test(s.v)) return p(`A extensão ${escapeHtml(s.v)}${quem} não consegue ler a Ficha Técnica. <b>Baixe a versão 1.3</b> em Baixar coletor, no menu, substitua os arquivos e recarregue a extensão.`) + cop;
   if (s.falhas && !s.ok) return p(`A extensão ${escapeHtml(s.v)} está ligada, mas <b>não conseguiu ler a Ficha Técnica</b> no SIR.`) + cop;
   return p(`Ainda não chegou a vez desta REC. A extensão ${escapeHtml(s.v)} já leu ${s.ok} e lê até 5 por minuto. Feche e abra o Histórico daqui a pouco.`);
 }
@@ -82,6 +110,7 @@ function histPainelHTML(ticket) {
     return `<div class="hr-lin" role="row"><span role="cell">${url ? `<button type="button" class="hr-link" data-hr-url="${escapeHtml(url)}" title="Abrir a ${escapeHtml(r.n)} no SIR" aria-label="Abrir a ${escapeHtml(r.n)} no SIR">${escapeHtml(r.n.replace(/^REC-/, ''))}</button>` : escapeHtml(r.n.replace(/^REC-/, ''))}</span>
       <span role="cell">${escapeHtml(r.c || '—').replace(/\/(?=\S)/g, '/<wbr>')}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span><span role="cell">${escapeHtml(r.f || '—')}</span></div>`;
   }).join('')}</div>`;   /* grade, não <table>: a lista já usa tr/td e o estilo de cartão se aplicaria aqui */
+  if (!x.carregando && !(x.l && x.l.length)) corpo += _hrDoPainelHTML(n);
   return `<section class="hr-painel" aria-label="Histórico de ${escapeHtml(n)}" aria-live="polite">
     <div class="hr-tit">Últimas recuperações${x.d ? ` · ${escapeHtml(x.d)}` : ''}</div>${corpo}
     ${x.at ? `<div class="hr-pe">Lido no SIR em ${escapeHtml(_snWhen(x.at))}${_hrNovo() ? ` (${_hrIdade(x.at)})` : ''}${x.de ? `, pela ${escapeHtml(x.de)}` : ''}${x.salvo ? '. Cópia salva neste aparelho; pode haver recuperação mais nova.' : ''}</div>` : ''}</section>`;

@@ -929,14 +929,30 @@
 
   /* v330 (Gestor para cima): carrossel 3D. A rolagem continua a do próprio aparelho (dedo, roda, teclado);
      aqui só se calcula a posição de cada cartão em relação ao centro, e o CSS faz a profundidade. */
+  /* v334: se todos os cartões cabem lado a lado, mostra todos de uma vez, em arco leve, e um clique já abre.
+     Devolve true nesse modo; o carrossel fica só para quando não cabem. */
+  function _vitrine(track, cards) {
+    const VAO = 18, n = cards.length, row = track.closest('.at-row'), larg = Math.min(320, Math.floor((track.clientWidth - 24 - VAO * (n - 1)) / n));
+    const cabe = larg >= 232 && window.innerWidth > 640;
+    if (row.classList.contains('at-cabe') !== cabe) { row.classList.toggle('at-cabe', cabe); track._total = -1; track.scrollLeft = 0; }
+    if (!cabe) { track.style.removeProperty('--larg'); return false; }
+    track.style.setProperty('--larg', larg + 'px');
+    cards.forEach((c, i) => {
+      c.style.setProperty('--giro', n > 1 ? ((i - (n - 1) / 2) / ((n - 1) / 2)).toFixed(3) : '0');
+      c.classList.remove('is-centro', 'at-longe'); c.style.zIndex = '';
+    });
+    return true;
+  }
   function _posicionar3D(track) {
     const cards = track.querySelectorAll('.at-card'); if (!cards.length || !track.clientWidth) return;
+    if (_vitrine(track, cards)) return;
     const passo = cards[1] ? cards[1].offsetLeft - cards[0].offsetLeft : cards[0].offsetWidth, meio = track.scrollLeft + track.clientWidth / 2;
     let perto = 0, menor = Infinity;
     cards.forEach((c, i) => {
       const d = (c.offsetLeft + c.offsetWidth / 2 - meio) / passo, a = Math.abs(d), v = Math.max(-3, Math.min(3, d));
       c.style.setProperty('--d', v.toFixed(3)); c.style.setProperty('--a', Math.min(3, a).toFixed(3));
       c.style.setProperty('--giro', Math.max(-1, Math.min(1, d)).toFixed(3)); c.style.zIndex = String(100 - Math.round(a * 10));
+      c.classList.toggle('at-longe', a > 2.6);   /* longe do centro: nem desenha */
       if (a < menor) { menor = a; perto = i; }
     });
     if (track._atual === perto && track._total === cards.length) return;
@@ -954,7 +970,7 @@
     if (!hub._3d) {
       hub._3d = true; hub.classList.add('at-3d');
       let noCentro = true;
-      hub.addEventListener('pointerdown', e => { const c = e.target.closest('.at-card'); noCentro = !c || c.classList.contains('is-centro'); }, true);
+      hub.addEventListener('pointerdown', e => { const c = e.target.closest('.at-card'); noCentro = !c || c.classList.contains('is-centro') || !!c.closest('.at-cabe'); }, true);
       hub.addEventListener('click', e => {
         const n = e.target.closest('.at-nav-btn'), c = e.target.closest('.at-card');
         if (n) { const t = n.closest('.at-stage').querySelector('.at-track'); e.stopPropagation(); _irPara3D(t, (t._atual || 0) + (Number(n.dataset.dir) || 1)); }
@@ -962,17 +978,17 @@
           e.preventDefault(); e.stopPropagation(); const t = c.closest('.at-track'); _irPara3D(t, Array.from(t.querySelectorAll('.at-card')).indexOf(c));
         }
       }, true);
-      hub.addEventListener('focusin', e => { const c = e.target.closest('.at-card'); if (c && c.matches(':focus-visible, :has(:focus-visible)')) { const t = c.closest('.at-track'); _irPara3D(t, Array.from(t.querySelectorAll('.at-card')).indexOf(c)); } });
+      hub.addEventListener('focusin', e => { const c = e.target.closest('.at-card'); if (c && !c.closest('.at-cabe') && c.matches(':focus-visible, :has(:focus-visible)')) { const t = c.closest('.at-track'); _irPara3D(t, Array.from(t.querySelectorAll('.at-card')).indexOf(c)); } });
       window.addEventListener('resize', () => { if (_state.aberto) hub.querySelectorAll('.at-track').forEach(_posicionar3D); });
     }
     requestAnimationFrame(() => hub.querySelectorAll('.at-track').forEach(t => {
       if (!t._3d) {
         t._3d = true; let q = 0, fim = 0, dedo = false;
         /* encaixe no centro feito aqui: o do navegador mede o cartão já girado e pularia cartões */
-        const encaixa = () => { clearTimeout(fim); fim = setTimeout(() => { if (dedo) return; const c = t.querySelectorAll('.at-card')[t._atual]; if (c && Math.abs(c.offsetLeft + c.offsetWidth / 2 - t.clientWidth / 2 - t.scrollLeft) > 2) _irPara3D(t, t._atual); }, 110); };
+        const encaixa = () => { clearTimeout(fim); fim = setTimeout(() => { if (dedo || t.closest('.at-cabe')) return; const c = t.querySelectorAll('.at-card')[t._atual]; if (c && Math.abs(c.offsetLeft + c.offsetWidth / 2 - t.clientWidth / 2 - t.scrollLeft) > 2) _irPara3D(t, t._atual); }, 110); };
         t.addEventListener('touchstart', () => { dedo = true; }, { passive: true });
         for (const ev of ['touchend', 'touchcancel']) t.addEventListener(ev, () => { dedo = false; encaixa(); }, { passive: true });
-        const cs = t.querySelectorAll('.at-card'); if (cs.length > 2 && !t.scrollLeft) t.scrollLeft = cs[1].offsetLeft + cs[1].offsetWidth / 2 - t.clientWidth / 2;   /* começa com um cartão de cada lado */
+        const cs = t.querySelectorAll('.at-card'); if (!_vitrine(t, cs) && cs.length > 2 && !t.scrollLeft) t.scrollLeft = cs[1].offsetLeft + cs[1].offsetWidth / 2 - t.clientWidth / 2;   /* começa com um cartão de cada lado */
         t.addEventListener('scroll', () => { encaixa(); if (!q) q = requestAnimationFrame(() => { q = 0; _posicionar3D(t); }); }, { passive: true });
         const p = document.createElement('div'); p.className = 'at-pos3d'; p.setAttribute('aria-hidden', 'true'); t.closest('.at-stage').after(p);
       }

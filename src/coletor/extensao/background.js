@@ -28,7 +28,9 @@ import {
   RX_REC,
   urlFichaRec,
   extrairHistorico,
-  linksFicha,
+  proximasTelas,
+  consultaSegura,
+  retratoFicha,
   ehPaginaDeAcao,
   mapaPagina
 } from './parser.js';
@@ -480,24 +482,34 @@ async function histPendente() {
   return out;
 }
 
-async function procurarHistorico(url, trilha, prazo) {
+/* v1.3: segue a Ficha Técnica como o navegador faria: formulário do menu, redirecionamento por script e quadros */
+async function procurarHistorico(url, trilha, prazo, rec) {
   const host = new URL(url).host;
-  const fila = [url];
+  const fila = [{ url, method: 'GET', campos: null }];
   const vistos = new Set();
-  while (fila.length && vistos.size < 12 && Date.now() < prazo) {
-    const u = fila.shift();
-    if (vistos.has(u)) continue;
-    vistos.add(u);
-    const p = await abrir(u, { timeoutMs: 15000 }, trilha);
+  while (fila.length && vistos.size < 16 && Date.now() < prazo) {
+    const t = fila.shift();
+    const chave = t.method + t.url + JSON.stringify(t.campos);
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    const p = await abrir(t.url, { method: t.method, campos: t.campos, timeoutMs: 15000 }, trilha);
     if (ehLogin(p.html)) throw new Error('sessao');
     const h = extrairHistorico(p.html);
     if (h) return h;
-    const mesmoSir = rel => { try { const x = juntarUrl(p.url, rel); return new URL(x).host === host ? x : ''; } catch (e) { return ''; } };
-    const fichas = linksFicha(p.html).map(mesmoSir).filter(Boolean);
-    if (!fichas.length) addTrilha(trilha, `Links em ${safePath(u)}: ${mapaPagina(p.html).join(' ') || 'nenhum'}`);
-    if (fichas.length) addTrilha(trilha, `Ficha: ${fichas.map(safePath).join(', ')}`);
-    fila.unshift(...fichas);
-    fila.push(...quadros(p.html).filter(q => !ehPaginaDeAcao(q.src)).map(q => mesmoSir(q.src)).filter(Boolean));
+    const naFicha = !!t.ficha || /ficha/i.test(safePath(t.url)) || /ficha/i.test(safePath(p.url));
+    const mesmoSir = rel => {
+      try {
+        const x = new URL(juntarUrl(p.url, rel));
+        if (x.host === host) return x.toString();
+        if (naFicha) addTrilha(trilha, `Outro servidor: ${x.host}${x.pathname}`);
+      } catch (e) { /* endereço inválido */ }
+      return '';
+    };
+    const prox = proximasTelas(p.html, rec, naFicha).map(x => ({ ...x, url: mesmoSir(x.url), ficha: true })).filter(x => x.url);
+    if (naFicha) addTrilha(trilha, `Ficha ${safePath(t.url).split('/').pop()}: ${retratoFicha(p.html)}`);
+    else if (!prox.length) addTrilha(trilha, `Links em ${safePath(t.url)}: ${mapaPagina(p.html).join(' ') || 'nenhum'}`);
+    fila.unshift(...prox);
+    fila.push(...quadros(p.html).filter(q => consultaSegura(q.src)).map(q => ({ url: mesmoSir(q.src), method: 'GET', campos: null, ficha: naFicha })).filter(x => x.url));
   }
   return null;
 }
@@ -536,10 +548,10 @@ async function coletarHistoricos(base, recCsv, enviados, seq, links = {}) {
     const antes = cache[k] || {};
     const passos = [];
     try {
-      let l = await procurarHistorico(urlFichaRec(base, r.num, r.ano, r.desig), passos, prazo);
+      let l = await procurarHistorico(urlFichaRec(base, r.num, r.ano, r.desig), passos, prazo, r);
       if (!l && links[k] && new URL(links[k]).host === new URL(base).host) {
         addTrilha(passos, '2º caminho: link da lista de REC');
-        l = await procurarHistorico(links[k], passos, prazo);
+        l = await procurarHistorico(links[k], passos, prazo, r);
       }
       if (!l) throw new Error('tabela não encontrada');
       cache[k] = { d: r.desig, at: Date.now(), tent: Date.now(), l: l.filter(x => x.n !== k), env: false };

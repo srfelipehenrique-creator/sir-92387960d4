@@ -571,6 +571,7 @@ html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] 
 .btn-hist-rec[aria-expanded="true"] { background: var(--bg-hover); border-color: var(--accent); }
 .hr-painel { margin-top: 8px; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-panel-2, var(--bg-dark)); font-family: var(--font-sans); white-space: normal; }
 .hr-tit { font-size: 12px; font-weight: 700; color: var(--text-main); overflow-wrap: anywhere; }
+/* v334 */ .hr-tit-painel { margin-top: 10px; }
 .hr-msg { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
 .hr-pe { margin-top: 6px; font-size: 11px; color: var(--text-muted); }
 .hr-tab { margin-top: 6px; font: 500 12px/1.4 var(--font-sans); letter-spacing: 0; color: var(--text-main); }

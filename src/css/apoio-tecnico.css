@@ -916,11 +916,11 @@
 }
 .at-3d .at-card {
   flex: 0 0 var(--larg); max-width: none; scroll-snap-align: none;
-  transform: translateX(calc(var(--d, 0) * -34%)) translateZ(calc(var(--a, 0) * -170px)) rotateY(calc(var(--giro, 0) * -48deg + var(--ry))) rotateX(var(--rx)) !important;
-  opacity: calc(1.25 - var(--a, 0) * .34); transition: border-color .28s ease, box-shadow .32s ease;
+  transform: translateX(calc(var(--d, 0) * -14%)) translateZ(calc(var(--a, 0) * -110px)) rotateY(calc(var(--giro, 0) * -32deg + var(--ry))) rotateX(var(--rx)) !important;
+  transform-style: flat; background: linear-gradient(165deg, #141c2e, #0a0e18); transition: border-color .28s ease, box-shadow .32s ease;
 }
 /* os cartões do lado escurecem com a distância; o do centro acende com a cor do sistema */
-.at-3d .at-card::before { content: ''; position: absolute; inset: 0; z-index: 6; border-radius: inherit; background: #04070f; opacity: calc(min(var(--a, 0), 1) * .5); pointer-events: none; }
+.at-3d .at-card::before { content: ''; position: absolute; inset: 0; z-index: 6; border-radius: inherit; background: #04070f; opacity: calc(var(--a, 0) * .26); pointer-events: none; }
 .at-3d .at-card.is-centro { border-color: color-mix(in srgb, var(--card-accent-2) 70%, #fff 10%); box-shadow: 0 26px 44px -14px rgba(0, 0, 0, .75), 0 0 46px -8px color-mix(in srgb, var(--card-accent) 75%, transparent); }
 .at-3d .at-card:not(.is-centro) :is(button, .at-card-cta) { pointer-events: none; }
 /* luz no chão, embaixo do cartão da frente */
@@ -929,3 +929,20 @@
 .at-pos3d { display: flex; justify-content: center; gap: 7px; height: 8px; margin-top: -8px; } .at-pos3d i { width: 7px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .32); transition: width .25s ease, background .25s ease; } .at-pos3d i.on { width: 24px; background: #fff; }
 @media (max-width: 640px) { .at-3d .at-track { --larg: 256px; } .at-3d .at-nav-btn { display: none; } }
 @media (prefers-reduced-motion: reduce) { .at-3d .at-card { transform: none !important; opacity: 1; } .at-3d .at-card::before { opacity: 0; } .at-3d .at-track { gap: 14px; } }
+
+/* ══ v334 — menos camadas (o navegador deixava de desenhar cartões em telas grandes) e vitrine ══ */
+.at-3d :is(.at-card-badge, .at-card-index, .at-fav-btn, .at-reorder-btn, .at-card-copy) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.at-3d .at-card::after { display: none; }
+.at-3d .at-card.at-longe { visibility: hidden; }
+/* vitrine: todos os cartões da fileira à vista, sem sobrepor */
+.at-3d .at-cabe .at-track { justify-content: center; gap: 18px; padding: 14px 12px 24px; overflow: visible; perspective: 1600px; }
+.at-3d .at-cabe .at-card {
+  transform: rotateY(calc(var(--giro, 0) * -9deg + var(--ry))) rotateX(var(--rx)) !important;
+  transition: transform .25s cubic-bezier(.22, 1, .36, 1), border-color .25s ease, box-shadow .25s ease;
+}
+.at-3d .at-cabe .at-card::before { display: none; }
+.at-3d .at-cabe .at-card :is(button, .at-card-cta) { pointer-events: auto; }
+.at-3d .at-cabe .at-card:is(:hover, :focus-visible) { transform: translateY(-6px) scale(1.03) rotateX(var(--rx)) rotateY(var(--ry)) !important; z-index: 5; }
+.at-3d .at-cabe .at-card:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.at-3d .at-cabe .at-stage::after, .at-3d .at-cabe .at-nav-btn, .at-3d .at-cabe .at-pos3d { display: none; }
+@media (prefers-reduced-motion: reduce) { .at-3d .at-cabe .at-card { transform: none !important; } }
