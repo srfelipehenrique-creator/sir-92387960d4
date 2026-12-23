@@ -3834,12 +3834,6 @@ html.rec-netflix[data-mode="light"] body.layout-v2 .v2-cell.v2-ftth:not(.v2-zero
 html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual { grid-column: 1 / -1; flex-direction: row !important; justify-content: space-between !important; align-items: center !important; height: 42px !important; min-height: 0; padding: 0 14px !important; }
 html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual .v2-cell-val { font-size: 24px !important; }
 @media (max-width: 640px) { html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual { height: 44px !important; } }
-/* v337: o destaque do card segue só o impacto de RAL e REC; Qualidade fica neutra, com o número bem legível */
-html:root body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual, html:root[data-skin] body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual { --cell-accent: transparent !important; --cell-lbl: var(--text-muted) !important; --cell-num: var(--text-main) !important; background: color-mix(in srgb, var(--text-main) 5%, transparent) !important; border: 1px solid var(--line-strong) !important; box-shadow: none !important; }
-html:root body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual::before { display: none !important; }
-html:root body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual .v2-cell-lbl { color: var(--text-muted) !important; }
-html:root body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual .v2-cell-val { color: var(--text-main) !important; text-shadow: none !important; }
-html:root body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual.v2-zero .v2-cell-val { color: var(--text-muted) !important; }
 .hfc-out { font-weight: 800; }
 /* ── v336: CSV do portal (FTTH e HFC) ── */
 .portal-st, .portal-off { display: inline-block; margin: 3px 0 0 6px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line-strong); font: 700 10.5px/1.4 var(--font-sans); color: var(--text-main); white-space: nowrap; }
