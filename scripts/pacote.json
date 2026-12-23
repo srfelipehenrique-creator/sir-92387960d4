@@ -99,6 +99,7 @@
   "js/offline-feed.js",
   "js/manual-tickets.js",
   "js/hfc.js",
+  "js/ftth.js",
   "js/sessao.js",
   "js/coprede-areas.js",
   "js/minha-conta.js",

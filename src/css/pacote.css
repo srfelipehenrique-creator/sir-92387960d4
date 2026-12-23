@@ -3824,6 +3824,16 @@ html.rec-netflix body.layout-v2 .v2-tile-cells:has(.v2-hfc), .v2-tile-cells:has(
 .v2-cell.v2-hfc .v2-cell-lbl { color: #5eead4; opacity: .9; }
 .v2-cell.v2-hfc.v2-zero { opacity: .55; }
 [data-mode="light"] .v2-cell.v2-hfc, [data-mode="light"] .v2-cell.v2-hfc .v2-cell-lbl { color: #0f766e; }
+/* ── v335: FTTH ao lado do HFC e QUALIDADE embaixo, na largura toda ── */
+.v2-cell.v2-ftth { color: #7dd3fc; background: rgba(14,165,233,.12); border-color: rgba(14,165,233,.40); }
+.v2-cell.v2-ftth .v2-cell-lbl { color: #7dd3fc; opacity: .9; }
+.v2-cell.v2-ftth.v2-zero { opacity: .55; }
+[data-mode="light"] .v2-cell.v2-ftth, [data-mode="light"] .v2-cell.v2-ftth .v2-cell-lbl { color: #075985; }
+html.rec-netflix body.layout-v2 .v2-cell.v2-ftth:not(.v2-zero) { --cell-accent: #38BDF8; --cell-bg: rgba(14, 165, 233, .22); --cell-lbl: #7DD3FC; --cell-num: #F0F9FF; }
+html.rec-netflix[data-mode="light"] body.layout-v2 .v2-cell.v2-ftth:not(.v2-zero) { --cell-accent: #0284C7; --cell-bg: rgba(2, 132, 199, .11); --cell-lbl: #075985; --cell-num: #0C4A6E; }
+html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual { grid-column: 1 / -1; flex-direction: row !important; justify-content: space-between !important; align-items: center !important; height: 42px !important; min-height: 0; padding: 0 14px !important; }
+html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual .v2-cell-val { font-size: 24px !important; }
+@media (max-width: 640px) { html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual { height: 44px !important; } }
 .hfc-out { font-weight: 800; }
 /* v103: HFC nos cards de total */
 html.rec-netflix body.layout-v2 .v2-kpi-vals:has(.v2-kpi-hfc), .v2-kpi-vals:has(.v2-kpi-hfc) { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }

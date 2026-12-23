@@ -6532,6 +6532,7 @@ function _v2KpiDados(label, key, ralV, recV, accent) {
 }
 const _v2ReactAcoes = {
   abrir: (chave, isRal, titulo) => openModal(chave, isRal, titulo),
+  abrirFtth: cf => abrirFtth(cf),
   alternar: chave => {
     const set = _v2OpenSet();
     set.has(chave) ? set.delete(chave) : set.add(chave);
@@ -6558,6 +6559,7 @@ function _v2TileDados(cf, ralV, recV, mine) {
     rec: { valor: recV, delta: _delta('rec', cf, recV), sev: SirUI.sevCF(recV), titulo: _cfTitle('rec', cf) },
     qual: { valor: qualCount(cf), chave: QKEY + cf, titulo: listTitle('qual', cf) },
     hfc: temHfc ? { valor: hfcCount(cf), chave: HKEY + cf, titulo: listTitle('hfc', cf) } : null,
+    ftth: temHfc && typeof ftthDados === 'function' ? ftthDados(cf) : null,   /* v335 */
     mini: typeof SirUI.miniTile === 'function' ? SirUI.miniTile(cf) : '',
   };
 }
@@ -6798,7 +6800,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v334';
+const SIR_APP_VERSION = 'v335';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -14402,6 +14404,41 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) hfcS
 document.addEventListener('click', e => {
   if (e.target.closest && e.target.closest('[data-hfc-cf], .v2-hfc, .v2-kpi-hfc')) setTimeout(hfcSincronizar, 50);
 }, true);
+;/* ── js/ftth.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v335 — FTTH nos cards de CF (por enquanto só para o Desenvolvedor)
+   - Botões na ordem RAL · REC · HFC · FTTH e, embaixo, QUALIDADE na largura toda.
+   - Ainda sem fonte: o número entra quando as regras do CSV do portal (OUTAGE GPON)
+     forem definidas. Até lá mostra "—", para não parecer que há zero tickets.
+   - Quem não é Desenvolvedor continua com o card de antes (ftthDados devolve null).
+   ══════════════════════════════════════════════════════════════ */
+function ftthLiberado() { return typeof sirNivel === 'function' && sirNivel() === 'dev'; }
+/* → { valor } (null = sem fonte ainda) ou null quando o botão não deve aparecer */
+function ftthDados(cf) { return ftthLiberado() ? { valor: null, cf } : null; }
+function abrirFtth() {
+  if (typeof showActionToast === 'function') showActionToast('FTTH ainda sem dados: falta definir as regras do CSV', 'info');
+}
+if (window.SirUI) {
+  SirUI.celulaFtth = function ({ cf, valor }) {
+    const c = escapeHtml(cf), sem = valor == null;
+    return `<button type="button" class="v2-cell v2-ftth${valor ? '' : ' v2-zero'}" data-ftth-cf="${c}" onclick="abrirFtth('${SirUI.js(c)}')"
+              title="FTTH ${c}" aria-label="FTTH ${c}: ${sem ? 'ainda sem dados' : SirUI.plural(valor, 'OUTAGE', 'OUTAGEs')}">
+      <span class="v2-cell-lbl">FTTH</span>
+      <span class="v2-cell-val">${sem ? '—' : valor}</span>
+    </button>`;
+  };
+  /* card antigo (sem o React): FTTH depois do HFC e a Qualidade vai para o fim */
+  const _cardFtth = SirUI.cardCF;
+  SirUI.cardCF = function (p) {
+    const html = _cardFtth.apply(this, arguments), f = ftthDados(p.cf);
+    if (!f) return html;
+    let qual = '';
+    return html
+      .replace(/<button class="v2-cell v2-qual[\s\S]*?<\/button>/, m => { qual = m.replace('>QUAL<', '>QUALIDADE<'); return ''; })
+      .replace(/<button class="v2-cell v2-hfc[\s\S]*?<\/button>/, m => `${m}\n      ${SirUI.celulaFtth({ cf: p.cf, valor: f.valor })}\n      ${qual}`)
+      .replace('<div class="v2-tile-cells">', '<div class="v2-tile-cells v2-cells-ftth">');
+  };
+}
 ;/* ── js/sessao.js ── */
 /* ══════════════════════════════════════════════════════════════
    v104 — Sessão e níveis de acesso no painel

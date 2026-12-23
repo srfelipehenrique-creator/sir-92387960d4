@@ -34,7 +34,19 @@ function MiniGrafico({ html }) {
 }
 
 export default function CardCF({ c, acoes }) {
-  const { cf, nome, minha, ral, rec, qual, hfc, mini } = c;
+  const { cf, nome, minha, ral, rec, qual, hfc, ftth, mini } = c;
+  /* v335: com o FTTH, a Qualidade vai para o fim, na largura toda */
+  const botaoQual = (
+    <button
+      className={`v2-cell v2-qual${qual.valor ? '' : ' v2-zero'}`}
+      title={`RAL de Qualidade ${cf}`}
+      aria-label={`RAL de Qualidade ${cf}: ${plural(qual.valor, 'ticket', 'tickets')}`}
+      onClick={() => acoes.abrir(qual.chave, true, qual.titulo)}
+    >
+      <span className="v2-cell-lbl">{ftth ? 'QUALIDADE' : 'QUAL'}</span>
+      <Numero valor={qual.valor} classe="v2-cell-val animate-num" />
+    </button>
+  );
   return (
     <div className={`v2-tile v2-exp${minha ? ' v2-mine' : ''}`} data-v2card="" data-cf={cf} data-key={`cf:${cf}`}>
       <div className="v2-card-top">
@@ -48,18 +60,10 @@ export default function CardCF({ c, acoes }) {
         </button>
       </div>
       {mini && <MiniGrafico key={mini} html={mini} />}
-      <div className="v2-tile-cells">
+      <div className={`v2-tile-cells${ftth ? ' v2-cells-ftth' : ''}`}>
         <Celula tipo="ral" cf={cf} d={ral} aoAbrir={() => acoes.abrir(cf, true, ral.titulo)} />
         <Celula tipo="rec" cf={cf} d={rec} aoAbrir={() => acoes.abrir(cf, false, rec.titulo)} />
-        <button
-          className={`v2-cell v2-qual${qual.valor ? '' : ' v2-zero'}`}
-          title={`RAL de Qualidade ${cf}`}
-          aria-label={`RAL de Qualidade ${cf}: ${plural(qual.valor, 'ticket', 'tickets')}`}
-          onClick={() => acoes.abrir(qual.chave, true, qual.titulo)}
-        >
-          <span className="v2-cell-lbl">QUAL</span>
-          <Numero valor={qual.valor} classe="v2-cell-val animate-num" />
-        </button>
+        {!ftth && botaoQual}
         {hfc && (
           <button
             className={`v2-cell v2-hfc${hfc.valor ? '' : ' v2-zero'}`}
@@ -72,6 +76,20 @@ export default function CardCF({ c, acoes }) {
             <Numero valor={hfc.valor} classe="v2-cell-val animate-num" />
           </button>
         )}
+        {ftth && (
+          <button
+            type="button"
+            className={`v2-cell v2-ftth${ftth.valor ? '' : ' v2-zero'}`}
+            data-ftth-cf={cf}
+            title={`FTTH ${cf}`}
+            aria-label={`FTTH ${cf}: ${ftth.valor == null ? 'ainda sem dados' : plural(ftth.valor, 'OUTAGE', 'OUTAGEs')}`}
+            onClick={() => acoes.abrirFtth(cf)}
+          >
+            <span className="v2-cell-lbl">FTTH</span>
+            {ftth.valor == null ? <span className="v2-cell-val">—</span> : <Numero valor={ftth.valor} classe="v2-cell-val animate-num" />}
+          </button>
+        )}
+        {ftth && botaoQual}
       </div>
       <div className="v2-sum" hidden />
     </div>

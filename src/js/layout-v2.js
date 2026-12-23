@@ -242,6 +242,7 @@ function _v2KpiDados(label, key, ralV, recV, accent) {
 }
 const _v2ReactAcoes = {
   abrir: (chave, isRal, titulo) => openModal(chave, isRal, titulo),
+  abrirFtth: cf => abrirFtth(cf),
   alternar: chave => {
     const set = _v2OpenSet();
     set.has(chave) ? set.delete(chave) : set.add(chave);
@@ -268,6 +269,7 @@ function _v2TileDados(cf, ralV, recV, mine) {
     rec: { valor: recV, delta: _delta('rec', cf, recV), sev: SirUI.sevCF(recV), titulo: _cfTitle('rec', cf) },
     qual: { valor: qualCount(cf), chave: QKEY + cf, titulo: listTitle('qual', cf) },
     hfc: temHfc ? { valor: hfcCount(cf), chave: HKEY + cf, titulo: listTitle('hfc', cf) } : null,
+    ftth: temHfc && typeof ftthDados === 'function' ? ftthDados(cf) : null,   /* v335 */
     mini: typeof SirUI.miniTile === 'function' ? SirUI.miniTile(cf) : '',
   };
 }
@@ -508,7 +510,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v334';
+const SIR_APP_VERSION = 'v335';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
