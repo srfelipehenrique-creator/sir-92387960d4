@@ -6855,7 +6855,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v344';
+const SIR_APP_VERSION = 'v345';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -10817,29 +10817,9 @@ document.addEventListener('keydown', e => {
   const pop = document.getElementById('dev-feed-pop');
   if (e.key === 'Escape' && pop && !pop.hidden) _colCloseDevPop();
 });
-function _colEnsureDevExportBtn() {
-  if (!_colEhDev() || document.getElementById('btn-dev-export-tk')) return;
-  const menuBody = document.querySelector('#app-menu .app-menu-body');
-  if (!menuBody) return;
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.id = 'btn-dev-export-tk';
-  btn.className = 'cpr-sub-btn';
-  btn.style.cssText = 'width:100%;margin:6px 0;text-align:left;display:flex;align-items:center;justify-content:space-between;';
-  btn.innerHTML = '<span>Base CSV / Planilha</span><span style="font-size:10.5px;opacity:.85;">Imp / Exp</span>';
-  btn.addEventListener('click', () => {
-    if (typeof closeAppMenu === 'function') closeAppMenu();
-    if (typeof openExportDev === 'function') openExportDev();
-  });
-  const ref = menuBody.querySelector('.header-left');
-  if (ref && ref.nextSibling) menuBody.insertBefore(btn, ref.nextSibling);
-  else menuBody.appendChild(btn);
-}
-
 document.addEventListener('DOMContentLoaded', () => {
   if (!_colDevCanSee()) return;
   _colEnsureDevPill();
-  _colEnsureDevExportBtn();
   setTimeout(() => _colPollDevFeed(true), 1200);
   clearInterval(_colDevPoll);
   _colDevPoll = setInterval(() => _colPollDevFeed(false), 60000);
@@ -11042,13 +11022,13 @@ function saveToolbarConfig(config) {
   ));
 }
 
-/* ── v343: Rede preferencial (NET = Rede 2 · Embratel = Rede 1): onde o SIR e o Critel abrem ── */
+/* ── v343: Rede preferencial (Embratel = Rede 1 · NET = Rede 2): onde o SIR e o Critel abrem.
+   v345: logo abaixo de Apoio Técnico, com o mesmo seletor do Layout (Painel / Grafana) ── */
+const MENU_REDE_HTML = '<div class="menu-layout menu-rede" id="menu-rede"></div>';
 function renderMenuRede() {
   const el = document.getElementById('menu-rede'); if (!el) return;
-  const at = redePreferencial(), op = (v, nome, rede) => `<button type="button" class="menu-rede-op${at === v ? ' on' : ''}" data-rede="${v}" data-menu-keep-open="true" aria-pressed="${at === v}"><b>${nome}</b><small>${rede}</small></button>`;
-  el.innerHTML = `<div class="menu-rede-lbl" id="menu-rede-lbl">Rede preferencial</div>
-    <div class="menu-rede-ops" role="group" aria-labelledby="menu-rede-lbl" aria-describedby="menu-rede-dica">${op('net', 'Rede NET', 'Rede 2')}${op('embratel', 'Rede Embratel', 'Rede 1')}</div>
-    <div class="menu-rede-dica" id="menu-rede-dica">${at ? 'O SIR (número do ticket) e o Critel (designação) abrem por esta rede.' : 'Toque na rede que você usa. O SIR e o Critel passam a abrir por ela.'}</div>`;
+  const at = redePreferencial(), op = (v, n, nome) => `<button type="button" class="menu-layout-seg-opt${at === v ? ' on' : ''}" data-rede="${v}" data-menu-keep-open="true" aria-pressed="${at === v}" aria-label="Rede ${n}, ${nome}" title="Rede ${n} (${nome}): o SIR e o Critel abrem por ela"><span>${n} · ${nome}</span></button>`;
+  el.innerHTML = `<div class="menu-layout-seg-wrap"><span class="menu-layout-seg-lbl">Rede</span><div class="menu-layout-seg" role="group" aria-label="Rede preferencial"${at ? '' : ' aria-describedby="menu-rede-dica"'}>${op('embratel', 1, 'Embratel')}${op('net', 2, 'NET')}</div></div>${at ? '' : '<div class="menu-rede-dica" id="menu-rede-dica">Toque na rede que você usa. O SIR e o Critel passam a abrir por ela.</div>'}`;
   el.onclick = e => { const b = e.target.closest('[data-rede]'); if (b) escolherRede(b.dataset.rede); };
 }
 function escolherRede(v) {
@@ -11056,15 +11036,15 @@ function escolherRede(v) {
   document.querySelectorAll('a.sv-desig-link, a[href*="/critel/index.php"]').forEach(a => { a.href = critelNaRede(a.href); });   /* telas do SIR já abertas */
   renderMenuRede();
   document.querySelector(`#menu-rede [data-rede="${redePreferencial()}"]`)?.focus();
+  window.sirMoverSeletores?.();   /* desliza a pílula até a rede escolhida (liquid-glass.js) */
 }
 
 function renderToolbarButtons() {
-  renderMenuRede();
   const container = document.getElementById('header-action-btns');
   if (!container) return;
   const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible && _btnPermitido(b));
 
-  if (!config.length) { container.innerHTML = ''; return; }
+  if (!config.length) { container.innerHTML = MENU_REDE_HTML; renderMenuRede(); return; }
 
   /* Constrói a barra segmentada agrupada (Minhas Áreas ocupa o lugar de Qualidade em Operação; Qualidade vai para Painel) */
   const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-escala', 'cfg-ops', 'cfg-bfm', 'cfg-mapa-calor', 'cfg-rede-externa'];
@@ -11089,9 +11069,10 @@ function renderToolbarButtons() {
 
   let html = '<div class="tool-bar-grouped" role="toolbar" aria-label="Ferramentas">';
   if (mainBtns.length) html += '<div class="menu-sec-lbl">Operação</div>';
+  if (!mainBtns.some(b => b.id === 'cfg-apoio-tecnico')) html += MENU_REDE_HTML;   /* Apoio Técnico escondido: a rede fica no topo */
   mainBtns.forEach(btn => {
     const dest = btn.id === 'cfg-apoio-tecnico' ? ' menu-item-destaque' : '';
-    html += btnHtml(btn, dest);
+    html += btnHtml(btn, dest) + (dest ? MENU_REDE_HTML : '');
   });
   if (gestaoBtns.length) {
     const subItems = gestaoBtns.map(btn => btnHtml(btn, ' menu-gestao-item')).join('');
@@ -11115,6 +11096,7 @@ function renderToolbarButtons() {
   html += '</div>';
 
   container.innerHTML = html;
+  renderMenuRede();
   container.querySelector('#btn-menu-gestao')?.addEventListener('click', function () { toggleGestaoSubmenu(this); });
   container.closest('.header-actions')?.classList.add('has-tool-areas');
   if (typeof _updateQlIndicators === 'function') _updateQlIndicators();
@@ -14794,12 +14776,17 @@ function abrirAlimentacao() {
         <section class="alim-sec" id="alim-csv" aria-labelledby="alim-t2"><h3 id="alim-t2">Arquivo CSV do SGO</h3>
           <p class="mpe-sub">Envie o arquivo exportado do SGO e o painel preenche FTTH e HFC em cada área. Nomes e matrículas não são enviados.</p>
           <label class="mt-campo"><span>Escolha ou arraste o arquivo</span><input type="file" id="portal-arq" class="mpe-input" accept=".csv,text/csv,text/comma-separated-values,application/csv,application/vnd.ms-excel,text/plain"></label></section>
-        <div class="mt-aviso" id="portal-aviso" role="status"></div><div id="portal-resumo"></div><section class="alim-sec" id="alim-zerar" aria-labelledby="alim-t3" hidden></section></div></div>`;
+        <div class="mt-aviso" id="portal-aviso" role="status"></div><div id="portal-resumo"></div>
+        <section class="alim-sec" id="alim-base" aria-labelledby="alim-t4" hidden><h3 id="alim-t4">Base CSV / Planilha</h3>
+          <p class="mpe-sub">Exporta a base completa em CSV e importa notas ou planilhas. Só o Desenvolvedor vê esta parte.</p>
+          <button type="button" class="mpe-btn alim-base-bt" data-portal="base">Abrir importar e exportar</button></section>
+        <section class="alim-sec" id="alim-zerar" aria-labelledby="alim-t3" hidden></section></div></div>`;
     document.body.appendChild(ov);
     ov.addEventListener('click', e => {
       if (e.target === ov) return fecharPortalCsv();
       const a = e.target.closest('[data-portal]')?.dataset.portal;
       if (a === 'fechar') fecharPortalCsv();
+      else if (a === 'base') { fecharPortalCsv(); openExportDev(); }   /* v345: saiu do menu e veio para cá */
       else if (a && a.startsWith('ins-')) { fecharPortalCsv(); (a === 'ins-ftth' ? abrirInserirFtth : a === 'ins-hfc' ? abrirInserirHfc : abrirInserirManual)(); }
       else if (a && /^(zerar|desfazer)-/.test(a)) _portalZerar(...a.split('-'));
       else if (a === 'sem') { fecharPortalCsv(); abrirFtth(FTTH_SEM_AREA); }
@@ -14817,6 +14804,7 @@ function abrirAlimentacao() {
   }
   document.getElementById('portal-aviso').textContent = '';
   ov.querySelector('#alim-csv').hidden = !portalPodeCsv();
+  ov.querySelector('#alim-base').hidden = sirNivel() !== 'dev';
   _portalResumo();
   ov.classList.add('active');
   setTimeout(() => ov.querySelector('[data-portal="ins-ral"]').focus(), 60);
@@ -20900,11 +20888,12 @@ document.addEventListener('DOMContentLoaded', () => {
     raf = requestAnimationFrame(passo);
   }
 
-  /* ── Pílula horizontal (Layout: Painel / Grafana) ── */
-  let segAnt = null, segRaf = 0;
-  function posicionarSeg(animar) {
-    const seg = document.querySelector('#app-menu .menu-layout-seg');
-    if (!seg) return;
+  /* ── Pílula horizontal (Layout: Painel / Grafana; v345: também a Rede) ── */
+  const segs = {};   /* por seletor (id do bloco): { ant: posição atual, alvo, raf } */
+  function posicionarSeg(animar) { document.querySelectorAll('#app-menu .menu-layout-seg').forEach(seg => posicionarUmSeg(seg, animar)); }
+  window.sirMoverSeletores = () => posicionarSeg(true);
+  function posicionarUmSeg(seg, animar) {
+    const id = seg.closest('[id]').id, st = segs[id] || (segs[id] = { ant: null, alvo: null, raf: 0 });
     const on = seg.querySelector('.menu-layout-seg-opt.on');
     let hp = seg.querySelector(':scope > .lg-pill.h');
     if (!on) { hp?.remove(); return; }
@@ -20918,17 +20907,18 @@ document.addEventListener('DOMContentLoaded', () => {
       hp.style.left = p.a + 'px'; hp.style.width = Math.max(1, p.b - p.a) + 'px';
       hp.style.top = alvo.top + 'px'; hp.style.height = alvo.h + 'px';
     };
-    cancelAnimationFrame(segRaf);
-    if (!animar || !segAnt || rm.matches) { pint(alvo); segAnt = alvo; return; }
-    const de = segAnt, dir = alvo.a >= de.a, t0 = performance.now();
+    if (!animar && st.raf && st.alvo.a === alvo.a && st.alvo.b === alvo.b) { pint(st.ant); return; }   /* já está deslizando para lá */
+    cancelAnimationFrame(st.raf); st.raf = 0; st.alvo = alvo;
+    if (!animar || !st.ant || rm.matches) { pint(alvo); st.ant = alvo; return; }
+    const de = st.ant, dir = alvo.a >= de.a, t0 = performance.now();
     const passo = now => {
       const e = now - t0, pL = ease(clamp(e / LEAD)), pT = ease(clamp((e - TRAIL_D) / TRAIL));
       const p = dir ? { b: lerp(de.b, alvo.b, pL), a: lerp(de.a, alvo.a, pT) }
                     : { a: lerp(de.a, alvo.a, pL), b: lerp(de.b, alvo.b, pT) };
-      pint(p); segAnt = p;
-      if (e < DUR) segRaf = requestAnimationFrame(passo); else { pint(alvo); segAnt = alvo; }
+      pint(p); st.ant = p;
+      if (e < DUR) st.raf = requestAnimationFrame(passo); else { pint(alvo); st.ant = alvo; st.raf = 0; }
     };
-    segRaf = requestAnimationFrame(passo);
+    st.raf = requestAnimationFrame(passo);
   }
 
   /* ── Entrada em foco (v264): fade + sobe 14px + blur 8px → nítido, ~350 ms ── */

@@ -180,11 +180,12 @@
     raf = requestAnimationFrame(passo);
   }
 
-  /* ── Pílula horizontal (Layout: Painel / Grafana) ── */
-  let segAnt = null, segRaf = 0;
-  function posicionarSeg(animar) {
-    const seg = document.querySelector('#app-menu .menu-layout-seg');
-    if (!seg) return;
+  /* ── Pílula horizontal (Layout: Painel / Grafana; v345: também a Rede) ── */
+  const segs = {};   /* por seletor (id do bloco): { ant: posição atual, alvo, raf } */
+  function posicionarSeg(animar) { document.querySelectorAll('#app-menu .menu-layout-seg').forEach(seg => posicionarUmSeg(seg, animar)); }
+  window.sirMoverSeletores = () => posicionarSeg(true);
+  function posicionarUmSeg(seg, animar) {
+    const id = seg.closest('[id]').id, st = segs[id] || (segs[id] = { ant: null, alvo: null, raf: 0 });
     const on = seg.querySelector('.menu-layout-seg-opt.on');
     let hp = seg.querySelector(':scope > .lg-pill.h');
     if (!on) { hp?.remove(); return; }
@@ -198,17 +199,18 @@
       hp.style.left = p.a + 'px'; hp.style.width = Math.max(1, p.b - p.a) + 'px';
       hp.style.top = alvo.top + 'px'; hp.style.height = alvo.h + 'px';
     };
-    cancelAnimationFrame(segRaf);
-    if (!animar || !segAnt || rm.matches) { pint(alvo); segAnt = alvo; return; }
-    const de = segAnt, dir = alvo.a >= de.a, t0 = performance.now();
+    if (!animar && st.raf && st.alvo.a === alvo.a && st.alvo.b === alvo.b) { pint(st.ant); return; }   /* já está deslizando para lá */
+    cancelAnimationFrame(st.raf); st.raf = 0; st.alvo = alvo;
+    if (!animar || !st.ant || rm.matches) { pint(alvo); st.ant = alvo; return; }
+    const de = st.ant, dir = alvo.a >= de.a, t0 = performance.now();
     const passo = now => {
       const e = now - t0, pL = ease(clamp(e / LEAD)), pT = ease(clamp((e - TRAIL_D) / TRAIL));
       const p = dir ? { b: lerp(de.b, alvo.b, pL), a: lerp(de.a, alvo.a, pT) }
                     : { a: lerp(de.a, alvo.a, pL), b: lerp(de.b, alvo.b, pT) };
-      pint(p); segAnt = p;
-      if (e < DUR) segRaf = requestAnimationFrame(passo); else { pint(alvo); segAnt = alvo; }
+      pint(p); st.ant = p;
+      if (e < DUR) st.raf = requestAnimationFrame(passo); else { pint(alvo); st.ant = alvo; st.raf = 0; }
     };
-    segRaf = requestAnimationFrame(passo);
+    st.raf = requestAnimationFrame(passo);
   }
 
   /* ── Entrada em foco (v264): fade + sobe 14px + blur 8px → nítido, ~350 ms ── */

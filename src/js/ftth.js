@@ -310,12 +310,17 @@ function abrirAlimentacao() {
         <section class="alim-sec" id="alim-csv" aria-labelledby="alim-t2"><h3 id="alim-t2">Arquivo CSV do SGO</h3>
           <p class="mpe-sub">Envie o arquivo exportado do SGO e o painel preenche FTTH e HFC em cada área. Nomes e matrículas não são enviados.</p>
           <label class="mt-campo"><span>Escolha ou arraste o arquivo</span><input type="file" id="portal-arq" class="mpe-input" accept=".csv,text/csv,text/comma-separated-values,application/csv,application/vnd.ms-excel,text/plain"></label></section>
-        <div class="mt-aviso" id="portal-aviso" role="status"></div><div id="portal-resumo"></div><section class="alim-sec" id="alim-zerar" aria-labelledby="alim-t3" hidden></section></div></div>`;
+        <div class="mt-aviso" id="portal-aviso" role="status"></div><div id="portal-resumo"></div>
+        <section class="alim-sec" id="alim-base" aria-labelledby="alim-t4" hidden><h3 id="alim-t4">Base CSV / Planilha</h3>
+          <p class="mpe-sub">Exporta a base completa em CSV e importa notas ou planilhas. Só o Desenvolvedor vê esta parte.</p>
+          <button type="button" class="mpe-btn alim-base-bt" data-portal="base">Abrir importar e exportar</button></section>
+        <section class="alim-sec" id="alim-zerar" aria-labelledby="alim-t3" hidden></section></div></div>`;
     document.body.appendChild(ov);
     ov.addEventListener('click', e => {
       if (e.target === ov) return fecharPortalCsv();
       const a = e.target.closest('[data-portal]')?.dataset.portal;
       if (a === 'fechar') fecharPortalCsv();
+      else if (a === 'base') { fecharPortalCsv(); openExportDev(); }   /* v345: saiu do menu e veio para cá */
       else if (a && a.startsWith('ins-')) { fecharPortalCsv(); (a === 'ins-ftth' ? abrirInserirFtth : a === 'ins-hfc' ? abrirInserirHfc : abrirInserirManual)(); }
       else if (a && /^(zerar|desfazer)-/.test(a)) _portalZerar(...a.split('-'));
       else if (a === 'sem') { fecharPortalCsv(); abrirFtth(FTTH_SEM_AREA); }
@@ -333,6 +338,7 @@ function abrirAlimentacao() {
   }
   document.getElementById('portal-aviso').textContent = '';
   ov.querySelector('#alim-csv').hidden = !portalPodeCsv();
+  ov.querySelector('#alim-base').hidden = sirNivel() !== 'dev';
   _portalResumo();
   ov.classList.add('active');
   setTimeout(() => ov.querySelector('[data-portal="ins-ral"]').focus(), 60);

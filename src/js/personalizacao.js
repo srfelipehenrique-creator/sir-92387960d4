@@ -107,13 +107,13 @@ function saveToolbarConfig(config) {
   ));
 }
 
-/* ── v343: Rede preferencial (NET = Rede 2 · Embratel = Rede 1): onde o SIR e o Critel abrem ── */
+/* ── v343: Rede preferencial (Embratel = Rede 1 · NET = Rede 2): onde o SIR e o Critel abrem.
+   v345: logo abaixo de Apoio Técnico, com o mesmo seletor do Layout (Painel / Grafana) ── */
+const MENU_REDE_HTML = '<div class="menu-layout menu-rede" id="menu-rede"></div>';
 function renderMenuRede() {
   const el = document.getElementById('menu-rede'); if (!el) return;
-  const at = redePreferencial(), op = (v, nome, rede) => `<button type="button" class="menu-rede-op${at === v ? ' on' : ''}" data-rede="${v}" data-menu-keep-open="true" aria-pressed="${at === v}"><b>${nome}</b><small>${rede}</small></button>`;
-  el.innerHTML = `<div class="menu-rede-lbl" id="menu-rede-lbl">Rede preferencial</div>
-    <div class="menu-rede-ops" role="group" aria-labelledby="menu-rede-lbl" aria-describedby="menu-rede-dica">${op('net', 'Rede NET', 'Rede 2')}${op('embratel', 'Rede Embratel', 'Rede 1')}</div>
-    <div class="menu-rede-dica" id="menu-rede-dica">${at ? 'O SIR (número do ticket) e o Critel (designação) abrem por esta rede.' : 'Toque na rede que você usa. O SIR e o Critel passam a abrir por ela.'}</div>`;
+  const at = redePreferencial(), op = (v, n, nome) => `<button type="button" class="menu-layout-seg-opt${at === v ? ' on' : ''}" data-rede="${v}" data-menu-keep-open="true" aria-pressed="${at === v}" aria-label="Rede ${n}, ${nome}" title="Rede ${n} (${nome}): o SIR e o Critel abrem por ela"><span>${n} · ${nome}</span></button>`;
+  el.innerHTML = `<div class="menu-layout-seg-wrap"><span class="menu-layout-seg-lbl">Rede</span><div class="menu-layout-seg" role="group" aria-label="Rede preferencial"${at ? '' : ' aria-describedby="menu-rede-dica"'}>${op('embratel', 1, 'Embratel')}${op('net', 2, 'NET')}</div></div>${at ? '' : '<div class="menu-rede-dica" id="menu-rede-dica">Toque na rede que você usa. O SIR e o Critel passam a abrir por ela.</div>'}`;
   el.onclick = e => { const b = e.target.closest('[data-rede]'); if (b) escolherRede(b.dataset.rede); };
 }
 function escolherRede(v) {
@@ -121,15 +121,15 @@ function escolherRede(v) {
   document.querySelectorAll('a.sv-desig-link, a[href*="/critel/index.php"]').forEach(a => { a.href = critelNaRede(a.href); });   /* telas do SIR já abertas */
   renderMenuRede();
   document.querySelector(`#menu-rede [data-rede="${redePreferencial()}"]`)?.focus();
+  window.sirMoverSeletores?.();   /* desliza a pílula até a rede escolhida (liquid-glass.js) */
 }
 
 function renderToolbarButtons() {
-  renderMenuRede();
   const container = document.getElementById('header-action-btns');
   if (!container) return;
   const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible && _btnPermitido(b));
 
-  if (!config.length) { container.innerHTML = ''; return; }
+  if (!config.length) { container.innerHTML = MENU_REDE_HTML; renderMenuRede(); return; }
 
   /* Constrói a barra segmentada agrupada (Minhas Áreas ocupa o lugar de Qualidade em Operação; Qualidade vai para Painel) */
   const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-escala', 'cfg-ops', 'cfg-bfm', 'cfg-mapa-calor', 'cfg-rede-externa'];
@@ -154,9 +154,10 @@ function renderToolbarButtons() {
 
   let html = '<div class="tool-bar-grouped" role="toolbar" aria-label="Ferramentas">';
   if (mainBtns.length) html += '<div class="menu-sec-lbl">Operação</div>';
+  if (!mainBtns.some(b => b.id === 'cfg-apoio-tecnico')) html += MENU_REDE_HTML;   /* Apoio Técnico escondido: a rede fica no topo */
   mainBtns.forEach(btn => {
     const dest = btn.id === 'cfg-apoio-tecnico' ? ' menu-item-destaque' : '';
-    html += btnHtml(btn, dest);
+    html += btnHtml(btn, dest) + (dest ? MENU_REDE_HTML : '');
   });
   if (gestaoBtns.length) {
     const subItems = gestaoBtns.map(btn => btnHtml(btn, ' menu-gestao-item')).join('');
@@ -180,6 +181,7 @@ function renderToolbarButtons() {
   html += '</div>';
 
   container.innerHTML = html;
+  renderMenuRede();
   container.querySelector('#btn-menu-gestao')?.addEventListener('click', function () { toggleGestaoSubmenu(this); });
   container.closest('.header-actions')?.classList.add('has-tool-areas');
   if (typeof _updateQlIndicators === 'function') _updateQlIndicators();

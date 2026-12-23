@@ -381,7 +381,8 @@ html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual .v2-cell-val { font-size: 24
 .alim-sec + .alim-sec { padding-top: 14px; border-top: 1px solid var(--line-strong); }
 .alim-sec p { margin: 0 0 10px; }
 .alim-bts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.alim-bts .mpe-btn { min-height: 44px; }
+.alim-bts .mpe-btn, .alim-base-bt { min-height: 44px; }
+.alim-base-bt { width: 100%; }
 .critel-todas {
   min-height: 34px; padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 999px;
   background: color-mix(in srgb, var(--text-main) 8%, transparent); color: var(--text-main);
