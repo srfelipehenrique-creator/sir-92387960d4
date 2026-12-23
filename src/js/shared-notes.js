@@ -203,7 +203,7 @@ function _renderNotesCell(row) {
   cell.classList.toggle('has-cr', temCr); row.classList.toggle('row-nota-cr', temCr);
   const aut = noteAutores(list);
   cell.innerHTML =
-    (typeof localAlertaHTML === 'function' ? localAlertaHTML(row) : '') +   /* v324: risco do local, antes das notas */
+    (typeof localAlertaHTML === 'function' ? localAlertaHTML(row) : '') + (typeof causaHTML === 'function' ? causaHTML(row) : '') +   /* v324: risco do local, antes das notas */
     (list.length ? `<div class="notes-list">${aut.resumo()}${list.map(n => `
       <div class="note-item${n.cr ? ' note-cr' : ''}${aut.classe(n)}" data-nid="${escapeHtml(n.i)}">
         <div class="note-text">${formatNoteHTML(n.t)}</div>

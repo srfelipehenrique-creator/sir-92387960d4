@@ -3557,7 +3557,7 @@ function _renderNotesCell(row) {
   cell.classList.toggle('has-cr', temCr); row.classList.toggle('row-nota-cr', temCr);
   const aut = noteAutores(list);
   cell.innerHTML =
-    (typeof localAlertaHTML === 'function' ? localAlertaHTML(row) : '') +   /* v324: risco do local, antes das notas */
+    (typeof localAlertaHTML === 'function' ? localAlertaHTML(row) : '') + (typeof causaHTML === 'function' ? causaHTML(row) : '') +   /* v324: risco do local, antes das notas */
     (list.length ? `<div class="notes-list">${aut.resumo()}${list.map(n => `
       <div class="note-item${n.cr ? ' note-cr' : ''}${aut.classe(n)}" data-nid="${escapeHtml(n.i)}">
         <div class="note-text">${formatNoteHTML(n.t)}</div>
@@ -4058,6 +4058,7 @@ function _locaisGuardar(l) {
   _locais = l;
   try { localStorage.setItem(LS_LOCAIS, JSON.stringify(l)); } catch (e) { window._sirIgnora?.(e, 'locais:guardar'); }
   document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(tr => renderNotesCell(tr));
+  document.dispatchEvent(new CustomEvent('sir-locais'));
   try { if (window.SirVide && document.querySelector('#modal-tbody .vide-pilha')) SirVide.atualizar(); } catch (e) { window._sirIgnora?.(e, 'locais:vide'); }
 }
 async function locaisPuxar(forcar) {
@@ -4115,6 +4116,112 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(() => { if (!document.hidden) locaisPuxar(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) locaisPuxar(); });
 });
+;/* ── js/causa.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v325 — Reincidência e causa provável (só BACKUP até o usuário liberar)
+   Junta duas fontes da mesma designação:
+     - "Últimas recuperações" do SIR (rota /historico, com a causa);
+     - Lixeira (chamados que já saíram da tela; dá a contagem, sem a causa).
+   ══════════════════════════════════════════════════════════════ */
+const CAUSA_DIA = 86400000, CAUSA_JANELA = 60;
+let _causaHist = {}, _causaLido = 0, _causaRecs = '', _causaBuscando = false, _causaTent = 0;
+let _causaIdx = null, _causaIdxDe = -1;
+let _causaPorNum = new Map(), _causaPorNumAt = 0;
+/* históricos por número (servidor + cópia do aparelho), refeito no máximo a cada 30 s */
+function _causaHistDe(n) {
+  if (Date.now() - _causaPorNumAt > 30000) {
+    _causaPorNumAt = Date.now();
+    const salvos = typeof _hrLerSalvos === 'function' ? _hrLerSalvos() : {};
+    _causaPorNum = new Map(Object.entries({ ...salvos, ..._causaHist }).map(([k, v]) => [_causaNum(k), v]));
+  }
+  return _causaPorNum.get(n);
+}
+
+const _causaOn = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+function _causaNum(t) { const m = String(t || '').match(/(\d{4,8})\s*\/\s*(20\d\d)/); return m ? +m[1] + '/' + m[2] : ''; }
+function _causaData(f) {   /* "10/11/2026", "10/11/26 14:30"… */
+  const m = String(f || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\D+(\d{1,2}):(\d{2}))?/);
+  if (!m) return 0;
+  const t = new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1], +(m[4] || 12), +(m[5] || 0)).getTime();
+  return t > 0 && t <= Date.now() + CAUSA_DIA ? t : 0;
+}
+/* Lixeira por tipo + designação; refeita só quando ela muda */
+function _causaLixeira() {
+  const v = typeof _trashVer !== 'undefined' ? _trashVer : 0;
+  if (_causaIdx && _causaIdxDe === v) return _causaIdx;
+  _causaIdx = new Map(); _causaIdxDe = v;
+  for (const e of (typeof window.trashEntries === 'function' ? window.trashEntries() : [])) {
+    if (!e || !e.item || e.item.vinc || (e.tk !== 'ral' && e.tk !== 'rec')) continue;
+    const d = localChave(e.item.designacao), n = _causaNum(e.item.ticket);
+    if (!d || !n) continue;
+    const k = e.tk + '|' + d;
+    if (!_causaIdx.has(k)) _causaIdx.set(k, []);
+    _causaIdx.get(k).push({ n, at: e.at || 0 });
+  }
+  return _causaIdx;
+}
+/* → { n60, ordem, causa, vezes, total, provavel, ultima } ou null se é a primeira vez */
+function causaDe(tk, ticket, desig) {
+  const d = _causaOn() ? localChave(desig) : '';
+  if (!d) return null;
+  const eu = _causaNum(ticket), porNum = new Map();
+  for (const x of _causaLixeira().get(tk + '|' + d) || []) if (x.n !== eu) porNum.set(x.n, { at: x.at, c: '' });
+  if (tk === 'rec' && eu) {
+    const h = _causaHistDe(eu);
+    for (const r of (h && h.l) || []) {
+      const n = _causaNum(r.n); if (!n || n === eu) continue;
+      porNum.set(n, { at: _causaData(r.f) || (porNum.get(n) || {}).at || 0, c: String(r.c || '').trim() });
+    }
+  }
+  const ant = [...porNum.values()].filter(x => x.at).sort((a, b) => b.at - a.at);
+  if (!ant.length) return null;
+  const n60 = ant.filter(x => Date.now() - x.at < CAUSA_JANELA * CAUSA_DIA).length;
+  const cont = new Map(); let total = 0;
+  for (const x of ant) {
+    if (!x.c || Date.now() - x.at > 365 * CAUSA_DIA) continue;
+    const k = x.c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ');
+    if (!/[A-Z]{3}/.test(k) || /^(N\/?D|NAO INFORMAD|SEM CAUSA|OUTR[OA]S?$)/.test(k)) continue;
+    total++;
+    const c = cont.get(k) || { nome: x.c, vezes: 0 }; c.vezes++; cont.set(k, c);
+  }
+  const top = [...cont.values()].sort((a, b) => b.vezes - a.vezes)[0];
+  return { n60, causa: top ? top.nome : '', vezes: top ? top.vezes : 0, total,
+    provavel: !!top && top.vezes >= 2 && top.vezes * 2 > total, ultima: ant[0].at };
+}
+function causaTexto(x, tk) {
+  if (!x) return '';
+  const p = [];
+  if (x.n60) p.push(`${x.n60 + 1}ª ${tk === 'rec' ? 'REC' : 'RAL'} em ${CAUSA_JANELA} dias nesta designação`);
+  if (x.provavel) p.push(`causa provável: ${x.causa} (${x.vezes} de ${x.total} anteriores)`);
+  else if (x.causa && x.n60) p.push(x.total === 1 ? `causa da anterior: ${x.causa}` : 'causas anteriores variadas');
+  const t = p.join('; ');
+  return t ? t[0].toUpperCase() + t.slice(1) : '';
+}
+/* Linha discreta na célula de notas da lista */
+function causaHTML(row) {
+  if (!_causaOn()) return '';
+  const tk = String(row.dataset.identity || '').startsWith('rec') ? 'rec' : 'ral';
+  const t = causaTexto(causaDe(tk, row.dataset.ticket, desigDaLinha(row)), tk);
+  return t ? `<div class="causa-linha"><span aria-hidden="true">🔁</span> ${escapeHtml(t)}</div>` : '';
+}
+/* Históricos das REC em tela, de uma vez só */
+async function causaPuxar() {
+  if (!_causaOn() || _causaBuscando || typeof modalData === 'undefined' || !_snUrl() || !_snKey()) return;
+  const recs = [...new Set(((modalData.rec && modalData.rec.ALL) || []).map(i => _hrNum(i.ticket)).filter(Boolean))].slice(0, 400);
+  const sig = recs.join();
+  if (!recs.length || (sig === _causaRecs && Date.now() - _causaLido < 10 * 60000)) return;
+  if (Date.now() - _causaTent < 60000) return;   /* falhou há pouco: espera 1 min */
+  _causaTent = Date.now(); _causaBuscando = true;
+  try {
+    const r = await _snPost('/historico', { key: _snKey(), recs });
+    if (r.status === 200 && r.body.hs) {
+      _causaHist = r.body.hs; _causaRecs = sig; _causaLido = Date.now(); _causaPorNumAt = 0;
+      document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(tr => renderNotesCell(tr));
+      document.dispatchEvent(new CustomEvent('sir-causa'));
+    }
+  } catch (e) { window._sirIgnora?.(e, 'causa:puxar'); }   /* sem rede: vale a Lixeira e os históricos salvos */
+  finally { _causaBuscando = false; }
+}
 ;/* ── js/settings.js ── */
 let userSavedAreas = (JSON.parse(localStorage.getItem('sir_minhas_areas')) || []).filter(cf => cf !== 'ESRC');   /* v123: ESRC saiu do grupo ES */
 let userPresets    = (JSON.parse(localStorage.getItem('sir_presets')) || []).map(p => (p && Array.isArray(p.areas) ? { ...p, areas: p.areas.filter(cf => cf !== 'ESRC') } : p));
@@ -6660,7 +6767,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v324';
+const SIR_APP_VERSION = 'v325';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -8931,6 +9038,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
   });
   /* v324: redesenha só quando os dados passam de recentes para parados (ou voltam) */
   let _nfDadosSig = '';
+  window.SirDados = nfDados;   /* v325: a fila usa a mesma regra */
   const nfConferirDados = () => {
     const x = nfDados(), sig = `${x.ok}|${x.ok ? '' : x.at}`;
     if (sig === _nfDadosSig) return;
@@ -17595,7 +17703,7 @@ function _trashLoad() {
     done();
   }).catch(done);
 }
-function _trashSlim(i) { return { ticket: i.ticket, designacao: i.designacao, extra: i.extra, cfOrigem: i.cfOrigem, abertura: i.abertura || '' }; }
+function _trashSlim(i) { return { ticket: i.ticket, designacao: i.designacao, extra: i.extra, cfOrigem: i.cfOrigem, abertura: i.abertura || '', ...(i.assoc || i.ralMae ? { vinc: 1 } : {}) }; }   /* v325: vinc = RAL associada a outra (não conta no Resultado) */
 function getTrashItemsFor(tk, cf) {
   if (!Array.isArray(_trash) || !_trash.length) return [];
   const out = [];
@@ -17954,6 +18062,284 @@ document.addEventListener('DOMContentLoaded', () => {
   /* v249: grava a lixeira pendente antes de fechar/esconder o app */
   document.addEventListener('visibilitychange', () => { if (document.hidden && _trashSaveT) { clearTimeout(_trashSaveT); _trashSaveT = 0; if (_trashLoaded) _trashSaveAgora(); } });
 });
+;/* ── js/fila.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v325 — "Atacar agora": fila de decisão (só BACKUP até o usuário liberar)
+   Ordem por faixa: vence em até 2 h, vencidos, com folga, equipe acionada.
+   Dentro da faixa: hora, reincidência, VIDE com vários tickets e RAL de backbone/fotônico.
+   NORMALIZADO e VALIDAR não entram: só falta encerrar.
+   Risco do local não muda a ordem; aparece como cuidado.
+   A equipe vem da escala do CF (não há localização dos técnicos).
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  const H = 3600000, MIN = 60000;
+  const on = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+  const esc = s => escapeHtml(String(s ?? ''));
+  const FORA = new Set(['pend-encerramento', 'validacao']);
+  const TRAB = { M: ['07:00', '16:00'], T: ['13:00', '22:00'], N: ['22:00', '07:00'], P: ['08:00', '20:00'] };   /* TR e BP não atendem chamado */
+  let aberta = false, equipes = new Map(), ultSig = '';
+
+  function dur(ms) {
+    const m = Math.floor(Math.abs(ms) / MIN), h = Math.floor(m / 60);
+    return h >= 48 ? `${Math.floor(h / 24)} dias` : h ? `${h}h${String(m % 60).padStart(2, '0')}` : `${m} min`;
+  }
+  function pontuar(tk, it) {
+    const id = makeIdentity(tk, it), st = appState.ticketStates[id] || {};
+    if (FORA.has(st.eventColor)) return null;
+    const s = calcSla(it.abertura, tk === 'ral', it.slaH), por = [];
+    let pts, cls = '', faixa = 2;
+    if (!s) { pts = 30; por.push('sem data de abertura'); }
+    else if (s.remaining <= 0) { pts = 70 - Math.min(60, -s.remaining / H / 2); faixa = 1; cls = 'lost'; por.push(`prazo vencido há ${dur(s.remaining)}`); }
+    else if (s.remaining < H) { pts = 100 - s.remaining / H * 10; faixa = 0; cls = 'crit'; por.push(`vence em ${dur(s.remaining)}: ainda dá para salvar`); }
+    else if (s.remaining < 2 * H) { pts = 85 - (s.remaining - H) / H * 10; faixa = 0; cls = 'warn'; por.push(`vence em ${dur(s.remaining)}`); }
+    else { pts = Math.max(20, 50 - s.remaining / H * 5); por.push(`vence em ${dur(s.remaining)}`); }
+    const c = causaDe(tk, it.ticket, it.designacao);
+    if (c && c.n60) pts += Math.min(24, c.n60 * 8);
+    if (tk === 'ral' && typeof ralTypeRank === 'function' && ralTypeRank(it.extra) < 2) { pts += 6; por.push(String(it.extra).toLowerCase()); }
+    if (st.eventColor === 'tratativa') { faixa = 3; por.push('equipe já acionada'); }
+    const local = localAlerta(it.designacao);
+    const risco = local ? local.t : (st.eventColor === 'area-risco' || st.obsStatus === 'area-de-risco') ? 'Classificado como área de risco' : '';
+    return { tk, it, id, pts, faixa, cls, por, causa: causaTexto(c, tk), risco };
+  }
+  function calcular() {
+    const areas = typeof getUserSavedAreas === 'function' ? getUserSavedAreas() || [] : [];
+    const key = areas.length && typeof getV2Scope === 'function' && getV2Scope() === 'mine' ? 'MY_AREAS_V2' : 'ALL';
+    const md = typeof modalData !== 'undefined' ? modalData : {};
+    const itens = [...((md.ral && md.ral[key]) || []).filter(i => !i.assoc && !i.ralMae).map(i => ['ral', i]),
+      ...((md.rec && md.rec[key]) || []).map(i => ['rec', i])];
+    /* VIDE: conta os membros em tela e só esconde o associado se o principal também estiver em tela */
+    const ids = new Set(itens.map(([tk, i]) => makeIdentity(tk, i))), n = new Map();
+    for (const id of ids) { const e = (appState.ticketStates[id] || {}).ev; if (e && e.id) n.set(e.id, (n.get(e.id) || 0) + 1); }
+    const vistos = new Set(), out = [];
+    for (const [tk, i] of itens) {
+      const id = makeIdentity(tk, i);
+      if (vistos.has(id)) continue; vistos.add(id);
+      const st = appState.ticketStates[id], e = st && st.ev;
+      if (e && e.k === 'vide') { if (e.pi && e.pi !== id && ids.has(e.pi) && !FORA.has((appState.ticketStates[e.pi] || {}).eventColor)) continue; }
+      const x = pontuar(tk, i);
+      if (!x) continue;
+      const q = e && e.k === 'vide' && n.get(e.id);
+      if (q > 1) { x.pts += Math.min(12, (q - 1) * 3); x.por.push(`${q} tickets no mesmo VIDE`); }
+      out.push(x);
+    }
+    return out.sort((a, b) => a.faixa - b.faixa || b.pts - a.pts || (parseAbertura(a.it.abertura) - parseAbertura(b.it.abertura)));
+  }
+
+  /* ── Quem está na escala agora, por CF ── */
+  const min = h => { const m = /^(\d\d):(\d\d)$/.exec(h || ''); return m ? +m[1] * 60 + +m[2] : null; };
+  function emServico(cel, t, agora, ontem) {
+    const p = cel && TRAB[cel.c]; if (!p) return false;
+    const a = min(cel.hi || t.hi || p[0]), b = min(cel.hf || t.hf || p[1]);
+    if (a === null || b === null) return null;   /* escalado, sem horário */
+    if (ontem) return b <= a && agora < b;   /* turno de ontem que virou a noite */
+    return b > a ? agora >= a && agora < b : agora >= a;
+  }
+  async function buscarEquipe(cf) {
+    const e = equipes.get(cf);
+    if (e && (e.busca || Date.now() - e.at < 10 * MIN)) return;
+    equipes.set(cf, { ...(e || {}), at: Date.now(), busca: true });
+    const d = new Date(), agora = d.getHours() * 60 + d.getMinutes();
+    let nomes = null;
+    try {
+      const dia = async (x, ontem) => {
+        const r = await _snPost('/escala', { key: _snKey(), op: 'hoje', mes: `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`, dia: x.getDate(), cf });
+        if (r.status !== 200) throw new Error('escala ' + r.status);
+        return Object.values(r.body.tec || {}).filter(t => emServico(((r.body.dias || {})[t.id] || {})[x.getDate()], t, agora, ontem));
+      };
+      const l = await dia(d, false);
+      if (agora < 12 * 60) { const o = new Date(d); o.setDate(o.getDate() - 1); l.push(...await dia(o, true)); }
+      nomes = [...new Map(l.map(t => [t.id, String(t.nome || '').trim().split(/\s+/)])).values()].map(p => p.length > 1 ? p[0] + ' ' + p[p.length - 1] : p[0]).filter(Boolean).sort();
+    } catch (err) { window._sirIgnora?.(err, 'fila:escala'); }
+    equipes.set(cf, { at: Date.now(), nomes });
+    desenhar();
+  }
+  function equipeTxt(cf) {
+    const e = equipes.get(cf);
+    if (!e || (e.busca && !e.nomes)) return '';
+    if (!e.nomes) return 'Escala não carregou';
+    if (!e.nomes.length) return `Ninguém do ${cf} na escala agora`;
+    return `Na escala agora: ${e.nomes.slice(0, 3).join(', ')}${e.nomes.length > 3 ? ` e mais ${e.nomes.length - 3}` : ''}`;
+  }
+
+  function garantir() {
+    let el = document.getElementById('sir-fila');
+    if (!el) {
+      el = document.createElement('section');
+      el.id = 'sir-fila'; el.className = 'sir-fila'; el.setAttribute('aria-labelledby', 'sir-fila-tit');
+      el.addEventListener('click', e => {
+        const b = e.target.closest('[data-fila]'); if (!b) return;
+        if (b.dataset.fila === 'mais') { aberta = !aberta; desenhar(); el.querySelector('[data-fila="mais"]')?.focus({ preventScroll: true }); }
+        else if (b.dataset.fila === 'resultado') window.abrirResultado?.();
+        else if (b.dataset.fila === 'abrir') notifyOpenTicket(b.dataset.cf, b.dataset.tk, b.dataset.ticket);
+      });
+    }
+    const hero = document.getElementById('nf-hero'), grid = document.getElementById('main-grid');
+    /* celular: antes do destaque; computador (destaque largo no topo): acima dos totais */
+    const ref = hero && !hero.hidden && grid && hero.parentNode === grid.parentNode ? hero : grid;
+    if (!ref) return null;
+    if (el.nextElementSibling !== ref) ref.parentNode.insertBefore(el, ref);
+    return el;
+  }
+  function desenhar() {
+    if (!on() || !appState.dataSource) return;
+    const el = garantir(); if (!el) return;
+    const l = calcular(), mostra = l.slice(0, aberta ? 10 : 3);
+    new Set(mostra.map(x => x.it.cfOrigem).filter(Boolean)).forEach(buscarEquipe);
+    const dados = window.SirDados ? SirDados() : { ok: true };
+    const html = `<div class="sf-top"><h2 id="sir-fila-tit">Atacar agora</h2>
+        ${typeof sirPode === 'function' && ['gmaster', 'gerencia', 'dev'].includes(sirNivel()) ? '<button type="button" class="sf-link" data-fila="resultado">Resultado</button>' : ''}</div>
+      ${dados.ok ? '' : `<p class="sf-velho">${dados.quando ? `Ordem calculada com dados de ${esc(dados.quando)}.` : 'Sem dados recentes.'} Confira no SIR antes de acionar.</p>`}
+      ${mostra.length ? `<ol class="sf-lista">${mostra.map((x, i) => `<li><button type="button" class="sf-item sf-${x.cls || 'ok'}" data-fila="abrir" data-cf="${esc(x.it.cfOrigem)}" data-tk="${x.tk}" data-ticket="${esc(x.it.ticket)}">
+          <span class="sf-n" aria-hidden="true">${i + 1}</span>
+          <span class="sf-corpo"><span class="sf-tk"><b>${x.tk.toUpperCase()} ${esc(String(x.it.ticket).replace(/^(RAL|REC)-?/i, ''))}</b> · ${esc(x.it.cfOrigem)}</span>
+            <span class="sf-por">${esc(x.por.join(' · ').replace(/^./, c => c.toUpperCase()))}</span>
+            ${x.causa ? `<span class="sf-causa">🔁 ${esc(x.causa)}</span>` : ''}
+            ${x.risco ? `<span class="sf-risco">⚠️ ${esc(x.risco)}</span>` : ''}
+            ${equipeTxt(x.it.cfOrigem) ? `<span class="sf-eq">${esc(equipeTxt(x.it.cfOrigem))}</span>` : ''}</span></button></li>`).join('')}</ol>`
+        : `<p class="sf-vazio">${dados.ok ? 'Nenhum chamado para atacar agora.' : 'Sem chamados na tela.'}</p>`}
+      ${l.length > 3 ? `<button type="button" class="sf-mais" data-fila="mais" aria-expanded="${aberta}">${aberta ? 'Mostrar só os 3 primeiros' : `Ver mais (${Math.min(10, l.length) - 3})`}</button>` : ''}
+      <details class="sf-regra"${el.querySelector('.sf-regra')?.open ? ' open' : ''}><summary>Como a ordem é calculada</summary>Primeiro o que vence em até 2 horas, depois os vencidos, depois o que ainda tem folga. Por último, quem já tem equipe acionada. Dentro de cada grupo pesam a hora, a reincidência, o VIDE com vários tickets e a RAL de backbone ou fotônico. NORMALIZADO e VALIDAR não entram.</details>`;
+    if (html === ultSig && el.childElementCount) return;   /* nada mudou: não tira o foco */
+    const foco = el.contains(document.activeElement) ? document.activeElement.dataset : null;
+    const alvo = foco && foco.fila ? `[data-fila="${foco.fila}"]${foco.ticket ? `[data-ticket="${CSS.escape(foco.ticket)}"]` : ''}` : '';
+    ultSig = html; el.innerHTML = html;
+    if (alvo) el.querySelector(alvo)?.focus({ preventScroll: true });
+  }
+  const seguro = () => { try { desenhar(); } catch (e) { console.warn('fila', e); } };
+  if (typeof renderDashboardV2 === 'function') {
+    const _o = renderDashboardV2;
+    renderDashboardV2 = function () { const r = _o.apply(this, arguments); if (on()) { seguro(); causaPuxar(); } return r; };
+  }
+  /* ao fechar a lista, mostra logo as classificações que mudaram */
+  document.addEventListener('click', e => { if (on() && e.target.closest?.('.modal-close-btn')) setTimeout(seguro, 300); }, true);
+  document.addEventListener('sir-causa', seguro);
+  document.addEventListener('sir-locais', seguro);
+  window.addEventListener('sir:trash-ready', seguro);
+  document.addEventListener('DOMContentLoaded', () => {
+    if (!on()) return;
+    setInterval(() => { if (!document.hidden) seguro(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) seguro(); });
+  });
+  window.SirFila = { calcular, desenhar: seguro };
+})();
+;/* ── js/resultado.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v325 — Resultado: tempo de reparo e prazo, antes e depois de uma data
+   (só BACKUP até o usuário liberar; Gestor Master para cima)
+   Fonte: Lixeira. "Fechamento" = hora em que o chamado saiu da tela.
+   Quando o painel ficou mais de 3 h sem registrar nada e 3 ou mais chamados
+   saíram juntos, a hora real é desconhecida: esses ficam fora da conta.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  const H = 3600000, DIA = 24 * H, LS = 'sir_resultado_marco_v1', MINIMO = 30;
+  const esc = s => escapeHtml(String(s ?? ''));
+  const RESSALVA = 'A saída só é registrada com o painel aberto em algum aparelho seu. Por isso, usar mais o painel já pode encurtar o tempo medido. RAL associadas registradas antes da v325 ainda entram na conta. A comparação não prova que a melhora veio do painel.';
+  let ov = null, dias = 30, marco = '', foco = null;
+
+  const areas = () => {
+    const u = sirUsuario() || {}, todas = Object.values(REGIONS).flatMap(c => Object.keys(c));
+    return new Set(u.nivel === 'dev' || u.nivel === 'gerencia' ? todas : todas.filter(c => (u.areas || []).includes(c)));
+  };
+  function fechados() {
+    const cfs = areas(), por = new Map(), todas = trashEntries().filter(e => e && e.item && e.at);
+    /* lotes sem hora confiável: olha a Lixeira inteira (silêncio só nas áreas filtradas não é painel parado) */
+    const ats = todas.map(e => e.at).sort((a, b) => a - b), incertos = [];
+    for (let i = 0, ant = 0; i < ats.length;) {
+      let j = i; while (j < ats.length && ats[j] - ats[i] < 60000) j++;
+      if (j - i >= 3 && (!ant || ats[i] - ant > 3 * H)) incertos.push([ats[i], ats[j - 1]]);
+      ant = ats[j - 1]; i = j;
+    }
+    const inc = new Set(); let z = 0;
+    for (const t of ats) { while (z < incertos.length && incertos[z][1] < t) z++; if (z < incertos.length && t >= incertos[z][0]) inc.add(t); }
+    for (const e of todas) {
+      if ((e.tk !== 'ral' && e.tk !== 'rec') || !cfs.has(e.item.cfOrigem)) continue;
+      const it = e.item; if (it.hfc || it.vinc) continue;
+      const ab = parseAbertura(it.abertura); if (!ab || e.at <= ab) continue;
+      const k = e.tk + normTicket(it.ticket), a = por.get(k);
+      if (!a || e.at > a.at) por.set(k, { tk: e.tk, at: e.at, ab, dur: e.at - ab, ok: e.at - ab <= (e.tk === 'rec' ? 4 : 6) * H, incerto: inc.has(e.at) });
+    }
+    return [...por.values()].sort((a, b) => a.at - b.at);
+  }
+  function resumo(l) {
+    const v = l.filter(x => !x.incerto), d = v.map(x => x.dur).sort((a, b) => a - b), n = v.length;
+    return { n, incertos: l.length - n, ok: v.filter(x => x.ok).length, pct: n ? v.filter(x => x.ok).length / n * 100 : null,
+      med: n ? (n % 2 ? d[(n - 1) / 2] : (d[n / 2 - 1] + d[n / 2]) / 2) : null };
+  }
+  const fmtDur = ms => { if (ms == null) return '—'; const m = Math.round(ms / 60000); return m >= 48 * 60 ? `${(m / 1440).toFixed(1).replace('.', ',')} dias` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
+  const fmtPct = p => p == null ? '—' : Math.round(p) + '%';
+  const dt = ms => new Date(ms).toLocaleDateString('pt-BR');
+  const marcoMs = () => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(marco); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : 0; };
+
+  function comparar(tudo) {
+    const agora = Date.now(), m = marcoMs(), usa = m && m < agora;
+    const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    const corte = usa ? m : hoje.getTime() - (dias - 1) * DIA, fimB = Math.min(agora, corte + dias * DIA);
+    const iniA = corte - (fimB - corte);   /* os dois lados têm sempre a mesma duração */
+    const fatia = (tk, a, b) => resumo(tudo.filter(x => (!tk || x.tk === tk) && x.at >= a && x.at < b));
+    const g = tk => ({ a: fatia(tk, iniA, corte), b: fatia(tk, corte, fimB + 1) });
+    return { usa, iniA, corte, fimB, tot: g(''), ral: g('ral'), rec: g('rec'), primeiro: tudo.length ? tudo[0].at : 0 };
+  }
+  /* A frase do topo. Só afirma com amostra mínima nos dois lados e o período anterior inteiro registrado */
+  function frase(c) {
+    const { a, b } = c.tot;
+    if (c.primeiro > c.iniA + 2 * DIA) return `Ainda não dá para comparar: o painel só tem registros desde ${c.primeiro ? dt(c.primeiro) : 'agora'}.`;
+    if (a.n < MINIMO || b.n < MINIMO) return `Poucos chamados para comparar (${a.n} antes, ${b.n} depois). O mínimo é ${MINIMO} em cada período.`;
+    const dp = Math.round(b.pct) - Math.round(a.pct), dm = b.med - a.med;
+    const p1 = dp ? `O prazo cumprido ${dp > 0 ? 'subiu' : 'caiu'} ${Math.abs(dp)} ponto${Math.abs(dp) > 1 ? 's' : ''}` : 'O prazo cumprido ficou igual';
+    const p2 = Math.abs(dm) < 5 * 60000 ? 'o tempo de reparo ficou igual' : `o tempo de reparo ${dm < 0 ? 'caiu' : 'subiu'} ${fmtDur(Math.abs(dm))}`;
+    const extra = dp > 0 ? Math.round((b.pct - a.pct) / 100 * b.n) : 0;
+    return `${p1} e ${p2}.${extra > 0 ? ` No ritmo de antes, cerca de ${extra} chamado${extra > 1 ? 's' : ''} a mais ${extra > 1 ? 'teriam' : 'teria'} estourado o prazo.` : ''}`;
+  }
+  function semanas(tudo) {
+    const seg = new Date(); seg.setHours(0, 0, 0, 0); seg.setDate(seg.getDate() - (seg.getDay() + 6) % 7);
+    return Array.from({ length: 8 }, (_, i) => {
+      const a = new Date(seg); a.setDate(a.getDate() - 7 * (7 - i)); const b = new Date(a); b.setDate(b.getDate() + 7);
+      return { a: a.getTime(), ...resumo(tudo.filter(x => x.at >= a.getTime() && x.at < b.getTime())) };
+    });
+  }
+  const periodo = c => `Antes: ${dt(c.iniA)} a ${dt(c.corte - 1)}. Depois: ${dt(c.corte)} a ${dt(c.fimB)}.`;
+  function texto(c) {
+    const lin = (n, x) => `${n}: no prazo ${fmtPct(x.a.pct)} → ${fmtPct(x.b.pct)}; tempo mediano ${fmtDur(x.a.med)} → ${fmtDur(x.b.med)}; fechados ${x.a.n} → ${x.b.n}`;
+    return [`*Resultado SIR*`, periodo(c), '', frase(c), '', lin('Total', c.tot), lin('RAL', c.ral), lin('REC', c.rec), '',
+      `Fechamento medido pela saída da tela. ${c.tot.a.incertos + c.tot.b.incertos} chamados sem hora confiável ficaram fora. ${RESSALVA}`].join('\n');
+  }
+  function desenhar() {
+    const tudo = fechados(), c = comparar(tudo), sem = semanas(tudo), corpo = ov.querySelector('#res-corpo');
+    const lin = (n, x) => `<tr><th scope="row">${n}</th><td>${fmtPct(x.a.pct)}</td><td>${fmtPct(x.b.pct)}</td><td>${fmtDur(x.a.med)}</td><td>${fmtDur(x.b.med)}</td><td>${x.a.n}</td><td>${x.b.n}</td></tr>`;
+    corpo.innerHTML = `<p class="res-frase">${esc(frase(c))}</p><p class="res-per">${esc(periodo(c))}</p>
+      <div class="res-rol"><table class="res-tab"><thead><tr><td></td><th colspan="2" scope="colgroup">No prazo</th><th colspan="2" scope="colgroup">Tempo mediano</th><th colspan="2" scope="colgroup">Fechados</th></tr>
+        <tr><td></td>${'<th scope="col">Antes</th><th scope="col">Depois</th>'.repeat(3)}</tr></thead><tbody>${lin('Total', c.tot)}${lin('RAL', c.ral)}${lin('REC', c.rec)}</tbody></table></div>
+      <h3 class="res-h3" id="res-sem">Chamados no prazo por semana</h3>
+      <table class="res-sem" aria-labelledby="res-sem"><tbody>${sem.map((s, i) => `<tr title="${s.n ? `${s.ok} de ${s.n} no prazo` : 'Sem registro'}"><th scope="row">${esc(new Date(s.a).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }))}${i === 7 ? ' (atual)' : ''}</th>
+        <td class="res-bar"><span style="width:${s.pct == null ? 0 : s.pct.toFixed(1)}%"></span></td><td class="res-val">${s.n ? `${fmtPct(s.pct)} <small>de ${s.n}</small>` : 'sem registro'}</td></tr>`).join('')}</tbody></table>
+      <p class="res-nota">O fechamento é a hora em que o chamado saiu da tela. ${c.tot.a.incertos + c.tot.b.incertos} chamados sem hora confiável ficaram fora da comparação. ${RESSALVA}</p>`;
+  }
+  function fechar() { ov?.classList.remove('active'); if (foco && document.contains(foco)) foco.focus(); foco = null; }
+  window.abrirResultado = function () {
+    if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || !['gmaster', 'gerencia', 'dev'].includes(sirNivel())) return;
+    try { marco = localStorage.getItem(LS) || ''; } catch (e) { window._sirIgnora?.(e, 'resultado:ler'); }
+    if (!ov) {
+      ov = document.createElement('div'); ov.className = 'modal-overlay'; ov.id = 'resultado-modal';
+      ov.innerHTML = `<div class="modal-content res-modal" role="dialog" aria-modal="true" aria-labelledby="res-tit">
+        <div class="modal-header"><div class="modal-title" id="res-tit">Resultado</div><div class="modal-tools"><button type="button" class="modal-close-btn" id="res-x" aria-label="Fechar">&times;</button></div></div>
+        <div class="res-body"><div class="res-filtros">
+          <label>Comparar a partir de <input type="date" id="res-marco"></label>
+          <label>Período <select id="res-dias"><option value="7">7 dias</option><option value="30" selected>30 dias</option><option value="90">90 dias</option></select></label></div>
+          <p class="res-ajuda">Use a data em que a equipe começou a usar o painel ou um recurso novo. Sem data, compara o período atual com o anterior.</p>
+          <div id="res-corpo"></div><button type="button" class="res-copiar" id="res-copiar">Copiar resumo</button></div></div>`;
+      document.body.appendChild(ov);
+      ov.addEventListener('click', e => { if (e.target === ov) fechar(); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('active')) fechar(); });
+      ov.querySelector('#res-x').addEventListener('click', fechar);
+      ov.querySelector('#res-dias').addEventListener('change', e => { dias = +e.target.value; desenhar(); });
+      ov.querySelector('#res-marco').addEventListener('change', e => { marco = e.target.value; try { localStorage.setItem(LS, marco); } catch (x) { window._sirIgnora?.(x, 'resultado:marco'); } desenhar(); });
+      ov.querySelector('#res-copiar').addEventListener('click', async () => { const ok = await _waWrite(texto(comparar(fechados()))); showActionToast(ok ? 'Resumo copiado' : 'Não consegui copiar', ok ? 'success' : 'error'); });
+    }
+    const inp = ov.querySelector('#res-marco'), h = new Date(); inp.value = marco; inp.max = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
+    foco = document.activeElement; desenhar(); ov.classList.add('active'); ov.querySelector('#res-x').focus();
+  };
+  window.SirResultado = { fechados, comparar, frase };
+})();
 ;/* ── js/stale.js ── */
 /* ══════════════════════════════════════════════════════════════
    Aviso de dados parados

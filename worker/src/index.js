@@ -1727,6 +1727,12 @@ function mergeCsvFeeds(feedsList, field) {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       const ehDev = await authorizedNivel(env, body.key, ['dev']);
       if (!ehDev && !(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
+      /* v325: várias REC de uma vez (reincidência e causa provável) */
+      if (Array.isArray(body.recs)) {
+        const t = (await hotGet(env, 'hist_rec')) || {}, hs = {};
+        for (const k of body.recs.slice(0, 400)) if (typeof k === 'string' && RX_HIST_REC.test(k) && Object.prototype.hasOwnProperty.call(t, k)) hs[k] = t[k];
+        return json({ hs }, 200, h);
+      }
       const rec = String(body.rec || '');
       if (!RX_HIST_REC.test(rec)) return json({ error: 'rec' }, 400, h);
       const tudo = (await hotGet(env, 'hist_rec')) || {};

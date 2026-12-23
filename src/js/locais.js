@@ -51,6 +51,7 @@ function _locaisGuardar(l) {
   _locais = l;
   try { localStorage.setItem(LS_LOCAIS, JSON.stringify(l)); } catch (e) { window._sirIgnora?.(e, 'locais:guardar'); }
   document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(tr => renderNotesCell(tr));
+  document.dispatchEvent(new CustomEvent('sir-locais'));
   try { if (window.SirVide && document.querySelector('#modal-tbody .vide-pilha')) SirVide.atualizar(); } catch (e) { window._sirIgnora?.(e, 'locais:vide'); }
 }
 async function locaisPuxar(forcar) {

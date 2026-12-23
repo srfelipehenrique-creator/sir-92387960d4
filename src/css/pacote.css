@@ -4078,6 +4078,39 @@ html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] 
 .vide-alerta { flex: 1 1 100%; font: 500 12px/1.4 var(--font-sans); color: var(--text-main); white-space: normal; overflow-wrap: anywhere; }
 .vide-alerta b { color: #fbbf24; }
 [data-mode="light"] .vide-alerta b { color: #92400e; }
+
+/* ── v325: reincidência, fila de decisão e resultado ── */
+.causa-linha { margin: 0 0 8px; font: 600 12px/1.45 var(--font-sans); color: var(--text-main); white-space: normal; overflow-wrap: anywhere; }
+.sir-fila { margin: 0 0 14px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--bg-panel); color: var(--text-main); font-family: var(--font-sans); }
+.sf-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sf-top h2 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: 0; }
+.sf-link, .sf-mais { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--text-main); font: 700 13px/1.4 var(--font-sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.sf-velho { margin: 4px 0 8px; padding: 7px 10px; border-radius: 8px; background: rgba(245,158,11,.16); font-size: 12px; line-height: 1.45; }
+.sf-lista { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.sf-item { display: flex; gap: 11px; width: 100%; padding: 10px 11px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg-panel-2, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sf-item:hover { background: var(--bg-hover); }
+.sf-n { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: 13px; font-weight: 800; background: var(--bg-hover); color: var(--text-main); }
+.sf-crit .sf-n { background: #dc2626; color: #fff; } .sf-warn .sf-n { background: #f59e0b; color: #1c1300; } .sf-lost .sf-n { background: #7f1d1d; color: #fff; }
+.sf-corpo { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.sf-tk { font-size: 14px; } .sf-por { font-size: 13px; line-height: 1.4; }
+.sf-causa, .sf-risco, .sf-eq { font-size: 12px; line-height: 1.4; }
+.sf-risco { font-weight: 700; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sf-eq { opacity: .8; } .sf-vazio { margin: 6px 0; font-size: 13px; }
+.sf-regra { margin-top: 6px; font-size: 12px; line-height: 1.5; } .sf-regra summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; opacity: .85; }
+.sf-item:focus-visible, .sf-link:focus-visible, .sf-mais:focus-visible, .sf-regra summary:focus-visible, .res-copiar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 900px) { .sf-lista { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+#resultado-modal .res-modal { width: min(640px, calc(100vw - 20px)); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; }
+.res-body { padding: 14px 16px 18px; overflow: auto; color: var(--text-main); font: 400 13px/1.5 var(--font-sans); }
+.res-filtros { display: flex; flex-wrap: wrap; gap: 10px 16px; } .res-filtros label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
+.res-filtros input, .res-filtros select { min-height: 44px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-panel-2, var(--bg-dark)); color: var(--text-main); font: 500 16px var(--font-sans); }
+.res-ajuda, .res-per, .res-nota { margin: 8px 0 0; font-size: 12px; opacity: .85; }
+.res-frase { margin: 16px 0 0; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.res-rol { overflow-x: auto; } .res-tab { width: 100%; margin-top: 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.res-tab th, .res-tab td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: right; font-size: 12px; white-space: nowrap; } .res-tab tbody th { text-align: left; } .res-tab thead th[colspan] { text-align: center; }
+.res-h3 { margin: 18px 0 6px; font-size: 14px; } .res-sem { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.res-sem th { width: 1%; padding: 4px 10px 4px 0; text-align: left; font-weight: 500; white-space: nowrap; } .res-bar span { display: block; height: 12px; border-radius: 0 4px 4px 0; background: #3987e5; } .res-val { width: 1%; padding-left: 10px; white-space: nowrap; text-align: right; }
+.res-sem tr:hover { background: var(--bg-hover); }
+.res-copiar { min-height: 44px; margin-top: 14px; padding: 0 18px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg-hover); color: var(--text-main); font: 700 14px var(--font-sans); cursor: pointer; }
 /* ── css/theme-neon.css ── */
 /* ══════════════════════════════════════════════════════════════
    Visual "Neon" — painel azul-marinho com bordas iluminadas

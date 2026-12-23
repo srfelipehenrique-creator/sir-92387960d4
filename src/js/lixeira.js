@@ -92,7 +92,7 @@ function _trashLoad() {
     done();
   }).catch(done);
 }
-function _trashSlim(i) { return { ticket: i.ticket, designacao: i.designacao, extra: i.extra, cfOrigem: i.cfOrigem, abertura: i.abertura || '' }; }
+function _trashSlim(i) { return { ticket: i.ticket, designacao: i.designacao, extra: i.extra, cfOrigem: i.cfOrigem, abertura: i.abertura || '', ...(i.assoc || i.ralMae ? { vinc: 1 } : {}) }; }   /* v325: vinc = RAL associada a outra (não conta no Resultado) */
 function getTrashItemsFor(tk, cf) {
   if (!Array.isArray(_trash) || !_trash.length) return [];
   const out = [];

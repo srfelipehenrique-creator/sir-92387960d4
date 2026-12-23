@@ -743,6 +743,7 @@
   });
   /* v324: redesenha só quando os dados passam de recentes para parados (ou voltam) */
   let _nfDadosSig = '';
+  window.SirDados = nfDados;   /* v325: a fila usa a mesma regra */
   const nfConferirDados = () => {
     const x = nfDados(), sig = `${x.ok}|${x.ok ? '' : x.at}`;
     if (sig === _nfDadosSig) return;
