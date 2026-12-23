@@ -12,9 +12,45 @@ function _hrNum(t) {
   const m = String(t || '').match(/^\s*(?:REC)?\s*-?\s*(\d{4,8})\s*\/\s*(20\d\d)\s*$/i);
   return m ? `REC-${m[1]}/${m[2]}` : '';
 }
+/* v323 (só BACKUP até o usuário liberar): cópia do histórico no aparelho, texto por nível e idade da leitura */
+const HR_LS = 'sir_hist_rec_v1', HR_LS_MAX = 80, HR_LS_TTL = 45 * 24 * 3600000;
+const _hrNovo = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+const _hrDesig = t => String(t || '').toUpperCase().replace(/[^A-Z0-9/]/g, '');
+function _hrLerSalvos() {
+  try {
+    const j = JSON.parse(localStorage.getItem(HR_LS) || '{}');
+    return Object.fromEntries(Object.entries(j && typeof j === 'object' ? j : {}).filter(([, x]) => x && Array.isArray(x.l) && Date.now() - x.at < HR_LS_TTL));
+  } catch (e) { return {}; }
+}
+function _hrSalvar(n, h) {
+  if (!_hrNovo() || !h || !Array.isArray(h.l)) return;
+  const tudo = { ..._hrLerSalvos(), [n]: { d: h.d || '', at: Number(h.at) || Date.now(), l: h.l } };
+  const vale = Object.entries(tudo).sort((a, b) => b[1].at - a[1].at).slice(0, HR_LS_MAX);
+  try { localStorage.setItem(HR_LS, JSON.stringify(Object.fromEntries(vale))); } catch (e) { window._sirIgnora?.(e, 'historico-rec:salvar'); }
+}
+/* Último histórico salvo: o da própria REC ou, sem ele, o mais recente de outra REC da mesma designação */
+function _hrSalvo(n) {
+  if (!_hrNovo()) return null;
+  const tudo = _hrLerSalvos();
+  if (tudo[n]) return { ...tudo[n], salvo: true };
+  const tr = [...document.querySelectorAll('#modal-tbody tr.ticket-row')].find(x => _hrNum(x.dataset.ticket) === n);
+  const d = _hrDesig(tr && tr.cells[3] && tr.cells[3].textContent);
+  if (d.length < 5) return null;
+  const x = Object.entries(tudo).filter(([, v]) => _hrDesig(v.d) === d).sort((a, b) => b[1].at - a[1].at)[0];
+  return x ? { ...x[1], salvo: true, de: x[0] } : null;
+}
+function _hrIdade(at) {
+  const min = Math.max(0, Math.floor((Date.now() - at) / 60000));
+  if (min < 60) return min < 1 ? 'agora' : `há ${min} min`;
+  const h = Math.floor(min / 60), d = Math.floor(h / 24);
+  return h < 24 ? `há ${h} h` : `há ${d} ${d === 1 ? 'dia' : 'dias'}`;
+}
+
 /* v322: diz o motivo de o histórico não ter vindo e o que fazer */
 function _hrPorQue(s) {
   const p = t => `<p class="hr-msg">${t}</p>`;
+  /* v323: a instrução do coletor só ajuda quem pode ligá-lo (Gestor para cima) */
+  if (_hrNovo() && !(typeof sirPode === 'function' && sirPode('coletor'))) return p('Histórico indisponível no momento.');
   if (!s || !s.ativo) return p('O histórico ainda não foi lido: <b>nenhum coletor está enviando agora</b>. Ligue a extensão Coletor SIR em um computador na rede da Claro.');
   const cop = s.diag && s.diag.length ? '<button type="button" class="hr-link" data-hr-diag>Copiar diagnóstico</button>' : '';
   const quem = s.por ? ` (${escapeHtml(s.por)})` : '';
@@ -48,7 +84,7 @@ function histPainelHTML(ticket) {
   }).join('')}</div>`;   /* grade, não <table>: a lista já usa tr/td e o estilo de cartão se aplicaria aqui */
   return `<section class="hr-painel" aria-label="Histórico de ${escapeHtml(n)}" aria-live="polite">
     <div class="hr-tit">Últimas recuperações${x.d ? ` · ${escapeHtml(x.d)}` : ''}</div>${corpo}
-    ${x.at ? `<div class="hr-pe">Lido no SIR em ${escapeHtml(_snWhen(x.at))}</div>` : ''}</section>`;
+    ${x.at ? `<div class="hr-pe">Lido no SIR em ${escapeHtml(_snWhen(x.at))}${_hrNovo() ? ` (${_hrIdade(x.at)})` : ''}${x.de ? `, pela ${escapeHtml(x.de)}` : ''}${x.salvo ? '. Cópia salva neste aparelho; pode haver recuperação mais nova.' : ''}</div>` : ''}</section>`;
 }
 function _hrRedesenhar(n) {
   document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(tr => { if (_hrNum(tr.dataset.ticket) === n) _renderNotesCell(tr); });
@@ -62,6 +98,8 @@ async function _hrBuscar(n) {
     const r = await _snPost('/historico', { key: _snKey(), rec: n });
     novo = r.status !== 200 ? { erro: true } : r.body.h ? { ...r.body.h, lido: Date.now() } : { vazio: true, ext: r.body.ext };
   } catch (e) { novo = { erro: true }; }
+  if (novo.l) _hrSalvar(n, novo);
+  else novo = _hrSalvo(n) || novo;   /* sem "lido": ao reabrir, tenta o servidor de novo */
   if (!(novo.erro && tem && tem.l)) _hrDados.set(n, novo);
   _hrRedesenhar(n);
 }

@@ -416,8 +416,30 @@ function _colRenderDevPop(pop, s) {
     }
   }
 }
+/* v323 (só BACKUP até o usuário liberar): avisa o Desenvolvedor, uma vez por parada, que o último coletor parou.
+   O servidor considera parado depois de 25 min sem envio. */
+const COL_LS_PARADA = 'sir_col_parada_v1';
+function _colAvisarParada(s) {
+  if (typeof SIR_IS_BACKUP === 'undefined' || !SIR_IS_BACKUP || !_colEhDev()) return;
+  const col = s && s.coletor, em = col && col.ultimoEnvio ? Date.parse(col.ultimoEnvio) : 0;
+  if (!em) return;
+  let avisado = 0;
+  try { avisado = Number(localStorage.getItem(COL_LS_PARADA)) || 0; } catch (e) { window._sirIgnora?.(e, 'coletor-ui:parada'); }
+  if (col.ativo || avisado === em || typeof _ntShowCard !== 'function') return;
+  try { localStorage.setItem(COL_LS_PARADA, String(em)); } catch (e) { window._sirIgnora?.(e, 'coletor-ui:parada'); }
+  _ntShowCard(`
+    <div class="nt-head"><span class="nt-badge nt-ral">Coletor parado</span>
+      <button class="nt-close" type="button" aria-label="Fechar">×</button></div>
+    <div class="nt-desig">Nenhum coletor está enviando dados. Último envio: ${_colEsc(_colFmt(em))}${col.por ? ', por ' + _colEsc(col.por) : ''}.</div>
+    <div class="nt-actions"><button type="button" class="nt-btn nt-primary" data-act="coletor">Meu coletor</button></div>`, card => {
+    card._left = 2e9;   /* fica na tela até a pessoa fechar */
+    card.querySelector('.nt-progress')?.remove();
+    card.querySelector('[data-act="coletor"]').addEventListener('click', () => { _ntRemove(card); openColetor(); });
+  });
+}
 function _colUpdateDevPill(s) {
   _colDevStatus = s || null;
+  _colAvisarParada(s);
   const btn = _colEnsureDevPill();
   if (!btn) return;
   const col = s && s.coletor;
