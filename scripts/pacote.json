@@ -113,6 +113,7 @@
   "js/lixeira.js",
   "js/fila.js",
   "js/resultado.js",
+  "js/quem-recebe.js",
   "js/stale.js",
   "js/reconnect-video.js",
   "js/menu.js",

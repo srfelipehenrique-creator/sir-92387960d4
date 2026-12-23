@@ -12,7 +12,7 @@
    - Chaves VAPID geradas no primeiro uso e guardadas no KV.
    ══════════════════════════════════════════════════════════════ */
 
-import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, gestoresEscala, nomeNivel, avisoLiberado, usuariosAtivos, contaAtiva } from './auth.js';
+import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, gestoresEscala, nomeNivel, avisoLiberado, avisosDe, usuariosAtivos, contaAtiva } from './auth.js';
 
 const CSV_URLS = {
   ral: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
@@ -362,8 +362,8 @@ async function check(env) {
 
 /* ─────────────── Base de nodes criptografada (GitHub + fallback Cloudflare Pages) ─────────────── */
 const NODES_ENC_URLS = [
+  'https://sir-coprede.pages.dev/data/nodes.enc.json',   /* v329: 1º o site (funciona com o repositório privado) */
   'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-92387960d4/main/data/nodes.enc.json',
-  'https://sir-coprede.pages.dev/data/nodes.enc.json',
 ];
 async function fetchEncPkg(urls) {
   let lastStatus = 0;
@@ -970,8 +970,8 @@ const otsClean = (k, v) => {
 const otsName = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
 const randHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 const OTS_ENC_URLS = [
+  'https://sir-coprede.pages.dev/data/ots.enc.json',   /* v329: 1º o site (funciona com o repositório privado) */
   'https://raw.githubusercontent.com/srfelipehenrique-creator/sir-92387960d4/main/data/ots.enc.json',
-  'https://sir-coprede.pages.dev/data/ots.enc.json',
 ];
 /* ══ v141 — Lixeira no servidor (2 anos, por conta) ══════════════
    Um Durable Object (SQLite) por pessoa: os tickets que saíram da tela,
@@ -1845,6 +1845,30 @@ function mergeCsvFeeds(feedsList, field) {
       const r = await env.NOTES.get(env.NOTES.idFromName('notes')).fetch('https://notes/presenca', { method: 'POST', body: JSON.stringify(pl) });
       if (!ehDev) return json({ ok: true }, 200, h);
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+    }
+
+    /* v329: quem recebe os avisos de nota, nas áreas de quem pergunta (Gestor para cima) */
+    if (req.method === 'POST' && url.pathname === '/avisos/quem') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      const s = await usuarioDaSessao(env, String(body.key || '').trim());
+      if (!s) return json({ error: 'sessao' }, 401, h);
+      if (!NIVEIS_COLETOR.includes(s.nivel)) return json({ error: 'nivel' }, 403, h);
+      const todas = Object.values(REGIONS).flatMap(c => Object.keys(c)), minhas = (s.areas || []).map(String);
+      const tudo = s.nivel === 'dev' || s.nivel === 'gerencia' || (s.nivel === 'gmaster' && !minhas.length);
+      const areas = tudo ? todas : todas.filter(c => minhas.includes(c));
+      const porEmail = new Map();
+      for (const [, r] of await lerSubs(env)) if (r && r.email && !r.soAcompanhar) porEmail.set(r.email, (porEmail.get(r.email) || 0) + 1);
+      const pessoas = [];
+      for (const [e, u] of await usuariosAtivos(env)) {
+        if (u.nivel !== 'gestor' && u.nivel !== 'gmaster') continue;
+        const a = (u.areas || []).map(String), semArea = u.nivel === 'gestor' && !a.length;
+        if (!tudo && !(a.some(x => areas.includes(x)) || (u.nivel === 'gmaster' && !a.length))) continue;
+        const av = avisosDe(u), n = porEmail.get(e) || 0;
+        const motivo = semArea ? 'semArea' : !av.notas ? 'desligado' : !n ? 'semAparelho' : av.silencioAte ? 'silenciado' : '';
+        pessoas.push({ nome: u.chamado || u.nome || '', nivel: u.nivel, areas: tudo ? a : a.filter(x => areas.includes(x)), aparelhos: n, motivo, ...(motivo === 'silenciado' ? { ate: av.silencioAte } : {}) });
+      }
+      pessoas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+      return json({ areas, pessoas }, 200, h);
     }
 
     /* v324: alerta do local (só com conta; quem criou ou Gestor para cima altera) */

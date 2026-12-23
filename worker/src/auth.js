@@ -30,7 +30,7 @@ const TERMOS_ANTERIOR = '2026-12-03';   /* telas ainda em cache: cadastra, e o n
 const statusDe = u => (u && u.status === 'bloqueado') ? 'suspenso' : (u ? u.status : '');
 /* v253 — avisos de nota nova (Gestor para cima) e de ticket em VALIDAR (Cop Rede):
    cada pessoa pode desligar cada um ou silenciar tudo até uma hora. */
-const avisosDe = u => {
+export const avisosDe = u => {
   const a = (u && u.avisos) || {};
   return { notas: a.notas !== 'off', validar: a.validar !== 'off', silencioAte: a.silencioAte > Date.now() ? a.silencioAte : 0 };
 };
