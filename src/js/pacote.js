@@ -642,10 +642,27 @@ function makeTicketHTML(ticket, isRal, desig) {
   return `<button class="ticket-link" data-url="${escapeHtml(url)}">${txt}</button>`;
 }
 
+/* v343: rede em que o Critel abre (Menu → Rede preferencial). NET = Rede 2 (padrão, como sempre foi) · Embratel = Rede 1 */
+const LS_REDE_PREF = 'sir_rede_pref';
+const CRITEL_REDES = { net: 'http://200.255.253.12/grb/critel/', embratel: 'http://www-critel.embratel.net.br/critel/' };
+function redePreferencial() {
+  try { return localStorage.getItem(LS_REDE_PREF) === 'embratel' ? 'embratel' : 'net'; } catch (e) { return 'net'; }
+}
+function critelBase() { return CRITEL_REDES[redePreferencial()]; }
+/* Link já desenhado na tela: passa para a rede escolhida agora */
+function critelNaRede(url) {
+  const de = Object.values(CRITEL_REDES).find(b => String(url).startsWith(b));
+  return de ? critelBase() + String(url).slice(de.length) : url;
+}
+function abrirDesignacao(url) {
+  const w = 1200, h = 800;
+  window.open(critelNaRede(url), 'DesigWin', `width=${w},height=${h},top=${Math.floor((screen.height - h) / 2)},left=${Math.floor((screen.width - w) / 2)},scrollbars=yes,resizable=yes`);
+}
+
 function makeDesigHTML(desig, isRal) {
   const txt = escapeHtml(desig);
   if (isRal || !isLinkableDesig(desig)) return txt;
-  const url = `http://200.255.253.12/grb/critel/index.php?submitted=1&mcid=&query=${encodeURIComponent(desig)}&cliente=1&backbone=1&grafico=0&exibir=designacao&agrupar=nao&range=0.25&tipo=medias&plotar=1`;
+  const url = `${critelBase()}index.php?submitted=1&mcid=&query=${encodeURIComponent(desig)}&cliente=1&backbone=1&grafico=0&exibir=designacao&agrupar=nao&range=0.25&tipo=medias&plotar=1`;
   return `<button class="desig-link" data-url="${escapeHtml(url)}">${txt}</button>`;
 }
 
@@ -2000,8 +2017,7 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
       if (tl && tl.dataset.url) { openTicketWindow(tl.dataset.url); return; }
       const dl = e.target.closest('.desig-link');
       if (dl && dl.dataset.url) {
-        const w = 1200, h = 800;
-        window.open(dl.dataset.url, 'DesigWin', `width=${w},height=${h},top=${Math.floor((screen.height-h)/2)},left=${Math.floor((screen.width-w)/2)},scrollbars=yes,resizable=yes`);
+        abrirDesignacao(dl.dataset.url);
       }
     };
     tbody.oncontextmenu = e => {
@@ -2910,8 +2926,7 @@ function renderInboxType(tk, items) {
     if (tl && tl.dataset.url) { openTicketWindow(tl.dataset.url); return; }
     const dl = e.target.closest('.desig-link');
     if (dl && dl.dataset.url) {
-      const w = 1200, h = 800;
-      window.open(dl.dataset.url, 'DesigWin', `width=${w},height=${h},top=${Math.floor((screen.height-h)/2)},left=${Math.floor((screen.width-w)/2)},scrollbars=yes,resizable=yes`);
+      abrirDesignacao(dl.dataset.url);
     }
   };
 }
@@ -6802,7 +6817,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v342';
+const SIR_APP_VERSION = 'v343';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -10989,7 +11004,24 @@ function saveToolbarConfig(config) {
   ));
 }
 
+/* ── v343: Rede preferencial (NET = Rede 2 · Embratel = Rede 1): onde o Critel abre ao clicar na designação ── */
+function renderMenuRede() {
+  const el = document.getElementById('menu-rede'); if (!el) return;
+  const at = redePreferencial(), op = (v, nome, rede) => `<button type="button" class="menu-rede-op${at === v ? ' on' : ''}" data-rede="${v}" data-menu-keep-open="true" aria-pressed="${at === v}"><b>${nome}</b><small>${rede}</small></button>`;
+  el.innerHTML = `<div class="menu-rede-lbl" id="menu-rede-lbl">Rede preferencial</div>
+    <div class="menu-rede-ops" role="group" aria-labelledby="menu-rede-lbl" aria-describedby="menu-rede-dica">${op('net', 'Rede NET', 'Rede 2')}${op('embratel', 'Rede Embratel', 'Rede 1')}</div>
+    <div class="menu-rede-dica" id="menu-rede-dica">Onde o Critel abre ao clicar na designação.</div>`;
+  el.onclick = e => { const b = e.target.closest('[data-rede]'); if (b) escolherRede(b.dataset.rede); };
+}
+function escolherRede(v) {
+  try { localStorage.setItem(LS_REDE_PREF, v === 'embratel' ? 'embratel' : 'net'); } catch (e) { window._sirIgnora?.(e, 'personalizacao:rede'); }
+  document.querySelectorAll('a.sv-desig-link, a[href*="/critel/index.php"]').forEach(a => { a.href = critelNaRede(a.href); });   /* telas do SIR já abertas */
+  renderMenuRede();
+  document.querySelector(`#menu-rede [data-rede="${redePreferencial()}"]`)?.focus();
+}
+
 function renderToolbarButtons() {
+  renderMenuRede();
   const container = document.getElementById('header-action-btns');
   if (!container) return;
   const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible && _btnPermitido(b));

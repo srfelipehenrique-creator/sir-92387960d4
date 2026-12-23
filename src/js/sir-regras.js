@@ -139,7 +139,7 @@
     return cod || raw || '—';
   }
 
-  const CRITEL = 'http://200.255.253.12/grb/critel/index.php?submitted=1&mcid=&query=';
+  const CRITEL = () => critelBase() + 'index.php?submitted=1&mcid=&query=';   /* v343: segue a rede preferencial (utils.js) */
   const CRITEL_FIM = '&cliente=1&backbone=1&grafico=0&exibir=designacao&agrupar=nao&range=0.25&tipo=medias&plotar=1';
 
   function designacaoCritel(desig) {
@@ -151,8 +151,8 @@
 
   function urlCritel(designacoes) {
     const lista = [].concat(designacoes).filter(Boolean);
-    if (!lista.length) return CRITEL + CRITEL_FIM;
-    return CRITEL + encodeURIComponent(lista.join(' OU ')) + CRITEL_FIM;
+    if (!lista.length) return CRITEL() + CRITEL_FIM;
+    return CRITEL() + encodeURIComponent(lista.join(' OU ')) + CRITEL_FIM;
   }
 
   const RECUPERACAO_ANO = { 2024: 15664557, 2025: 16465018, 2026: 17267511 };

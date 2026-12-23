@@ -213,6 +213,25 @@ body.app-menu-open .app-menu {
 /* A antiga barra de controles fica vazia */
 #v2-bar:empty { display: none !important; }
 
+/* ── v343: Rede preferencial ── */
+.menu-rede { margin: 6px 4px 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--text-main) 4%, transparent); }
+.menu-rede-lbl { margin-bottom: 8px; font: 600 12px/1.3 var(--font-sans); color: var(--text-main); }
+.menu-rede-ops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.menu-rede-op {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 44px; padding: 5px 6px; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: transparent; color: var(--text-main); font-family: var(--font-sans); cursor: pointer;
+}
+.menu-rede-op b { font-size: 12px; line-height: 1.2; font-weight: 600; white-space: nowrap; }
+.menu-rede-op small { font-size: 11px; line-height: 1.2; color: color-mix(in srgb, var(--text-main) 74%, transparent); }
+.menu-rede-op:hover { background: var(--bg-hover); }
+.menu-rede-op.on { background: color-mix(in srgb, var(--text-main) 14%, transparent); border-color: var(--text-main); box-shadow: inset 0 0 0 1px var(--text-main); }
+.menu-rede-op.on b { font-weight: 700; }
+.menu-rede-op.on small { color: var(--text-main); }
+.menu-rede-op.on small::before { content: "✓ " / ""; }
+.menu-rede-op:focus-visible { outline: 2px solid var(--text-main); outline-offset: 2px; }
+.menu-rede-dica { margin-top: 8px; font: 400 11px/1.35 var(--font-sans); color: color-mix(in srgb, var(--text-main) 74%, transparent); }
+
 /* ── Layout (Painel | Grafana) em switch segmentado ── */
 .menu-layout { margin: 4px 0 2px; padding: 0 4px; }
 .menu-layout-seg-wrap {

@@ -107,7 +107,24 @@ function saveToolbarConfig(config) {
   ));
 }
 
+/* ── v343: Rede preferencial (NET = Rede 2 · Embratel = Rede 1): onde o Critel abre ao clicar na designação ── */
+function renderMenuRede() {
+  const el = document.getElementById('menu-rede'); if (!el) return;
+  const at = redePreferencial(), op = (v, nome, rede) => `<button type="button" class="menu-rede-op${at === v ? ' on' : ''}" data-rede="${v}" data-menu-keep-open="true" aria-pressed="${at === v}"><b>${nome}</b><small>${rede}</small></button>`;
+  el.innerHTML = `<div class="menu-rede-lbl" id="menu-rede-lbl">Rede preferencial</div>
+    <div class="menu-rede-ops" role="group" aria-labelledby="menu-rede-lbl" aria-describedby="menu-rede-dica">${op('net', 'Rede NET', 'Rede 2')}${op('embratel', 'Rede Embratel', 'Rede 1')}</div>
+    <div class="menu-rede-dica" id="menu-rede-dica">Onde o Critel abre ao clicar na designação.</div>`;
+  el.onclick = e => { const b = e.target.closest('[data-rede]'); if (b) escolherRede(b.dataset.rede); };
+}
+function escolherRede(v) {
+  try { localStorage.setItem(LS_REDE_PREF, v === 'embratel' ? 'embratel' : 'net'); } catch (e) { window._sirIgnora?.(e, 'personalizacao:rede'); }
+  document.querySelectorAll('a.sv-desig-link, a[href*="/critel/index.php"]').forEach(a => { a.href = critelNaRede(a.href); });   /* telas do SIR já abertas */
+  renderMenuRede();
+  document.querySelector(`#menu-rede [data-rede="${redePreferencial()}"]`)?.focus();
+}
+
 function renderToolbarButtons() {
+  renderMenuRede();
   const container = document.getElementById('header-action-btns');
   if (!container) return;
   const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible && _btnPermitido(b));

@@ -564,8 +564,7 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
       if (tl && tl.dataset.url) { openTicketWindow(tl.dataset.url); return; }
       const dl = e.target.closest('.desig-link');
       if (dl && dl.dataset.url) {
-        const w = 1200, h = 800;
-        window.open(dl.dataset.url, 'DesigWin', `width=${w},height=${h},top=${Math.floor((screen.height-h)/2)},left=${Math.floor((screen.width-w)/2)},scrollbars=yes,resizable=yes`);
+        abrirDesignacao(dl.dataset.url);
       }
     };
     tbody.oncontextmenu = e => {

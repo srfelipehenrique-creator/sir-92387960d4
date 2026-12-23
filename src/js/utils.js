@@ -116,10 +116,27 @@ function makeTicketHTML(ticket, isRal, desig) {
   return `<button class="ticket-link" data-url="${escapeHtml(url)}">${txt}</button>`;
 }
 
+/* v343: rede em que o Critel abre (Menu → Rede preferencial). NET = Rede 2 (padrão, como sempre foi) · Embratel = Rede 1 */
+const LS_REDE_PREF = 'sir_rede_pref';
+const CRITEL_REDES = { net: 'http://200.255.253.12/grb/critel/', embratel: 'http://www-critel.embratel.net.br/critel/' };
+function redePreferencial() {
+  try { return localStorage.getItem(LS_REDE_PREF) === 'embratel' ? 'embratel' : 'net'; } catch (e) { return 'net'; }
+}
+function critelBase() { return CRITEL_REDES[redePreferencial()]; }
+/* Link já desenhado na tela: passa para a rede escolhida agora */
+function critelNaRede(url) {
+  const de = Object.values(CRITEL_REDES).find(b => String(url).startsWith(b));
+  return de ? critelBase() + String(url).slice(de.length) : url;
+}
+function abrirDesignacao(url) {
+  const w = 1200, h = 800;
+  window.open(critelNaRede(url), 'DesigWin', `width=${w},height=${h},top=${Math.floor((screen.height - h) / 2)},left=${Math.floor((screen.width - w) / 2)},scrollbars=yes,resizable=yes`);
+}
+
 function makeDesigHTML(desig, isRal) {
   const txt = escapeHtml(desig);
   if (isRal || !isLinkableDesig(desig)) return txt;
-  const url = `http://200.255.253.12/grb/critel/index.php?submitted=1&mcid=&query=${encodeURIComponent(desig)}&cliente=1&backbone=1&grafico=0&exibir=designacao&agrupar=nao&range=0.25&tipo=medias&plotar=1`;
+  const url = `${critelBase()}index.php?submitted=1&mcid=&query=${encodeURIComponent(desig)}&cliente=1&backbone=1&grafico=0&exibir=designacao&agrupar=nao&range=0.25&tipo=medias&plotar=1`;
   return `<button class="desig-link" data-url="${escapeHtml(url)}">${txt}</button>`;
 }
 

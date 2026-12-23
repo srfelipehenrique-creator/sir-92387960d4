@@ -1607,8 +1607,7 @@
       }
       const dLnk = e.target.closest('.desig-link');
       if (dLnk && dLnk.dataset.url) {
-        const w = 1200, h = 800;
-        global.open(dLnk.dataset.url, 'DesigWin', `width=${w},height=${h},top=${Math.floor((screen.height - h) / 2)},left=${Math.floor((screen.width - w) / 2)},scrollbars=yes,resizable=yes`);
+        abrirDesignacao(dLnk.dataset.url);
         return;
       }
       /* Clique em barra do gráfico de classificação/tipo (SirGestaoDash.renderBarCard) */
