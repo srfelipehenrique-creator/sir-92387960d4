@@ -329,6 +329,22 @@ async function getNodesKeypair(env) {
   }
   return kp;
 }
+/* v327: bases iniciais dos dashboards de gestão (nomes, telefones e endereços): no site e no
+   repositório só existe a versão trancada; o servidor abre e entrega a quem é Gestor para cima */
+const _basesGestao = new Map();
+async function baseGestao(env, mod) {
+  if (_basesGestao.has(mod)) return _basesGestao.get(mod);
+  const got = await fetchEncPkg([`https://sir-coprede.pages.dev/data/${mod}.enc.json`]);
+  if (!got.ok) throw new Error('enc ' + (got.status || 'fetch'));
+  const p = got.pkg, kp = await getNodesKeypair(env);
+  const priv = await crypto.subtle.importKey('jwk', kp.privateJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  const epk = await crypto.subtle.importKey('raw', unb64u(p.epk), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: epk }, priv, 256));
+  const aes = await crypto.subtle.importKey('raw', await hkdf(unb64u(p.salt), shared, enc.encode('SIR gestao v1'), 32), 'AES-GCM', false, ['decrypt']);
+  const data = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64u(p.iv) }, aes, unb64u(p.ct))));
+  _basesGestao.set(mod, data);
+  return data;
+}
 let _nodesCheckedAt = 0;
 async function importNodesFromGithub(env, force) {
   if (!force && Date.now() - _nodesCheckedAt < 10 * 60000) return { verificado: false };
@@ -1984,6 +2000,11 @@ function mergeCsvFeeds(feedsList, field) {
       const sess = await usuarioDaSessao(env, String(body.key || '').trim());
       if (!sess) return json({ error: 'sessao' }, 401, h);
       if (!['gestor', 'gmaster', 'gerencia', 'dev'].includes(sess.nivel)) return json({ error: 'nivel' }, 403, h);
+      if (body.op === 'base') {   /* v327 */
+        if (body.modulo !== 'bfm' && body.modulo !== 'ops') return json({ error: 'modulo' }, 400, h);
+        try { return json({ ok: true, data: await baseGestao(env, body.modulo) }, 200, h); }
+        catch (e) { console.log('base gestao', e && e.message); return json({ error: 'base' }, 502, h); }
+      }
       const pl = { op: body.op, modulo: body.modulo, data: body.data, by: sess.chamado || sess.nome || sess.email || '' };
       const r = await env.NOTES.get(env.NOTES.idFromName('gestao-dados')).fetch('https://notes/gestao-dados', { method: 'POST', body: JSON.stringify(pl) });
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });

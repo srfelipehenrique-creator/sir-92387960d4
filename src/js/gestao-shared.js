@@ -85,6 +85,13 @@
     return res.json();
   }
 
+  /* v327: a base inicial vem do servidor (só Gestor para cima); não fica mais aberta no site */
+  async function baseInicial(modulo) {
+    const r = await apiGestao('base', modulo);
+    if (!r || !r.data) throw new Error('base');
+    return r.data;
+  }
+
   async function syncSave(opts) {
     const { lsKey, modulo, data, onState } = opts;
     writeLocal(lsKey, { data, ts: Date.now() });
@@ -102,7 +109,7 @@
   }
 
   async function syncLoad(opts) {
-    const { lsKey, seedUrl, modulo, onData, onState } = opts;
+    const { lsKey, modulo, onData, onState } = opts;
     const cached = readLocal(lsKey);
     if (cached && cached.data) {
       onData(cached.data, { source: 'cache' });
@@ -128,18 +135,20 @@
       }
     }
     if (!cached || !cached.data) {
-      const r = await fetch(seedUrl, { cache: 'no-cache' });
-      const seed = await r.json();
-      writeLocal(lsKey, { data: seed, ts: Date.now() });
-      onData(seed, { source: 'seed' });
-      if (onState) onState('ok', 'Base da planilha carregada');
+      try {
+        const seed = await baseInicial(modulo);
+        writeLocal(lsKey, { data: seed, ts: Date.now() });
+        onData(seed, { source: 'seed' });
+        if (onState) onState('ok', 'Base da planilha carregada');
+      } catch (e) { if (onState) onState('offline', 'Não consegui carregar os dados. Confira a conexão e abra de novo'); }
     }
   }
 
   async function restoreSeed(opts) {
-    const { lsKey, seedUrl, modulo, onData, onState } = opts;
-    const r = await fetch(seedUrl, { cache: 'no-cache' });
-    const seed = await r.json();
+    const { lsKey, modulo, onData, onState } = opts;
+    let seed;
+    try { seed = await baseInicial(modulo); }
+    catch (e) { notify('Não consegui buscar a planilha original. Nada foi alterado', 'error'); return null; }
     onData(seed, { source: 'seed-reset' });
     await syncSave({ lsKey, modulo, data: seed, onState });
     return seed;
@@ -185,7 +194,7 @@
 
   global.SirGestaoDash = {
     podeVer, esc, uniqueVals, countBy, exportCsv,
-    syncLoad, syncSave, restoreSeed, renderBarCard,
+    syncLoad, syncSave, restoreSeed, baseInicial, renderBarCard,
     lucideRefresh, notify
   };
 })(window);

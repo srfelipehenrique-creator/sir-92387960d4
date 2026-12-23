@@ -6767,7 +6767,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v326';
+const SIR_APP_VERSION = 'v327';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -18137,14 +18137,15 @@ document.addEventListener('DOMContentLoaded', () => {
 /* ══════════════════════════════════════════════════════════════
    v325 — "Atacar agora": fila de decisão (só BACKUP até o usuário liberar)
    Ordem por faixa: vence em até 2 h, vencidos, com folga, equipe acionada.
-   Dentro da faixa: hora, reincidência, VIDE com vários tickets e RAL de backbone/fotônico.
+   Na 1ª faixa vale só a hora (quem vence antes vem antes). Nas outras: hora, reincidência, VIDE com vários tickets e RAL de backbone/fotônico.
    NORMALIZADO e VALIDAR não entram: só falta encerrar.
    Risco do local não muda a ordem; aparece como cuidado.
    A equipe vem da escala do CF (não há localização dos técnicos).
    ══════════════════════════════════════════════════════════════ */
 (function () {
   const H = 3600000, MIN = 60000;
-  const on = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP;
+  /* v327: só Gestor Master e Gerência (e o Desenvolvedor, que mantém e testa) */
+  const on = () => typeof SIR_IS_BACKUP !== 'undefined' && SIR_IS_BACKUP && ['gmaster', 'gerencia', 'dev'].includes(sirNivel());
   const esc = s => escapeHtml(String(s ?? ''));
   const FORA = new Set(['pend-encerramento', 'validacao']);
   const TRAB = { M: ['07:00', '16:00'], T: ['13:00', '22:00'], N: ['22:00', '07:00'], P: ['08:00', '20:00'] };   /* TR e BP não atendem chamado */
@@ -18161,7 +18162,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let pts, cls = '', faixa = 2;
     if (!s) { pts = 30; por.push('sem data de abertura'); }
     else if (s.remaining <= 0) { pts = 70 - Math.min(60, -s.remaining / H / 2); faixa = 1; cls = 'lost'; por.push(`prazo vencido há ${dur(s.remaining)}`); }
-    else if (s.remaining < H) { pts = 100 - s.remaining / H * 10; faixa = 0; cls = 'crit'; por.push(`vence em ${dur(s.remaining)}: ainda dá para salvar`); }
+    else if (s.remaining < H) { pts = 100 - s.remaining / H * 10; faixa = 0; cls = 'crit'; por.push(s.remaining < MIN ? 'vence em menos de 1 min' : `vence em ${dur(s.remaining)}${s.remaining >= 10 * MIN ? ': ainda dá para salvar' : ''}`); }
     else if (s.remaining < 2 * H) { pts = 85 - (s.remaining - H) / H * 10; faixa = 0; cls = 'warn'; por.push(`vence em ${dur(s.remaining)}`); }
     else { pts = Math.max(20, 50 - s.remaining / H * 5); por.push(`vence em ${dur(s.remaining)}`); }
     const c = causaDe(tk, it.ticket, it.designacao);
@@ -18170,7 +18171,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (st.eventColor === 'tratativa') { faixa = 3; por.push('equipe já acionada'); }
     const local = localAlerta(it.designacao);
     const risco = local ? local.t : (st.eventColor === 'area-risco' || st.obsStatus === 'area-de-risco') ? 'Classificado como área de risco' : '';
-    return { tk, it, id, pts, faixa, cls, por, causa: causaTexto(c, tk), risco };
+    return { tk, it, id, pts, faixa, falta: s ? s.remaining : Infinity, cls, por, causa: causaTexto(c, tk), risco };
   }
   function calcular() {
     const areas = typeof getUserSavedAreas === 'function' ? getUserSavedAreas() || [] : [];
@@ -18193,7 +18194,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (q > 1) { x.pts += Math.min(12, (q - 1) * 3); x.por.push(`${q} tickets no mesmo VIDE`); }
       out.push(x);
     }
-    return out.sort((a, b) => a.faixa - b.faixa || b.pts - a.pts || (parseAbertura(a.it.abertura) - parseAbertura(b.it.abertura)));
+    return out.sort((a, b) => a.faixa - b.faixa || (a.faixa === 0 ? a.falta - b.falta : 0) || b.pts - a.pts || (parseAbertura(a.it.abertura) - parseAbertura(b.it.abertura)));
   }
 
   /* ── Quem está na escala agora, por CF ── */
@@ -18210,25 +18211,26 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e && (e.busca || Date.now() - e.at < 10 * MIN)) return;
     equipes.set(cf, { ...(e || {}), at: Date.now(), busca: true });
     const d = new Date(), agora = d.getHours() * 60 + d.getMinutes();
-    let nomes = null;
+    let nomes = null, temEscala = false;
     try {
       const dia = async (x, ontem) => {
         const r = await _snPost('/escala', { key: _snKey(), op: 'hoje', mes: `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`, dia: x.getDate(), cf });
         if (r.status !== 200) throw new Error('escala ' + r.status);
+        if (!ontem && Object.keys(r.body.dias || {}).length) temEscala = true;
         return Object.values(r.body.tec || {}).filter(t => emServico(((r.body.dias || {})[t.id] || {})[x.getDate()], t, agora, ontem));
       };
       const l = await dia(d, false);
       if (agora < 12 * 60) { const o = new Date(d); o.setDate(o.getDate() - 1); l.push(...await dia(o, true)); }
       nomes = [...new Map(l.map(t => [t.id, String(t.nome || '').trim().split(/\s+/)])).values()].map(p => p.length > 1 ? p[0] + ' ' + p[p.length - 1] : p[0]).filter(Boolean).sort();
     } catch (err) { window._sirIgnora?.(err, 'fila:escala'); }
-    equipes.set(cf, { at: Date.now(), nomes });
+    equipes.set(cf, { at: Date.now(), nomes, temEscala });
     desenhar();
   }
   function equipeTxt(cf) {
     const e = equipes.get(cf);
     if (!e || (e.busca && !e.nomes)) return '';
     if (!e.nomes) return 'Escala não carregou';
-    if (!e.nomes.length) return `Ninguém do ${cf} na escala agora`;
+    if (!e.nomes.length) return e.temEscala ? 'Sem equipe na escala agora' : 'Escala de hoje não preenchida';
     return `Na escala agora: ${e.nomes.slice(0, 3).join(', ')}${e.nomes.length > 3 ? ` e mais ${e.nomes.length - 3}` : ''}`;
   }
 
@@ -18244,9 +18246,9 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (b.dataset.fila === 'abrir') notifyOpenTicket(b.dataset.cf, b.dataset.tk, b.dataset.ticket);
       });
     }
-    const hero = document.getElementById('nf-hero'), grid = document.getElementById('main-grid');
-    /* celular: antes do destaque; computador (destaque largo no topo): acima dos totais */
-    const ref = hero && !hero.hidden && grid && hero.parentNode === grid.parentNode ? hero : grid;
+    const grid = document.getElementById('main-grid');
+    /* v327: sempre logo abaixo do destaque, antes dos cartões de CF */
+    const ref = grid;
     if (!ref) return null;
     if (el.nextElementSibling !== ref) ref.parentNode.insertBefore(el, ref);
     return el;
@@ -18258,8 +18260,8 @@ document.addEventListener('DOMContentLoaded', () => {
     new Set(mostra.map(x => x.it.cfOrigem).filter(Boolean)).forEach(buscarEquipe);
     const dados = window.SirDados ? SirDados() : { ok: true };
     const html = `<div class="sf-top"><h2 id="sir-fila-tit">Atacar agora</h2>
-        ${typeof sirPode === 'function' && ['gmaster', 'gerencia', 'dev'].includes(sirNivel()) ? '<button type="button" class="sf-link" data-fila="resultado">Resultado</button>' : ''}</div>
-      ${dados.ok ? '' : `<p class="sf-velho">${dados.quando ? `Ordem calculada com dados de ${esc(dados.quando)}.` : 'Sem dados recentes.'} Confira no SIR antes de acionar.</p>`}
+        <button type="button" class="sf-link" data-fila="resultado">Resultado</button></div>
+      ${dados.ok ? '' : `<p class="sf-velho">${dados.quando ? `Dados de ${esc(dados.quando)}.` : 'Sem dados recentes.'} Confira no SIR antes.</p>`}
       ${mostra.length ? `<ol class="sf-lista">${mostra.map((x, i) => `<li><button type="button" class="sf-item sf-${x.cls || 'ok'}" data-fila="abrir" data-cf="${esc(x.it.cfOrigem)}" data-tk="${x.tk}" data-ticket="${esc(x.it.ticket)}">
           <span class="sf-n" aria-hidden="true">${i + 1}</span>
           <span class="sf-corpo"><span class="sf-tk"><b>${x.tk.toUpperCase()} ${esc(String(x.it.ticket).replace(/^(RAL|REC)-?/i, ''))}</b> · ${esc(x.it.cfOrigem)}</span>
@@ -18268,8 +18270,8 @@ document.addEventListener('DOMContentLoaded', () => {
             ${x.risco ? `<span class="sf-risco">⚠️ ${esc(x.risco)}</span>` : ''}
             ${equipeTxt(x.it.cfOrigem) ? `<span class="sf-eq">${esc(equipeTxt(x.it.cfOrigem))}</span>` : ''}</span></button></li>`).join('')}</ol>`
         : `<p class="sf-vazio">${dados.ok ? 'Nenhum chamado para atacar agora.' : 'Sem chamados na tela.'}</p>`}
-      ${l.length > 3 ? `<button type="button" class="sf-mais" data-fila="mais" aria-expanded="${aberta}">${aberta ? 'Mostrar só os 3 primeiros' : `Ver mais (${Math.min(10, l.length) - 3})`}</button>` : ''}
-      <details class="sf-regra"${el.querySelector('.sf-regra')?.open ? ' open' : ''}><summary>Como a ordem é calculada</summary>Primeiro o que vence em até 2 horas, depois os vencidos, depois o que ainda tem folga. Por último, quem já tem equipe acionada. Dentro de cada grupo pesam a hora, a reincidência, o VIDE com vários tickets e a RAL de backbone ou fotônico. NORMALIZADO e VALIDAR não entram.</details>`;
+      <div class="sf-pe">${l.length > 3 ? `<button type="button" class="sf-mais" data-fila="mais" aria-expanded="${aberta}">${aberta ? 'Mostrar só os 3 primeiros' : `Ver mais (${Math.min(10, l.length) - 3})`}</button>` : ''}
+      <details class="sf-regra"${el.querySelector('.sf-regra')?.open ? ' open' : ''}><summary>Como é a ordem</summary>Primeiro o que vence em até 2 horas: quem vence antes vem antes. Depois os vencidos, depois o que ainda tem folga e, por último, quem já tem equipe acionada. Nesses grupos pesam a hora, a reincidência, o VIDE com vários tickets e a RAL de backbone ou fotônico. NORMALIZADO e VALIDAR não entram.</details></div>`;
     if (html === ultSig && el.childElementCount) return;   /* nada mudou: não tira o foco */
     const foco = el.contains(document.activeElement) ? document.activeElement.dataset : null;
     const alvo = foco && foco.fila ? `[data-fila="${foco.fila}"]${foco.ticket ? `[data-ticket="${CSS.escape(foco.ticket)}"]` : ''}` : '';

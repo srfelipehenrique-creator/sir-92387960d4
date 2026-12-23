@@ -12,7 +12,6 @@
 
   const HUB_ID = 'bfm-dash-hub';
   const LS_KEY = 'sir_bfm_dash_v1';
-  const SEED_URL = 'data/bfm-seed.json';
   const MODULO = 'bfm';
 
   const AREAS_BFM = ['Capital', 'Interior', 'FTTH', 'Madrugada', 'Sem área'];
@@ -849,7 +848,7 @@
         if (a === 'restore') {
           if (!confirm('Restaurar a planilha BFM para os dados originais de 08/12/2026?')) return;
           return G().restoreSeed({
-            lsKey: LS_KEY, seedUrl: SEED_URL, modulo: MODULO, onState: setSync,
+            lsKey: LS_KEY, modulo: MODULO, onState: setSync,
             onData: d => {
               S.fechamentos = d.fechamentos || []; S.gestores = d.gestores || []; S.tecnicos = d.tecnicos || [];
               S.page = 1; renderBody(); G().notify('Planilha BFM restaurada', 'success');
@@ -957,7 +956,7 @@
     if (typeof pushModalHistory === 'function') pushModalHistory('bfm-dash');
 
     G().syncLoad({
-      lsKey: LS_KEY, seedUrl: SEED_URL, modulo: MODULO, onState: setSync,
+      lsKey: LS_KEY, modulo: MODULO, onState: setSync,
       onData: d => {
         S.fechamentos = Array.isArray(d.fechamentos) ? d.fechamentos : [];
         S.gestores = Array.isArray(d.gestores) ? d.gestores : [];

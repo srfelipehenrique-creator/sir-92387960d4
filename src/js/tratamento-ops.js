@@ -9,7 +9,6 @@
 
   const HUB_ID = 'ops-dash-hub';
   const LS_KEY = 'sir_ops_dash_v1';
-  const SEED_URL = 'data/ops-seed.json';
   const MODULO = 'ops';
 
   const FIELDS = [
@@ -145,7 +144,7 @@
     });
   }
 
-  /* v213: confronta a cópia do painel com a planilha-base (data/ops-seed.json).
+  /* v213: confronta a cópia do painel com a planilha-base (base trancada, entregue pelo servidor).
      Roda uma vez por planilha nova: acrescenta trechos que faltam (pela designação)
      e preenche campos vazios ou "-". Não sobrescreve o que a equipe editou. */
   function chaveTrecho(v) { return String(v || '').toUpperCase().replace(/\s+/g, ' ').trim(); }
@@ -154,8 +153,7 @@
   async function aplicarPlanilha() {
     let seed;
     try {
-      const r = await fetch(SEED_URL, { cache: 'no-cache' });
-      seed = await r.json();
+      seed = await G().baseInicial(MODULO);
     } catch (e) { window._sirIgnora?.(e, 'ops-seed'); return; }
     const sm = seed && seed.meta ? seed.meta : {};
     if (!sm.data || S.meta.planilhaAplicada === sm.data) return;
@@ -592,7 +590,7 @@
         if (act === 'restore') {
           if (!confirm('Restaurar a planilha Tratamento OPS para os dados originais de 08/12/2026? Alterações locais não salvas serão substituídas.')) return;
           return G().restoreSeed({
-            lsKey: LS_KEY, seedUrl: SEED_URL, modulo: MODULO, onState: setSync,
+            lsKey: LS_KEY, modulo: MODULO, onState: setSync,
             onData: d => { S.rows = Array.isArray(d.rows) ? d.rows : []; S.meta = d.meta || S.meta; S.page = 1; renderBody(); G().notify('Planilha restaurada', 'success'); }
           });
         }
@@ -675,7 +673,7 @@
     if (typeof pushModalHistory === 'function') pushModalHistory('tratamento-ops');
 
     G().syncLoad({
-      lsKey: LS_KEY, seedUrl: SEED_URL, modulo: MODULO, onState: setSync,
+      lsKey: LS_KEY, modulo: MODULO, onState: setSync,
       onData: d => {
         S.rows = Array.isArray(d.rows) ? d.rows : [];
         S.meta = d.meta || S.meta;
