@@ -305,9 +305,7 @@ function toggleAssocMenu(btn) {
   document.body.appendChild(m);
   if (window.matchMedia && matchMedia('(max-width: 640px)').matches) m.classList.add('tag-sheet');
   else {
-    const r = btn.getBoundingClientRect(), mw = 270;
-    m.style.left = Math.max(8, Math.min(r.right - mw, innerWidth - mw - 8)) + 'px';
-    m.style.top = (r.bottom + 6) + 'px';
+    posicionarMenu(m, btn.getBoundingClientRect(), { direita: true });
   }
   m.addEventListener('click', e => {
     e.stopPropagation();

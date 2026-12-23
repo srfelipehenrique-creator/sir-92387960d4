@@ -135,9 +135,7 @@ function showTagPicker(e, row) {
   } else {
     const src = (e && e.currentTarget && e.currentTarget.getBoundingClientRect) ? e.currentTarget.getBoundingClientRect()
               : row.getBoundingClientRect();
-    const mw = 230, mh = menu.offsetHeight || 340;
-    menu.style.left = Math.max(8, Math.min(src.left, innerWidth - mw - 8)) + 'px';
-    menu.style.top  = Math.max(8, Math.min(src.bottom + 6, innerHeight - mh - 8)) + 'px';
+    posicionarMenu(menu, src);
   }
 
   menu.addEventListener('click', ev => {
@@ -299,9 +297,7 @@ function toggleTagFilterMenu(btn) {
   document.body.appendChild(m);
   if (window.matchMedia && matchMedia('(max-width: 640px)').matches) m.classList.add('tag-sheet');
   else {
-    const r = btn.getBoundingClientRect(), mw = 250, mh = m.offsetHeight || 380;
-    m.style.left = Math.max(8, Math.min(r.left, innerWidth - mw - 8)) + 'px';
-    m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - mh - 8)) + 'px';
+    posicionarMenu(m, btn.getBoundingClientRect());
   }
   m.addEventListener('click', e => e.stopPropagation());
   m.addEventListener('change', e => {

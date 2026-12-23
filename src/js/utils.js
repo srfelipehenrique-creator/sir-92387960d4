@@ -129,3 +129,22 @@ function openTicketWindow(url) {
   const t = Math.floor((screen.height - h) / 2);
   window.open(url, 'TicketWin', `width=${w},height=${h},top=${t},left=${l},scrollbars=yes,resizable=yes,status=no,toolbar=no,menubar=no`);
 }
+
+/* v332: coloca um menu flutuante (position: fixed) junto do botão, sempre inteiro dentro da tela.
+   Abre embaixo; sem espaço, abre em cima; se for mais alto que a tela, ganha rolagem.
+   Mede o menu já desenhado, então desconta a ampliação das telas largas (body { zoom }, telas.css). */
+function posicionarMenu(menu, ancora, { direita = false, folga = 6 } = {}) {
+  const M = 8, vw = window.innerWidth, vh = window.innerHeight, st = menu.style;
+  st.animation = 'none';   /* a animação de entrada encolhe o menu e atrapalharia a medida */
+  st.left = st.top = '0px'; st.right = st.bottom = 'auto'; st.maxHeight = 'none';
+  const b = menu.getBoundingClientRect();
+  const k = (menu.offsetWidth && b.width / menu.offsetWidth) || 1;
+  const alt = Math.min(b.height, vh - 2 * M);
+  let y = ancora.bottom + folga;
+  if (y + alt > vh - M) y = ancora.top - folga - alt >= M ? ancora.top - folga - alt : vh - M - alt;
+  const x = Math.max(M, Math.min(direita ? ancora.right - b.width : ancora.left, vw - b.width - M));
+  st.left = (x - b.left) / k + 'px';
+  st.top = (Math.max(M, y) - b.top) / k + 'px';
+  if (b.height > alt) { st.maxHeight = alt / k + 'px'; st.overflowX = 'hidden'; st.overflowY = 'auto'; st.boxSizing = 'border-box'; }
+  st.animation = '';
+}

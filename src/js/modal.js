@@ -192,11 +192,7 @@ function showObsPicker(e, triggerBtn) {
      <button class="obs-picker-clear" data-key="none">× Remover status</button>`;
   document.body.appendChild(picker);
   if (usarReact) { SirReact.montarMenuStatus(picker, { status: OBS_STATUSES, atual: current }); picker._sirReact = true; }
-  const rect = triggerBtn.getBoundingClientRect();
-  const pw = 175, ph = 155;
-  const x = Math.max(8, Math.min(rect.left, window.innerWidth - pw - 8));
-  const y = rect.bottom + 4 + ph > window.innerHeight - 8 ? rect.top - ph - 4 : rect.bottom + 4;
-  picker.style.left = x + 'px'; picker.style.top = y + 'px';
+  posicionarMenu(picker, triggerBtn.getBoundingClientRect(), { folga: 4 });
   picker.querySelectorAll('[data-key]').forEach(btn => {
     btn.addEventListener('click', ev => {
       ev.stopPropagation();

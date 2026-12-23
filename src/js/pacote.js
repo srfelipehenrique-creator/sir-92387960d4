@@ -655,6 +655,25 @@ function openTicketWindow(url) {
   const t = Math.floor((screen.height - h) / 2);
   window.open(url, 'TicketWin', `width=${w},height=${h},top=${t},left=${l},scrollbars=yes,resizable=yes,status=no,toolbar=no,menubar=no`);
 }
+
+/* v332: coloca um menu flutuante (position: fixed) junto do botão, sempre inteiro dentro da tela.
+   Abre embaixo; sem espaço, abre em cima; se for mais alto que a tela, ganha rolagem.
+   Mede o menu já desenhado, então desconta a ampliação das telas largas (body { zoom }, telas.css). */
+function posicionarMenu(menu, ancora, { direita = false, folga = 6 } = {}) {
+  const M = 8, vw = window.innerWidth, vh = window.innerHeight, st = menu.style;
+  st.animation = 'none';   /* a animação de entrada encolhe o menu e atrapalharia a medida */
+  st.left = st.top = '0px'; st.right = st.bottom = 'auto'; st.maxHeight = 'none';
+  const b = menu.getBoundingClientRect();
+  const k = (menu.offsetWidth && b.width / menu.offsetWidth) || 1;
+  const alt = Math.min(b.height, vh - 2 * M);
+  let y = ancora.bottom + folga;
+  if (y + alt > vh - M) y = ancora.top - folga - alt >= M ? ancora.top - folga - alt : vh - M - alt;
+  const x = Math.max(M, Math.min(direita ? ancora.right - b.width : ancora.left, vw - b.width - M));
+  st.left = (x - b.left) / k + 'px';
+  st.top = (Math.max(M, y) - b.top) / k + 'px';
+  if (b.height > alt) { st.maxHeight = alt / k + 'px'; st.overflowX = 'hidden'; st.overflowY = 'auto'; st.boxSizing = 'border-box'; }
+  st.animation = '';
+}
 ;/* ── js/db.js ── */
 ﻿const DB_NAME    = 'sir-dashboard';
 const DB_VERSION = 1;
@@ -1609,11 +1628,7 @@ function showObsPicker(e, triggerBtn) {
      <button class="obs-picker-clear" data-key="none">× Remover status</button>`;
   document.body.appendChild(picker);
   if (usarReact) { SirReact.montarMenuStatus(picker, { status: OBS_STATUSES, atual: current }); picker._sirReact = true; }
-  const rect = triggerBtn.getBoundingClientRect();
-  const pw = 175, ph = 155;
-  const x = Math.max(8, Math.min(rect.left, window.innerWidth - pw - 8));
-  const y = rect.bottom + 4 + ph > window.innerHeight - 8 ? rect.top - ph - 4 : rect.bottom + 4;
-  picker.style.left = x + 'px'; picker.style.top = y + 'px';
+  posicionarMenu(picker, triggerBtn.getBoundingClientRect(), { folga: 4 });
   picker.querySelectorAll('[data-key]').forEach(btn => {
     btn.addEventListener('click', ev => {
       ev.stopPropagation();
@@ -2576,9 +2591,7 @@ function showTagPicker(e, row) {
   } else {
     const src = (e && e.currentTarget && e.currentTarget.getBoundingClientRect) ? e.currentTarget.getBoundingClientRect()
               : row.getBoundingClientRect();
-    const mw = 230, mh = menu.offsetHeight || 340;
-    menu.style.left = Math.max(8, Math.min(src.left, innerWidth - mw - 8)) + 'px';
-    menu.style.top  = Math.max(8, Math.min(src.bottom + 6, innerHeight - mh - 8)) + 'px';
+    posicionarMenu(menu, src);
   }
 
   menu.addEventListener('click', ev => {
@@ -2740,9 +2753,7 @@ function toggleTagFilterMenu(btn) {
   document.body.appendChild(m);
   if (window.matchMedia && matchMedia('(max-width: 640px)').matches) m.classList.add('tag-sheet');
   else {
-    const r = btn.getBoundingClientRect(), mw = 250, mh = m.offsetHeight || 380;
-    m.style.left = Math.max(8, Math.min(r.left, innerWidth - mw - 8)) + 'px';
-    m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - mh - 8)) + 'px';
+    posicionarMenu(m, btn.getBoundingClientRect());
   }
   m.addEventListener('click', e => e.stopPropagation());
   m.addEventListener('change', e => {
@@ -6767,7 +6778,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v331';
+const SIR_APP_VERSION = 'v332';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -12470,9 +12481,7 @@ function toggleAssocMenu(btn) {
   document.body.appendChild(m);
   if (window.matchMedia && matchMedia('(max-width: 640px)').matches) m.classList.add('tag-sheet');
   else {
-    const r = btn.getBoundingClientRect(), mw = 270;
-    m.style.left = Math.max(8, Math.min(r.right - mw, innerWidth - mw - 8)) + 'px';
-    m.style.top = (r.bottom + 6) + 'px';
+    posicionarMenu(m, btn.getBoundingClientRect(), { direita: true });
   }
   m.addEventListener('click', e => {
     e.stopPropagation();
