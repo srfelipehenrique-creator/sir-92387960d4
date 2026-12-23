@@ -15,6 +15,7 @@ import {
   decodificarBytes,
   juntarUrl,
   quadros,
+  limpo,
   formularios,
   ehLogin,
   textoCelula,
@@ -41,7 +42,8 @@ const CACHE_ASS_KEY = 'sir_ext_cache_ass';
 const CACHE_HIST_KEY = 'sir_ext_hist_rec';
 const HIST_TRILHA_KEY = 'sir_ext_hist_trilha';
 const HIST_POR_CICLO = 5;                     /* poucas RECs por minuto, para não pesar no SIR */
-const HIST_PRAZO_MS = 25000;
+const HIST_PRAZO_MS = 50000;
+const HIST_ABA_MS = 28000;                    /* tempo máximo por REC na aba em segundo plano */
 const HIST_RENOVA_MS = 6 * 3600 * 1000;
 const HIST_TENTA_MS = 60 * 60 * 1000;
 const SESSION_PASS_KEY = 'sir_ext_session_pass';
@@ -514,6 +516,102 @@ async function procurarHistorico(url, trilha, prazo, rec) {
   return null;
 }
 
+/* ── v1.4: lê como uma pessoa faria ──
+   Abre a REC em uma aba em segundo plano, clica em "Ficha Téc.", abre "Últimas Recuperações",
+   lê número, causa e fechamento e fecha a aba. Não clica em mais nada. */
+const semUrl = e => String(e && e.message ? e.message : e).replace(/https?:\/\/\S+/g, '<url>');   /* o endereço leva a designação: fora do diagnóstico */
+const dormir = ms => new Promise(r => setTimeout(r, ms));
+const comPrazo = (p, ms) => Promise.race([p, dormir(ms).then(() => { throw new Error('a página não respondeu'); })]);
+
+/* Roda dentro de cada quadro da página (não pode usar nada de fora dela).
+   clicar: '' = só olha · 'ficha' = clica na aba · 'ult' = abre a seção (vez = 0, 1, 2: título, ícone ao lado, linha) */
+function naPagina(clicar, vez) {
+  const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+  /* a aba é só nossa: um aviso do SIR não pode travar a leitura, e nenhuma confirmação é aceita */
+  window.alert = () => {}; window.confirm = () => false; window.prompt = () => null;
+  const RX = { ficha: /^FICHA TEC(N(ICA|\.)?|\.)?$/, ult: /^[+\-\s]*ULTIMAS? RECUPERAC(OES|AO)$/ };
+  const achar = rx => [...document.querySelectorAll('a,td,th,li,div,span,button,font,b,strong,p,label,legend,h1,h2,h3,h4,h5,input,img,area')].filter(e => {
+    if (e.childElementCount > 5) return false;
+    const t = e.matches('input') ? e.value : e.matches('img,area') ? e.alt || e.title : e.textContent;
+    return t && t.length < 80 && rx.test(norm(t));
+  }).pop();   /* o último é o mais interno: o clique sobe até quem trata */
+  if (clicar) {
+    let e = achar(RX[clicar]);
+    if (!e) return { ok: false };
+    if (vez) {
+      /* só dentro da barra do próprio título: sobe enquanto o texto continuar sendo só "Últimas Recuperações" */
+      let barra = e;
+      while (barra.parentElement && RX[clicar].test(norm(barra.parentElement.textContent))) barra = barra.parentElement;
+      const alvo = vez === 1 ? [...barra.querySelectorAll('img')].find(i => !/assum|exec|grav|salv|exclu|encerr|alter|cancel|finaliz|remov|submit/i.test((i.getAttribute('onclick') || '') + (i.alt || '') + (i.title || '') + ((i.closest('a') || {}).href || ''))) : barra;
+      if (!alvo || (vez === 1 && alvo.closest('form') && alvo.closest('button,input'))) return { ok: false };
+      e = alvo;
+    }
+    /* responde antes de clicar: o clique pode trocar a página */
+    setTimeout(() => e.click(), 0);
+    return { ok: true };
+  }
+  const out = { p: location.pathname, h: location.host, login: !!document.querySelector('input[type=password]'), tab: document.querySelectorAll('table').length };
+  out.fora = [...document.querySelectorAll('iframe,frame')].map(f => { try { const u = new URL(f.src); return /^http/.test(u.protocol) && u.host !== location.host ? u.host + u.pathname : ''; } catch (x) { return ''; } }).filter(Boolean);
+  for (const t of document.querySelectorAll('table')) {
+    let col = null; const l = [];
+    for (const tr of t.rows) {
+      const c = [...tr.cells].map(x => (x.textContent || '').replace(/\s+/g, ' ').trim()), h = c.map(norm);
+      if (!col) {
+        const n = h.findIndex(x => x.length < 40 && /RECUPERACAO$|RECUP\.?$/.test(x)), ca = h.findIndex(x => x.length < 40 && /\bCAUSA\b/.test(x)), f = h.findIndex(x => x.length < 40 && /^(DATA (DE |DO )?)?FECHAMENTO/.test(x));
+        if (n > -1 && ca > -1 && f > -1) col = { n, ca, f, r: h.findIndex(x => /^RESPONS/.test(x)), t: h.findIndex(x => /^TEMPO/.test(x)) };
+        continue;
+      }
+      const m = /(\d{4,8})\s*\/\s*(20\d\d)/.exec(c[col.n] || '');
+      if (m) l.push({ n: `REC-${m[1]}/${m[2]}`, c: c[col.ca] || '', f: c[col.f] || '', r: c[col.r] || '', t: c[col.t] || '' });
+    }
+    if (col && (!out.linhas || l.length > out.linhas.length)) out.linhas = l.slice(0, 10);
+  }
+  out.ficha = !!achar(RX.ficha);
+  out.ult = !!achar(RX.ult);
+  out.nada = out.ult && /(NENHUMA?|NAO HA|NAO EXISTEM?|NAO FORAM|SEM) .{0,40}RECUPERAC/.test(norm(document.body && document.body.textContent).slice(0, 200000));
+  return out;
+}
+
+async function lerPelaAba(url, trilha, prazo) {
+  const aba = await chrome.tabs.create({ url, active: false });
+  const ini = Date.now(), fim = Math.min(prazo, ini + HIST_ABA_MS);
+  const rodar = async (args, quadro) => comPrazo(chrome.scripting.executeScript({
+    target: quadro === undefined ? { tabId: aba.id, allFrames: true } : { tabId: aba.id, frameIds: [quadro] },
+    world: 'MAIN', func: naPagina, args
+  }), 6000);
+  let nF = 0, nU = 0, tF = 0, tU = 0, vazia = 0, ult = [], erro = '';
+  try {
+    while (Date.now() < fim) {
+      await dormir(500);
+      try { ult = (await rodar(['', 0])).filter(x => x && x.result); erro = ''; }
+      catch (e) {
+        erro = semUrl(e);
+        if (!(await chrome.tabs.get(aba.id).catch(() => null))) throw new Error('a aba do SIR foi fechada antes de terminar');
+        continue;   /* a página ainda está trocando */
+      }
+      const com = ult.find(x => x.result.linhas && x.result.linhas.length) || ult.find(x => x.result.linhas);
+      if (com && (com.result.linhas.length || ++vazia > 4)) {
+        return com.result.linhas.map(r => ({ n: r.n, c: limpo(r.c).slice(0, 80), r: limpo(r.r).slice(0, 12), t: limpo(r.t).slice(0, 12), f: limpo(r.f).slice(0, 16) }));
+      }
+      if (com) continue;
+      if (ult.some(x => x.result.login)) throw new Error('sessao');
+      const agora = Date.now(), carregou = ((await chrome.tabs.get(aba.id).catch(() => null)) || {}).status === 'complete';
+      if (!carregou && agora - ini < 8000) continue;
+      const u = ult.find(x => x.result.ult), f = ult.find(x => x.result.ficha);
+      if (u) {
+        if (nU && u.result.nada) return [];
+        if (nU < 3 && agora - tU > 4000) { await rodar(['ult', nU], u.frameId).catch(() => 0); nU++; tU = Date.now(); }
+      } else if (f && nF < 3 && agora - tF > 8000) { await rodar(['ficha', 0], f.frameId).catch(() => 0); nF++; tF = Date.now(); }
+    }
+    /* diagnóstico: só caminhos de página e o que foi achado, nunca dados do cliente */
+    addTrilha(trilha, `Aba: cliques Ficha ${nF} · Últimas ${nU}${erro ? ' · ' + erro : ''}`);
+    for (const x of ult.slice(0, 12)) addTrilha(trilha, `Quadro ${x.result.p} t:${x.result.tab}${x.result.ficha ? ' [Ficha Téc.]' : ''}${x.result.ult ? ' [Últimas Rec.]' : ''}${x.result.fora.length ? ' outro servidor: ' + x.result.fora.join(',') : ''}`);
+    return null;
+  } finally {
+    chrome.tabs.remove(aba.id).catch(() => { /* já fechada */ });
+  }
+}
+
 /* v1.2: resumo que segue no envio, para o painel dizer por que o histórico não veio */
 async function resumoHist() {
   const c = Object.values(await lerCacheHist());
@@ -523,7 +621,7 @@ async function resumoHist() {
   return { v: chrome.runtime.getManifest().version, ok: c.filter(x => x.l).length, falhas, login, diag: falhas || login ? t.slice(-24) : [] };
 }
 
-async function coletarHistoricos(base, recCsv, enviados, seq, links = {}) {
+async function coletarHistoricos(base, recCsv, enviados, seq, links = {}, pedidos = []) {
   const cache = await lerCacheHist();
   for (const k of enviados) if (cache[k]) cache[k].env = true;
   const vivas = new Map();
@@ -535,21 +633,30 @@ async function coletarHistoricos(base, recCsv, enviados, seq, links = {}) {
   for (const k of Object.keys(cache)) if (!vivas.has(k)) delete cache[k];
 
   const agora = Date.now();
+  const pedida = k => pedidos.includes(k);   /* alguém abriu o Histórico desta REC no painel: vai primeiro */
   const fila = [...vivas.entries()]
-    .filter(([k]) => { const x = cache[k]; return !x || agora - (x.tent || 0) > (x.falha ? HIST_TENTA_MS : HIST_RENOVA_MS); })
-    .sort(([a], [b]) => (cache[a] ? cache[a].tent || 0 : 0) - (cache[b] ? cache[b].tent || 0 : 0))
+    .filter(([k]) => { const x = cache[k]; return !x || agora - (x.tent || 0) > (pedida(k) ? 5 * 60000 : x.falha ? HIST_TENTA_MS : HIST_RENOVA_MS); })
+    .sort(([a], [b]) => pedida(b) - pedida(a) || (cache[a] ? cache[a].tent || 0 : 0) - (cache[b] ? cache[b].tent || 0 : 0))
     .slice(0, HIST_POR_CICLO);
   const trilha = [];
   let ok = 0;
   let falhas = 0;
   const prazo = agora + HIST_PRAZO_MS;
   for (const [k, r] of fila) {
-    if (seq !== cicloSeq || Date.now() > prazo) break;
+    if (seq !== cicloSeq || Date.now() > prazo - (ok + falhas ? 12000 : 0)) break;
     const antes = cache[k] || {};
     const passos = [];
     try {
-      let l = await procurarHistorico(urlFichaRec(base, r.num, r.ano, r.desig), passos, prazo, r);
-      if (!l && links[k] && new URL(links[k]).host === new URL(base).host) {
+      const url = urlFichaRec(base, r.num, r.ano, r.desig);
+      let l = null, semAba = false;
+      try { l = await lerPelaAba(url, passos, prazo); }
+      catch (e) {
+        if (e && /sessao|foi fechada/.test(e.message)) throw e;
+        semAba = true;
+        addTrilha(passos, `Sem aba (${semUrl(e)}); lendo sem abrir a página`);
+      }
+      if (semAba) l = await procurarHistorico(url, passos, prazo, r);
+      if (semAba && !l && links[k] && new URL(links[k]).host === new URL(base).host) {
         addTrilha(passos, '2º caminho: link da lista de REC');
         l = await procurarHistorico(links[k], passos, prazo, r);
       }
@@ -698,7 +805,7 @@ async function executarCicloInterno(forcarLogin = false, seq = cicloSeq) {
     });
     if (!histEmAndamento) {
       const enviados = j && j.histOk ? Object.keys(hist) : [];
-      histEmAndamento = coletarHistoricos(rede.base, rec.csv, enviados, seq, rec.links)
+      histEmAndamento = coletarHistoricos(rede.base, rec.csv, enviados, seq, rec.links, j && Array.isArray(j.pedidos) ? j.pedidos : [])
         .catch(() => { /* o histórico é extra: não derruba a coleta */ })
         .finally(() => { histEmAndamento = null; });
     }

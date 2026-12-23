@@ -100,8 +100,8 @@ function generateTicketURL(ticketStr, isRal, desig) {
   if (!m) return null;
   const num = m[1], ano = m[2], rec = parseInt(num, 10) + 17267511;
   if (isRal)
-    return `http://10.13.54.150:20020/navegacao/framesetNivel2TarefaRal.cfm?iorigem=Consulta&tipo=RAL&num_recup=${num}&ano_recup=${ano}&recuperacao=${rec}&acaoDesc=&flag=999`;
-  return `http://10.13.54.150:20020/navegacao/framesetNivel2TarefaRec.cfm?exibe_msg=SIM&iorigem=Consulta&itemAtual=1&tipo=REC&num_recup=${num}&designacao=${encodeURIComponent(desig||'')}&ano_recup=${ano}&recuperacao=${rec}&acaoDesc=&flag=999`;
+    return `${sirOrigem()}/navegacao/framesetNivel2TarefaRal.cfm?iorigem=Consulta&tipo=RAL&num_recup=${num}&ano_recup=${ano}&recuperacao=${rec}&acaoDesc=&flag=999`;
+  return `${sirOrigem()}/navegacao/framesetNivel2TarefaRec.cfm?exibe_msg=SIM&iorigem=Consulta&itemAtual=1&tipo=REC&num_recup=${num}&designacao=${encodeURIComponent(desig||'')}&ano_recup=${ano}&recuperacao=${rec}&acaoDesc=&flag=999`;
 }
 
 function isLinkableDesig(desig) {
@@ -116,13 +116,20 @@ function makeTicketHTML(ticket, isRal, desig) {
   return `<button class="ticket-link" data-url="${escapeHtml(url)}">${txt}</button>`;
 }
 
-/* v343: rede em que o Critel abre (Menu → Rede preferencial). NET = Rede 2 (padrão, como sempre foi) · Embratel = Rede 1 */
+/* v343: rede escolhida em Menu → Rede preferencial. NET = Rede 2 · Embratel = Rede 1 · '' = ainda não escolheu */
 const LS_REDE_PREF = 'sir_rede_pref';
 const CRITEL_REDES = { net: 'http://200.255.253.12/grb/critel/', embratel: 'http://www-critel.embratel.net.br/critel/' };
 function redePreferencial() {
-  try { return localStorage.getItem(LS_REDE_PREF) === 'embratel' ? 'embratel' : 'net'; } catch (e) { return 'net'; }
+  try { const v = localStorage.getItem(LS_REDE_PREF); return v === 'embratel' || v === 'net' ? v : ''; } catch (e) { return ''; }
 }
-function critelBase() { return CRITEL_REDES[redePreferencial()]; }
+function critelBase() { return CRITEL_REDES[redePreferencial() || 'net']; }
+/* v344: o número da RAL ou REC abre o SIR na mesma rede. Quem ainda não escolheu fica como sempre foi: SIR pela Rede 1, Critel pela Rede 2 */
+const SIR_ORIGENS = { net: 'http://10.53.224.155', embratel: 'http://10.13.54.150:20020' };
+function sirOrigem() { return SIR_ORIGENS[redePreferencial() || 'embratel']; }
+function sirNaRede(url) {
+  const de = Object.values(SIR_ORIGENS).find(b => String(url).startsWith(b + '/'));
+  return de ? sirOrigem() + String(url).slice(de.length) : url;
+}
 /* Link já desenhado na tela: passa para a rede escolhida agora */
 function critelNaRede(url) {
   const de = Object.values(CRITEL_REDES).find(b => String(url).startsWith(b));
@@ -133,14 +140,29 @@ function abrirDesignacao(url) {
   window.open(critelNaRede(url), 'DesigWin', `width=${w},height=${h},top=${Math.floor((screen.height - h) / 2)},left=${Math.floor((screen.width - w) / 2)},scrollbars=yes,resizable=yes`);
 }
 
+const critelBusca = q => `${critelBase()}index.php?submitted=1&mcid=&query=${encodeURIComponent(q)}&cliente=1&backbone=1&grafico=0&exibir=designacao&agrupar=nao&range=0.25&tipo=medias&plotar=1`;
+/* v344: testa de uma vez as designações das RECs visíveis em "caixa" (respeita busca e filtros).
+   O Critel junta tudo numa página com "A OR B OR C", como em "Copiar Designações". */
+const CRITEL_MAX = 100;
+function testarTodasCritel(caixa, linha) {
+  const vis = caixa ? [...caixa.querySelectorAll(linha)].filter(r => r.getClientRects().length) : [];
+  const ds = [...new Set(vis.map(r => (r.querySelector('.desig-link')?.textContent || '').trim().toUpperCase()).filter(isLinkableDesig))];
+  const aviso = (t, tipo) => { if (typeof showActionToast === 'function') showActionToast(t, tipo); };
+  if (!ds.length) { aviso('Nenhuma REC na tela tem designação para testar', 'error'); return; }
+  const l = ds.slice(0, CRITEL_MAX), sem = vis.filter(r => !r.querySelector('.desig-link')).length;
+  abrirDesignacao(critelBusca(l.join(' OR ')));
+  aviso(`Critel: ${l.length} ${l.length === 1 ? 'designação' : 'designações'}${ds.length > l.length ? ` de ${ds.length} (máximo por vez; use o filtro para ver o resto)` : ''}${sem ? ` · ${sem} REC sem designação ficou de fora`.replace('ficou', sem > 1 ? 'ficaram' : 'ficou') : ''}`, 'success');
+}
+
 function makeDesigHTML(desig, isRal) {
   const txt = escapeHtml(desig);
   if (isRal || !isLinkableDesig(desig)) return txt;
-  const url = `${critelBase()}index.php?submitted=1&mcid=&query=${encodeURIComponent(desig)}&cliente=1&backbone=1&grafico=0&exibir=designacao&agrupar=nao&range=0.25&tipo=medias&plotar=1`;
+  const url = critelBusca(desig);
   return `<button class="desig-link" data-url="${escapeHtml(url)}">${txt}</button>`;
 }
 
 function openTicketWindow(url) {
+  url = sirNaRede(url);
   const w = 1200, h = 800;
   const l = Math.floor((screen.width - w) / 2);
   const t = Math.floor((screen.height - h) / 2);

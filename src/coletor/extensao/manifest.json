@@ -2,11 +2,12 @@
   "manifest_version": 3,
   "name": "Coletor SIR — RAL & REC",
   "short_name": "Coletor SIR",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Coleta automática de RAL, REC e associadas do SIR para o SIR Dashboard usando o seu próprio login do SIR.",
   "permissions": [
     "storage",
-    "alarms"
+    "alarms",
+    "scripting"
   ],
   "host_permissions": [
     "http://10.13.54.150:20020/*",

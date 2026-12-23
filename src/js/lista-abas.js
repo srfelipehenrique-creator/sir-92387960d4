@@ -64,6 +64,13 @@ function renderListBar() {
      </div>`;
   const th = document.querySelector('#modal-overlay th.sla-col');
   if (th) th.textContent = isTrashKey(key) ? 'Saída' : kind === 'qual' ? 'Em tela' : 'Prazo SLA';
+  if (kind === 'rec' && !isTrashKey(key) && (modalData.rec[key] || []).some(i => isLinkableDesig(i.designacao))) {   /* v344 */
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'critel-todas'; b.textContent = 'Testar todas no Critel';
+    b.title = 'Abre o Critel com as designações de todas as RECs que estão na tela (respeita a busca e os filtros)';
+    b.addEventListener('click', e => { e.stopPropagation(); testarTodasCritel(document.getElementById('modal-tbody'), 'tr.ticket-row'); });
+    document.getElementById('list-bar-extra').appendChild(b);
+  }
   document.dispatchEvent(new CustomEvent('sir-list-bar', { detail: { key, base, kind } }));
 }
 

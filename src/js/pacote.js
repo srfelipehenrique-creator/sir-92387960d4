@@ -626,8 +626,8 @@ function generateTicketURL(ticketStr, isRal, desig) {
   if (!m) return null;
   const num = m[1], ano = m[2], rec = parseInt(num, 10) + 17267511;
   if (isRal)
-    return `http://10.13.54.150:20020/navegacao/framesetNivel2TarefaRal.cfm?iorigem=Consulta&tipo=RAL&num_recup=${num}&ano_recup=${ano}&recuperacao=${rec}&acaoDesc=&flag=999`;
-  return `http://10.13.54.150:20020/navegacao/framesetNivel2TarefaRec.cfm?exibe_msg=SIM&iorigem=Consulta&itemAtual=1&tipo=REC&num_recup=${num}&designacao=${encodeURIComponent(desig||'')}&ano_recup=${ano}&recuperacao=${rec}&acaoDesc=&flag=999`;
+    return `${sirOrigem()}/navegacao/framesetNivel2TarefaRal.cfm?iorigem=Consulta&tipo=RAL&num_recup=${num}&ano_recup=${ano}&recuperacao=${rec}&acaoDesc=&flag=999`;
+  return `${sirOrigem()}/navegacao/framesetNivel2TarefaRec.cfm?exibe_msg=SIM&iorigem=Consulta&itemAtual=1&tipo=REC&num_recup=${num}&designacao=${encodeURIComponent(desig||'')}&ano_recup=${ano}&recuperacao=${rec}&acaoDesc=&flag=999`;
 }
 
 function isLinkableDesig(desig) {
@@ -642,13 +642,20 @@ function makeTicketHTML(ticket, isRal, desig) {
   return `<button class="ticket-link" data-url="${escapeHtml(url)}">${txt}</button>`;
 }
 
-/* v343: rede em que o Critel abre (Menu → Rede preferencial). NET = Rede 2 (padrão, como sempre foi) · Embratel = Rede 1 */
+/* v343: rede escolhida em Menu → Rede preferencial. NET = Rede 2 · Embratel = Rede 1 · '' = ainda não escolheu */
 const LS_REDE_PREF = 'sir_rede_pref';
 const CRITEL_REDES = { net: 'http://200.255.253.12/grb/critel/', embratel: 'http://www-critel.embratel.net.br/critel/' };
 function redePreferencial() {
-  try { return localStorage.getItem(LS_REDE_PREF) === 'embratel' ? 'embratel' : 'net'; } catch (e) { return 'net'; }
+  try { const v = localStorage.getItem(LS_REDE_PREF); return v === 'embratel' || v === 'net' ? v : ''; } catch (e) { return ''; }
 }
-function critelBase() { return CRITEL_REDES[redePreferencial()]; }
+function critelBase() { return CRITEL_REDES[redePreferencial() || 'net']; }
+/* v344: o número da RAL ou REC abre o SIR na mesma rede. Quem ainda não escolheu fica como sempre foi: SIR pela Rede 1, Critel pela Rede 2 */
+const SIR_ORIGENS = { net: 'http://10.53.224.155', embratel: 'http://10.13.54.150:20020' };
+function sirOrigem() { return SIR_ORIGENS[redePreferencial() || 'embratel']; }
+function sirNaRede(url) {
+  const de = Object.values(SIR_ORIGENS).find(b => String(url).startsWith(b + '/'));
+  return de ? sirOrigem() + String(url).slice(de.length) : url;
+}
 /* Link já desenhado na tela: passa para a rede escolhida agora */
 function critelNaRede(url) {
   const de = Object.values(CRITEL_REDES).find(b => String(url).startsWith(b));
@@ -659,14 +666,29 @@ function abrirDesignacao(url) {
   window.open(critelNaRede(url), 'DesigWin', `width=${w},height=${h},top=${Math.floor((screen.height - h) / 2)},left=${Math.floor((screen.width - w) / 2)},scrollbars=yes,resizable=yes`);
 }
 
+const critelBusca = q => `${critelBase()}index.php?submitted=1&mcid=&query=${encodeURIComponent(q)}&cliente=1&backbone=1&grafico=0&exibir=designacao&agrupar=nao&range=0.25&tipo=medias&plotar=1`;
+/* v344: testa de uma vez as designações das RECs visíveis em "caixa" (respeita busca e filtros).
+   O Critel junta tudo numa página com "A OR B OR C", como em "Copiar Designações". */
+const CRITEL_MAX = 100;
+function testarTodasCritel(caixa, linha) {
+  const vis = caixa ? [...caixa.querySelectorAll(linha)].filter(r => r.getClientRects().length) : [];
+  const ds = [...new Set(vis.map(r => (r.querySelector('.desig-link')?.textContent || '').trim().toUpperCase()).filter(isLinkableDesig))];
+  const aviso = (t, tipo) => { if (typeof showActionToast === 'function') showActionToast(t, tipo); };
+  if (!ds.length) { aviso('Nenhuma REC na tela tem designação para testar', 'error'); return; }
+  const l = ds.slice(0, CRITEL_MAX), sem = vis.filter(r => !r.querySelector('.desig-link')).length;
+  abrirDesignacao(critelBusca(l.join(' OR ')));
+  aviso(`Critel: ${l.length} ${l.length === 1 ? 'designação' : 'designações'}${ds.length > l.length ? ` de ${ds.length} (máximo por vez; use o filtro para ver o resto)` : ''}${sem ? ` · ${sem} REC sem designação ficou de fora`.replace('ficou', sem > 1 ? 'ficaram' : 'ficou') : ''}`, 'success');
+}
+
 function makeDesigHTML(desig, isRal) {
   const txt = escapeHtml(desig);
   if (isRal || !isLinkableDesig(desig)) return txt;
-  const url = `${critelBase()}index.php?submitted=1&mcid=&query=${encodeURIComponent(desig)}&cliente=1&backbone=1&grafico=0&exibir=designacao&agrupar=nao&range=0.25&tipo=medias&plotar=1`;
+  const url = critelBusca(desig);
   return `<button class="desig-link" data-url="${escapeHtml(url)}">${txt}</button>`;
 }
 
 function openTicketWindow(url) {
+  url = sirNaRede(url);
   const w = 1200, h = 800;
   const l = Math.floor((screen.width - w) / 2);
   const t = Math.floor((screen.height - h) / 2);
@@ -1924,7 +1946,7 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
   if (!isRal) {
     const valid = arr.filter(i => isLinkableDesig(i.designacao)).map(i => i.designacao);
     if (valid.length) {
-      window._sirDesig = valid.join(' OU ');
+      window._sirDesig = valid.join(' OR ');
       copyBtn.style.display = 'inline-block'; copyBtn.textContent = 'Copiar Designações';
     } else {
       copyBtn.style.display = 'none'; window._sirDesig = '';
@@ -3956,32 +3978,41 @@ function _hrDoPainel(n) {
   }
   return [...por.values()].sort((a, b) => b.at - a.at).slice(0, 10);
 }
-function _hrDoPainelHTML(n) {
-  const l = _hrDoPainel(n);
-  if (!l.length) return '';
-  return `<div class="hr-tit hr-tit-painel">Anteriores guardadas no painel</div><div class="hr-tab" role="table" aria-label="RECs anteriores guardadas no painel"><div class="hr-lin hr-cab" role="row"><span role="columnheader">REC</span><span role="columnheader">Última nota</span><span role="columnheader">Saiu da tela</span></div>${l.map(r => {
+/* v344: uma tabela só (número, causa e fechamento) com as recuperações do SIR e as RECs guardadas no painel */
+function _hrLinhas(n, x) {
+  const dia = t => { const m = /(\d\d)\/(\d\d)\/(\d{4})/.exec(t || ''); return m ? +new Date(+m[3], m[2] - 1, +m[1]) : 0; };
+  const l = ((x && x.l) || []).map(r => ({ n: r.n, c: r.c || '—', f: r.f || '—', d: x.d, q: dia(r.f) }));
+  for (const r of _hrDoPainel(n)) {
+    if (l.some(y => y.n === r.n)) continue;
     const notas = Array.isArray(r.st.notes) ? r.st.notes.slice().sort((a, b) => (a.at || 0) - (b.at || 0)) : [];
-    const nota = String(notas.length ? notas[notas.length - 1].t : r.st.obs || '').trim();
-    const tag = typeof getTicketTag === 'function' ? getTicketTag(r.st.eventColor) : null;
-    const url = typeof generateTicketURL === 'function' ? generateTicketURL(r.n, false, r.d) : '';
-    const num = escapeHtml(r.n.replace(/^REC-/, ''));
+    const nota = String(notas.length ? notas[notas.length - 1].t : r.st.obs || '').trim(), tag = typeof getTicketTag === 'function' ? getTicketTag(r.st.eventColor) : null;
+    const f = r.at ? new Date(r.at).toLocaleDateString('pt-BR') : '';
+    l.push({ n: r.n, c: nota || (tag ? tag.label : 'Sem nota'), f: f || '—', d: r.d, q: dia(f), painel: true });
+  }
+  return l.sort((a, b) => b.q - a.q || parseInt(b.n.slice(4), 10) - parseInt(a.n.slice(4), 10));
+}
+function _hrTabela(l) {
+  return `<div class="hr-tab" role="table" aria-label="Últimas recuperações"><div class="hr-lin hr-cab" role="row"><span role="columnheader">Número</span><span role="columnheader">Causa</span><span role="columnheader">Fechamento</span></div>${l.map(r => {
+    const url = typeof generateTicketURL === 'function' ? generateTicketURL(r.n, false, r.d) : '', num = escapeHtml(r.n.replace(/^REC-/, ''));
     return `<div class="hr-lin" role="row"><span role="cell">${url ? `<button type="button" class="hr-link" data-hr-url="${escapeHtml(url)}" title="Abrir a ${escapeHtml(r.n)} no SIR" aria-label="Abrir a ${escapeHtml(r.n)} no SIR">${num}</button>` : num}</span>
-      <span role="cell">${escapeHtml(nota || 'Sem nota')}${tag ? `<small>${escapeHtml(tag.label)}</small>` : ''}</span><span role="cell">${r.at ? new Date(r.at).toLocaleDateString('pt-BR') : '—'}</span></div>`;
-  }).join('')}</div>`;
+      <span role="cell">${escapeHtml(r.c).replace(/\/(?=\S)/g, '/<wbr>')}${r.painel ? '<small>Nota do painel</small>' : ''}</span><span role="cell">${escapeHtml(r.f)}</span></div>`;
+  }).join('')}</div>`;   /* grade, não <table>: a lista já usa tr/td e o estilo de cartão se aplicaria aqui */
 }
 function _hrPorQue(s) {
   const p = t => `<p class="hr-msg">${t}</p>`;
   /* v323: a instrução do coletor só ajuda quem pode ligá-lo (Gestor para cima) */
-  if (_hrNovo() && !(typeof sirPode === 'function' && sirPode('coletor'))) return p('Histórico indisponível no momento.');
+  const pedido = p(`<b>Pedido enviado ao coletor.</b> Ele vai abrir esta REC no SIR e ler as Últimas Recuperações. Costuma levar de 1 a 3 minutos, e aparece aqui sozinho.`);
+  const leAFicha = s && s.ativo && !!s.v && s.v !== 'windows' && !/^1\.[0-3](\.|$)/.test(s.v) && !(s.falhas && !s.ok) && !(s.login && !s.ok);
+  if (_hrNovo() && !(typeof sirPode === 'function' && sirPode('coletor'))) return leAFicha ? pedido : p('Histórico indisponível no momento.');
   if (!s || !s.ativo) return p('O histórico ainda não foi lido: <b>nenhum coletor está enviando agora</b>. Ligue a extensão Coletor SIR em um computador na rede da Claro.');
   const cop = s.diag && s.diag.length ? '<button type="button" class="hr-link" data-hr-diag>Copiar diagnóstico</button>' : '';
   const quem = s.por ? ` (${escapeHtml(s.por)})` : '';
   if (s.v === 'windows') return p(`Quem está enviando os dados é o <b>Coletor Windows</b>, que não lê o histórico. Ligue também a extensão Coletor SIR.`);
   if (!s.v) return p(`A extensão que está enviando os dados${quem} é uma <b>versão antiga</b>, que não lê o histórico. Baixe a nova em Meu coletor, no rodapé, substitua os arquivos e recarregue a extensão.`);
   if (s.login && !s.ok) return p(`A extensão ${escapeHtml(s.v)} está ligada, mas o SIR <b>pediu login de novo</b> ao abrir a Ficha Técnica.`) + cop;
-  if (s.falhas && !s.ok && /^1\.[0-2](\.|$)/.test(s.v)) return p(`A extensão ${escapeHtml(s.v)}${quem} não consegue ler a Ficha Técnica. <b>Baixe a versão 1.3</b> em Baixar coletor, no menu, substitua os arquivos e recarregue a extensão.`) + cop;
+  if (!s.ok && /^1\.[0-3](\.|$)/.test(s.v)) return p(`A extensão ${escapeHtml(s.v)}${quem} não consegue ler a Ficha Técnica. <b>Baixe a versão 1.4</b> em Baixar coletor, no menu, substitua os arquivos e recarregue a extensão.`) + cop;
   if (s.falhas && !s.ok) return p(`A extensão ${escapeHtml(s.v)} está ligada, mas <b>não conseguiu ler a Ficha Técnica</b> no SIR.`) + cop;
-  return p(`Ainda não chegou a vez desta REC. A extensão ${escapeHtml(s.v)} já leu ${s.ok} e lê até 5 por minuto. Feche e abra o Histórico daqui a pouco.`);
+  return pedido;
 }
 
 function histBotaoHTML(ticket) {
@@ -3998,14 +4029,10 @@ function histPainelHTML(ticket) {
   if (x.carregando) corpo = '<p class="hr-msg">Buscando o histórico…</p>';
   else if (x.erro) corpo = '<p class="hr-msg">Não consegui buscar o histórico agora. Feche e abra de novo para tentar.</p>';
   else if (x.vazio) corpo = _hrPorQue(x.ext);
-  else if (!x.l.length) corpo = '<p class="hr-msg">Nenhuma recuperação anterior para esta designação.</p>';
-  else corpo = `<div class="hr-tab" role="table" aria-label="Últimas recuperações"><div class="hr-lin hr-cab" role="row"><span role="columnheader">REC</span><span role="columnheader">O que foi feito</span><span role="columnheader">Fechamento</span></div>${x.l.map(r => {
-    const url = typeof generateTicketURL === 'function' ? generateTicketURL(r.n, false, x.d) : '';
-    const sub = [r.r && `Responsável: ${r.r}`, r.t && `Interrupção: ${r.t}`].filter(Boolean).join(' · ');
-    return `<div class="hr-lin" role="row"><span role="cell">${url ? `<button type="button" class="hr-link" data-hr-url="${escapeHtml(url)}" title="Abrir a ${escapeHtml(r.n)} no SIR" aria-label="Abrir a ${escapeHtml(r.n)} no SIR">${escapeHtml(r.n.replace(/^REC-/, ''))}</button>` : escapeHtml(r.n.replace(/^REC-/, ''))}</span>
-      <span role="cell">${escapeHtml(r.c || '—').replace(/\/(?=\S)/g, '/<wbr>')}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span><span role="cell">${escapeHtml(r.f || '—')}</span></div>`;
-  }).join('')}</div>`;   /* grade, não <table>: a lista já usa tr/td e o estilo de cartão se aplicaria aqui */
-  if (!x.carregando && !(x.l && x.l.length)) corpo += _hrDoPainelHTML(n);
+  else corpo = '';
+  const linhas = x.carregando ? [] : _hrLinhas(n, x);
+  if (linhas.length) corpo += _hrTabela(linhas);
+  else if (x.l) corpo = '<p class="hr-msg">Nenhuma recuperação anterior para esta designação.</p>';
   return `<section class="hr-painel" aria-label="Histórico de ${escapeHtml(n)}" aria-live="polite">
     <div class="hr-tit">Últimas recuperações${x.d ? ` · ${escapeHtml(x.d)}` : ''}</div>${corpo}
     ${x.at ? `<div class="hr-pe">Lido no SIR em ${escapeHtml(_snWhen(x.at))}${_hrNovo() ? ` (${_hrIdade(x.at)})` : ''}${x.de ? `, pela ${escapeHtml(x.de)}` : ''}${x.salvo ? '. Cópia salva neste aparelho; pode haver recuperação mais nova.' : ''}</div>` : ''}</section>`;
@@ -4016,7 +4043,7 @@ function _hrRedesenhar(n) {
 async function _hrBuscar(n) {
   const tem = _hrDados.get(n);
   if (tem && (tem.carregando || (tem.l && Date.now() - tem.lido < HR_VALE_MS))) return;
-  if (!tem || !tem.l) _hrDados.set(n, { carregando: true });
+  if (!tem || (!tem.l && !tem.vazio)) _hrDados.set(n, { carregando: true });
   let novo;
   try {
     const r = await _snPost('/historico', { key: _snKey(), rec: n });
@@ -4027,6 +4054,16 @@ async function _hrBuscar(n) {
   if (!(novo.erro && tem && tem.l)) _hrDados.set(n, novo);
   _hrRedesenhar(n);
 }
+/* v344: Histórico aberto e ainda sem resposta: confere de novo sozinho por até 6 minutos */
+const _hrDesde = new Map();
+setInterval(() => {
+  if (document.hidden) return;
+  for (const n of _hrAbertos) {
+    const x = _hrDados.get(n), desde = _hrDesde.get(n) || Date.now();
+    _hrDesde.set(n, desde);
+    if (x && (x.vazio || x.salvo) && Date.now() - desde < 6 * 60000 && document.querySelector(`#modal-tbody [data-hist-rec="${n}"]`)) _hrBuscar(n);
+  }
+}, 20000);
 document.addEventListener('click', e => {
   /* número da REC antiga: abre a mesma janela do SIR que o número do ticket normal */
   const lk = e.target.closest && e.target.closest('#modal-tbody [data-hr-url]');
@@ -4047,6 +4084,7 @@ document.addEventListener('click', e => {
     if (typeof showActionToast === 'function') showActionToast('Salve ou cancele a nota antes de abrir o histórico', 'error');
     return;
   }
+  _hrDesde.delete(n);
   if (_hrAbertos.has(n)) _hrAbertos.delete(n);
   else { _hrAbertos.add(n); _hrBuscar(n); }
   _hrRedesenhar(n);
@@ -6817,7 +6855,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v343';
+const SIR_APP_VERSION = 'v344';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -11004,13 +11042,13 @@ function saveToolbarConfig(config) {
   ));
 }
 
-/* ── v343: Rede preferencial (NET = Rede 2 · Embratel = Rede 1): onde o Critel abre ao clicar na designação ── */
+/* ── v343: Rede preferencial (NET = Rede 2 · Embratel = Rede 1): onde o SIR e o Critel abrem ── */
 function renderMenuRede() {
   const el = document.getElementById('menu-rede'); if (!el) return;
   const at = redePreferencial(), op = (v, nome, rede) => `<button type="button" class="menu-rede-op${at === v ? ' on' : ''}" data-rede="${v}" data-menu-keep-open="true" aria-pressed="${at === v}"><b>${nome}</b><small>${rede}</small></button>`;
   el.innerHTML = `<div class="menu-rede-lbl" id="menu-rede-lbl">Rede preferencial</div>
     <div class="menu-rede-ops" role="group" aria-labelledby="menu-rede-lbl" aria-describedby="menu-rede-dica">${op('net', 'Rede NET', 'Rede 2')}${op('embratel', 'Rede Embratel', 'Rede 1')}</div>
-    <div class="menu-rede-dica" id="menu-rede-dica">Onde o Critel abre ao clicar na designação.</div>`;
+    <div class="menu-rede-dica" id="menu-rede-dica">${at ? 'O SIR (número do ticket) e o Critel (designação) abrem por esta rede.' : 'Toque na rede que você usa. O SIR e o Critel passam a abrir por ela.'}</div>`;
   el.onclick = e => { const b = e.target.closest('[data-rede]'); if (b) escolherRede(b.dataset.rede); };
 }
 function escolherRede(v) {
@@ -16828,6 +16866,13 @@ function renderListBar() {
      </div>`;
   const th = document.querySelector('#modal-overlay th.sla-col');
   if (th) th.textContent = isTrashKey(key) ? 'Saída' : kind === 'qual' ? 'Em tela' : 'Prazo SLA';
+  if (kind === 'rec' && !isTrashKey(key) && (modalData.rec[key] || []).some(i => isLinkableDesig(i.designacao))) {   /* v344 */
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'critel-todas'; b.textContent = 'Testar todas no Critel';
+    b.title = 'Abre o Critel com as designações de todas as RECs que estão na tela (respeita a busca e os filtros)';
+    b.addEventListener('click', e => { e.stopPropagation(); testarTodasCritel(document.getElementById('modal-tbody'), 'tr.ticket-row'); });
+    document.getElementById('list-bar-extra').appendChild(b);
+  }
   document.dispatchEvent(new CustomEvent('sir-list-bar', { detail: { key, base, kind } }));
 }
 

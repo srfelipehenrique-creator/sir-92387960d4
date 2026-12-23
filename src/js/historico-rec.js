@@ -61,32 +61,41 @@ function _hrDoPainel(n) {
   }
   return [...por.values()].sort((a, b) => b.at - a.at).slice(0, 10);
 }
-function _hrDoPainelHTML(n) {
-  const l = _hrDoPainel(n);
-  if (!l.length) return '';
-  return `<div class="hr-tit hr-tit-painel">Anteriores guardadas no painel</div><div class="hr-tab" role="table" aria-label="RECs anteriores guardadas no painel"><div class="hr-lin hr-cab" role="row"><span role="columnheader">REC</span><span role="columnheader">Última nota</span><span role="columnheader">Saiu da tela</span></div>${l.map(r => {
+/* v344: uma tabela só (número, causa e fechamento) com as recuperações do SIR e as RECs guardadas no painel */
+function _hrLinhas(n, x) {
+  const dia = t => { const m = /(\d\d)\/(\d\d)\/(\d{4})/.exec(t || ''); return m ? +new Date(+m[3], m[2] - 1, +m[1]) : 0; };
+  const l = ((x && x.l) || []).map(r => ({ n: r.n, c: r.c || '—', f: r.f || '—', d: x.d, q: dia(r.f) }));
+  for (const r of _hrDoPainel(n)) {
+    if (l.some(y => y.n === r.n)) continue;
     const notas = Array.isArray(r.st.notes) ? r.st.notes.slice().sort((a, b) => (a.at || 0) - (b.at || 0)) : [];
-    const nota = String(notas.length ? notas[notas.length - 1].t : r.st.obs || '').trim();
-    const tag = typeof getTicketTag === 'function' ? getTicketTag(r.st.eventColor) : null;
-    const url = typeof generateTicketURL === 'function' ? generateTicketURL(r.n, false, r.d) : '';
-    const num = escapeHtml(r.n.replace(/^REC-/, ''));
+    const nota = String(notas.length ? notas[notas.length - 1].t : r.st.obs || '').trim(), tag = typeof getTicketTag === 'function' ? getTicketTag(r.st.eventColor) : null;
+    const f = r.at ? new Date(r.at).toLocaleDateString('pt-BR') : '';
+    l.push({ n: r.n, c: nota || (tag ? tag.label : 'Sem nota'), f: f || '—', d: r.d, q: dia(f), painel: true });
+  }
+  return l.sort((a, b) => b.q - a.q || parseInt(b.n.slice(4), 10) - parseInt(a.n.slice(4), 10));
+}
+function _hrTabela(l) {
+  return `<div class="hr-tab" role="table" aria-label="Últimas recuperações"><div class="hr-lin hr-cab" role="row"><span role="columnheader">Número</span><span role="columnheader">Causa</span><span role="columnheader">Fechamento</span></div>${l.map(r => {
+    const url = typeof generateTicketURL === 'function' ? generateTicketURL(r.n, false, r.d) : '', num = escapeHtml(r.n.replace(/^REC-/, ''));
     return `<div class="hr-lin" role="row"><span role="cell">${url ? `<button type="button" class="hr-link" data-hr-url="${escapeHtml(url)}" title="Abrir a ${escapeHtml(r.n)} no SIR" aria-label="Abrir a ${escapeHtml(r.n)} no SIR">${num}</button>` : num}</span>
-      <span role="cell">${escapeHtml(nota || 'Sem nota')}${tag ? `<small>${escapeHtml(tag.label)}</small>` : ''}</span><span role="cell">${r.at ? new Date(r.at).toLocaleDateString('pt-BR') : '—'}</span></div>`;
-  }).join('')}</div>`;
+      <span role="cell">${escapeHtml(r.c).replace(/\/(?=\S)/g, '/<wbr>')}${r.painel ? '<small>Nota do painel</small>' : ''}</span><span role="cell">${escapeHtml(r.f)}</span></div>`;
+  }).join('')}</div>`;   /* grade, não <table>: a lista já usa tr/td e o estilo de cartão se aplicaria aqui */
 }
 function _hrPorQue(s) {
   const p = t => `<p class="hr-msg">${t}</p>`;
   /* v323: a instrução do coletor só ajuda quem pode ligá-lo (Gestor para cima) */
-  if (_hrNovo() && !(typeof sirPode === 'function' && sirPode('coletor'))) return p('Histórico indisponível no momento.');
+  const pedido = p(`<b>Pedido enviado ao coletor.</b> Ele vai abrir esta REC no SIR e ler as Últimas Recuperações. Costuma levar de 1 a 3 minutos, e aparece aqui sozinho.`);
+  const leAFicha = s && s.ativo && !!s.v && s.v !== 'windows' && !/^1\.[0-3](\.|$)/.test(s.v) && !(s.falhas && !s.ok) && !(s.login && !s.ok);
+  if (_hrNovo() && !(typeof sirPode === 'function' && sirPode('coletor'))) return leAFicha ? pedido : p('Histórico indisponível no momento.');
   if (!s || !s.ativo) return p('O histórico ainda não foi lido: <b>nenhum coletor está enviando agora</b>. Ligue a extensão Coletor SIR em um computador na rede da Claro.');
   const cop = s.diag && s.diag.length ? '<button type="button" class="hr-link" data-hr-diag>Copiar diagnóstico</button>' : '';
   const quem = s.por ? ` (${escapeHtml(s.por)})` : '';
   if (s.v === 'windows') return p(`Quem está enviando os dados é o <b>Coletor Windows</b>, que não lê o histórico. Ligue também a extensão Coletor SIR.`);
   if (!s.v) return p(`A extensão que está enviando os dados${quem} é uma <b>versão antiga</b>, que não lê o histórico. Baixe a nova em Meu coletor, no rodapé, substitua os arquivos e recarregue a extensão.`);
   if (s.login && !s.ok) return p(`A extensão ${escapeHtml(s.v)} está ligada, mas o SIR <b>pediu login de novo</b> ao abrir a Ficha Técnica.`) + cop;
-  if (s.falhas && !s.ok && /^1\.[0-2](\.|$)/.test(s.v)) return p(`A extensão ${escapeHtml(s.v)}${quem} não consegue ler a Ficha Técnica. <b>Baixe a versão 1.3</b> em Baixar coletor, no menu, substitua os arquivos e recarregue a extensão.`) + cop;
+  if (!s.ok && /^1\.[0-3](\.|$)/.test(s.v)) return p(`A extensão ${escapeHtml(s.v)}${quem} não consegue ler a Ficha Técnica. <b>Baixe a versão 1.4</b> em Baixar coletor, no menu, substitua os arquivos e recarregue a extensão.`) + cop;
   if (s.falhas && !s.ok) return p(`A extensão ${escapeHtml(s.v)} está ligada, mas <b>não conseguiu ler a Ficha Técnica</b> no SIR.`) + cop;
-  return p(`Ainda não chegou a vez desta REC. A extensão ${escapeHtml(s.v)} já leu ${s.ok} e lê até 5 por minuto. Feche e abra o Histórico daqui a pouco.`);
+  return pedido;
 }
 
 function histBotaoHTML(ticket) {
@@ -103,14 +112,10 @@ function histPainelHTML(ticket) {
   if (x.carregando) corpo = '<p class="hr-msg">Buscando o histórico…</p>';
   else if (x.erro) corpo = '<p class="hr-msg">Não consegui buscar o histórico agora. Feche e abra de novo para tentar.</p>';
   else if (x.vazio) corpo = _hrPorQue(x.ext);
-  else if (!x.l.length) corpo = '<p class="hr-msg">Nenhuma recuperação anterior para esta designação.</p>';
-  else corpo = `<div class="hr-tab" role="table" aria-label="Últimas recuperações"><div class="hr-lin hr-cab" role="row"><span role="columnheader">REC</span><span role="columnheader">O que foi feito</span><span role="columnheader">Fechamento</span></div>${x.l.map(r => {
-    const url = typeof generateTicketURL === 'function' ? generateTicketURL(r.n, false, x.d) : '';
-    const sub = [r.r && `Responsável: ${r.r}`, r.t && `Interrupção: ${r.t}`].filter(Boolean).join(' · ');
-    return `<div class="hr-lin" role="row"><span role="cell">${url ? `<button type="button" class="hr-link" data-hr-url="${escapeHtml(url)}" title="Abrir a ${escapeHtml(r.n)} no SIR" aria-label="Abrir a ${escapeHtml(r.n)} no SIR">${escapeHtml(r.n.replace(/^REC-/, ''))}</button>` : escapeHtml(r.n.replace(/^REC-/, ''))}</span>
-      <span role="cell">${escapeHtml(r.c || '—').replace(/\/(?=\S)/g, '/<wbr>')}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span><span role="cell">${escapeHtml(r.f || '—')}</span></div>`;
-  }).join('')}</div>`;   /* grade, não <table>: a lista já usa tr/td e o estilo de cartão se aplicaria aqui */
-  if (!x.carregando && !(x.l && x.l.length)) corpo += _hrDoPainelHTML(n);
+  else corpo = '';
+  const linhas = x.carregando ? [] : _hrLinhas(n, x);
+  if (linhas.length) corpo += _hrTabela(linhas);
+  else if (x.l) corpo = '<p class="hr-msg">Nenhuma recuperação anterior para esta designação.</p>';
   return `<section class="hr-painel" aria-label="Histórico de ${escapeHtml(n)}" aria-live="polite">
     <div class="hr-tit">Últimas recuperações${x.d ? ` · ${escapeHtml(x.d)}` : ''}</div>${corpo}
     ${x.at ? `<div class="hr-pe">Lido no SIR em ${escapeHtml(_snWhen(x.at))}${_hrNovo() ? ` (${_hrIdade(x.at)})` : ''}${x.de ? `, pela ${escapeHtml(x.de)}` : ''}${x.salvo ? '. Cópia salva neste aparelho; pode haver recuperação mais nova.' : ''}</div>` : ''}</section>`;
@@ -121,7 +126,7 @@ function _hrRedesenhar(n) {
 async function _hrBuscar(n) {
   const tem = _hrDados.get(n);
   if (tem && (tem.carregando || (tem.l && Date.now() - tem.lido < HR_VALE_MS))) return;
-  if (!tem || !tem.l) _hrDados.set(n, { carregando: true });
+  if (!tem || (!tem.l && !tem.vazio)) _hrDados.set(n, { carregando: true });
   let novo;
   try {
     const r = await _snPost('/historico', { key: _snKey(), rec: n });
@@ -132,6 +137,16 @@ async function _hrBuscar(n) {
   if (!(novo.erro && tem && tem.l)) _hrDados.set(n, novo);
   _hrRedesenhar(n);
 }
+/* v344: Histórico aberto e ainda sem resposta: confere de novo sozinho por até 6 minutos */
+const _hrDesde = new Map();
+setInterval(() => {
+  if (document.hidden) return;
+  for (const n of _hrAbertos) {
+    const x = _hrDados.get(n), desde = _hrDesde.get(n) || Date.now();
+    _hrDesde.set(n, desde);
+    if (x && (x.vazio || x.salvo) && Date.now() - desde < 6 * 60000 && document.querySelector(`#modal-tbody [data-hist-rec="${n}"]`)) _hrBuscar(n);
+  }
+}, 20000);
 document.addEventListener('click', e => {
   /* número da REC antiga: abre a mesma janela do SIR que o número do ticket normal */
   const lk = e.target.closest && e.target.closest('#modal-tbody [data-hr-url]');
@@ -152,6 +167,7 @@ document.addEventListener('click', e => {
     if (typeof showActionToast === 'function') showActionToast('Salve ou cancele a nota antes de abrir o histórico', 'error');
     return;
   }
+  _hrDesde.delete(n);
   if (_hrAbertos.has(n)) _hrAbertos.delete(n);
   else { _hrAbertos.add(n); _hrBuscar(n); }
   _hrRedesenhar(n);

@@ -1004,6 +1004,7 @@
           </div>
           <div class="cfh-col-acts">
             ${def.kind === 'hfc' ? `<button type="button" class="cfh-btn-mini" data-cfh="new-hfc" title="Inserir OUTAGE HFC">+ HFC</button>` : ''}
+            ${def.kind === 'rec' && filtered.length ? `<button type="button" class="cfh-btn-mini" data-cfh="critel-rec" title="Testar no Critel todas as RECs desta coluna" aria-label="Testar no Critel todas as RECs desta coluna">Critel</button>` : ''}
             <button type="button" class="cfh-btn-mini" data-cfh="open-col" data-kind="${esc(def.kind)}" title="Abrir lista completa de ${esc(def.lbl)}">Lista</button>
           </div>
         </header>
@@ -1664,6 +1665,7 @@
         if (alvo) alvo.scrollIntoView({ behavior: _reducedMotion() ? 'auto' : 'smooth', block: 'start' });
         return;
       }
+      if (a === 'critel-rec') { testarTodasCritel(document.getElementById('cfh-col-rec'), '[data-tk-card]'); return; }   /* v344 */
       if (a === 'switch-cf' && b.dataset.cf) { openCfHub(b.dataset.cf); return; }
       if (a === 'live-nav') {
         const track = ov.querySelector('.esc-live-track');

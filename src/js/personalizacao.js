@@ -107,13 +107,13 @@ function saveToolbarConfig(config) {
   ));
 }
 
-/* ── v343: Rede preferencial (NET = Rede 2 · Embratel = Rede 1): onde o Critel abre ao clicar na designação ── */
+/* ── v343: Rede preferencial (NET = Rede 2 · Embratel = Rede 1): onde o SIR e o Critel abrem ── */
 function renderMenuRede() {
   const el = document.getElementById('menu-rede'); if (!el) return;
   const at = redePreferencial(), op = (v, nome, rede) => `<button type="button" class="menu-rede-op${at === v ? ' on' : ''}" data-rede="${v}" data-menu-keep-open="true" aria-pressed="${at === v}"><b>${nome}</b><small>${rede}</small></button>`;
   el.innerHTML = `<div class="menu-rede-lbl" id="menu-rede-lbl">Rede preferencial</div>
     <div class="menu-rede-ops" role="group" aria-labelledby="menu-rede-lbl" aria-describedby="menu-rede-dica">${op('net', 'Rede NET', 'Rede 2')}${op('embratel', 'Rede Embratel', 'Rede 1')}</div>
-    <div class="menu-rede-dica" id="menu-rede-dica">Onde o Critel abre ao clicar na designação.</div>`;
+    <div class="menu-rede-dica" id="menu-rede-dica">${at ? 'O SIR (número do ticket) e o Critel (designação) abrem por esta rede.' : 'Toque na rede que você usa. O SIR e o Critel passam a abrir por ela.'}</div>`;
   el.onclick = e => { const b = e.target.closest('[data-rede]'); if (b) escolherRede(b.dataset.rede); };
 }
 function escolherRede(v) {

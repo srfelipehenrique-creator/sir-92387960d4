@@ -471,7 +471,7 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
   if (!isRal) {
     const valid = arr.filter(i => isLinkableDesig(i.designacao)).map(i => i.designacao);
     if (valid.length) {
-      window._sirDesig = valid.join(' OU ');
+      window._sirDesig = valid.join(' OR ');
       copyBtn.style.display = 'inline-block'; copyBtn.textContent = 'Copiar Designações';
     } else {
       copyBtn.style.display = 'none'; window._sirDesig = '';

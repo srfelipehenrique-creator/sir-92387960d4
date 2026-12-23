@@ -1700,6 +1700,13 @@ async function guardarSituacaoHist(env, ext, por) {
   if (ant && Date.now() - ant.at < 5 * 60000 && ['v', 'por', 'ok', 'falhas', 'login'].every(k => ant[k] === novo[k])) return;
   await hotPut(env, 'hist_ext', { ...novo, at: Date.now() });
 }
+const HIST_PED_MS = 30 * 60000;
+async function pedirHistorico(env, rec) {
+  const ped = (await hotGet(env, 'hist_ped')) || {}, agora = Date.now();
+  if (ped[rec] && agora - ped[rec] < 10 * 60000) return;
+  const vale = Object.entries({ ...ped, [rec]: agora }).filter(([, t]) => agora - t < HIST_PED_MS).sort((a, b) => b[1] - a[1]).slice(0, 20);
+  await hotPut(env, 'hist_ped', Object.fromEntries(vale));
+}
 async function guardarHistoricoRec(env, hist) {
   if (!hist || typeof hist !== 'object' || Array.isArray(hist)) return 0;
   const txt = (v, n) => String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n);
@@ -1716,6 +1723,8 @@ async function guardarHistoricoRec(env, hist) {
   const tudo = { ...((await hotGet(env, 'hist_rec')) || {}), ...novos };
   const vale = Object.entries(tudo).filter(([, x]) => x && agora - x.at < HIST_TTL_MS).sort((a, b) => b[1].at - a[1].at).slice(0, HIST_MAX);
   await hotPut(env, 'hist_rec', Object.fromEntries(vale));
+  const ped = (await hotGet(env, 'hist_ped')) || {};
+  if (Object.keys(novos).some(k => ped[k])) { for (const k of Object.keys(novos)) delete ped[k]; await hotPut(env, 'hist_ped', ped); }
   return n;
 }
 /* v104: vale a chave compartilhada OU o token de uma sessão ativa (login com 2 fatores) */
@@ -1979,7 +1988,9 @@ function mergeCsvFeeds(feedsList, field) {
         if (!principalVivo) await guardarSituacaoHist(env, body.ext, byStr);
       } catch (e) { /* extra: não atrapalha RAL/REC */ }
       const r = await processData(env, ralFinal, recFinal, 'coletor');
-      return json({ ok: !r.erro && !r.warn, ...r, histOk }, r.erro ? 500 : 200, h);
+      let pedidos = [];   /* v344: RECs cujo Histórico alguém abriu no painel e ainda não foi lido */
+      try { const ped = (await hotGet(env, 'hist_ped')) || {}; pedidos = Object.keys(ped).filter(k => Date.now() - ped[k] < HIST_PED_MS); } catch (e) { /* extra */ }
+      return json({ ok: !r.erro && !r.warn, ...r, histOk, pedidos }, r.erro ? 500 : 200, h);
     }
 
     /* v320 — últimas recuperações de uma REC (lidas na Ficha Técnica pela extensão) */
@@ -1997,6 +2008,7 @@ function mergeCsvFeeds(feedsList, field) {
       if (!RX_HIST_REC.test(rec)) return json({ error: 'rec' }, 400, h);
       const tudo = (await hotGet(env, 'hist_rec')) || {};
       if (Object.prototype.hasOwnProperty.call(tudo, rec)) return json({ h: tudo[rec] }, 200, h);
+      ctx.waitUntil(pedirHistorico(env, rec).catch(() => {}));   /* v344: passa na frente na próxima leitura */
       const s = await hotGet(env, 'hist_ext');   /* v322: por que ainda não veio (diagnóstico só para o Desenvolvedor) */
       const ext = s ? { v: s.v, ok: s.ok, falhas: s.falhas, login: !!s.login, ativo: Date.now() - s.at < OWN_FRESH_MS, ...(ehDev ? { por: s.por, diag: s.diag } : {}) } : null;
       return json({ h: null, ext }, 200, h);
