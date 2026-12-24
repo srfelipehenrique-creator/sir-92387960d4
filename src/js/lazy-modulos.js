@@ -111,6 +111,7 @@
      para os cartões novos já aparecerem na primeira abertura, sem trocar os antigos na frente do usuário */
   registerLazy('openPainelGeral', ['css/painel-geral.css'], ['js/sir-regras.js', 'js/painel-geral.js'],
     ['js/react-ilhas.js']);
+  registerLazy('openEstatisticas', ['css/estatisticas.css'], ['js/estatisticas.js']);   /* v346 */
   registerLazy('openExportDev', [], ['js/export-dev.js']);
 
   /* v269 — Aquecimento por intenção: ao passar o mouse, focar com o teclado ou encostar o dedo

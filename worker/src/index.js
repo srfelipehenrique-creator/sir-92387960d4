@@ -12,7 +12,8 @@
    - Chaves VAPID geradas no primeiro uso e guardadas no KV.
    ══════════════════════════════════════════════════════════════ */
 
-import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, gestoresEscala, nomeNivel, avisoLiberado, avisosDe, usuariosAtivos, contaAtiva, auditar } from './auth.js';
+import { rotasAuth, usuarioDaSessao, aprovadoresDe, acompanhamentoValido, equipeDaArea, gestoresEscala, nomeNivel, avisoLiberado, avisosDe, usuariosAtivos, termosEmDia, contaAtiva, auditar } from './auth.js';
+import { usoOp, usoPedir } from './uso.js';   /* v346 */
 
 const CSV_URLS = {
   ral: 'https://raw.githubusercontent.com/cpralonrj-pralon/embratel-sir/refs/heads/main/dados_ral.csv',
@@ -798,6 +799,7 @@ export class NotesStore {
     if (path === '/hfc') return this.hfc(request);   /* v178 */
     if (path === '/portal') return this.portal(request);   /* v337 */
     if (path === '/presenca') return this.presenca(request);
+    if (path === '/uso') return jsonPlain(await usoOp(this.state.storage, await request.json()), 200);   /* v346: estatísticas de uso (instância 'uso') */
     if (path === '/escala') return this.escala(request);   /* v157 */
     if (path === '/locais') return this.locais(request);   /* v324 */
     if (path === '/enviar') return jsonPlain(await _enviarAqui(this.env, (await request.json()).itens || []), 200);   /* v328 */
@@ -2081,6 +2083,31 @@ function mergeCsvFeeds(feedsList, field) {
       const r = await env.NOTES.get(env.NOTES.idFromName('notes')).fetch('https://notes/presenca', { method: 'POST', body: JSON.stringify(pl) });
       if (!ehDev) return json({ ok: true }, 200, h);
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+    }
+
+    /* v346: estatísticas de uso — cada pessoa só soma o próprio uso; ler e excluir alguém da contagem, só o Desenvolvedor (com conta) */
+    if (req.method === 'POST' && url.pathname === '/uso') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      const s = await usuarioDaSessao(env, String(body.key || '').trim());
+      if (!s) return json({ error: 'sessao' }, 401, h);
+      if (body.op === 'somar') {
+        if (!termosEmDia(s)) return json({ ok: true, fora: true }, 200, h);
+        const { l, ...d } = body.d && typeof body.d === 'object' ? body.d : {};   /* login só o servidor conta */
+        return json(await usoPedir(env, { op: 'somar', em: s.email, d }), 200, h);
+      }
+      if (s.nivel !== 'dev') return json({ error: 'nivel' }, 403, h);
+      if (body.op === 'fora') {
+        const em = String(body.em || ''), r = await usoPedir(env, { op: 'fora', em, sim: body.sim === true });
+        await auditar(env, s.email, body.sim === true ? 'tirou da contagem de uso' : 'voltou a contar o uso', em);
+        return json(r, 200, h);
+      }
+      if (body.op !== 'ler') return json({ error: 'op' }, 400, h);
+      const [r, contas] = await Promise.all([usoPedir(env, { op: 'ler', sem: body.sem }), usuariosAtivos(env)]);
+      const quem = em => { const u = contas.get(em); return { nome: u ? u.chamado || u.nome || '' : 'Conta removida', nivel: u ? u.nivel : '' }; };
+      r.itens = r.itens.map(x => ({ ...x, ...quem(x.em) }));
+      r.fora = r.fora.map(em => ({ em, ...quem(em) }));
+      r.contas = contas.size; r.semAceite = [...contas.values()].filter(u => !termosEmDia(u)).length;
+      return json(r, 200, h);
     }
 
     /* v329: quem recebe os avisos de nota, nas áreas de quem pergunta (Gestor para cima) */

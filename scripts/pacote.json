@@ -107,6 +107,7 @@
   "js/natal.js",
   "js/reveillon.js",
   "js/presenca.js",
+  "js/uso.js",
   "js/lista-abas.js",
   "js/tickets-ui.js",
   "js/tickets-cel.js",

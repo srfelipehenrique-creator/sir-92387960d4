@@ -195,7 +195,7 @@
         <div class="areas" id="cad-areas" role="radiogroup" aria-labelledby="cad-areas-rot"></div>
       </div>
       <label class="termos"><input type="checkbox" id="cad-termos" required>
-        <span>Li e aceito os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso e Privacidade</a>. Só são guardados nome, e-mail, área, nível e os dados de segurança do acesso.</span></label>
+        <span>Li e aceito os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso e Privacidade</a>. São guardados nome, e-mail, área, nível, os dados de segurança do acesso e a contagem de uso do painel.</span></label>
       <div class="msg" id="cad-msg" role="alert" aria-live="polite"></div>
       <button class="btn" type="submit">Continuar</button>
     </form>
@@ -261,7 +261,7 @@
   const URL_SRV = (typeof SIR_PUSH_URL === 'string' ? SIR_PUSH_URL : '').replace(/\/+$/, '');
   const DESTINO = '../index.html';
   const params = new URLSearchParams(location.search);
-  const SIR_TERMOS_VERSAO = '2026-12-03.2';   /* igual a TERMOS_VERSAO no servidor */
+  const SIR_TERMOS_VERSAO = '2026-12-23';   /* igual a TERMOS_VERSAO no servidor */
   const convite = params.get('convite') || '';
   let pend = null;   /* { email, senha } entre o cadastro e a ativação do 2º fator */
   let regToken = '';  /* permite refazer o próprio cadastro antes de ativar o autenticador */

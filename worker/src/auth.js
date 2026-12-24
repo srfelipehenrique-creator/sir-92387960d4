@@ -19,13 +19,15 @@
    KV: user:<email> · r2fa:<hash> · inv:<hash> · pre:<email> · sess:<hash> · tent:<email> · audit · auth:dev
    ══════════════════════════════════════════════════════════════ */
 
+import { usoPedir } from './uso.js';   /* v346 */
+
 const enc = new TextEncoder();
 const RANK = { apoio: 1, coprede: 2, gestor: 3, gmaster: 4, gerencia: 5, dev: 6 };
 const NOME_NIVEL = { apoio: 'Apoio técnico', coprede: 'Cop Rede', gestor: 'Gestor', gmaster: 'Gestor Master', gerencia: 'Gerência', dev: 'Desenvolvedor' };
 const NIVEL_ABAIXO = { dev: 'gerencia', gerencia: 'gmaster', gmaster: 'gestor', gestor: 'coprede' };
 /* v130: versão dos Termos de Uso e Privacidade (pages/termos.html). Mudou o texto → aumentar aqui. */
-const TERMOS_VERSAO = '2026-12-03.2';   /* v141: lixeira no servidor entrou nos termos */
-const TERMOS_ANTERIOR = '2026-12-03';   /* telas ainda em cache: cadastra, e o novo aceite é pedido no 1º acesso */
+const TERMOS_VERSAO = '2026-12-23';   /* v346: estatísticas de uso entraram nos termos */
+const TERMOS_ANTERIOR = '2026-12-03.2';   /* telas ainda em cache: cadastra, e o novo aceite é pedido no 1º acesso */
 /* 'bloqueado' (até a v129) passa a valer como 'suspenso' */
 const statusDe = u => (u && u.status === 'bloqueado') ? 'suspenso' : (u ? u.status : '');
 /* v253 — avisos de nota nova (Gestor para cima) e de ticket em VALIDAR (Cop Rede):
@@ -36,6 +38,8 @@ export const avisosDe = u => {
 };
 /* tipo: 'notas' | 'validar' */
 export const avisoLiberado = (u, tipo) => { const a = avisosDe(u); return !!a[tipo] && !a.silencioAte; };
+/* v346: só conta o uso de quem aceitou a versão atual dos termos */
+export const termosEmDia = u => !!(u && u.termos && u.termos.v === TERMOS_VERSAO);
 export async function usuariosAtivos(env) {
   const m = new Map();
   for (const u of await listarUsuarios(env)) if (statusDe(u) === 'ativo' && u.totpAtivo) m.set(u.email, u);
@@ -542,6 +546,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     if (u.status !== 'ativo') return J({ error: u.status === 'banido' ? 'Acesso banido. Fale com seu gestor.' : 'Acesso suspenso. Fale com seu gestor.' }, 403);
     u.ultimoAcesso = now();
     await auditar(env, email, 'entrou', email);
+    if (termosEmDia(u)) { try { await usoPedir(env, { op: 'somar', em: email, d: { l: 1 } }); } catch (e) {} }   /* v346: a estatística nunca impede o login */
     const ss = await criarSessao(env, u, ip);
     return J({ ok: true, token: ss.token, encerrados: ss.encerrados, usuario: publico(u), expira: now() + sessTtlDe(u) * 1000 });
   }
@@ -802,6 +807,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     for (const x of eu.sessoes || []) await KV(env).delete('sess:' + x.h);
     /* v141: a lixeira da pessoa sai junto */
     try { if (env.LIXEIRA) await env.LIXEIRA.get(env.LIXEIRA.idFromName('u:' + eu.email)).fetch('https://lixeira/', { method: 'POST', body: JSON.stringify({ op: 'apagar-tudo' }) }); } catch (e) {}
+    try { await usoPedir(env, { op: 'apagar', em: eu.email, conta: true }); } catch (e) {}   /* v346 */
     await KV(env).delete('user:' + eu.email);
     await auditar(env, eu.email, 'excluiu a própria conta', eu.email);
     return J({ ok: true });
@@ -812,20 +818,26 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
   if (rota === 'eu-dados') {
     const hTok = await sha256Hex(b.token);
     const reg = ((await KV(env).get('audit', 'json')) || []).filter(a => a.quem === eu.email || a.alvo === eu.email).slice(0, 100);
+    let uso = null; try { uso = await usoPedir(env, { op: 'meu', em: eu.email }); } catch (e) {}   /* v346 */
+    const soma = o => Object.values(o || {}).reduce((a, n) => a + n, 0), ult = uso && uso.semanas && uso.semanas[uso.semanas.length - 1];
     return J({ ok: true, dados: {
+      uso: uso && uso.semanas || [], usoNaoContado: !!(uso && uso.fora),
       conta: publico(eu), origemCadastro: eu.origem || '', termosAceitos: eu.termos || null, termosVersaoAtual: TERMOS_VERSAO,
       sessoes: (eu.sessoes || []).filter(s => s.at > now() - sessTtlDe(eu) * 1000).map(s => ({ id: s.h.slice(0, 12), rede: mascaraIp(s.ip), inicio: s.at, esta: s.h === hTok })),
       registro: reg,
       guardadoNoServidor: ['nome', 'e-mail', 'nível de acesso', 'área de origem', 'situação da conta', 'quem aprovou',
         'senha (só cifrada, irreversível)', 'segredo do autenticador (só no servidor)', 'códigos de recuperação do autenticador (só cifrados)', 'sessões abertas (rede/IP parcial e horário, por até 12 h)',
         'último acesso', 'aceite dos termos (versão e data)', 'registro de ações de acesso (últimas 500 da equipe)',
-        'sua lixeira: tickets que saíram da tela, com as notas e o status de quando saíram (2 anos)']
+        'sua lixeira: tickets que saíram da tela, com as notas e o status de quando saíram (2 anos)',
+        uso && uso.fora ? 'uso do painel: não é contado para você' : 'uso do painel por semana (acessos, tempo, tema e telas abertas), por 12 semanas'
+          + (ult ? `. Semana de ${ult.semana.split('-').reverse().slice(0, 2).join('/')}: ${soma(ult.a)} acesso(s) e ${Math.round(soma(ult.s) / 60)} min de uso` : '')]
     } });
   }
   if (rota === 'eu-termos') {   /* aceita a versão atual dos termos (quem entrou antes deles existirem) */
-    if (b.termos !== TERMOS_VERSAO) return J({ error: 'versao' }, 400);
-    eu.termos = { v: TERMOS_VERSAO, at: now() }; await putU(env, eu);
-    await auditar(env, eu.email, 'aceitou os termos', eu.email, TERMOS_VERSAO);
+    /* v346: tela antiga em cache manda a versão anterior → grava essa mesma; o novo aceite é pedido depois de atualizar */
+    if (b.termos !== TERMOS_VERSAO && b.termos !== TERMOS_ANTERIOR) return J({ error: 'versao' }, 400);
+    eu.termos = { v: b.termos, at: now() }; await putU(env, eu);
+    await auditar(env, eu.email, 'aceitou os termos', eu.email, b.termos);
     return J({ ok: true, usuario: publico(eu) });
   }
   /* Revogar acessos: encerra as sessões de outros aparelhos (ou todas) */

@@ -13,7 +13,7 @@
    dos Termos de Uso e Privacidade quando a versão muda.
    ══════════════════════════════════════════════════════════════ */
 
-const SIR_TERMOS_VERSAO = '2026-12-03.2';   /* igual a TERMOS_VERSAO no servidor (worker/src/auth.js) */
+const SIR_TERMOS_VERSAO = '2026-12-23';   /* igual a TERMOS_VERSAO no servidor (worker/src/auth.js) */
 const _mc = { srv: null, erro: '', carregando: false };
 
 async function _mcApi(rota, corpo = {}) {
@@ -426,6 +426,7 @@ function _mcConferirTermos() {
     <div class="modal-header"><div class="modal-title" id="tm-tit">Termos de Uso e Privacidade</div></div>
     <div class="md-body"><section class="md-sec">
       <p>O SIR guarda só o necessário para você entrar e ver os dados da sua área: nome, e-mail, nível, área, senha cifrada e o autenticador. Ninguém vê sua senha ou o segredo do autenticador. Você pode ver, baixar e apagar seus dados em <b>Minha conta</b>.</p>
+      <p><b>O que mudou:</b> o painel passa a contar o seu uso por semana: acessos, horários, tempo de uso, tema e telas abertas. Só o Desenvolvedor vê, para melhorar o painel. O conteúdo que você consulta não é registrado. Se não quiser ser contado, peça a ele.</p>
       <p class="md-nota"><a href="pages/termos.html" target="_blank" rel="noopener">Ler os termos completos</a></p>
       <div class="md-inline"><button type="button" class="md-btn" id="tm-sair">Não aceito (sair)</button>
         <button type="button" class="md-btn md-pri" id="tm-ok">Li e aceito</button></div>
