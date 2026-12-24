@@ -645,7 +645,7 @@
       vista: E.vista, titulo, tituloCurto, filtrosAbertos: !!E.filtrosAbertos,
       filtrosAtivos: (E.filtro !== 'todas' ? 1 : 0) + (E.filtroGestor && E.filtroGestor !== 'todos' ? 1 : 0) + (E.busca ? 1 : 0),
       pilulas, filtro: E.filtro, agrupar: E.agrupar, ordem: E.ordem, opcoesArea: _escOpcoesArea(), opcoesGestor, filtroGestor: E.filtroGestor,
-      busca: E.busca || '', edita: areasEditaveis().length > 0, pintandoOn: !!(E.pincelAberto || E.pincel),
+      busca: E.busca || '', edita: areasEditaveis().length > 0, limpar: podeLimpar(), pintandoOn: !!(E.pincelAberto || E.pincel),
     };
   }
   /* corpo no modo React: [barra (React)] [paleta (React)] [.esc-conteudo (grades, React desde a v295)] */
@@ -752,6 +752,7 @@
             <button type="button" data-esc="exp" data-f="xlsx"><i data-lucide="file-spreadsheet"></i>Excel (.xlsx)</button>
             <button type="button" data-esc="exp" data-f="csv"><i data-lucide="file"></i>CSV</button></div></details>` : ''}
           ${E.vista === 'mes' && edita ? `<button type="button" class="esc-link" data-esc="importar" title="Ler uma escala em Excel, CSV ou PDF e atualizar este mês"><i data-lucide="upload"></i>Importar</button>` : ''}
+          ${podeLimpar() ? `<button type="button" class="esc-link esc-btn-limpar" data-esc="limpar-escala" title="Apagar as marcações dos dias para refazer a escala do zero"><i data-lucide="eraser"></i>Limpar escala</button>` : ''}
           ${E.vista === 'mes' && edita ? `<button type="button" class="esc-btn-pintar${pintandoOn ? ' on' : ''}" data-esc="toggle-pincel" aria-pressed="${pintandoOn}"><i data-lucide="paintbrush"></i>Pintar</button>` : ''}
           ${edita ? `<button type="button" class="esc-link esc-btn-equipes" data-esc="equipes" title="Editar cadastro de técnicos por gestor e transferir equipes (férias)"><i data-lucide="users"></i><span>Equipes</span></button>` : ''}
           ${edita ? `<button type="button" class="esc-btn-novo" data-esc="novo"><i data-lucide="user-plus"></i>Novo técnico</button>` : ''}
@@ -2105,6 +2106,138 @@
     desenhar(); clearTimeout(E.tPend); enviarPendentes();
   }
 
+  /* ── v355: limpar escala — apaga as marcações dos dias (nunca os técnicos) ──
+     Lê o que está no servidor agora, guarda uma cópia neste aparelho e só então apaga.
+     "Desfazer" devolve a cópia só nos dias que continuam vazios.
+     Em teste só na BACKUP; para liberar na Principal, trocar podeLimpar por: return areasEditaveis().length > 0. */
+  const LS_LIMPEZA = 'sir_esc_limpeza_v1';
+  function podeLimpar() { return /\/backup(\/|$)/.test(location.pathname) && areasEditaveis().length > 0; }
+  function limpezaLer() {
+    try { const x = JSON.parse(localStorage.getItem(LS_LIMPEZA) || 'null'); return x && x.meses && x.email === (usuario() || {}).email ? x : null; }
+    catch (e) { window._sirIgnora?.(e, 'escala:limpezaLer'); return null; }
+  }
+  async function esperarPendentes() {
+    clearTimeout(E.tPend);
+    for (let i = 0; i < 40 && (E.pend.size || E.salvando); i++) {
+      if (!E.salvando) await enviarPendentes();
+      if (E.pend.size || E.salvando) await new Promise(r => setTimeout(r, 250));
+    }
+    if (E.pend.size || E.salvando) throw new Error('pendente');
+  }
+  /* { 'AAAA-MM': [[idTecnico, dia, célula], …] } do período e da área pedidos, direto do servidor */
+  async function lerParaLimpar(periodo, cf, a, m) {
+    let meses = {}, tec = {};
+    if (periodo === 'mes') { const j = await api('get', { mes: chaveMes(a, m) }); meses[chaveMes(a, m)] = j.dias || {}; tec = j.tec || {}; }
+    else {
+      const base = new Date().getFullYear(), anos = periodo === 'ano' ? [a] : [-3, -2, -1, 0, 1, 2, 3].map(x => base + x);
+      for (const y of anos) {
+        let j;
+        try { j = await api('ano', { ano: String(y) }); }
+        catch (e) { if (e.message === 'ano' && y !== a) continue; throw e; }   /* fora do limite do servidor: não existe escala nesse ano */
+        Object.assign(meses, j.meses || {}); tec = j.tec || tec;
+      }
+    }
+    const out = {}, ids = new Set(); let n = 0;
+    for (const [k, mes] of Object.entries(meses)) for (const [id, dias] of Object.entries(mes || {})) {
+      const t = tec[id];
+      if (!t || !podeEditar(t.cf) || (cf && t.cf !== cf)) continue;
+      for (const [d, cel] of Object.entries(dias || {})) { (out[k] = out[k] || []).push([id, +d, cel]); ids.add(id); n++; }
+    }
+    return { meses: out, n, tecnicos: ids.size };
+  }
+  async function enviarLote(mes, itens) {
+    let feitos = 0;
+    for (let i = 0; i < itens.length; i += 4000) { const j = await api('lote', { mes, itens: itens.slice(i, i + 4000) }); feitos += j.feitos || 0; E.rev = j.rev || E.rev; }
+    return feitos;
+  }
+  async function desfazerLimpeza() {
+    const x = limpezaLer(); if (!x) return;
+    setStatus('Devolvendo a escala…');
+    try {
+      await esperarPendentes();
+      let feitos = 0, mantidos = 0;
+      for (const [k, l] of Object.entries(x.meses)) {
+        const agora = (await api('get', { mes: k })).dias || {};
+        const itens = l.filter(([id, d]) => !((agora[id] || {})[d])).map(([id, d, cel]) => ({ id, d, ...cel }));
+        mantidos += l.length - itens.length;
+        if (itens.length) feitos += await enviarLote(k, itens);
+      }
+      localStorage.removeItem(LS_LIMPEZA);
+      setStatus('Salvo');
+      toast(`${feitos} dia(s) devolvido(s) à escala${mantidos ? ` · ${mantidos} já estavam marcados e ficaram como estão` : ''}`, 'success');
+    } catch (e) { setStatus('Não terminou de devolver'); toast('Não terminou de devolver a escala. Tente de novo. ' + msgErro(e), 'error'); }
+    E.cache = {};
+    await carregar();
+  }
+  function limparEscala() {
+    if (!podeLimpar()) return;
+    const a = E.ano, m = E.mes, cfs = areasEditaveis(), ult = limpezaLer();
+    const cfIni = /^cf:/.test(E.filtro) && cfs.includes(E.filtro.slice(3)) ? E.filtro.slice(3) : '';
+    const dlg = document.createElement('div');
+    dlg.className = 'esc-dlg-fundo';
+    dlg.innerHTML = `<form class="esc-dlg esc-dlg-limpar" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-lp-t">
+      <h3 id="esc-lp-t">Limpar escala <small>Apaga as marcações dos dias para refazer do zero. Os técnicos continuam cadastrados, com horário, auxiliar e gestor.</small></h3>
+      ${ult ? `<div class="esc-lp-desf"><span>Última limpeza: ${ult.n} dia(s), em ${new Date(ult.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.</span><button type="button" class="esc-link" data-a="desfazer">Desfazer</button></div>` : ''}
+      <label class="esc-campo"><span>O que limpar</span><select name="periodo">
+        <option value="mes">Só ${MESES[m].toLowerCase()} de ${a}</option>
+        <option value="ano">O ano de ${a} inteiro</option>
+        <option value="tudo">A escala toda (todos os meses)</option></select></label>
+      <label class="esc-campo"><span>Área</span><select name="cf"><option value="">Todas as áreas que você edita</option>${cfs.map(c => `<option value="${esc(c)}"${c === cfIni ? ' selected' : ''}>${esc(c)} · ${esc((typeof CF_NAMES === 'object' && CF_NAMES[c]) || '')}</option>`).join('')}</select></label>
+      <p class="esc-lp-previa" aria-live="polite">Contando…</p>
+      <label class="esc-campo"><span>Para confirmar, digite LIMPAR</span><input name="conf" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10"></label>
+      <div class="esc-dlg-acoes"><span class="esc-pal-esp"></span><button type="button" data-a="cancelar">Cancelar</button><button type="submit" class="esc-ok" disabled>Limpar</button></div></form>`;
+    const f = dlg.querySelector('form'), prev = f.querySelector('.esc-lp-previa'), ok = f.querySelector('.esc-ok');
+    let lido = null, seq = 0, ocupado = false;
+    const sync = () => { ok.disabled = ocupado || !(lido && lido.n) || f.conf.value.trim().toUpperCase() !== 'LIMPAR'; };
+    const contar = async () => {
+      const s = ++seq; lido = null; prev.textContent = 'Contando…'; sync();
+      try {
+        const r = await lerParaLimpar(f.periodo.value, f.cf.value, a, m);
+        if (s !== seq) return;
+        lido = r;
+        prev.textContent = r.n ? `Vai apagar ${r.n} dia(s) marcado(s) de ${r.tecnicos} técnico(s). Vale para toda a equipe.` : 'Nenhum dia marcado nessa escolha.';
+      } catch (e) { if (s === seq) prev.textContent = msgErro(e); }
+      sync();
+    };
+    f.addEventListener('change', e => { if (e.target.name === 'periodo' || e.target.name === 'cf') contar(); });
+    f.addEventListener('input', sync);
+    abrirDialogo(dlg, async (fm, acao) => {
+      if (ocupado) return false;
+      if (acao === 'desfazer') { desfazerLimpeza(); return true; }
+      if (ok.disabled) return false;
+      ocupado = true; sync(); prev.textContent = 'Limpando…';
+      let feitos = 0, comecou = false;
+      try {
+        await esperarPendentes();
+        const r = await lerParaLimpar(fm.periodo.value, fm.cf.value, a, m);   /* lê de novo: alguém pode ter mudado */
+        if (!r.n) { ocupado = false; lido = r; prev.textContent = 'Nenhum dia marcado nessa escolha.'; sync(); return false; }
+        const guardar = parou => {
+          const x = { at: Date.now(), n: r.n, email: (usuario() || {}).email, meses: r.meses, parou };
+          if (ult && ult.parou) {   /* a limpeza anterior parou no meio: junta as duas cópias, para o Desfazer devolver tudo */
+            x.meses = { ...ult.meses }; x.n = 0;
+            for (const [k, l] of Object.entries(r.meses)) { const novos = new Set(l.map(([id, d]) => id + '|' + d)); x.meses[k] = (x.meses[k] || []).filter(([id, d]) => !novos.has(id + '|' + d)).concat(l); }
+            for (const l of Object.values(x.meses)) x.n += l.length;
+          }
+          localStorage.setItem(LS_LIMPEZA, JSON.stringify(x));
+        };
+        try { guardar(true); }
+        catch (e) { window._sirIgnora?.(e, 'escala:limpezaCopia'); ocupado = false; prev.textContent = 'Não coube a cópia de segurança neste aparelho, então nada foi apagado. Limpe um mês ou uma área por vez.'; sync(); return false; }
+        comecou = true;
+        for (const [k, l] of Object.entries(r.meses)) feitos += await enviarLote(k, l.map(([id, d]) => ({ id, d, c: '' })));
+        guardar(false);
+        setStatus('Salvo');
+        toast(`Escala limpa: ${feitos} dia(s) apagado(s). Para voltar atrás: Limpar escala › Desfazer.`, 'success');
+      } catch (e) {
+        if (!comecou) { ocupado = false; prev.textContent = msgErro(e) + ' Nada foi apagado.'; sync(); return false; }
+        toast('A limpeza parou no meio. Abra Limpar escala para tentar de novo ou desfazer.', 'error');
+      }
+      E.cache = {};
+      carregar();
+      return true;
+    });
+    contar();
+  }
+
   /* ── v251: exportar a escala do mês (PDF, Excel, CSV) — mesmos técnicos e ordem da tela ── */
   function linhasExport() {
     const lista = tecnicosVisiveis(), nd = diasNoMes(E.ano, E.mes);
@@ -2457,6 +2590,7 @@
         });
         else if (a === 'irmes') { E.mes = +b.dataset.m; E.vista = 'mes'; carregar(); }
         else if (a === 'preencher') preencherMes();
+        else if (a === 'limpar-escala') limparEscala();
         else if (a === 'copiar') repetirMesAnterior();
         else if (a === 'dia-ed') editorDia(b.dataset.id, +b.dataset.a, +b.dataset.m, +b.dataset.d);
         else if (a === 'irdia') { E.ano = +b.dataset.a; E.mes = +b.dataset.m; E.dia = +b.dataset.d; E.vista = 'dia'; carregar(); }

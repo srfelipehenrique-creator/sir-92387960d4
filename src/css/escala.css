@@ -1040,3 +1040,9 @@ button.esc-ag-item:hover {
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .esc-sem-grade { scroll-behavior: auto; }
 }
+
+/* v355: limpar escala */
+.esc-dlg-limpar { display: flex; flex-direction: column; gap: 14px; }
+.esc-lp-previa { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--text-main); }
+.esc-lp-desf { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 12.5px; color: var(--text-muted); }
+.esc-dlg-limpar .esc-ok:disabled { opacity: .45; cursor: not-allowed; }

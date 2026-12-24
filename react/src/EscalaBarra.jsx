@@ -7,7 +7,7 @@
 // Ícones via lucide-react. As grades (mês, dia, semana, ano) continuam em js/escala.js por enquanto.
 import {
   Clock, CalendarRange, CalendarDays, Calendar, SlidersHorizontal, Copy, Download, FileText, FileSpreadsheet,
-  File, Upload, Paintbrush, Users, UserPlus, PaintBucket,
+  File, Upload, Paintbrush, Users, UserPlus, PaintBucket, Eraser,
 } from 'lucide-react';
 
 const ic = (C, nome) => <C className={`lucide lucide-${nome}`} aria-hidden="true" />;
@@ -92,6 +92,9 @@ export function EscalaBarra(p) {
         )}
         {vista === 'mes' && p.edita && (
           <button type="button" className="esc-link" data-esc="importar" title="Ler uma escala em Excel, CSV ou PDF e atualizar este mês">{ic(Upload, 'upload')}Importar</button>
+        )}
+        {p.limpar && (
+          <button type="button" className="esc-link esc-btn-limpar" data-esc="limpar-escala" title="Apagar as marcações dos dias para refazer a escala do zero">{ic(Eraser, 'eraser')}Limpar escala</button>
         )}
         {vista === 'mes' && p.edita && (
           <button type="button" className={`esc-btn-pintar${p.pintandoOn ? ' on' : ''}`} data-esc="toggle-pincel" aria-pressed={String(p.pintandoOn)}>{ic(Paintbrush, 'paintbrush')}Pintar</button>
