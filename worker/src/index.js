@@ -785,6 +785,49 @@ export class NotesStore {
     }
     return err('op');
   }
+  /* v356 — Fechamento técnico das RAL/REC (instância só dele: 'fechamentos'). Só número do ticket e data/hora.
+     f:<ticket> → 'dd/mm/aaaa hh:mm' · fila → { ticket: { d: designação, em: saiu da tela, t: pedido, l: entregue a um coletor, n: tentativas } } */
+  async fechamentos(request) {
+    const b = await request.json(), st = this.state.storage, agora = Date.now(), DIA = 86400000;
+    const RX = /^(RAL|REC)-\d{4,8}\/20\d\d$/;
+    const fila = (await st.get('fila')) || {};
+    if (b.op === 'ver') {
+      const itens = new Map();
+      for (const x of (Array.isArray(b.itens) ? b.itens : []).slice(0, 300)) if (x && RX.test(x.id)) itens.set(x.id, x);
+      const ids = [...itens.keys()], f = {};
+      for (let i = 0; i < ids.length; i += 100) for (const [k, v] of await st.get(ids.slice(i, i + 100).map(x => 'f:' + x))) f[k.slice(2)] = v;
+      let mudou = false;
+      for (const [id, x] of itens) {
+        if (f[id] || fila[id]) continue;
+        fila[id] = { d: String(x.d || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60), em: Math.min(Number(x.em) || 0, agora), t: agora, l: 0, n: 0 };
+        mudou = true;
+      }
+      if (mudou) {
+        /* pedido vale 7 dias; no máximo 1.500, os que saíram da tela por último primeiro */
+        const vale = Object.entries(fila).filter(([, x]) => agora - x.t < 7 * DIA).sort((p, q) => q[1].em - p[1].em).slice(0, 1500);
+        await st.put('fila', Object.fromEntries(vale));
+      }
+      return jsonPlain({ f, sem: ids.filter(id => fila[id] && fila[id].n > 0) }, 200);
+    }
+    if (b.op === 'pedir') {
+      /* espera entre tentativas: 5 min para o coletor responder; depois 30 min, 1 h, 2 h… até 12 h */
+      const livre = x => agora - x.l > (x.n ? Math.min(12, 2 ** (x.n - 1) / 2) * 3600000 : 5 * 60000);
+      const l = Object.entries(fila).filter(([, x]) => livre(x)).sort((p, q) => q[1].em - p[1].em).slice(0, 6);
+      if (l.length) { for (const [, x] of l) x.l = agora; await st.put('fila', fila); }
+      return jsonPlain({ itens: l.map(([id, x]) => ({ id, d: x.d })) }, 200);
+    }
+    if (b.op === 'gravar') {
+      let n = 0, mudou = false;
+      for (const [id, v] of Object.entries(b.fec && typeof b.fec === 'object' ? b.fec : {}).slice(0, 60)) {
+        if (!RX.test(id)) continue;
+        if (/^\d\d\/\d\d\/20\d\d \d\d:\d\d$/.test(v)) { await st.put('f:' + id, v); n++; if (fila[id]) { delete fila[id]; mudou = true; } }
+        else if (fila[id]) { fila[id].n = Math.min(20, (fila[id].n || 0) + 1); fila[id].l = agora; mudou = true; }   /* ainda sem fechamento técnico, ou não deu para ler */
+      }
+      if (mudou) await st.put('fila', fila);
+      return jsonPlain({ ok: true, n }, 200);
+    }
+    return jsonPlain({ error: 'op' }, 400);
+  }
   async load() {
     let notes = await this.state.storage.get('notesmap');
     if (!notes) {
@@ -801,6 +844,7 @@ export class NotesStore {
     if (path === '/presenca') return this.presenca(request);
     if (path === '/uso') return jsonPlain(await usoOp(this.state.storage, await request.json()), 200);   /* v346: estatísticas de uso (instância 'uso') */
     if (path === '/escala') return this.escala(request);   /* v157 */
+    if (path === '/fechamentos') return this.fechamentos(request);   /* v356 */
     if (path === '/locais') return this.locais(request);   /* v324 */
     if (path === '/enviar') return jsonPlain(await _enviarAqui(this.env, (await request.json()).itens || []), 200);   /* v328 */
     if (path === '/gestao-dados') return this.gestaoDash(request);   /* v203 */
@@ -1729,6 +1773,12 @@ async function guardarHistoricoRec(env, hist) {
   if (Object.keys(novos).some(k => ped[k])) { for (const k of Object.keys(novos)) delete ped[k]; await hotPut(env, 'hist_ped', ped); }
   return n;
 }
+/* v356: fechamento técnico (Lixeira: dentro ou fora do SLA) */
+async function fechamentosOp(env, corpo) {
+  const r = await env.NOTES.get(env.NOTES.idFromName('fechamentos')).fetch('https://notes/fechamentos', { method: 'POST', body: JSON.stringify(corpo) });
+  if (!r.ok) throw new Error('fechamentos ' + r.status);
+  return r.json();
+}
 /* v104: vale a chave compartilhada OU o token de uma sessão ativa (login com 2 fatores) */
 async function authorized(env, key) {
   if (await chaveCompartilhada(env, key)) return true;
@@ -1992,7 +2042,23 @@ function mergeCsvFeeds(feedsList, field) {
       const r = await processData(env, ralFinal, recFinal, 'coletor');
       let pedidos = [];   /* v344: RECs cujo Histórico alguém abriu no painel e ainda não foi lido */
       try { const ped = (await hotGet(env, 'hist_ped')) || {}; pedidos = Object.keys(ped).filter(k => Date.now() - ped[k] < HIST_PED_MS); } catch (e) { /* extra */ }
-      return json({ ok: !r.erro && !r.warn, ...r, histOk, pedidos }, r.erro ? 500 : 200, h);
+      let fecOk = false, fecPedidos = [];   /* v356: só a extensão 1.5 ou mais nova lê o fechamento técnico */
+      try {
+        if (body.ext && Number((/^1\.(\d+)/.exec(String(body.ext.v || '')) || [])[1]) >= 5) {
+          if (body.fec && typeof body.fec === 'object') { await fechamentosOp(env, { op: 'gravar', fec: body.fec }); fecOk = true; }
+          if (body.fecLivre) fecPedidos = (await fechamentosOp(env, { op: 'pedir' })).itens || [];
+        }
+      } catch (e) { /* extra: não atrapalha RAL/REC */ }
+      return json({ ok: !r.erro && !r.warn, ...r, histOk, pedidos, fecOk, fecPedidos }, r.erro ? 500 : 200, h);
+    }
+
+    /* v356 — fechamento técnico dos tickets da Lixeira; o que faltar entra na fila da extensão */
+    if (req.method === 'POST' && url.pathname === '/fechamentos') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
+      const r = await fechamentosOp(env, { op: 'ver', itens: body.itens });
+      const s = await hotGet(env, 'hist_ext');
+      return json({ ...r, ext: s ? { v: s.v, ativo: Date.now() - s.at < OWN_FRESH_MS } : null }, 200, h);
     }
 
     /* v320 — últimas recuperações de uma REC (lidas na Ficha Técnica pela extensão) */

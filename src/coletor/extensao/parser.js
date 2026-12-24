@@ -527,3 +527,46 @@ export function retratoFicha(html) {
   const js = uniq((s.match(/location|\.submit|window\.open|XMLHttpRequest|\$\.(?:ajax|get|post|load)|history\.back|alert/g) || [])).join(',');
   return `${s.length}b vai:[${alvos.join(',')}] par:[${nomes.join(',')}] js:[${js}] txt:[${pal.join(',')}]`;
 }
+
+/* ── v1.5: Fechamento Técnico (tela da RAL ou da REC) ──
+   Só a data e a hora. 'dd/mm/aaaa hh:mm' = achou · '' = o campo existe, mas está vazio · null = a página não tem o campo */
+export function urlTicket(base, id, desig) {
+  const m = /^(RAL|REC)-(\d{4,8})\/(20\d\d)$/.exec(String(id || ''));
+  if (!m) return '';
+  if (m[1] === 'REC') return urlFichaRec(base, m[2], m[3], desig);
+  return `${base}/navegacao/framesetNivel2TarefaRal.cfm?iorigem=Consulta&tipo=RAL&num_recup=${m[2]}&ano_recup=${m[3]}&recuperacao=${parseInt(m[2], 10) + 17267511}&acaoDesc=&flag=999`;
+}
+export function extrairFechamentoTecnico(html) {
+  /* o valor pode estar dentro de um campo de formulário: troca o campo pelo valor dele */
+  const s = String(html || '').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<input\b[^>]*>/gi, x => { const a = atributos(x); return /^(hidden|button|submit|image|reset|checkbox|radio)$/i.test(a.type || '') ? ' ' : ` ${String(a.value || '').replace(/[<>]/g, ' ')} `; });
+  const norm = x => textoCelula(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const ROT = String.raw`FECHAMENTO\s+TEC(?:NICO|\.)?(?![A-Z])`;
+  const DATA = String.raw`(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?!\d)[\s\-,.AS]*(\d{1,2}):(\d{2})`;
+  const datas = [];
+  const guardar = m => {
+    const [d, me, y, h, mi] = [+m[1], +m[2], +m[3] < 100 ? 2000 + +m[3] : +m[3], +m[4], +m[5]];
+    if (d < 1 || d > 31 || me < 1 || me > 12 || h > 23 || mi > 59 || y < 2015 || y > 2100) return;
+    const p = n => String(n).padStart(2, '0');
+    datas.push({ q: Date.UTC(y, me - 1, d, h, mi), t: `${p(d)}/${p(me)}/${y} ${p(h)}:${p(mi)}` });
+  };
+  /* 1) rótulo seguido do valor (mesma célula, célula ao lado ou campo) */
+  const txt = norm(s.replace(/<\/?tr\b[^>]*>/gi, ' | '));   /* o valor nunca vem da linha de baixo: isso é a regra 2 */
+  const tem = new RegExp(ROT).test(txt);
+  if (!tem) return null;
+  for (const m of txt.matchAll(new RegExp(`${ROT}(?:[\\s:\\-()/.]|DATA|HORA|DO|DA|E(?![A-Z]))*${DATA}`, 'g'))) guardar(m);
+  /* 2) título da coluna em cima e o valor embaixo, na mesma posição */
+  if (!datas.length) {
+    let col = -1, tam = 0;
+    for (const parte of s.split(/<tr\b[^>]*>/i).slice(1)) {
+      const c = parte.split(/<\/tr\s*>/i)[0].split(/<t[dh]\b[^>]*>/i).slice(1).map(x => norm(x.split(/<\/t[dh]\s*>/i)[0]));
+      const k = c.findIndex(x => x.length < 50 && new RegExp(ROT).test(x));
+      if (k > -1) { col = k; tam = c.length; continue; }
+      if (col < 0) continue;
+      if (c.length !== tam) { col = -1; continue; }
+      const m = new RegExp(`^${DATA}`).exec(c[col]);
+      if (m) guardar(m);
+    }
+  }
+  return datas.length ? datas.sort((a, b) => b.q - a.q)[0].t : '';
+}

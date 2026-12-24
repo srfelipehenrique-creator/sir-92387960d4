@@ -2109,9 +2109,9 @@
   /* ── v355: limpar escala — apaga as marcações dos dias (nunca os técnicos) ──
      Lê o que está no servidor agora, guarda uma cópia neste aparelho e só então apaga.
      "Desfazer" devolve a cópia só nos dias que continuam vazios.
-     Em teste só na BACKUP; para liberar na Principal, trocar podeLimpar por: return areasEditaveis().length > 0. */
+     Vale na Principal e na Backup: cada Gestor limpa só as suas áreas; Gerência e Desenvolvedor, todas. */
   const LS_LIMPEZA = 'sir_esc_limpeza_v1';
-  function podeLimpar() { return /\/backup(\/|$)/.test(location.pathname) && areasEditaveis().length > 0; }
+  function podeLimpar() { return areasEditaveis().length > 0; }
   function limpezaLer() {
     try { const x = JSON.parse(localStorage.getItem(LS_LIMPEZA) || 'null'); return x && x.meses && x.email === (usuario() || {}).email ? x : null; }
     catch (e) { window._sirIgnora?.(e, 'escala:limpezaLer'); return null; }

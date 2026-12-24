@@ -34,7 +34,8 @@
   "css/liquid-glass.css",
   "css/claro.css",
   "css/micro.css",
-  "css/cf-bolha.css"
+  "css/cf-bolha.css",
+  "css/fechamento-tec.css"
  ],
  "js": [
   "js/acoes-index.js",
@@ -115,6 +116,7 @@
   "js/tickets-cel.js",
   "js/pdf-cf.js",
   "js/lixeira.js",
+  "js/fechamento-tec.js",
   "js/fila.js",
   "js/resultado.js",
   "js/quem-recebe.js",

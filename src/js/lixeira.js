@@ -337,6 +337,7 @@ function _trashDecorarLinha(row) {
   if (!m) { m = document.createElement('div'); m.className = 'trash-meta'; const b = cell.querySelector('.sla-badge'); if (b) b.insertAdjacentElement('afterend', m); else cell.prepend(m); }
   m.innerHTML = `${_trashWhen(e.at)}<br>apaga em ${_trashLeft(e.at)}`;
   m.title = 'Quando saiu da tela e em quanto tempo será apagado da lixeira';
+  if (typeof fecDecorarLinha === 'function') fecDecorarLinha(row, e, cell, m);   /* v356: dentro ou fora do SLA */
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -411,6 +412,7 @@ document.addEventListener('DOMContentLoaded', () => {
          <button type="button" data-tscope="mine" class="${sc === 'mine' ? 'on' : ''}">Minhas áreas</button>
          <button type="button" data-tscope="all" class="${sc === 'all' ? 'on' : ''}">Todas</button>
        </div>` : '') +
+      (typeof fecResumoHTML === 'function' ? fecResumoHTML(ev.detail.kind) : '') +
       `<span class="trash-note">Somente consulta e cópia · cada ticket fica 2 anos (salvo na sua conta)</span>` + blocos;
   });
   /* v249: "Mostrar mais" / "Todos" (fase de captura: a janela de tickets barra a propagação do clique) */

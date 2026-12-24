@@ -11025,3 +11025,36 @@ html.sir-micro .at-fav-btn.lg-fav-pop { box-shadow: 0 0 0 6px color-mix(in srgb,
 @media (prefers-reduced-motion: reduce) { .v2-mais-seta { transition: none; } }
 /* a seta do título aponta para a tela do CF: não vira quando o card abre */
 html body .v2-tile[data-cf-expande].v2-open .v2-chev-hub { transform: rotate(-45deg); }
+/* ── css/fechamento-tec.css ── */
+/* v356 — Lixeira: dentro (verde) ou fora (vermelho) do SLA */
+tr.ticket-row[data-fec] { --fec: transparent; }
+tr.ticket-row[data-fec="dentro"] { --fec: #22c55e; --fec-tx: #06270f; }
+tr.ticket-row[data-fec="fora"] { --fec: #ef4444; --fec-tx: #fff; --fec-bg: #c81e1e; }
+.fec-box { display: block; margin-bottom: 4px; }
+.fec-selo {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; margin-bottom: 3px;
+  background: var(--fec-bg, var(--fec)); color: var(--fec-tx); font: 800 11px/1.4 var(--font-sans, sans-serif); white-space: nowrap;
+}
+.fec-det { display: block; color: var(--text-main); }
+.fec-espera { color: var(--text-muted); font-style: italic; }
+tr.ticket-row:is([data-fec="dentro"], [data-fec="fora"]) .sla-badge.sla-out { display: none; }
+@keyframes fec-pulso { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
+@keyframes fec-selo { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+#modal-overlay tr.ticket-row:is([data-fec="dentro"], [data-fec="fora"]) .fec-selo { animation: fec-selo 1.8s ease-in-out infinite; }
+/* cartões: contorno pulsando (só opacidade, leve mesmo com centenas de tickets) */
+#modal-overlay.v2-cards tr.ticket-row:is([data-fec="dentro"], [data-fec="fora"]) { position: relative; border-color: var(--fec) !important; }
+#modal-overlay.v2-cards tr.ticket-row:is([data-fec="dentro"], [data-fec="fora"])::after {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  box-shadow: 0 0 0 1.5px var(--fec), 0 0 16px 1px var(--fec); animation: fec-pulso 1.8s ease-in-out infinite;
+}
+/* lista (tabela): barra colorida na primeira célula */
+#modal-overlay:not(.v2-cards) tr.ticket-row:is([data-fec="dentro"], [data-fec="fora"]) > td:first-child { box-shadow: inset 4px 0 0 var(--fec); }
+.fec-resumo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.fec-resumo b { padding: 2px 9px; border-radius: 999px; font-size: 12px; }
+.fec-resumo .fec-d { background: #22c55e; color: #06270f; }
+.fec-resumo .fec-f { background: #c81e1e; color: #fff; }
+.fec-aviso { font-size: 12px; color: var(--text-main); }
+@media (prefers-reduced-motion: reduce) {
+  #modal-overlay tr.ticket-row[data-fec] .fec-selo { animation: none; }
+  #modal-overlay.v2-cards tr.ticket-row[data-fec]::after { animation: none !important; opacity: .7; }
+}

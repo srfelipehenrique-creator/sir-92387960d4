@@ -33,7 +33,9 @@ import {
   consultaSegura,
   retratoFicha,
   ehPaginaDeAcao,
-  mapaPagina
+  mapaPagina,
+  urlTicket,
+  extrairFechamentoTecnico
 } from './parser.js';
 
 const ALARM_NAME = 'sir-coleta';
@@ -47,6 +49,9 @@ const HIST_PRAZO_MS = 50000;
 const HIST_ABA_MS = 28000;                    /* tempo máximo por REC na aba em segundo plano */
 const HIST_RENOVA_MS = 5 * 60 * 1000;
 const HIST_TENTA_MS = 30 * 60 * 1000;         /* falhou: não insiste antes disso */
+const CACHE_FEC_KEY = 'sir_ext_fec';          /* v1.5: fechamentos técnicos lidos, à espera do próximo envio */
+const FEC_ABA_KEY = 'sir_ext_fec_aba';        /* { falhas, ate }: descanso da leitura por aba */
+const FEC_PRAZO_MS = 40000;
 const SESSION_PASS_KEY = 'sir_ext_session_pass';
 
 const DEFAULT_STATE = {
@@ -689,7 +694,90 @@ async function coletarHistoricos(base, recCsv, enviados, seq, links = {}, pedido
   }
 }
 
-async function enviarServidor(cfg, ralCsv, recCsv, usuario, apelido, hist = {}, ext = null) {
+/* ── v1.5: Fechamento Técnico dos tickets da Lixeira ──
+   O painel pede (até 6 por minuto); aqui abre a tela de consulta da RAL ou da REC, lê só a data e a hora, e envia no
+   próximo ciclo. Primeiro lê sem abrir nada; só se não achar o campo usa uma aba em segundo plano (no máximo 1 por minuto). */
+let fecEmAndamento = null;
+async function lerFec() { return (await chrome.storage.local.get([CACHE_FEC_KEY]))[CACHE_FEC_KEY] || {}; }
+/* Roda dentro de cada quadro da aba: devolve a página com os valores dos campos. Não clica em nada. */
+function paginaComValores() {
+  window.alert = () => {}; window.confirm = () => false; window.prompt = () => null;
+  if (document.querySelector('input[type=password]')) return { login: true, html: '' };
+  document.querySelectorAll('input').forEach(i => { if (!/^(hidden|password)$/i.test(i.type)) i.setAttribute('value', i.value); });
+  return { login: false, html: document.documentElement ? document.documentElement.outerHTML.slice(0, 600000) : '' };
+}
+async function fechamentoPelaAba(url, prazo) {
+  await fecharAbasHist();
+  const aba = await chrome.tabs.create({ url, active: false });
+  await chrome.storage.session.set({ [HIST_ABAS_KEY]: [aba.id] }).catch(() => { /* a leitura segue */ });
+  const fim = Math.min(prazo, Date.now() + 15000);
+  let vazio = 0;
+  try {
+    while (Date.now() < fim) {
+      await dormir(1000);
+      let rs;
+      try { rs = await comPrazo(chrome.scripting.executeScript({ target: { tabId: aba.id, allFrames: true }, world: 'MAIN', func: paginaComValores }), 6000); }
+      catch (e) { if (!(await chrome.tabs.get(aba.id).catch(() => null))) return null; continue; }
+      if (rs.some(x => x && x.result && x.result.login)) throw new Error('sessao');
+      const l = rs.map(x => (x && x.result ? extrairFechamentoTecnico(x.result.html) : null));
+      const f = l.find(Boolean);
+      if (f) return f;
+      if (l.includes('') && ++vazio > 2) return '';
+    }
+    return vazio ? '' : null;
+  } finally {
+    await chrome.tabs.remove(aba.id).catch(() => { /* já fechada */ });
+    await chrome.storage.session.remove([HIST_ABAS_KEY]).catch(() => { /* extra */ });
+  }
+}
+async function fechamentoSemAba(url, prazo) {
+  const host = new URL(url).host, fila = [url], vistos = new Set();
+  let achou = null;
+  while (fila.length && vistos.size < 10 && Date.now() < prazo) {
+    const u = fila.shift();
+    if (vistos.has(u)) continue;
+    vistos.add(u);
+    const p = await abrir(u, { timeoutMs: 12000 }, []);
+    if (ehLogin(p.html)) throw new Error('sessao');
+    const f = extrairFechamentoTecnico(p.html);
+    if (f) return f;
+    if (f === '') achou = '';
+    for (const q of quadros(p.html)) {
+      if (!consultaSegura(q.src)) continue;
+      try { const x = new URL(juntarUrl(p.url, q.src)); if (x.host === host) fila.push(x.toString()); } catch (e) { /* endereço inválido */ }
+    }
+  }
+  return achou;
+}
+async function coletarFechamentos(base, pedidos, enviados, seq) {
+  const lidos = await lerFec();
+  for (const k of enviados) delete lidos[k];
+  const prazo = Date.now() + FEC_PRAZO_MS;
+  const aba = (await chrome.storage.local.get([FEC_ABA_KEY]))[FEC_ABA_KEY] || { falhas: 0, ate: 0 };
+  let usouAba = Date.now() < aba.ate;
+  for (const { id, d } of pedidos.slice(0, 6)) {
+    if (seq !== cicloSeq || Date.now() > prazo - 5000) break;
+    const url = urlTicket(base, id, d);
+    if (!url) continue;
+    try {
+      let f = await fechamentoSemAba(url, prazo);
+      if (f === null && !usouAba && Date.now() < prazo - 12000) {
+        usouAba = true;
+        f = await fechamentoPelaAba(url, prazo);
+        /* a aba também não achou o campo 3 vezes seguidas: descansa 6 h, para não ficar abrindo aba à toa */
+        const falhas = f === null ? aba.falhas + 1 : 0;
+        await chrome.storage.local.set({ [FEC_ABA_KEY]: falhas >= 3 ? { falhas: 0, ate: Date.now() + 6 * 3600000 } : { falhas, ate: 0 } });
+      }
+      lidos[id] = f || '';
+    } catch (e) {
+      if (e && e.message === 'sessao') break;   /* o próximo ciclo entra de novo; o servidor pede outra vez */
+      lidos[id] = '';
+    }
+  }
+  await chrome.storage.local.set({ [CACHE_FEC_KEY]: lidos });
+}
+
+async function enviarServidor(cfg, ralCsv, recCsv, usuario, apelido, hist = {}, ext = null, fec = {}) {
   const ident = String(apelido || usuario || '').trim();
   const by = ident ? `Extensão SIR (${ident})` : 'Extensão SIR';
   const ctrl = new AbortController();
@@ -705,6 +793,8 @@ async function enviarServidor(cfg, ralCsv, recCsv, usuario, apelido, hist = {}, 
         rec: recCsv,
         ...(Object.keys(hist).length ? { hist } : {}),
         ...(ext ? { ext } : {}),
+        ...(Object.keys(fec).length ? { fec } : {}),
+        ...(fecEmAndamento ? {} : { fecLivre: true }),
         by: by.slice(0, 40)
       }),
       signal: ctrl.signal
@@ -793,7 +883,8 @@ async function executarCicloInterno(forcarLogin = false, seq = cicloSeq) {
 
     addTrilha(trilha, `Enviando ao painel (RAL ${ral.n} · REC ${rec.n})...`);
     const hist = await histPendente();
-    const j = await enviarServidor(cfg, ral.csv, rec.csv, st.usuario, st.apelido, hist, await resumoHist().catch(() => null));
+    const fec = fecEmAndamento ? {} : await lerFec().catch(() => ({}));
+    const j = await enviarServidor(cfg, ral.csv, rec.csv, st.usuario, st.apelido, hist, await resumoHist().catch(() => null), fec);
 
     if (seq !== cicloSeq) {
       await salvarEstado({ rodando: false });
@@ -816,11 +907,18 @@ async function executarCicloInterno(forcarLogin = false, seq = cicloSeq) {
       erroFriendly: '',
       trilha
     });
-    if (!histEmAndamento) {
+    if (!histEmAndamento && !fecEmAndamento) {   /* v1.5: uma aba de leitura por vez */
       const enviados = j && j.histOk ? Object.keys(hist) : [];
       histEmAndamento = coletarHistoricos(rede.base, rec.csv, enviados, seq, rec.links, j && Array.isArray(j.pedidos) ? j.pedidos : [])
         .catch(() => { /* o histórico é extra: não derruba a coleta */ })
         .finally(() => { histEmAndamento = null; });
+    }
+    if (!fecEmAndamento) {
+      /* depois do histórico: os dois usam a mesma aba de leitura */
+      fecEmAndamento = Promise.resolve(histEmAndamento)
+        .then(() => coletarFechamentos(rede.base, j && Array.isArray(j.fecPedidos) ? j.fecPedidos : [], j && j.fecOk ? Object.keys(fec) : [], seq))
+        .catch(() => { /* extra: não derruba a coleta */ })
+        .finally(() => { fecEmAndamento = null; });
     }
     return { ok: true };
   } catch (e) {
@@ -857,7 +955,7 @@ function executarCiclo(forcarLogin = false, seq = cicloSeq) {
 
 chrome.runtime.onInstalled.addListener(async () => {
   try {
-    await chrome.storage.local.remove([CACHE_HIST_KEY, HIST_TRILHA_KEY]);   /* versão nova tenta tudo de novo */
+    await chrome.storage.local.remove([CACHE_HIST_KEY, HIST_TRILHA_KEY, FEC_ABA_KEY]);   /* versão nova tenta tudo de novo */
     const st = await lerEstado();
     const atualizado = st.rodando && !cicloEmAndamento ? await salvarEstado({ rodando: false }) : st;
     await atualizarBadge(atualizado);
