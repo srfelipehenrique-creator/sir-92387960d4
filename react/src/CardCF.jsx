@@ -35,6 +35,8 @@ function MiniGrafico({ html }) {
 
 export default function CardCF({ c, acoes }) {
   const { cf, nome, minha, ral, rec, qual, hfc, ftth, mini } = c;
+  /* v353: resumo por classificação ao clicar no card (fora do título e dos números) */
+  const aberto = !!(c.expande && c.aberto);
   /* v335: com o FTTH, a Qualidade vai para o fim, na largura toda */
   const botaoQual = (
     <button
@@ -48,7 +50,7 @@ export default function CardCF({ c, acoes }) {
     </button>
   );
   return (
-    <div className={`v2-tile v2-exp${minha ? ' v2-mine' : ''}`} data-v2card="" data-cf={cf} data-key={`cf:${cf}`}>
+    <div className={`v2-tile v2-exp${minha ? ' v2-mine' : ''}${aberto ? ' v2-open' : ''}`} data-v2card="" data-cf-expande={c.expande ? '' : undefined} data-cf={cf} data-key={`cf:${cf}`}>
       <div className="v2-card-top">
         <button type="button" className="v2-tile-head" data-cf-hub={cf} title={`Abrir painel completo do CF ${cf}`}>
           <span className="v2-tile-cf">{cf}</span>
@@ -91,7 +93,12 @@ export default function CardCF({ c, acoes }) {
         )}
         {ftth && botaoQual}
       </div>
-      <div className="v2-sum" hidden />
+      {c.expande && (
+        <button type="button" className="v2-tile-mais" data-v2resumo="" aria-expanded={aberto} aria-label={`Resumo por classificação de ${cf}`}>
+          Resumo<i className="v2-mais-seta" aria-hidden="true" />
+        </button>
+      )}
+      <div className="v2-sum" hidden={!aberto} dangerouslySetInnerHTML={{ __html: aberto ? c.resumo : '' }} />
     </div>
   );
 }

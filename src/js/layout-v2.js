@@ -170,7 +170,7 @@ function _v2CardEl(cf) {
 }
 /* Atualiza os resumos abertos (após classificar ou receber notas da equipe) */
 function refreshV2Summaries() {
-  if (_v2React.ultimo) _v2ReactDesenhar();   /* v280: resumos abertos na faixa React (BACKUP) */
+  if (_v2React.ultimo) { _v2ReactDesenhar(); if (cfExpande()) _v2ReactDesenharTiles(); }   /* v280: resumos abertos na faixa React · v353: e nos cards de CF */
   document.querySelectorAll('#main-grid [data-v2card].v2-open, #nf-hero-kpis [data-v2card].v2-open').forEach(el => {
     const box = el.querySelector('.v2-sum');
     if (box) box.innerHTML = _v2SumHTML(el.dataset.cf);
@@ -189,11 +189,16 @@ function toggleV2Tile(cf) {
   if (open) { box.innerHTML = _v2SumHTML(cf); box.hidden = false; } else { box.hidden = true; box.innerHTML = ''; }
 }
 
+/* v353 — Clicar no card de CF (fora do título e dos números) abre/fecha o resumo por classificação.
+   Em teste só na BACKUP; para liberar na Principal, trocar por: return true. Animação em js/cf-bolha.js. */
+function cfExpande() { return SIR_IS_BACKUP; }
+
 /* v69: só reúne os dados (props) e chama o componente (js/componentes/card-cf.js) */
 function _v2Tile(cf, ralV, recV, mine) {
+  const expande = cfExpande(), aberto = expande && _v2OpenSet().has(cf);
   return SirUI.cardCF({
-    cf, nome: CF_NAMES[cf] || '', minha: !!mine, aberto: false,
-    resumoHTML: '',
+    cf, nome: CF_NAMES[cf] || '', minha: !!mine, expande, aberto,
+    resumoHTML: aberto ? _v2SumHTML(cf) : '',
     ral: { valor: ralV, delta: _delta('ral', cf, ralV), titulo: _cfTitle('ral', cf) },
     rec: { valor: recV, delta: _delta('rec', cf, recV), titulo: _cfTitle('rec', cf) },
     qual: { valor: qualCount(cf), chave: QKEY + cf, titulo: listTitle('qual', cf) },
@@ -208,6 +213,14 @@ document.addEventListener('click', e => {
   const h = e.target.closest('#main-grid [data-v2toggle], #nf-hero-kpis [data-v2toggle]');
   if (h) { toggleV2Tile(h.closest('[data-v2card]').dataset.cf); return; }
   const tile = e.target.closest('#main-grid .v2-tile[data-v2card][data-cf]');
+  if (tile && cfExpande() && typeof cfBolhaAlternar === 'function') {
+    if (e.target.closest('[data-v2resumo]') || !e.target.closest('button, a, input, select')) {
+      const sel = window.getSelection && getSelection();
+      if (sel && !sel.isCollapsed && tile.contains(sel.anchorNode)) return;   /* está selecionando texto do resumo */
+      cfBolhaAlternar(tile.dataset.cf);
+    }
+    return;
+  }
   if (tile && !e.target.closest('button, a, input, select, .v2-cell, .v2-sum')) {
     if (typeof openCfHub === 'function') openCfHub(tile.dataset.cf);
   }
@@ -285,7 +298,8 @@ function _v2ReactDesenharTiles() {
     if (antes && antes !== el) SirReact.desmontar(antes);   /* grupo redesenhado do zero */
     _v2ReactTilesEls.set(rn, el);
     /* o mini-gráfico é recalculado aqui (a Lixeira pode ter chegado depois do último desenho) */
-    SirReact.montarTiles(el, lista.map(c => Object.assign({}, c, { mini: typeof SirUI.miniTile === 'function' ? SirUI.miniTile(c.cf) : '' })), _v2ReactAcoes);
+    const expande = cfExpande(), abertos = expande ? _v2OpenSet() : null;
+    SirReact.montarTiles(el, lista.map(c => Object.assign({}, c, { expande, aberto: expande && abertos.has(c.cf), resumo: expande && abertos.has(c.cf) ? _v2SumHTML(c.cf) : '', mini: typeof SirUI.miniTile === 'function' ? SirUI.miniTile(c.cf) : '' })), _v2ReactAcoes);
   });
   for (const [rn, el] of _v2ReactTilesEls) if (!vistos.has(rn)) { SirReact.desmontar(el); _v2ReactTilesEls.delete(rn); }
 }
@@ -510,7 +524,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v352';
+const SIR_APP_VERSION = 'v353';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */

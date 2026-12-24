@@ -11004,3 +11004,24 @@ html.sir-micro .at-fav-btn.lg-fav-pop { box-shadow: 0 0 0 6px color-mix(in srgb,
   html.sir-micro :is(.nf-btn-play, #btn-cmd) { translate: none !important; }
   html.sir-micro .nf-tk-sw::after { transition: none !important; }
 }
+/* ── css/cf-bolha.css ── */
+/* v353 — Card de CF que abre como bolha (js/cf-bolha.js) */
+.v2-tile.v2-bolha { z-index: 6; will-change: transform, clip-path; }
+.v2-tile[data-cf-expande] .v2-sum { cursor: pointer; }
+.v2-tile-mais {
+  appearance: none; display: flex; align-items: center; justify-content: center; gap: 7px;
+  width: 100%; min-height: 24px; padding: 2px 6px; margin: 0;
+  border: 0; border-radius: 8px; background: transparent;
+  font: inherit; font-size: 11px; font-weight: 600; color: var(--text-muted); cursor: pointer;
+}
+.v2-tile-mais:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.v2-mais-seta {
+  width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg); transition: transform .3s cubic-bezier(.34, 1.56, .64, 1);
+}
+.v2-open .v2-mais-seta { transform: translateY(1px) rotate(-135deg); }
+@media (hover: hover) { .v2-tile[data-cf-expande]:hover .v2-tile-mais { color: var(--text-main); } }
+@media (pointer: coarse) { .v2-tile-mais { min-height: 40px; } }
+@media (prefers-reduced-motion: reduce) { .v2-mais-seta { transition: none; } }
+/* a seta do título aponta para a tela do CF: não vira quando o card abre */
+html body .v2-tile[data-cf-expande].v2-open .v2-chev-hub { transform: rotate(-45deg); }

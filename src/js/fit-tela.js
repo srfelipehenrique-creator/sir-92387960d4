@@ -54,6 +54,7 @@
     _fitT = setTimeout(() => { _fitT = 0; if (!raf) raf = requestAnimationFrame(apply); }, 80);
   }
   window.sirFitTela = schedule;
+  window.sirFitTelaJa = apply;   /* v353: ajuste na hora, para a animação do card medir o tamanho final */
 
   function start() {
     const grid = document.getElementById('main-grid'), pin = document.getElementById('pinned-modules-area');

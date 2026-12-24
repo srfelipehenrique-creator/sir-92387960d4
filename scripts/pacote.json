@@ -33,7 +33,8 @@
   "css/tema-reveillon.css",
   "css/liquid-glass.css",
   "css/claro.css",
-  "css/micro.css"
+  "css/micro.css",
+  "css/cf-bolha.css"
  ],
  "js": [
   "js/acoes-index.js",
@@ -73,6 +74,7 @@
   "js/componentes/card-total.js",
   "js/componentes/grupo.js",
   "js/layout-v2.js",
+  "js/cf-bolha.js",
   "js/charts-v2.js",
   "js/timeline.js",
   "js/odometro.js",
