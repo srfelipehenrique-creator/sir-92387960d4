@@ -31,13 +31,13 @@ let _trashBlocked = 0;
    - índice por id (antes cada linha procurava na lista inteira: lento com 2 anos de tickets)
    - gravação no aparelho agrupada e em momento ocioso (antes a lista inteira a cada 2 min)
    - limpeza dos vencidos no máximo 1 vez por hora
-   - abre em blocos: os 300 mais recentes de cada tipo, com "Mostrar mais" e "Todos";
+   - abre em blocos: os 10 mais recentes de cada tipo (v358; antes 300), com "Mostrar mais" e "Todos";
      a busca da tela procura na lixeira inteira
    - notas/status de quando o ticket saiu não são mais copiados para o armazenamento
      dos tickets em tela (deixava toda gravação de nota mais lenta) */
-const TRASH_BLOCO = 300;
+const TRASH_BLOCO = 10;   /* v358: de 10 em 10 (antes 300), para abrir leve e ler o fechamento técnico só do que está à vista */
 let _trashIdx = null, _trashVer = 0, _trashVisCache = null, _trashUltLimpeza = 0;
-let _trashLimite = TRASH_BLOCO, _trashBusca = '', _trashTotais = { ral: 0, rec: 0, qual: 0 }, _trashModalSujo = true;
+let _trashLimite = TRASH_BLOCO, _trashBusca = '', _trashTotais = { ral: 0, rec: 0, qual: 0 }, _trashAchados = null, _trashModalSujo = true;
 function _trashMudou() { _trashIdx = null; _trashVisCache = null; _trashVer++; _trashModalSujo = true; }
 function _trashMapa() {
   if (!_trashIdx) { _trashIdx = new Map(); for (const e of _trash) if (e && e.id) _trashIdx.set(e.id, e); }
@@ -253,14 +253,15 @@ function buildTrashModalData() {
   const vis = _trashVisible();
   const q = _trashBusca.length >= 3 ? _trashBusca.toLowerCase() : '';
   const ord = vis.slice().sort((a, b) => b.at - a.at);
-  const por = { ral: [], rec: [], qual: [] }, tot = { ral: 0, rec: 0, qual: 0 };
+  const por = { ral: [], rec: [], qual: [] }, tot = { ral: 0, rec: 0, qual: 0 }, ach = { ral: 0, rec: 0, qual: 0 };
   for (const e of ord) {
     if (!por[e.tk]) continue;
     tot[e.tk]++;
     if (q && !_trashCombina(e, q)) continue;
+    ach[e.tk]++;
     if (por[e.tk].length < _trashLimite) por[e.tk].push(e);
   }
-  _trashTotais = tot;
+  _trashTotais = tot; _trashAchados = q ? ach : null;
   modalData.ral[TRASH_KEY] = por.ral.map(e => e.item);
   modalData.rec[TRASH_KEY] = por.rec.map(e => e.item);
   modalData.ral[QKEY + TRASH_KEY] = por.qual.map(e => e.item);
@@ -402,10 +403,10 @@ document.addEventListener('DOMContentLoaded', () => {
     /* v249: abas com o total real; botões para carregar o próximo bloco */
     const bar = document.getElementById('list-bar');
     if (bar) bar.querySelectorAll('.list-tabs [data-kind]').forEach(t => { const b = t.querySelector('b'); if (b && _trashTotais[t.dataset.kind] != null) b.textContent = _trashTotais[t.dataset.kind]; });
-    const kind = ev.detail.kind, tot = _trashTotais[kind] || 0;
+    const kind = ev.detail.kind, tot = (_trashAchados || _trashTotais)[kind] || 0;   /* v358: na pesquisa, conta só o que foi encontrado */
     const mostrados = ((kind === 'qual' ? modalData.ral[QKEY + TRASH_KEY] : modalData[kind === 'rec' ? 'rec' : 'ral'][TRASH_KEY]) || []).length;
-    const blocos = (!_trashBusca || _trashBusca.length < 3) && mostrados < tot
-      ? `<span class="trash-more">Mostrando ${mostrados} de ${tot} · <button type="button" class="trash-more-btn" data-tmais="1">Mostrar mais ${Math.min(TRASH_BLOCO, tot - mostrados)}</button> <button type="button" class="trash-more-btn" data-ttodos="1">Todos</button></span>`
+    const blocos = mostrados < tot
+      ? `<span class="trash-more">Mostrando ${mostrados} de ${tot}${_trashAchados ? ' encontrados' : ''} · <button type="button" class="trash-more-btn" data-tmais="1">Mostrar mais ${Math.min(TRASH_BLOCO, tot - mostrados)}</button> <button type="button" class="trash-more-btn" data-ttodos="1">Todos</button></span>`
       : '';
     box.innerHTML =
       (hasMine ? `<div class="v2-seg trash-scope" role="group" aria-label="Áreas">
@@ -443,7 +444,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const arr = (k === 'qual' ? modalData.ral[QKEY + TRASH_KEY] : modalData[k === 'rec' ? 'rec' : 'ral'][TRASH_KEY]) || [];
         return arr.length >= (_trashTotais[k] || 0);
       });
-      _trashBusca = v;
+      _trashBusca = v; _trashLimite = TRASH_BLOCO;
       if (tudoCarregado && !antes) return;   /* já está tudo na tela: o filtro normal resolve */
       _trashReabrir();
     }, 350);

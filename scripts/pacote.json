@@ -35,7 +35,8 @@
   "css/claro.css",
   "css/micro.css",
   "css/cf-bolha.css",
-  "css/fechamento-tec.css"
+  "css/fechamento-tec.css",
+  "css/leve.css"
  ],
  "js": [
   "js/acoes-index.js",
@@ -130,6 +131,7 @@
   "js/ibge.js",
   "js/app.js",
   "js/liquid-glass.js",
-  "js/micro.js"
+  "js/micro.js",
+  "js/leve.js"
  ]
 }

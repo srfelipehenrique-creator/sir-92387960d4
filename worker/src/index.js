@@ -791,6 +791,8 @@ export class NotesStore {
     const b = await request.json(), st = this.state.storage, agora = Date.now(), DIA = 86400000;
     const RX = /^(RAL|REC)-\d{4,8}\/20\d\d$/;
     const fila = (await st.get('fila')) || {};
+    /* v358: primeiro o que alguém está vendo ou pesquisou agora (últimos 3 min); depois os que saíram da tela por último */
+    const vendo = x => (agora - (x.p || 0) < 3 * 60000 ? 1 : 0), ordem = (x, y) => vendo(y) - vendo(x) || y.em - x.em;
     if (b.op === 'ver') {
       const itens = new Map();
       for (const x of (Array.isArray(b.itens) ? b.itens : []).slice(0, 300)) if (x && RX.test(x.id)) itens.set(x.id, x);
@@ -798,21 +800,22 @@ export class NotesStore {
       for (let i = 0; i < ids.length; i += 100) for (const [k, v] of await st.get(ids.slice(i, i + 100).map(x => 'f:' + x))) f[k.slice(2)] = v;
       let mudou = false;
       for (const [id, x] of itens) {
-        if (f[id] || fila[id]) continue;
-        fila[id] = { d: String(x.d || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60), em: Math.min(Number(x.em) || 0, agora), t: agora, l: 0, n: 0 };
+        if (f[id]) continue;
+        if (fila[id]) { if (agora - (fila[id].p || 0) > 60000) { fila[id].p = agora; mudou = true; } continue; }   /* v358: está na tela agora */
+        fila[id] = { d: String(x.d || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60), em: Math.min(Number(x.em) || 0, agora), t: agora, p: agora, l: 0, n: 0 };
         mudou = true;
       }
       if (mudou) {
         /* pedido vale 7 dias; no máximo 1.500, os que saíram da tela por último primeiro */
-        const vale = Object.entries(fila).filter(([, x]) => agora - x.t < 7 * DIA).sort((p, q) => q[1].em - p[1].em).slice(0, 1500);
+        const vale = Object.entries(fila).filter(([, x]) => agora - x.t < 7 * DIA).sort((x, y) => ordem(x[1], y[1])).slice(0, 1500);
         await st.put('fila', Object.fromEntries(vale));
       }
-      return jsonPlain({ f, sem: ids.filter(id => fila[id] && fila[id].n > 0) }, 200);
+      return jsonPlain({ f, sem: ids.filter(id => fila[id] && fila[id].n > 0), naoAchou: ids.filter(id => fila[id] && fila[id].q) }, 200);
     }
     if (b.op === 'pedir') {
       /* espera entre tentativas: 5 min para o coletor responder; depois 30 min, 1 h, 2 h… até 12 h */
       const livre = x => agora - x.l > (x.n ? Math.min(12, 2 ** (x.n - 1) / 2) * 3600000 : 5 * 60000);
-      const l = Object.entries(fila).filter(([, x]) => livre(x)).sort((p, q) => q[1].em - p[1].em).slice(0, 6);
+      const l = Object.entries(fila).filter(([, x]) => livre(x)).sort((x, y) => ordem(x[1], y[1])).slice(0, Math.min(10, Number(b.max) || 6));
       if (l.length) { for (const [, x] of l) x.l = agora; await st.put('fila', fila); }
       return jsonPlain({ itens: l.map(([id, x]) => ({ id, d: x.d })) }, 200);
     }
@@ -821,7 +824,7 @@ export class NotesStore {
       for (const [id, v] of Object.entries(b.fec && typeof b.fec === 'object' ? b.fec : {}).slice(0, 60)) {
         if (!RX.test(id)) continue;
         if (/^\d\d\/\d\d\/20\d\d \d\d:\d\d$/.test(v)) { await st.put('f:' + id, v); n++; if (fila[id]) { delete fila[id]; mudou = true; } }
-        else if (fila[id]) { fila[id].n = Math.min(20, (fila[id].n || 0) + 1); fila[id].l = agora; mudou = true; }   /* ainda sem fechamento técnico, ou não deu para ler */
+        else if (fila[id]) { fila[id].n = Math.min(20, (fila[id].n || 0) + 1); fila[id].l = agora; fila[id].q = v === '?' ? 1 : 0; mudou = true; }   /* ainda sem fechamento técnico, ou não deu para ler */
       }
       if (mudou) await st.put('fila', fila);
       return jsonPlain({ ok: true, n }, 200);
@@ -2046,7 +2049,7 @@ function mergeCsvFeeds(feedsList, field) {
       try {
         if (body.ext && Number((/^1\.(\d+)/.exec(String(body.ext.v || '')) || [])[1]) >= 5) {
           if (body.fec && typeof body.fec === 'object') { await fechamentosOp(env, { op: 'gravar', fec: body.fec }); fecOk = true; }
-          if (body.fecLivre) fecPedidos = (await fechamentosOp(env, { op: 'pedir' })).itens || [];
+          if (body.fecLivre) fecPedidos = (await fechamentosOp(env, { op: 'pedir', max: String(body.ext.v) === '1.5.0' ? 6 : 10 })).itens || [];
         }
       } catch (e) { /* extra: não atrapalha RAL/REC */ }
       return json({ ok: !r.erro && !r.warn, ...r, histOk, pedidos, fecOk, fecPedidos }, r.erro ? 500 : 200, h);

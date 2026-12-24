@@ -695,7 +695,7 @@ async function coletarHistoricos(base, recCsv, enviados, seq, links = {}, pedido
 }
 
 /* ── v1.5: Fechamento Técnico dos tickets da Lixeira ──
-   O painel pede (até 6 por minuto); aqui abre a tela de consulta da RAL ou da REC, lê só a data e a hora, e envia no
+   O painel pede (até 10 por minuto); aqui abre a tela de consulta da RAL ou da REC, lê só a data e a hora, e envia no
    próximo ciclo. Primeiro lê sem abrir nada; só se não achar o campo usa uma aba em segundo plano (no máximo 1 por minuto). */
 let fecEmAndamento = null;
 async function lerFec() { return (await chrome.storage.local.get([CACHE_FEC_KEY]))[CACHE_FEC_KEY] || {}; }
@@ -755,7 +755,7 @@ async function coletarFechamentos(base, pedidos, enviados, seq) {
   const prazo = Date.now() + FEC_PRAZO_MS;
   const aba = (await chrome.storage.local.get([FEC_ABA_KEY]))[FEC_ABA_KEY] || { falhas: 0, ate: 0 };
   let usouAba = Date.now() < aba.ate;
-  for (const { id, d } of pedidos.slice(0, 6)) {
+  for (const { id, d } of pedidos.slice(0, 10)) {
     if (seq !== cicloSeq || Date.now() > prazo - 5000) break;
     const url = urlTicket(base, id, d);
     if (!url) continue;
@@ -768,10 +768,10 @@ async function coletarFechamentos(base, pedidos, enviados, seq) {
         const falhas = f === null ? aba.falhas + 1 : 0;
         await chrome.storage.local.set({ [FEC_ABA_KEY]: falhas >= 3 ? { falhas: 0, ate: Date.now() + 6 * 3600000 } : { falhas, ate: 0 } });
       }
-      lidos[id] = f || '';
+      lidos[id] = f === null ? '?' : f;   /* v1.5.1: '?' = abriu a tela e não achou o campo */
     } catch (e) {
       if (e && e.message === 'sessao') break;   /* o próximo ciclo entra de novo; o servidor pede outra vez */
-      lidos[id] = '';
+      lidos[id] = '?';
     }
   }
   await chrome.storage.local.set({ [CACHE_FEC_KEY]: lidos });

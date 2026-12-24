@@ -423,6 +423,24 @@ async function _mpExcluirAtual() {
 }
 
 /* ── Bibliotecas do mapa (carregadas só quando precisa) ── */
+/* v358: o cartão do mapa está na tela ou perto dela? Se não, desenha quando estiver (uma vez só) */
+let _mpViu = false, _mpObs = null, _mpEsperando = false;
+function _mpPerto() {
+  const el = document.getElementById('mapa-calor');
+  if (_mpViu || !el || typeof IntersectionObserver !== 'function') return true;
+  /* tela pequena com o painel ainda vazio: o mapa parece perto, mas os cartões vão empurrá-lo para baixo */
+  if (innerWidth < 900 && window.SirCarregando && !window.SirCarregando.pronto) {
+    if (!_mpEsperando) { _mpEsperando = true; document.addEventListener('sir-carregado', () => setTimeout(_mpDesenhar, 1200), { once: true }); }
+    return false;
+  }
+  const r = el.getBoundingClientRect();
+  if (r.height && r.top < innerHeight + 500 && r.bottom > -500) return (_mpViu = true);
+  if (!_mpObs) {
+    _mpObs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { _mpObs.disconnect(); _mpViu = true; _mpDesenhar(); } }, { rootMargin: '500px 0px' });
+    _mpObs.observe(el);
+  }
+  return false;
+}
 let _mpLibsP = null;
 function _mpLibs() {
   if (window.L && L.heatLayer) return Promise.resolve(true);
@@ -636,6 +654,7 @@ async function _mpDesenhar(ajustarVista) {
     sec.querySelector('.mp-info').textContent = _mpTela.info;
   }
 
+  if (!_mpPerto()) return;   /* v358: no celular o mapa fica lá embaixo: só baixa quando a pessoa chega perto */
   if (!(await _mpLibs())) return;
   const el = sec.querySelector('.mp-map');
   if (!_mp.mapa) {

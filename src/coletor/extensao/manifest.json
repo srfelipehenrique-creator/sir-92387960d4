@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Coletor SIR — RAL & REC",
   "short_name": "Coletor SIR",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Coleta automática de RAL, REC e associadas do SIR para o SIR Dashboard usando o seu próprio login do SIR.",
   "permissions": [
     "storage",

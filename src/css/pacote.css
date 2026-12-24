@@ -11076,3 +11076,18 @@ tr.ticket-row:is([data-fec="dentro"], [data-fec="fora"]) .sla-badge.sla-out { di
   #modal-overlay tr.ticket-row[data-fec] .fec-selo { animation: none; }
   #modal-overlay.v2-cards tr.ticket-row[data-fec]::after { animation: none !important; opacity: .7; }
 }
+/* ── css/leve.css ── */
+/* v358 — lista de tickets em lote de 24 (js/leve.js põe data-lote no corpo da lista) */
+#modal-tbody[data-lote="1"] > tr:nth-child(n+25),
+#modal-tbody[data-lote="2"] > tr:nth-child(n+49),
+#modal-tbody[data-lote="3"] > tr:nth-child(n+73),
+#modal-tbody[data-lote="4"] > tr:nth-child(n+97),
+#modal-tbody[data-lote="5"] > tr:nth-child(n+121),
+#modal-tbody[data-lote="6"] > tr:nth-child(n+145),
+#modal-tbody[data-lote="7"] > tr:nth-child(n+169),
+#modal-tbody[data-lote="8"] > tr:nth-child(n+193),
+#modal-tbody[data-lote="9"] > tr:nth-child(n+217),
+#modal-tbody[data-lote="10"] > tr:nth-child(n+241),
+#modal-tbody[data-lote="11"] > tr:nth-child(n+265),
+#modal-tbody[data-lote="12"] > tr:nth-child(n+289)
+{ display: none !important; }

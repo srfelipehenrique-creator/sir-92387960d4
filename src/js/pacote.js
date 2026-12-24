@@ -6876,7 +6876,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v357';
+const SIR_APP_VERSION = 'v358';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -11655,12 +11655,15 @@ function updatePreview() {
 
   /* v269: mapa função → arquivos, usado pelo aquecimento por intenção (abaixo) */
   const registro = new Map();
+  /* v358: anota a tela aberta (js/leve.js usa para pré-carregar as mais usadas); depois de carregada, a função real passa por aqui também */
+  function usou(fn) { try { global.SirLazy?.aoAbrir?.(fn); } catch (e) { global._sirIgnora?.(e, 'lazy:uso'); } }
 
   function registerLazy(fnName, cssList, jsList, opcionais) {
     if (typeof global[fnName] === 'function') return;
     registro.set(fnName, [cssList, jsList, opcionais]);
     const stub = async function () {
       const args = arguments;
+      usou(fnName);
       /* v273: se o módulo demorar mais de 150 ms para chegar, mostra um esqueleto da janela (v311: nas duas versões) */
       const skT = setTimeout(esqueletoModulo, 150);
       try {
@@ -11705,16 +11708,22 @@ function updatePreview() {
     const el = e.target && e.target.closest ? e.target.closest('[onclick]') : null;
     if (!el) return;
     const m = /^\s*(?:window\.)?([A-Za-z_$][\w$]*)\s*\(/.exec(el.getAttribute('onclick') || '');
-    if (!m || aquecidos.has(m[1]) || !registro.has(m[1])) return;
-    aquecidos.add(m[1]);
-    const [css, js, opc] = registro.get(m[1]);
-    loadBundle(css, js, opc).catch(() => aquecidos.delete(m[1]));   /* falhou: tenta de novo no próximo gesto */
+    if (m) aquecerFn(m[1]);
+  }
+  function aquecerFn(fn) {
+    if (aquecidos.has(fn) || !registro.has(fn)) return Promise.resolve();
+    aquecidos.add(fn);
+    const [css, js, opc] = registro.get(fn);
+    return loadBundle(css, js, opc).then(() => {
+      const real = global[fn];   /* pré-carregada: a abertura continua contando no uso */
+      if (typeof real === 'function' && !real._sirUso) { const f = function () { usou(fn); return real.apply(this, arguments); }; f._sirUso = true; global[fn] = f; }
+    }).catch(() => { aquecidos.delete(fn); });   /* falhou: tenta de novo no próximo gesto */
   }
   document.addEventListener('pointerover', aquecer, { passive: true });
   document.addEventListener('focusin', aquecer, { passive: true });
   document.addEventListener('touchstart', aquecer, { passive: true });
 
-  global.SirLazy = { loadCss, loadJs, loadBundle };
+  global.SirLazy = { loadCss, loadJs, loadBundle, aquecerFn };
 })(window);
 ;/* ── js/pinned.js ── */
 /* ── Módulos Fixados ── permite fixar ferramentas como módulos na tela principal ── */
@@ -18655,13 +18664,13 @@ let _trashBlocked = 0;
    - índice por id (antes cada linha procurava na lista inteira: lento com 2 anos de tickets)
    - gravação no aparelho agrupada e em momento ocioso (antes a lista inteira a cada 2 min)
    - limpeza dos vencidos no máximo 1 vez por hora
-   - abre em blocos: os 300 mais recentes de cada tipo, com "Mostrar mais" e "Todos";
+   - abre em blocos: os 10 mais recentes de cada tipo (v358; antes 300), com "Mostrar mais" e "Todos";
      a busca da tela procura na lixeira inteira
    - notas/status de quando o ticket saiu não são mais copiados para o armazenamento
      dos tickets em tela (deixava toda gravação de nota mais lenta) */
-const TRASH_BLOCO = 300;
+const TRASH_BLOCO = 10;   /* v358: de 10 em 10 (antes 300), para abrir leve e ler o fechamento técnico só do que está à vista */
 let _trashIdx = null, _trashVer = 0, _trashVisCache = null, _trashUltLimpeza = 0;
-let _trashLimite = TRASH_BLOCO, _trashBusca = '', _trashTotais = { ral: 0, rec: 0, qual: 0 }, _trashModalSujo = true;
+let _trashLimite = TRASH_BLOCO, _trashBusca = '', _trashTotais = { ral: 0, rec: 0, qual: 0 }, _trashAchados = null, _trashModalSujo = true;
 function _trashMudou() { _trashIdx = null; _trashVisCache = null; _trashVer++; _trashModalSujo = true; }
 function _trashMapa() {
   if (!_trashIdx) { _trashIdx = new Map(); for (const e of _trash) if (e && e.id) _trashIdx.set(e.id, e); }
@@ -18877,14 +18886,15 @@ function buildTrashModalData() {
   const vis = _trashVisible();
   const q = _trashBusca.length >= 3 ? _trashBusca.toLowerCase() : '';
   const ord = vis.slice().sort((a, b) => b.at - a.at);
-  const por = { ral: [], rec: [], qual: [] }, tot = { ral: 0, rec: 0, qual: 0 };
+  const por = { ral: [], rec: [], qual: [] }, tot = { ral: 0, rec: 0, qual: 0 }, ach = { ral: 0, rec: 0, qual: 0 };
   for (const e of ord) {
     if (!por[e.tk]) continue;
     tot[e.tk]++;
     if (q && !_trashCombina(e, q)) continue;
+    ach[e.tk]++;
     if (por[e.tk].length < _trashLimite) por[e.tk].push(e);
   }
-  _trashTotais = tot;
+  _trashTotais = tot; _trashAchados = q ? ach : null;
   modalData.ral[TRASH_KEY] = por.ral.map(e => e.item);
   modalData.rec[TRASH_KEY] = por.rec.map(e => e.item);
   modalData.ral[QKEY + TRASH_KEY] = por.qual.map(e => e.item);
@@ -19026,10 +19036,10 @@ document.addEventListener('DOMContentLoaded', () => {
     /* v249: abas com o total real; botões para carregar o próximo bloco */
     const bar = document.getElementById('list-bar');
     if (bar) bar.querySelectorAll('.list-tabs [data-kind]').forEach(t => { const b = t.querySelector('b'); if (b && _trashTotais[t.dataset.kind] != null) b.textContent = _trashTotais[t.dataset.kind]; });
-    const kind = ev.detail.kind, tot = _trashTotais[kind] || 0;
+    const kind = ev.detail.kind, tot = (_trashAchados || _trashTotais)[kind] || 0;   /* v358: na pesquisa, conta só o que foi encontrado */
     const mostrados = ((kind === 'qual' ? modalData.ral[QKEY + TRASH_KEY] : modalData[kind === 'rec' ? 'rec' : 'ral'][TRASH_KEY]) || []).length;
-    const blocos = (!_trashBusca || _trashBusca.length < 3) && mostrados < tot
-      ? `<span class="trash-more">Mostrando ${mostrados} de ${tot} · <button type="button" class="trash-more-btn" data-tmais="1">Mostrar mais ${Math.min(TRASH_BLOCO, tot - mostrados)}</button> <button type="button" class="trash-more-btn" data-ttodos="1">Todos</button></span>`
+    const blocos = mostrados < tot
+      ? `<span class="trash-more">Mostrando ${mostrados} de ${tot}${_trashAchados ? ' encontrados' : ''} · <button type="button" class="trash-more-btn" data-tmais="1">Mostrar mais ${Math.min(TRASH_BLOCO, tot - mostrados)}</button> <button type="button" class="trash-more-btn" data-ttodos="1">Todos</button></span>`
       : '';
     box.innerHTML =
       (hasMine ? `<div class="v2-seg trash-scope" role="group" aria-label="Áreas">
@@ -19067,7 +19077,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const arr = (k === 'qual' ? modalData.ral[QKEY + TRASH_KEY] : modalData[k === 'rec' ? 'rec' : 'ral'][TRASH_KEY]) || [];
         return arr.length >= (_trashTotais[k] || 0);
       });
-      _trashBusca = v;
+      _trashBusca = v; _trashLimite = TRASH_BLOCO;
       if (tudoCarregado && !antes) return;   /* já está tudo na tela: o filtro normal resolve */
       _trashReabrir();
     }, 350);
@@ -19088,7 +19098,8 @@ document.addEventListener('DOMContentLoaded', () => {
    Vale na Principal e na Backup.
    ══════════════════════════════════════════════════════════════ */
 const fecLigado = () => true;
-const FEC_CADA_MS = 60000;
+const FEC_CADA_MS = 20000;
+const _fecNaoAchou = new Set();   /* o coletor abriu a tela e não encontrou o campo */
 const _fecSem = new Set();        /* o coletor já olhou e ainda não havia fechamento técnico */
 let _fecExt = null, _fecUlt = 0, _fecIndo = false, _fecT = 0;
 
@@ -19118,11 +19129,14 @@ function fecDecorarLinha(row, e, cell, meta) {
     html = `<span class="fec-selo"><span aria-hidden="true">${s.dentro ? '✓' : '⚠'}</span> ${s.dentro ? 'Dentro do SLA' : 'Fora do SLA'}</span>
       <span class="fec-det">Fech. técnico ${escapeHtml(e.fec)}<br>Levou ${_fecTempo(s.gasto)} de ${s.limite}h${s.dentro ? '' : ` · passou ${_fecTempo(dif)}`}<br>Saiu da tela:</span>`;
   } else {
-    const txt = e.fec ? 'Datas não conferem' : _fecSem.has(_fecNum(e)) ? 'Sem fech. técnico no SIR' : 'Aguardando fech. técnico';
+    const txt = e.fec ? 'Datas não conferem' : _fecNaoAchou.has(_fecNum(e)) ? 'Campo não encontrado no SIR' : _fecSem.has(_fecNum(e)) ? 'Sem fech. técnico no SIR'
+      : _fecTemLeitor() ? 'Lendo no SIR…' : 'Aguardando fech. técnico';
     html = `<span class="fec-det fec-espera">${txt}</span>`;
   }
   meta.insertAdjacentHTML('afterbegin', `<span class="fec-box">${html}</span>`);
 }
+/* A extensão que está enviando agora lê o fechamento técnico? (null = ainda não perguntou ao servidor) */
+const _fecTemLeitor = () => (_fecExt === null ? null : _fecExt.ativo && +((/^1\.(\d+)/.exec(_fecExt.v || '') || [])[1] || 0) >= 5);
 /* Contagem do que está na lista + aviso quando nenhum coletor consegue ler */
 function fecResumoHTML(kind) {
   if (!fecLigado() || (kind !== 'ral' && kind !== 'rec')) return '';
@@ -19131,9 +19145,9 @@ function fecResumoHTML(kind) {
     const s = fecSituacao(trashEntry(makeIdentity(kind, i)));
     if (!s) a++; else if (s.dentro) d++; else f++;
   }
-  const semLeitor = a && typeof sirPode === 'function' && sirPode('coletor') && _fecExt !== null && !(_fecExt.ativo && +((/^1\.(\d+)/.exec(_fecExt.v || '') || [])[1] || 0) >= 5);
+  const semLeitor = a && typeof sirPode === 'function' && sirPode('coletor') && _fecTemLeitor() === false;
   return `<span class="fec-resumo" id="fec-resumo"><b class="fec-d">${d} dentro</b><b class="fec-f">${f} fora</b>${a ? `<span>${a} aguardando</span>` : ''}</span>`
-    + (semLeitor ? '<span class="fec-aviso">Para ler o fechamento técnico, atualize a extensão Coletor SIR para a versão 1.5.</span>' : '');
+    + (semLeitor ? `<span class="fec-aviso">${_fecExt.ativo ? `Quem está enviando agora é ${_fecExt.v === 'windows' ? 'o Coletor Windows' : `a extensão ${escapeHtml(_fecExt.v || 'antiga')}`}, que não lê o fechamento técnico.` : 'Nenhum coletor está enviando agora.'} Ligue a extensão Coletor SIR 1.5 ou mais nova.</span>` : '');
 }
 function _fecAtualizarTela() {
   if (!trashModeActive()) return;
@@ -19168,6 +19182,8 @@ async function fecBuscar(forcar) {
       _fecExt = r.body.ext || { ativo: false, v: '' };
       for (const [id, f] of Object.entries(r.body.f || {})) if (falta.has(id)) { falta.get(id).fec = f; achou = true; }
       for (const id of r.body.sem || []) _fecSem.add(id);
+      for (const [id] of l) _fecNaoAchou.delete(id);
+      for (const id of r.body.naoAchou || []) _fecNaoAchou.add(id);
     }
     if (achou) _trashSave();
   } catch (e) { window._sirIgnora?.(e, 'fechamento-tec:buscar'); }
@@ -20466,6 +20482,24 @@ async function _mpExcluirAtual() {
 }
 
 /* ── Bibliotecas do mapa (carregadas só quando precisa) ── */
+/* v358: o cartão do mapa está na tela ou perto dela? Se não, desenha quando estiver (uma vez só) */
+let _mpViu = false, _mpObs = null, _mpEsperando = false;
+function _mpPerto() {
+  const el = document.getElementById('mapa-calor');
+  if (_mpViu || !el || typeof IntersectionObserver !== 'function') return true;
+  /* tela pequena com o painel ainda vazio: o mapa parece perto, mas os cartões vão empurrá-lo para baixo */
+  if (innerWidth < 900 && window.SirCarregando && !window.SirCarregando.pronto) {
+    if (!_mpEsperando) { _mpEsperando = true; document.addEventListener('sir-carregado', () => setTimeout(_mpDesenhar, 1200), { once: true }); }
+    return false;
+  }
+  const r = el.getBoundingClientRect();
+  if (r.height && r.top < innerHeight + 500 && r.bottom > -500) return (_mpViu = true);
+  if (!_mpObs) {
+    _mpObs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { _mpObs.disconnect(); _mpViu = true; _mpDesenhar(); } }, { rootMargin: '500px 0px' });
+    _mpObs.observe(el);
+  }
+  return false;
+}
 let _mpLibsP = null;
 function _mpLibs() {
   if (window.L && L.heatLayer) return Promise.resolve(true);
@@ -20679,6 +20713,7 @@ async function _mpDesenhar(ajustarVista) {
     sec.querySelector('.mp-info').textContent = _mpTela.info;
   }
 
+  if (!_mpPerto()) return;   /* v358: no celular o mapa fica lá embaixo: só baixa quando a pessoa chega perto */
   if (!(await _mpLibs())) return;
   const el = sec.querySelector('.mp-map');
   if (!_mp.mapa) {
@@ -21702,4 +21737,112 @@ document.addEventListener('DOMContentLoaded', () => {
     ligarFavorito();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();
+;/* ── js/leve.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v358 — Painel mais leve: carregamento em lote
+   1. Lista de tickets: desenha 24 e acrescenta mais 24 conforme a pessoa
+      rola. As linhas já existem na página (copiar, CSV, PDF, contagem e
+      associação continuam valendo para a lista inteira); só o desenho
+      das que estão fora da tela fica para depois. Pesquisar, filtrar,
+      ordenar ou usar o teclado mostra tudo na hora.
+   2. Telas do menu: baixam quando o mouse, o dedo ou o teclado chega no
+      botão (antes do clique), inclusive o título da CF.
+   3. Pré-carga: a tela da CF para quem tem área favorita ou áreas salvas,
+      e até 2 telas que a pessoa abre sempre neste aparelho.
+   Economia de dados ou rede 2G: não pré-carrega nada.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  /* ── 1. Lista em lote ── */
+  const PASSO = 24, MAX = 12;   /* passos previstos em css/leve.css; depois do último, mostra tudo */
+  const corpo = () => document.getElementById('modal-tbody');
+  const rolagem = () => document.getElementById('modal-body-scroll');
+  let passo = 0, raf = 0;
+  function marcar(n) {
+    const tb = corpo(); if (!tb) return;
+    passo = n > 0 && n <= MAX && tb.children.length > n * PASSO ? n : 0;
+    if (passo) tb.dataset.lote = passo; else delete tb.dataset.lote;
+  }
+  function tudo() { if (passo) marcar(0); }
+  /* perto do fim do que está desenhado: mais um lote (até encher a tela) */
+  function conferir() {
+    raf = 0;
+    const sc = rolagem();
+    if (!passo || !sc) return;
+    if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 900) { marcar(passo + 1); if (passo) agendar(); }
+  }
+  function agendar() { if (!raf) raf = requestAnimationFrame(conferir); }
+  function abrirLista(chave) {
+    const mesma = chave === abrirLista.ult; abrirLista.ult = chave;
+    const inp = document.getElementById('modal-filter-input');
+    if (inp && inp.value.trim()) { passo = 1; tudo(); return; }
+    /* mesma lista redesenhada (atualização, nota): mantém o que a pessoa já tinha visto */
+    if (mesma && document.getElementById('modal-overlay')?.classList.contains('active') && abrirLista.aberta) marcar(passo);
+    else marcar(1);
+    abrirLista.aberta = true;
+    agendar();
+  }
+  if (typeof openModal === 'function') {
+    const _om = openModal;
+    openModal = function (chave) {   /* eslint-disable-line no-global-assign */
+      /* já entra em lote: a primeira pintura só tem o primeiro pedaço */
+      const tb = corpo(), nova = chave !== abrirLista.ult || !abrirLista.aberta;
+      if (tb && nova) tb.dataset.lote = 1;
+      const sc = rolagem();   /* lista que estava fechada começa do topo (antes herdava a rolagem da anterior) */
+      if (sc && !document.getElementById('modal-overlay')?.classList.contains('active')) sc.scrollTop = 0;
+      const r = _om.apply(this, arguments);
+      abrirLista(chave);
+      return r;
+    };
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    const ov = document.getElementById('modal-overlay'), sc = rolagem();
+    if (!ov) return;
+    if (sc) sc.addEventListener('scroll', () => { if (passo) agendar(); }, { passive: true });
+    /* captura: a janela da lista barra a propagação dos cliques */
+    ov.addEventListener('input', e => { if (e.target.id === 'modal-filter-input') tudo(); }, true);
+    ov.addEventListener('keydown', e => { if (e.key === 'Tab' || e.key === 'End' || e.key === 'PageDown' || (e.key === 'f' && (e.ctrlKey || e.metaKey))) tudo(); }, true);
+    ov.addEventListener('click', e => { if (!e.target.closest('#modal-tbody')) tudo(); }, true);   /* filtrar, ordenar, barra: vê a lista inteira */
+    new MutationObserver(() => { if (!ov.classList.contains('active')) { abrirLista.aberta = false; passo = 0; } }).observe(ov, { attributes: true, attributeFilter: ['class'] });
+    addEventListener('beforeprint', tudo);
+  });
+
+  /* ── 2 e 3. Telas: intenção e pré-carga ── */
+  const Lz = window.SirLazy;
+  if (!Lz || !Lz.aquecerFn) return;
+  function intencao(e) {
+    const el = e.target && e.target.closest ? e.target.closest('[data-cf-hub], [data-acao-click]') : null;
+    if (!el) return;
+    if (el.dataset.cfHub) { Lz.aquecerFn('openCfHub'); return; }
+    const f = typeof SIR_ACOES_INDEX !== 'undefined' && SIR_ACOES_INDEX[el.dataset.acaoClick];
+    const m = f && /\b(open[A-Z]\w*)\s*\(/.exec(String(f));
+    if (m) Lz.aquecerFn(m[1]);
+  }
+  ['pointerover', 'focusin', 'touchstart'].forEach(t => document.addEventListener(t, intencao, { passive: true }));
+
+  const LS_USO = 'sir_telas_uso_v1', DIAS = 14 * 86400000;
+  const ler = () => { try { const v = JSON.parse(localStorage.getItem(LS_USO) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { window._sirIgnora?.(e, 'leve:uso'); return {}; } };
+  Lz.aoAbrir = fn => {   /* só neste aparelho: nome da tela, quantas vezes e quando */
+    const v = ler(), a = v[fn] && Date.now() - v[fn].t < DIAS ? v[fn].n : 0;
+    v[fn] = { n: Math.min(99, a + 1), t: Date.now() };
+    try { localStorage.setItem(LS_USO, JSON.stringify(v)); } catch (e) { window._sirIgnora?.(e, 'leve:usoGravar'); }
+  };
+  function preCarregar() {
+    const c = navigator.connection;
+    if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
+    const fila = [];
+    let temArea = false;
+    try { temArea = !!SirStore.get('areaFav') || getUserSavedAreas().length > 0; } catch (e) { window._sirIgnora?.(e, 'leve:area'); }
+    if (temArea) fila.push('openCfHub');
+    Object.entries(ler()).filter(([, x]) => x && x.n >= 3 && Date.now() - x.t < DIAS).sort((a, b) => b[1].n - a[1].n).slice(0, 2)
+      .forEach(([fn]) => { if (!fila.includes(fn)) fila.push(fn); });
+    /* uma por vez, só com o aparelho parado */
+    const ocioso = f => (typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: 8000 }) : setTimeout(f, 1500));
+    const prox = () => { const fn = fila.shift(); if (fn) ocioso(() => Lz.aquecerFn(fn).finally(() => setTimeout(prox, 800))); };
+    prox();
+  }
+  let jaFoi = false;
+  const comecar = () => { if (!jaFoi) { jaFoi = true; setTimeout(preCarregar, 2500); } };
+  document.addEventListener('sir-carregado', comecar, { once: true });
+  addEventListener('load', () => setTimeout(comecar, 12000));   /* sem dados ainda: não fica esperando para sempre */
 })();

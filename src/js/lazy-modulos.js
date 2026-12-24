@@ -72,12 +72,15 @@
 
   /* v269: mapa função → arquivos, usado pelo aquecimento por intenção (abaixo) */
   const registro = new Map();
+  /* v358: anota a tela aberta (js/leve.js usa para pré-carregar as mais usadas); depois de carregada, a função real passa por aqui também */
+  function usou(fn) { try { global.SirLazy?.aoAbrir?.(fn); } catch (e) { global._sirIgnora?.(e, 'lazy:uso'); } }
 
   function registerLazy(fnName, cssList, jsList, opcionais) {
     if (typeof global[fnName] === 'function') return;
     registro.set(fnName, [cssList, jsList, opcionais]);
     const stub = async function () {
       const args = arguments;
+      usou(fnName);
       /* v273: se o módulo demorar mais de 150 ms para chegar, mostra um esqueleto da janela (v311: nas duas versões) */
       const skT = setTimeout(esqueletoModulo, 150);
       try {
@@ -122,14 +125,20 @@
     const el = e.target && e.target.closest ? e.target.closest('[onclick]') : null;
     if (!el) return;
     const m = /^\s*(?:window\.)?([A-Za-z_$][\w$]*)\s*\(/.exec(el.getAttribute('onclick') || '');
-    if (!m || aquecidos.has(m[1]) || !registro.has(m[1])) return;
-    aquecidos.add(m[1]);
-    const [css, js, opc] = registro.get(m[1]);
-    loadBundle(css, js, opc).catch(() => aquecidos.delete(m[1]));   /* falhou: tenta de novo no próximo gesto */
+    if (m) aquecerFn(m[1]);
+  }
+  function aquecerFn(fn) {
+    if (aquecidos.has(fn) || !registro.has(fn)) return Promise.resolve();
+    aquecidos.add(fn);
+    const [css, js, opc] = registro.get(fn);
+    return loadBundle(css, js, opc).then(() => {
+      const real = global[fn];   /* pré-carregada: a abertura continua contando no uso */
+      if (typeof real === 'function' && !real._sirUso) { const f = function () { usou(fn); return real.apply(this, arguments); }; f._sirUso = true; global[fn] = f; }
+    }).catch(() => { aquecidos.delete(fn); });   /* falhou: tenta de novo no próximo gesto */
   }
   document.addEventListener('pointerover', aquecer, { passive: true });
   document.addEventListener('focusin', aquecer, { passive: true });
   document.addEventListener('touchstart', aquecer, { passive: true });
 
-  global.SirLazy = { loadCss, loadJs, loadBundle };
+  global.SirLazy = { loadCss, loadJs, loadBundle, aquecerFn };
 })(window);
