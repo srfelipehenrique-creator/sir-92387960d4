@@ -393,6 +393,24 @@ html[data-skin="reveillon"] .rev-hud-bar {
 .rev-cd-num.rev-tic2 { animation: revTic2 420ms cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes revTic { 0% { transform: translateY(-5px); opacity: .35; } 100% { transform: none; opacity: 1; } }
 @keyframes revTic2 { 0% { transform: translateY(-5px); opacity: .35; } 100% { transform: none; opacity: 1; } }
+/* v357: 2026 no centro da faixa (o preenchimento vem do js) */
+.rev-ano-grande { flex: none; line-height: 0; filter: drop-shadow(0 6px 10px rgba(74, 52, 12, 0.22)); }
+.rev-ano-grande[hidden] { display: none; }
+.rev-ano-grande svg { display: block; height: 78px; width: auto; }
+.rev-ag-vazio { fill: rgba(255, 255, 255, 0.72); }
+.rev-ag-fio { fill: none; stroke: rgba(74, 80, 88, 0.55); stroke-width: 1.1; stroke-linejoin: round; }
+@media (min-width: 761px) {   /* centro exato: os dois lados com a mesma largura */
+  html[data-skin="reveillon"] .rev-hud-bar:not(.rev-virou) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .rev-hud-bar:not(.rev-virou) .rev-cd { justify-self: end; }
+}
+@media (min-width: 761px) and (max-width: 1000px) { .rev-ano-grande svg { height: 58px; } .rev-hud-bar .rev-cd { grid-template-columns: repeat(4, minmax(48px, 62px)); gap: 6px; } .rev-hud-info { min-width: 0; } }
+@media (max-width: 760px) {
+  .rev-hud-info, .rev-hud-bar .rev-cd { flex: 1 1 100%; }
+  .rev-ano-grande { margin: 0 auto; }
+  .rev-ano-grande svg { height: 84px; }
+}
+body.high-contrast .rev-ano-grande { filter: none; }
+body.high-contrast .rev-ag-fio { stroke: #1E1A13; stroke-width: 2; }
 /* depois da virada */
 .rev-feliz { display: flex; flex-direction: column; gap: 2px; }
 .rev-feliz[hidden] { display: none; }

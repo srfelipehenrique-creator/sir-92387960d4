@@ -42,6 +42,39 @@
     if (meta) { const c = f === 'ouro' ? '#E3C677' : '#D3D7DD'; if (meta.getAttribute('content') !== c) meta.setAttribute('content', c); }
   }
 
+  /* ── v357: 2026 no centro da faixa, preenchido conforme o ano passa ──
+     Contorno dos algarismos em Barlow Condensed Bold (assets/fonts), da borda do primeiro 2 (x = 0) à do 6 (x = 237):
+     assim 98% do ano é exatamente 98% da largura do número. Avança na hora cheia, sem animação. */
+  const ANO_L = 237, ANO_D = 'M24.4 81.7H53.3Q54 81.7 54.5 82.2Q55 82.7 55 83.4V96.8Q55 97.5 54.5 98Q54 98.5 53.3 98.5H2.1Q1.4 98.5 0.9 98Q0.4 97.5 0.4 96.8V82.8Q0.4 81.6 1.1 80.7Q6.6 73.4 8.9 70.8Q21.1 55.1 26.2 47.1Q33.7 35.2 33.7 27Q33.7 22.3 31.8 19.7Q29.9 17.2 26.7 17.2Q23.5 17.2 21.6 19.7Q19.7 22.3 19.8 26.3V32Q19.8 32.7 19.3 33.2Q18.8 33.7 18.1 33.7H1.7Q1 33.7 0.5 33.2Q0 32.7 0 32V25.5Q0.6 14.1 8.2 7.3Q15.8 0.4 27.6 0.4Q39.2 0.4 46.3 7.8Q53.5 15.1 53.5 27.1Q53.5 34.3 51.2 40.9Q48.9 47.4 43.8 54.8Q39.9 60.5 30.5 72.6L24 80.9Q23.7 81.2 23.8 81.4Q24 81.7 24.4 81.7ZM61.4 72V28Q61.4 15.4 68.8 7.7Q76.3 0 88.5 0Q96.5 0 102.8 3.5Q109 6.9 112.4 13.3Q115.8 19.7 115.8 28V72Q115.8 80.3 112.4 86.7Q109 93.1 102.8 96.5Q96.5 100 88.5 100Q76.3 100 68.8 92.3Q61.4 84.6 61.4 72ZM96.3 73.1V26.9Q96.3 22.3 94.1 19.5Q92 16.8 88.5 16.8Q85 16.8 83 19.5Q80.9 22.3 80.9 26.9V73.1Q80.9 77.7 83 80.5Q85 83.2 88.5 83.2Q92 83.2 94.1 80.5Q96.3 77.7 96.3 73.1ZM146.5 81.7H175.5Q176.2 81.7 176.7 82.2Q177.1 82.7 177.1 83.4V96.8Q177.1 97.5 176.7 98Q176.2 98.5 175.5 98.5H124.2Q123.5 98.5 123.1 98Q122.6 97.5 122.6 96.8V82.8Q122.6 81.6 123.3 80.7Q128.8 73.4 131 70.8Q143.2 55.1 148.3 47.1Q155.8 35.2 155.8 27Q155.8 22.3 153.9 19.7Q152.1 17.2 148.9 17.2Q145.7 17.2 143.8 19.7Q141.8 22.3 142 26.3V32Q142 32.7 141.5 33.2Q141 33.7 140.3 33.7H123.8Q123.1 33.7 122.6 33.2Q122.2 32.7 122.2 32V25.5Q122.7 14.1 130.3 7.3Q138 0.4 149.7 0.4Q161.4 0.4 168.5 7.8Q175.6 15.1 175.6 27.1Q175.6 34.3 173.3 40.9Q171.1 47.4 165.9 54.8Q162 60.5 152.6 72.6L146.1 80.9Q145.8 81.2 146 81.4Q146.1 81.7 146.5 81.7ZM237 68.3Q237 71.3 236.7 76.6Q236.3 87.5 229.2 93.6Q222.2 99.6 210.4 99.6Q199.3 99.6 192.5 94Q185.6 88.5 184.3 77.6Q183.8 74.7 183.8 69.9L183.5 25.2Q183.5 13.9 190.8 7.1Q198.1 0.4 210.1 0.4Q221.3 0.4 228.5 7.2Q235.6 14 235.6 25.2V29.4Q235.6 30.1 235.1 30.5Q234.6 31 233.9 31H217.7Q217 31 216.6 30.5Q216.1 30.1 216.1 29.4V26.3Q216.1 22.6 214.3 20.1Q212.5 17.6 210.1 17.6Q207.1 17.6 205.1 20Q203.2 22.4 203.2 26.3V40.3Q203.2 40.7 203.5 40.8Q203.7 40.9 204 40.6Q208.6 36.7 214.4 36.7Q224.1 36.7 230 43.1Q235.9 49.4 236.4 60.1Q237 63.4 237 68.3ZM217.2 66.9Q217.2 63.2 216.6 58.3Q216.2 55.1 214.5 53.3Q212.9 51.5 210.2 51.5Q207.5 51.5 205.7 53.4Q204 55.3 203.6 58.6Q203.2 64 203.2 66.9Q203.2 70.2 203.6 75.5Q204 79.1 205.7 81Q207.5 83 210.2 83Q213 83 214.8 80.9Q216.5 78.8 216.9 75.1Q217.2 68.4 217.2 66.9Z';
+  const SVG_ANO = `
+    <svg viewBox="-3 -3 243 106" focusable="false" aria-hidden="true">
+      <defs>
+        <linearGradient id="rev-ag-cor" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${ANO_L}" y2="0">
+          <stop offset="0" stop-color="#7C848F"/><stop offset=".3" stop-color="#A9B0BA"/><stop offset=".55" stop-color="#CDA544"/><stop offset=".82" stop-color="#B98524"/><stop offset="1" stop-color="#A86A33"/>
+        </linearGradient>
+        <linearGradient id="rev-ag-luz" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".46" stop-color="#fff" stop-opacity=".12"/><stop offset=".5" stop-color="#1E1A13" stop-opacity=".10"/><stop offset="1" stop-color="#1E1A13" stop-opacity=".26"/>
+        </linearGradient>
+        <clipPath id="rev-ag-num"><path d="${ANO_D}"/></clipPath>
+      </defs>
+      <path class="rev-ag-vazio" d="${ANO_D}"/>
+      <g clip-path="url(#rev-ag-num)">
+        <rect id="rev-ag-cheio" x="0" y="0" width="0" height="100" fill="url(#rev-ag-cor)"/>
+        <rect id="rev-ag-brilho" x="0" y="0" width="0" height="100" fill="url(#rev-ag-luz)"/>
+      </g>
+      <path class="rev-ag-fio" d="${ANO_D}"/>
+    </svg>`;
+  let _ultHora = -1;
+  function atualizarAnoGrande(agora) {
+    const hora = Math.floor((agora - INICIO_ANO) / 3600000);
+    if (hora === _ultHora) return;
+    const cheio = document.getElementById('rev-ag-cheio'), brilho = document.getElementById('rev-ag-brilho');
+    if (!cheio || !brilho) return;
+    _ultHora = hora;
+    const f = Math.min(1, Math.max(0, hora * 3600000 / (TARGET_AT - INICIO_ANO))), l = (ANO_L * f).toFixed(2);
+    cheio.setAttribute('width', l); brilho.setAttribute('width', l);
+  }
+
   /* ── Contagem regressiva ── */
   function garantirHudBar() {
     const host = document.getElementById('nf-hero') || document.querySelector('.page-shell');
@@ -57,6 +90,7 @@
         <span class="rev-hud-ano" id="rev-ano-txt">2026</span>
         <span class="rev-ano-trilho" aria-hidden="true"><span class="rev-ano-fill" id="rev-ano-fill"></span></span>
       </div>
+      <div class="rev-ano-grande" id="rev-ano-grande" aria-hidden="true">${SVG_ANO}</div>
       <div class="rev-cd" id="rev-clock" role="timer" aria-label="Contagem regressiva para 2027">
         <div class="rev-cd-box"><span class="rev-cd-num" id="rev-cd-days">00</span><span class="rev-cd-lbl">dias</span></div>
         <div class="rev-cd-box"><span class="rev-cd-num" id="rev-cd-hours">00</span><span class="rev-cd-lbl">horas</span></div>
@@ -68,6 +102,7 @@
         <span class="rev-feliz-sub">Um ótimo ano para toda a equipe do COP Rede Fibra.</span>
       </div>`;
     host.insertBefore(bar, host.firstChild);
+    _ultMin = -1; _ultHora = -1;   /* faixa nova: preenche na hora, sem esperar o próximo minuto */
     return bar;
   }
 
@@ -83,9 +118,11 @@
       bar.querySelector('#rev-feliz').hidden = false;
       bar.querySelector('#rev-clock').hidden = true;
       bar.querySelector('.rev-hud-info').hidden = true;
+      bar.querySelector('#rev-ano-grande').hidden = true;
       if (!jaVirou) { jaVirou = true; chegouAVirada(); }
       return;
     }
+    atualizarAnoGrande(agora);
     const set = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v; return el; };
     set('rev-cd-days', p2(Math.floor(diff / 86400000)));
     set('rev-cd-hours', p2(Math.floor((diff % 86400000) / 3600000)));
@@ -100,7 +137,7 @@
       const fill = document.getElementById('rev-ano-fill');
       if (fill) fill.style.width = pct.toFixed(1) + '%';
       const txt = document.getElementById('rev-ano-txt');
-      if (txt) txt.textContent = '2026 · ' + pct.toFixed(1).replace('.', ',') + '% concluído';
+      if (txt) txt.textContent = '2026 · ' + (Math.floor(pct * 100) / 100).toFixed(2).replace('.', ',') + '% concluído';
       const clock = document.getElementById('rev-clock');
       if (clock) clock.setAttribute('aria-label', 'Faltam ' + Math.floor(diff / 86400000) + ' dias e ' + Math.floor((diff % 86400000) / 3600000) + ' horas para 2027');
     }
