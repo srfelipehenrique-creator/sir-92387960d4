@@ -677,6 +677,7 @@
           <select id="cfh-sel-cf" class="cfh-select-over" aria-label="CF atual: ${esc(nomeAtual)}. Trocar de CF">${selHtml}</select>
         </div>
         <div class="cfh-head-acts">
+          <button type="button" class="cfh-btn cfh-btn-recs" data-cfh="critel-cf" title="Testar no Critel, de uma vez, todas as RECs deste CF">TESTAR REC’S</button>
           ${showPdf ? `<button type="button" class="cfh-btn cfh-btn-pdf" id="cfh-btn-pdf" data-cfh="pdf" aria-label="Relatório PDF" title="Gerar relatório executivo em PDF deste CF"><i data-lucide="file-text"></i><span class="cfh-lbl">Relatório PDF</span></button>` : ''}
           ${showEsc ? `<button type="button" class="cfh-btn" data-cfh="open-escala" aria-label="Escala" title="Abrir módulo completo de Escala"><i data-lucide="calendar-clock"></i><span class="cfh-lbl">Escala</span></button>` : ''}
           <button type="button" class="cfh-btn" data-cfh="refresh" aria-label="Atualizar" title="Atualizar escala, notas e mapa"><i data-lucide="refresh-cw"></i><span class="cfh-lbl">Atualizar</span></button>
@@ -1004,7 +1005,7 @@
           </div>
           <div class="cfh-col-acts">
             ${def.kind === 'hfc' ? `<button type="button" class="cfh-btn-mini" data-cfh="new-hfc" title="Inserir OUTAGE HFC">+ HFC</button>` : ''}
-            ${def.kind === 'rec' && filtered.length ? `<button type="button" class="cfh-btn-mini" data-cfh="critel-rec" title="Testar no Critel todas as RECs desta coluna" aria-label="Testar no Critel todas as RECs desta coluna">Critel</button>` : ''}
+            ${def.kind === 'rec' && filtered.length ? `<button type="button" class="cfh-btn-mini" data-cfh="critel-rec" title="Testar no Critel todas as RECs desta coluna" >TESTAR REC’S</button>` : ''}
             <button type="button" class="cfh-btn-mini" data-cfh="open-col" data-kind="${esc(def.kind)}" title="Abrir lista completa de ${esc(def.lbl)}">Lista</button>
           </div>
         </header>
@@ -1663,6 +1664,10 @@
       if (a === 'jump') {
         const alvo = document.getElementById(b.dataset.target);
         if (alvo) alvo.scrollIntoView({ behavior: _reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+        return;
+      }
+      if (a === 'critel-cf') {   /* v350: todas as RECs do CF, mesmo as escondidas pela busca ou pelo filtro */
+        testarDesignacoesCritel(_getBucket('rec', S.cf).map(i => i.designacao), `Nenhuma REC do CF ${S.cf} tem designação para testar`);
         return;
       }
       if (a === 'critel-rec') { testarTodasCritel(document.getElementById('cfh-col-rec'), '[data-tk-card]'); return; }   /* v344 */

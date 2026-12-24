@@ -142,15 +142,21 @@ function abrirDesignacao(url) {
 
 const critelBusca = q => `${critelBase()}index.php?submitted=1&mcid=&query=${encodeURIComponent(q)}&cliente=1&backbone=1&grafico=0&exibir=designacao&agrupar=nao&range=0.25&tipo=medias&plotar=1`;
 /* v344: testa de uma vez as designações das RECs visíveis em "caixa" (respeita busca e filtros).
-   O Critel junta tudo numa página com "A OR B OR C", como em "Copiar Designações". */
+   v350: o Critel junta tudo numa página com "A OU B OU C" (endereço de exemplo enviado em 24/12/2026). */
+const CRITEL_SEP = ' OU ';
 const CRITEL_MAX = 100;
 function testarTodasCritel(caixa, linha) {
   const vis = caixa ? [...caixa.querySelectorAll(linha)].filter(r => r.getClientRects().length) : [];
-  const ds = [...new Set(vis.map(r => (r.querySelector('.desig-link')?.textContent || '').trim().toUpperCase()).filter(isLinkableDesig))];
+  testarDesignacoesCritel(vis.map(r => r.querySelector('.desig-link')?.textContent), 'Nenhuma REC na tela tem designação para testar');
+}
+/* v350: uma designação por REC (vazia = REC sem designação) */
+function testarDesignacoesCritel(lista, vazio) {
+  const todas = lista.map(d => String(d || '').trim().toUpperCase());
+  const ds = [...new Set(todas.filter(isLinkableDesig))];
   const aviso = (t, tipo) => { if (typeof showActionToast === 'function') showActionToast(t, tipo); };
-  if (!ds.length) { aviso('Nenhuma REC na tela tem designação para testar', 'error'); return; }
-  const l = ds.slice(0, CRITEL_MAX), sem = vis.filter(r => !r.querySelector('.desig-link')).length;
-  abrirDesignacao(critelBusca(l.join(' OR ')));
+  if (!ds.length) { aviso(vazio, 'error'); return; }
+  const l = ds.slice(0, CRITEL_MAX), sem = todas.filter(d => !isLinkableDesig(d)).length;
+  abrirDesignacao(critelBusca(l.join(CRITEL_SEP)));
   aviso(`Critel: ${l.length} ${l.length === 1 ? 'designação' : 'designações'}${ds.length > l.length ? ` de ${ds.length} (máximo por vez; use o filtro para ver o resto)` : ''}${sem ? ` · ${sem} REC sem designação ficou de fora`.replace('ficou', sem > 1 ? 'ficaram' : 'ficou') : ''}`, 'success');
 }
 

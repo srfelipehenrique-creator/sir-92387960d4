@@ -141,7 +141,7 @@ function Tickets({ cf, tags, f, cols }) {
               </div>
               <div className="cfh-col-acts">
                 {c.kind === 'hfc' ? <button type="button" className="cfh-btn-mini" data-cfh="new-hfc" title="Inserir OUTAGE HFC">+ HFC</button> : null}
-                {c.kind === 'rec' && c.cards.length ? <button type="button" className="cfh-btn-mini" data-cfh="critel-rec" title="Testar no Critel todas as RECs desta coluna" aria-label="Testar no Critel todas as RECs desta coluna">Critel</button> : null}
+                {c.kind === 'rec' && c.cards.length ? <button type="button" className="cfh-btn-mini" data-cfh="critel-rec" title="Testar no Critel todas as RECs desta coluna">TESTAR REC’S</button> : null}
                 <button type="button" className="cfh-btn-mini" data-cfh="open-col" data-kind={c.kind} title={`Abrir lista completa de ${c.lbl}`}>Lista</button>
               </div>
             </header>

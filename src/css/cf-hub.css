@@ -75,6 +75,7 @@ html[data-skin="natal"] .cfh-shell {
   background: color-mix(in srgb, var(--accent, #e50914) 16%, transparent);
   border-color: color-mix(in srgb, var(--accent, #e50914) 55%, var(--line));
 }
+.cfh-btn-recs, .cfh-col-acts .cfh-btn-mini { white-space: nowrap; }
 .cfh-btn-pdf {
   background: color-mix(in srgb, var(--accent, #e50914) 16%, var(--bg-panel));
   border-color: color-mix(in srgb, var(--accent, #e50914) 48%, var(--line));
@@ -435,6 +436,7 @@ body.high-contrast:not([data-mode="light"]) .cfh-overlay .mc-fbtn.is-on { backgr
   .cfh-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .cfh-back, .cfh-head .cfh-btn { width: 44px; padding: 0; flex: none; }
   .cfh-head .cfh-btn svg, .cfh-back svg { width: 18px; height: 18px; }
+  .cfh-head .cfh-btn-recs { display: none; }   /* v350: no celular não cabe no cabeçalho; o mesmo botão fica na coluna REC */
   .cfh-head .cfh-close { display: none; }   /* mesma função do Voltar */
   .cfh-head-acts { gap: 6px; }
   .cfh-switcher { gap: 8px; padding: 2px 6px 2px 2px; min-height: 44px; }

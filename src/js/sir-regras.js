@@ -152,7 +152,7 @@
   function urlCritel(designacoes) {
     const lista = [].concat(designacoes).filter(Boolean);
     if (!lista.length) return CRITEL() + CRITEL_FIM;
-    return CRITEL() + encodeURIComponent(lista.join(' OR ')) + CRITEL_FIM;
+    return CRITEL() + encodeURIComponent(lista.join(CRITEL_SEP)) + CRITEL_FIM;
   }
 
   const RECUPERACAO_ANO = { 2024: 15664557, 2025: 16465018, 2026: 17267511 };
