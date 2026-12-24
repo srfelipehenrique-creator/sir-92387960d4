@@ -9368,6 +9368,8 @@ img, video { height: auto; }
 @media (min-width: 3000px) { html { --tela-zoom: 1.6; } }
 @media (min-width: 2200px) {
   body { zoom: var(--tela-zoom); }
+  /* v348: vh/dvh não descontam a ampliação; o limite em % mantém o topo das janelas à vista */
+  .modal-overlay > .modal-content { max-height: 94% !important; }
   .leaflet-container { zoom: calc(1 / var(--tela-zoom)); }
 }
 
