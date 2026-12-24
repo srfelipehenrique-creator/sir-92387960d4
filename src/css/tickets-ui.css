@@ -383,14 +383,9 @@ html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual .v2-cell-val { font-size: 24
 .alim-bts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .alim-bts .mpe-btn, .alim-base-bt { min-height: 44px; }
 .alim-base-bt { width: 100%; }
-.critel-todas {
-  min-height: 34px; padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 999px;
-  background: color-mix(in srgb, var(--text-main) 8%, transparent); color: var(--text-main);
-  font: 600 12.5px/1.2 var(--font-sans); white-space: nowrap; cursor: pointer;
-}
-.critel-todas:hover { background: color-mix(in srgb, var(--text-main) 16%, transparent); }
-.critel-todas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (pointer: coarse) { .critel-todas { min-height: 44px; } }
+#btn-testar-recs { white-space: nowrap; text-transform: none; }
+#btn-testar-recs[hidden] { display: none !important; }
+@media (pointer: coarse) { #btn-testar-recs { min-height: 40px; } }
 .alim-bts-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .alim-zera:not(:disabled) { border-color: var(--red, #dc2626); }
 .alim-sec .alim-volta { margin: 10px 0 0; }

@@ -6861,7 +6861,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v350';
+const SIR_APP_VERSION = 'v351';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -16998,14 +16998,31 @@ function renderListBar() {
      </div>`;
   const th = document.querySelector('#modal-overlay th.sla-col');
   if (th) th.textContent = isTrashKey(key) ? 'Saída' : kind === 'qual' ? 'Em tela' : 'Prazo SLA';
-  if (kind === 'rec' && !isTrashKey(key) && (modalData.rec[key] || []).some(i => isLinkableDesig(i.designacao))) {   /* v344 */
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'critel-todas'; b.textContent = 'Testar todas no Critel';
-    b.title = 'Abre o Critel com as designações de todas as RECs que estão na tela (respeita a busca e os filtros)';
-    b.addEventListener('click', e => { e.stopPropagation(); testarTodasCritel(document.getElementById('modal-tbody'), 'tr.ticket-row'); });
-    document.getElementById('list-bar-extra').appendChild(b);
-  }
+  _botaoTestarRecs(key, base, kind);
   document.dispatchEvent(new CustomEvent('sir-list-bar', { detail: { key, base, kind } }));
+}
+
+/* v351: "TESTAR REC’S" no cabeçalho da janela, ao lado de "Copiar Designações" (antes ficava embaixo das abas).
+   Na aba REC testa as que estão na tela (busca e filtros valem); nas outras abas, todas as RECs do CF. */
+function _botaoTestarRecs(key, base, kind) {
+  let b = document.getElementById('btn-testar-recs');
+  const copiar = document.getElementById('copy-desig-btn');
+  if (!copiar) return;
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button'; b.id = 'btn-testar-recs'; b.className = 'copy-btn'; b.textContent = 'TESTAR REC’S';
+    b.title = 'Abre o Critel com as designações de todas as RECs de uma vez';
+    b.addEventListener('click', e => {
+      e.stopPropagation();
+      if (b.dataset.kind === 'rec') testarTodasCritel(document.getElementById('modal-tbody'), 'tr.ticket-row');
+      else testarDesignacoesCritel((modalData.rec[b.dataset.base] || []).map(i => i.designacao), 'Nenhuma REC deste CF tem designação para testar');
+    });
+  }
+  /* celular: o cabeçalho não tem espaço, então fica na linha abaixo das abas */
+  const linha = window.innerWidth <= 760 ? document.getElementById('list-bar-extra') : null;
+  if (linha) linha.appendChild(b); else copiar.after(b);
+  b.dataset.kind = kind; b.dataset.base = base;
+  b.hidden = isTrashKey(key) || !(modalData.rec[base] || []).some(i => isLinkableDesig(i.designacao));
 }
 
 function qualDaysBadge(abertura) {
