@@ -191,7 +191,7 @@ function _mcRender() {
           <button type="button" class="md-btn md-pri" onclick="salvarMeuNome()">Salvar</button>
         </div>
         <p class="md-nota">E-mail, nível e área são alterados pelo seu gestor imediato ou acima.</p>
-        ${u && ['gmaster', 'gerencia', 'dev'].includes(u.nivel) && typeof abrirUsuarios === 'function' ? '<button type="button" class="md-btn" onclick="fecharMeusDados(); abrirUsuarios(\'gerenciar\')">Gerenciar usuários (níveis e áreas)</button>' : ''}
+        ${u && sirPode('usuarios') && typeof abrirUsuarios === 'function' ? '<button type="button" class="md-btn" onclick="fecharMeusDados(); abrirUsuarios(\'gerenciar\')">Gerenciar usuários (níveis e áreas)</button>' : ''}
       </section>
 
       <section class="md-sec">
@@ -256,7 +256,7 @@ function _mcRenderReact(ov, d) {
     codigos: _mc2.codigos, totpTrocado: u.totpTrocado, restrito2fa: u.restrito2fa } : null;
   window.SirReact.montarMinhaConta(ov, { ...d, kb: _mcKB, chamado, avisos, mc2, nomeCampo: u ? (u.nome || '') : (d.nome || ''),
     temBackup: typeof exportBackup === 'function',
-    gerenciar: !!(u && ['gmaster', 'gerencia', 'dev'].includes(u.nivel) && typeof abrirUsuarios === 'function') });
+    gerenciar: !!(u && sirPode('usuarios') && typeof abrirUsuarios === 'function') });
   /* os mesmos atalhos de teclado de antes, ligados uma vez por elemento */
   const nomeEl = ov.querySelector('#md-nome');
   if (nomeEl && !nomeEl._mcLigado) { nomeEl._mcLigado = true; nomeEl.addEventListener('keydown', e => { if (e.key === 'Enter') salvarMeuNome(); }); }

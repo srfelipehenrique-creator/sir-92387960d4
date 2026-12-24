@@ -4,7 +4,7 @@
    O servidor só devolve pessoas das áreas de quem pergunta; sem e-mail e sem dados do aparelho.
    ══════════════════════════════════════════════════════════════ */
 (function () {
-  const on = () => sirPode('usuarios');
+  const on = () => sirPode('quemRecebe');
   const esc = s => escapeHtml(String(s ?? ''));
   const hora = ms => new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
   const MOTIVO = {

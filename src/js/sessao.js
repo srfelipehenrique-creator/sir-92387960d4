@@ -76,7 +76,8 @@ function sirPode(acao) {
   const n = sirNivel();
   const regras = {
     inserirManual: ['dev', 'gerencia', 'gmaster', 'gestor'],
-    usuarios:      ['dev', 'gerencia', 'gmaster', 'gestor'],
+    usuarios:      ['dev'],                 /* v349: Usuários e acessos só para o Desenvolvedor (antes: Gestor para cima) */
+    quemRecebe:    ['dev', 'gerencia', 'gmaster', 'gestor'],
     tecnico:       ['dev'],                 /* coletor, servidor, chaves, versões */
     coletor:       ['dev', 'gerencia', 'gmaster', 'gestor'],   /* v321: Meu coletor (extensão) */
     editarNotaOutro: ['dev', 'gerencia'],
@@ -150,6 +151,7 @@ function _sirNomePendente() {
    faixa fixa até a pessoa abrir os Pendentes ou fechar; volta se chegar um novo. */
 let _sirPend = 0;
 function sirAvisoPendentes(n) {
+  if (!sirPode('usuarios')) n = 0;   /* v349: quem não abre a janela não recebe a faixa */
   const antes = _sirPend;
   _sirPend = Math.max(0, n | 0);
   if (antes !== _sirPend) _sirMenuConta();

@@ -44,7 +44,7 @@ async function _usApi(rota, corpo) {
 const _usToast = (t, ok = true) => typeof showActionToast === 'function' && showActionToast(t, ok ? 'success' : 'error');
 
 async function abrirUsuarios(aba) {
-  if (!sirPode('usuarios')) return;
+  if (!sirPode('usuarios')) { _usToast('Usuários e acessos está disponível só para o Desenvolvedor', false); return; }
   _us.busca = ''; _us.fNivel = ''; _us.fArea = ''; _us.ui = {}; _us.mexeu = false;
   if (aba === 'pend') { _us.aba = 'pend'; try { sessionStorage.setItem('sir_pend_visto', String(typeof _sirPend === 'number' ? _sirPend : 0)); } catch (e) { window._sirIgnora?.(e, 'usuarios:49'); } document.getElementById('pend-aviso')?.remove(); }
   if (aba === 'gerenciar' && _usGerencia()) _us.aba = 'gerenciar';

@@ -15000,7 +15000,8 @@ function sirPode(acao) {
   const n = sirNivel();
   const regras = {
     inserirManual: ['dev', 'gerencia', 'gmaster', 'gestor'],
-    usuarios:      ['dev', 'gerencia', 'gmaster', 'gestor'],
+    usuarios:      ['dev'],                 /* v349: Usuários e acessos só para o Desenvolvedor (antes: Gestor para cima) */
+    quemRecebe:    ['dev', 'gerencia', 'gmaster', 'gestor'],
     tecnico:       ['dev'],                 /* coletor, servidor, chaves, versões */
     coletor:       ['dev', 'gerencia', 'gmaster', 'gestor'],   /* v321: Meu coletor (extensão) */
     editarNotaOutro: ['dev', 'gerencia'],
@@ -15074,6 +15075,7 @@ function _sirNomePendente() {
    faixa fixa até a pessoa abrir os Pendentes ou fechar; volta se chegar um novo. */
 let _sirPend = 0;
 function sirAvisoPendentes(n) {
+  if (!sirPode('usuarios')) n = 0;   /* v349: quem não abre a janela não recebe a faixa */
   const antes = _sirPend;
   _sirPend = Math.max(0, n | 0);
   if (antes !== _sirPend) _sirMenuConta();
@@ -15465,7 +15467,7 @@ function _mcRender() {
           <button type="button" class="md-btn md-pri" onclick="salvarMeuNome()">Salvar</button>
         </div>
         <p class="md-nota">E-mail, nível e área são alterados pelo seu gestor imediato ou acima.</p>
-        ${u && ['gmaster', 'gerencia', 'dev'].includes(u.nivel) && typeof abrirUsuarios === 'function' ? '<button type="button" class="md-btn" onclick="fecharMeusDados(); abrirUsuarios(\'gerenciar\')">Gerenciar usuários (níveis e áreas)</button>' : ''}
+        ${u && sirPode('usuarios') && typeof abrirUsuarios === 'function' ? '<button type="button" class="md-btn" onclick="fecharMeusDados(); abrirUsuarios(\'gerenciar\')">Gerenciar usuários (níveis e áreas)</button>' : ''}
       </section>
 
       <section class="md-sec">
@@ -15530,7 +15532,7 @@ function _mcRenderReact(ov, d) {
     codigos: _mc2.codigos, totpTrocado: u.totpTrocado, restrito2fa: u.restrito2fa } : null;
   window.SirReact.montarMinhaConta(ov, { ...d, kb: _mcKB, chamado, avisos, mc2, nomeCampo: u ? (u.nome || '') : (d.nome || ''),
     temBackup: typeof exportBackup === 'function',
-    gerenciar: !!(u && ['gmaster', 'gerencia', 'dev'].includes(u.nivel) && typeof abrirUsuarios === 'function') });
+    gerenciar: !!(u && sirPode('usuarios') && typeof abrirUsuarios === 'function') });
   /* os mesmos atalhos de teclado de antes, ligados uma vez por elemento */
   const nomeEl = ov.querySelector('#md-nome');
   if (nomeEl && !nomeEl._mcLigado) { nomeEl._mcLigado = true; nomeEl.addEventListener('keydown', e => { if (e.key === 'Enter') salvarMeuNome(); }); }
@@ -15940,7 +15942,7 @@ async function _usApi(rota, corpo) {
 const _usToast = (t, ok = true) => typeof showActionToast === 'function' && showActionToast(t, ok ? 'success' : 'error');
 
 async function abrirUsuarios(aba) {
-  if (!sirPode('usuarios')) return;
+  if (!sirPode('usuarios')) { _usToast('Usuários e acessos está disponível só para o Desenvolvedor', false); return; }
   _us.busca = ''; _us.fNivel = ''; _us.fArea = ''; _us.ui = {}; _us.mexeu = false;
   if (aba === 'pend') { _us.aba = 'pend'; try { sessionStorage.setItem('sir_pend_visto', String(typeof _sirPend === 'number' ? _sirPend : 0)); } catch (e) { window._sirIgnora?.(e, 'usuarios:49'); } document.getElementById('pend-aviso')?.remove(); }
   if (aba === 'gerenciar' && _usGerencia()) _us.aba = 'gerenciar';
@@ -19093,7 +19095,7 @@ document.addEventListener('DOMContentLoaded', () => {
    O servidor só devolve pessoas das áreas de quem pergunta; sem e-mail e sem dados do aparelho.
    ══════════════════════════════════════════════════════════════ */
 (function () {
-  const on = () => sirPode('usuarios');
+  const on = () => sirPode('quemRecebe');
   const esc = s => escapeHtml(String(s ?? ''));
   const hora = ms => new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
   const MOTIVO = {
