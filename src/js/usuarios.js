@@ -13,7 +13,7 @@
    o servidor confere tudo de novo).
    ══════════════════════════════════════════════════════════════ */
 
-const _us = { aba: 'pend', dados: null, carregando: false, busca: '', fNivel: '', fArea: '', recadastro: null };
+const _us = { aba: 'pend', dados: null, carregando: false, busca: '', fNivel: '', fArea: '', recadastro: null, ui: {}, mexeu: false };
 const _US_NIVEIS = ['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'];
 
 function _usTodasAreas() {
@@ -45,21 +45,34 @@ const _usToast = (t, ok = true) => typeof showActionToast === 'function' && show
 
 async function abrirUsuarios(aba) {
   if (!sirPode('usuarios')) return;
-  _us.busca = ''; _us.fNivel = ''; _us.fArea = '';
+  _us.busca = ''; _us.fNivel = ''; _us.fArea = ''; _us.ui = {}; _us.mexeu = false;
   if (aba === 'pend') { _us.aba = 'pend'; try { sessionStorage.setItem('sir_pend_visto', String(typeof _sirPend === 'number' ? _sirPend : 0)); } catch (e) { window._sirIgnora?.(e, 'usuarios:49'); } document.getElementById('pend-aviso')?.remove(); }
   if (aba === 'gerenciar' && _usGerencia()) _us.aba = 'gerenciar';
   const ov = _usJanela();
   ov.classList.add('active');
-  await _usCarregar();
+  await _usCarregar(true);
 }
 function fecharUsuarios() { document.getElementById('usuarios-modal')?.classList.remove('active'); }
 
-async function _usCarregar() {
-  _us.carregando = true; _usRender();
-  try { _us.dados = await _usApi('usuarios', {}); }
-  catch (e) { _us.dados = null; _us.erro = e.message; }
-  _us.carregando = false; _usRender();
+/* v349: ao reabrir, mostra na hora a lista já lida e atualiza por trás. Se a pessoa já começou a mexer
+   na tela, os dados novos ficam guardados e entram na próxima troca de aba (não apaga o que ela digitou). */
+async function _usCarregar(abrindo) {
+  const eu = (sirUsuario() || {}).email || '';
+  if (_us.dono !== eu) { _us.dados = null; _us.dono = eu; }   /* outra conta neste aparelho: não mostra a lista da anterior */
+  const seq = _us.seq = (_us.seq || 0) + 1;
+  _us.carregando = true; _us.erro = ''; _usRender();
+  let falha = '', novos = null;
+  try { novos = await _usApi('usuarios', {}); } catch (e) { falha = e.message; }
+  if (seq !== _us.seq) return;
+  _us.carregando = false;
+  if (novos) _us.dados = novos;
+  else if (_us.dados && falha !== 'sessão') _usToast('Não consegui atualizar a lista. Mostrando a última leitura.', false);
+  else { _us.dados = null; _us.erro = falha; }
+  if (abrindo && _us.mexeu && _us.dados) { _usOcupado(); return; }
+  _usRender();
 }
+function _usOcupado() { document.querySelector('#usuarios-modal .us-box')?.classList.toggle('us-atualizando', !!(_us.carregando && _us.dados)); }
+const _usEsqueleto = () => `<div class="us-esq" role="status"><span class="sr-only">Carregando usuários…</span>${'<div class="us-esq-l" aria-hidden="true"><i class="sk"></i><span><i class="sk"></i><i class="sk"></i></span><i class="sk"></i><i class="sk"></i></div>'.repeat(7)}</div>`;
 
 function _usJanela() {
   let ov = document.getElementById('usuarios-modal');
@@ -76,10 +89,12 @@ function _usJanela() {
   </div>`;
   ov.addEventListener('click', fecharUsuarios);
   ov.addEventListener('keydown', e => { if (e.key === 'Escape') fecharUsuarios(); });
-  ov.querySelector('.us-abas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (b) { _us.aba = b.dataset.aba; _usRender(); } });
+  ov.querySelector('.us-abas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (b) { _us.aba = b.dataset.aba; _us.mexeu = false; _usRender(); ov.querySelector('.us-corpo').scrollTop = 0; } });
+  ['input', 'click'].forEach(t => ov.querySelector('.us-corpo').addEventListener(t, () => { _us.mexeu = true; }, true));
   ov.querySelector('.us-corpo').addEventListener('click', _usAcao);
   /* v131: filtros da aba Gerenciar (sem redesenhar, para não perder o foco) e marca de "alterado" */
   ov.querySelector('.us-corpo').addEventListener('input', e => {
+    if (e.target.closest('.us-filtros-r')) return;   /* filtros que o React já trata */
     if (e.target.closest('.us-filtros')) {
       if (e.target.id === 'us-g-busca') _us.busca = e.target.value;
       if (e.target.id === 'us-g-nivel') _us.fNivel = e.target.value;
@@ -117,6 +132,7 @@ const _usAreasMarcadas = el => [...el.querySelectorAll('input:checked')].map(i =
 function _usRender() {
   const ov = document.getElementById('usuarios-modal');
   if (!ov) return;
+  _usOcupado();
   const eu = sirUsuario() || {};
   const d = _us.dados;
   const vêTudo = eu.nivel === 'dev' || eu.nivel === 'gerencia';
@@ -131,18 +147,18 @@ function _usRender() {
     /* v305 (parte 13d da migração React): abas e conteúdo pelo React; as ações continuam em _usAcao */
     window.SirReact.montarUsuarios({ abas: ov.querySelector('.us-abas'), corpo: ov.querySelector('.us-corpo') }, {
       rev: (_usRender._rev = (_usRender._rev || 0) + 1), abas, aba: _us.aba, carregando: _us.carregando, erro: _us.erro, d, pend, eu, ehGerencia,
-      recad: _us.recadastro, busca: _us.busca, fNivel: _us.fNivel, fArea: _us.fArea,
+      recad: _us.recadastro, ui: _us.ui, busca: _us.busca, fNivel: _us.fNivel, fArea: _us.fArea,
       x: { NIVEIS: SIR_NIVEIS, ORDEM: _US_NIVEIS, quando: _usQuando, semAreas: _usSemAreas, niveisPermitidos: _usNiveisPermitidos(), areasDisponiveis: _usAreasDisponiveis() } });
     if (_us.aba === 'gerenciar' && ehGerencia && d && !_us.carregando) _usFiltrar();
     return;
   }
   if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirLazy && !_usRender._pedido) {
     _usRender._pedido = true;
-    window.SirLazy.loadJs('js/react-ilhas.js').then(() => { if (document.getElementById('usuarios-modal')?.classList.contains('active')) _usRender(); }).catch(() => { _usRender._pedido = false; });
+    window.SirLazy.loadJs('js/react-ilhas.js').then(() => { if (document.getElementById('usuarios-modal')?.classList.contains('active')) _usRender(); }).catch(() => { _usRender._falhou = true; _usRender(); });
   }
   ov.querySelector('.us-abas').innerHTML = abas.map(([k, t]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${_us.aba === k}">${t}</button>`).join('');
   const c = ov.querySelector('.us-corpo');
-  if (_us.carregando) { c.innerHTML = '<div class="mpe-dica">Carregando…</div>'; return; }
+  if ((_us.carregando && !d) || (_usRender._pedido && !_usRender._falhou)) { c.innerHTML = _usEsqueleto(); return; }   /* o desenho simples abaixo só aparece se o React não carregar */
   if (!d) { c.innerHTML = `<div class="mt-aviso">${escapeHtml(_us.erro || 'Não foi possível carregar')}</div><button type="button" class="mpe-btn" data-act="recarregar">Tentar de novo</button>`; return; }
 
   if (_us.aba === 'pend') {
