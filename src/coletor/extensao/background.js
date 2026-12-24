@@ -41,11 +41,12 @@ const STATE_KEY = 'sir_ext_state';
 const CACHE_ASS_KEY = 'sir_ext_cache_ass';
 const CACHE_HIST_KEY = 'sir_ext_hist_rec';
 const HIST_TRILHA_KEY = 'sir_ext_hist_trilha';
-const HIST_POR_CICLO = 5;                     /* poucas RECs por minuto, para não pesar no SIR */
+const HIST_POR_CICLO = 1;                     /* v1.4.1: no máximo uma aba por minuto */
+const HIST_ABAS_KEY = 'sir_ext_hist_abas';    /* abas abertas por nós, para fechar as que sobrarem */
 const HIST_PRAZO_MS = 50000;
 const HIST_ABA_MS = 28000;                    /* tempo máximo por REC na aba em segundo plano */
-const HIST_RENOVA_MS = 6 * 3600 * 1000;
-const HIST_TENTA_MS = 60 * 60 * 1000;
+const HIST_RENOVA_MS = 5 * 60 * 1000;
+const HIST_TENTA_MS = 30 * 60 * 1000;         /* falhou: não insiste antes disso */
 const SESSION_PASS_KEY = 'sir_ext_session_pass';
 
 const DEFAULT_STATE = {
@@ -572,8 +573,17 @@ function naPagina(clicar, vez) {
   return out;
 }
 
+/* v1.4.1: se o navegador encerrar a extensão no meio da leitura, a aba ficava aberta. Fecha só as que nós abrimos. */
+async function fecharAbasHist() {
+  const ids = (await chrome.storage.session.get([HIST_ABAS_KEY]))[HIST_ABAS_KEY] || [];
+  for (const id of ids) await chrome.tabs.remove(id).catch(() => { /* já fechada */ });
+  if (ids.length) await chrome.storage.session.remove([HIST_ABAS_KEY]);
+}
+
 async function lerPelaAba(url, trilha, prazo) {
+  await fecharAbasHist();
   const aba = await chrome.tabs.create({ url, active: false });
+  await chrome.storage.session.set({ [HIST_ABAS_KEY]: [aba.id] }).catch(() => { /* a leitura segue */ });
   const ini = Date.now(), fim = Math.min(prazo, ini + HIST_ABA_MS);
   const rodar = async (args, quadro) => comPrazo(chrome.scripting.executeScript({
     target: quadro === undefined ? { tabId: aba.id, allFrames: true } : { tabId: aba.id, frameIds: [quadro] },
@@ -608,7 +618,8 @@ async function lerPelaAba(url, trilha, prazo) {
     for (const x of ult.slice(0, 12)) addTrilha(trilha, `Quadro ${x.result.p} t:${x.result.tab}${x.result.ficha ? ' [Ficha Téc.]' : ''}${x.result.ult ? ' [Últimas Rec.]' : ''}${x.result.fora.length ? ' outro servidor: ' + x.result.fora.join(',') : ''}`);
     return null;
   } finally {
-    chrome.tabs.remove(aba.id).catch(() => { /* já fechada */ });
+    await chrome.tabs.remove(aba.id).catch(() => { /* já fechada */ });
+    await chrome.storage.session.remove([HIST_ABAS_KEY]).catch(() => { /* extra */ });
   }
 }
 
@@ -622,6 +633,7 @@ async function resumoHist() {
 }
 
 async function coletarHistoricos(base, recCsv, enviados, seq, links = {}, pedidos = []) {
+  await fecharAbasHist().catch(() => { /* extra */ });
   const cache = await lerCacheHist();
   for (const k of enviados) if (cache[k]) cache[k].env = true;
   const vivas = new Map();
@@ -633,10 +645,11 @@ async function coletarHistoricos(base, recCsv, enviados, seq, links = {}, pedido
   for (const k of Object.keys(cache)) if (!vivas.has(k)) delete cache[k];
 
   const agora = Date.now();
-  const pedida = k => pedidos.includes(k);   /* alguém abriu o Histórico desta REC no painel: vai primeiro */
+  /* v1.4.1: só lê a REC cujo Histórico alguém abriu no painel; antes varria todas e enchia o navegador de abas */
+  const pedida = k => pedidos.includes(k);
   const fila = [...vivas.entries()]
-    .filter(([k]) => { const x = cache[k]; return !x || agora - (x.tent || 0) > (pedida(k) ? 5 * 60000 : x.falha ? HIST_TENTA_MS : HIST_RENOVA_MS); })
-    .sort(([a], [b]) => pedida(b) - pedida(a) || (cache[a] ? cache[a].tent || 0 : 0) - (cache[b] ? cache[b].tent || 0 : 0))
+    .filter(([k]) => { const x = cache[k]; return pedida(k) && (!x || agora - (x.tent || 0) > (x.falha ? HIST_TENTA_MS : HIST_RENOVA_MS)); })
+    .sort(([a], [b]) => (cache[a] ? cache[a].tent || 0 : 0) - (cache[b] ? cache[b].tent || 0 : 0))
     .slice(0, HIST_POR_CICLO);
   const trilha = [];
   let ok = 0;
@@ -957,6 +970,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
     if (tipo === 'STOP') {
       cicloSeq++;
+      await fecharAbasHist().catch(() => { /* extra */ });
       await configurarAlarme(false);
       const stPos = await salvarEstado({ ativo: false, rodando: false });
       sendResponse({ ok: true, state: { ...stPos, senhaSalva: undefined, temSenha: Boolean(await obterSenhaEfetiva(stPos)) } });
