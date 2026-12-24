@@ -36,7 +36,8 @@
   "css/micro.css",
   "css/cf-bolha.css",
   "css/fechamento-tec.css",
-  "css/leve.css"
+  "css/leve.css",
+  "css/natal-plus.css"
  ],
  "js": [
   "js/acoes-index.js",
@@ -109,6 +110,7 @@
   "js/minha-conta.js",
   "js/usuarios.js",
   "js/natal.js",
+  "js/natal-plus.js",
   "js/reveillon.js",
   "js/presenca.js",
   "js/uso.js",

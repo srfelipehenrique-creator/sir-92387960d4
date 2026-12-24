@@ -13,6 +13,7 @@
   const ativo = () => document.documentElement.getAttribute('data-skin') === 'natal';
 
   function luzes() {
+    if (window.SirNatalPlus?.luzes()) return;   /* v359: lâmpadas novas (js/natal-plus.js) */
     const hero = document.getElementById('nf-hero');
     if (!hero || hero.querySelector('.natal-luzes')) return;
     const fio = document.createElement('div');
@@ -43,7 +44,7 @@
   }
   function quadro(t) {
     raf = requestAnimationFrame(quadro);
-    if (t - ultimo < 32) return;                        /* ~30 quadros/s bastam */
+    if (t - ultimo < (W < 700 && window.SirNatalPlus?.ligado() ? 48 : 32)) return;   /* ~30 quadros/s bastam; ~20 no celular (v359), para não esquentar */
     const dt = Math.min(0.1, (t - ultimo) / 1000 || 0.033); ultimo = t;
     ctx.clearRect(0, 0, W, H);
     for (const f of flocos) {
@@ -54,6 +55,7 @@
       ctx.beginPath(); ctx.arc(x, f.y, f.r, 0, 6.2832); ctx.fillStyle = '#FFFFFF'; ctx.fill();
     }
     ctx.globalAlpha = 1;
+    window.SirNatalPlus?.quadro(ctx, dt, flocos, W, H);   /* v359: neve acumulando */
   }
   function ligarNeve() {
     if (raf || menosMov.matches || document.hidden || document.body.classList.contains('high-contrast')) return;
