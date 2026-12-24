@@ -6542,8 +6542,8 @@ function toggleV2Tile(cf) {
 }
 
 /* v353 — Clicar no card de CF (fora do título e dos números) abre/fecha o resumo por classificação.
-   Em teste só na BACKUP; para liberar na Principal, trocar por: return true. Animação em js/cf-bolha.js. */
-function cfExpande() { return SIR_IS_BACKUP; }
+   v354: liberado na Principal também. Animação em js/cf-bolha.js. */
+function cfExpande() { return true; }
 
 /* v69: só reúne os dados (props) e chama o componente (js/componentes/card-cf.js) */
 function _v2Tile(cf, ralV, recV, mine) {
@@ -6876,7 +6876,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v353';
+const SIR_APP_VERSION = 'v354';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
