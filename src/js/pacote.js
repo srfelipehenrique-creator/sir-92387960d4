@@ -6861,7 +6861,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v351';
+const SIR_APP_VERSION = 'v352';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -17010,7 +17010,8 @@ function _botaoTestarRecs(key, base, kind) {
   if (!copiar) return;
   if (!b) {
     b = document.createElement('button');
-    b.type = 'button'; b.id = 'btn-testar-recs'; b.className = 'copy-btn'; b.textContent = 'TESTAR REC’S';
+    b.type = 'button'; b.id = 'btn-testar-recs'; b.className = 'btn-testar';
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><span>TESTAR REC’S</span><b></b>';
     b.title = 'Abre o Critel com as designações de todas as RECs de uma vez';
     b.addEventListener('click', e => {
       e.stopPropagation();
@@ -17022,6 +17023,9 @@ function _botaoTestarRecs(key, base, kind) {
   const linha = window.innerWidth <= 760 ? document.getElementById('list-bar-extra') : null;
   if (linha) linha.appendChild(b); else copiar.after(b);
   b.dataset.kind = kind; b.dataset.base = base;
+  const n = new Set((modalData.rec[base] || []).map(i => String(i.designacao || '').trim().toUpperCase()).filter(isLinkableDesig)).size;
+  b.querySelector('b').textContent = n;
+  b.setAttribute('aria-label', `Testar REC’S no Critel (${n} ${n === 1 ? 'designação' : 'designações'})`);
   b.hidden = isTrashKey(key) || !(modalData.rec[base] || []).some(i => isLinkableDesig(i.designacao));
 }
 

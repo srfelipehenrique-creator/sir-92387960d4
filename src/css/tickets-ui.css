@@ -383,9 +383,22 @@ html body.layout-v2 .v2-cells-ftth .v2-cell.v2-qual .v2-cell-val { font-size: 24
 .alim-bts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .alim-bts .mpe-btn, .alim-base-bt { min-height: 44px; }
 .alim-base-bt { width: 100%; }
-#btn-testar-recs { white-space: nowrap; text-transform: none; }
-#btn-testar-recs[hidden] { display: none !important; }
-@media (pointer: coarse) { #btn-testar-recs { min-height: 40px; } }
+/* v352: TESTAR REC'S — ação principal da janela: azul das RECs, cheio, com pulso de sinal e a quantidade.
+   Cor fixa (não segue o tema) para se destacar igual em todos; branco sobre o azul tem contraste AA. */
+.btn-testar {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 14px; flex: none;
+  border: 1px solid #60a5fa; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  background: linear-gradient(180deg, #2563eb, #1d4ed8); color: #fff;
+  font: 800 13px/1 var(--font-sans); letter-spacing: .02em;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, .22), 0 6px 16px rgba(29, 78, 216, .4);
+  transition: filter .16s ease, box-shadow .16s ease;
+}
+.btn-testar b { min-width: 24px; padding: 5px 7px; border-radius: 999px; background: #fff; color: #1d4ed8; font: 800 12.5px/1 var(--font-sans); text-align: center; }
+.btn-testar:hover { filter: brightness(1.12); box-shadow: 0 0 0 4px rgba(59, 130, 246, .34), 0 8px 20px rgba(29, 78, 216, .5); }
+.btn-testar:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.btn-testar[hidden] { display: none !important; }
+@media (pointer: coarse) { .btn-testar { min-height: 44px; } }
+@media (max-width: 760px) { .list-bar-extra:has(> .btn-testar:not([hidden])) { width: 100%; } .list-bar-extra > .btn-testar { flex: 1 1 auto; justify-content: center; } }
 .alim-bts-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .alim-zera:not(:disabled) { border-color: var(--red, #dc2626); }
 .alim-sec .alim-volta { margin: 10px 0 0; }
