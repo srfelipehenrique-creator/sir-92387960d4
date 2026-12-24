@@ -668,8 +668,8 @@ function abrirDesignacao(url) {
 
 const critelBusca = q => `${critelBase()}index.php?submitted=1&mcid=&query=${encodeURIComponent(q)}&cliente=1&backbone=1&grafico=0&exibir=designacao&agrupar=nao&range=0.25&tipo=medias&plotar=1`;
 /* v344: testa de uma vez as designações das RECs visíveis em "caixa" (respeita busca e filtros).
-   v350: o Critel junta tudo numa página com "A OU B OU C" (endereço de exemplo enviado em 24/12/2026). */
-const CRITEL_SEP = ' OU ';
+   v350: o Critel junta tudo numa página com "A OR B OR C" (é OR, não OU: conferido pelo usuário no Critel em 24/12/2026). */
+const CRITEL_SEP = ' OR ';
 const CRITEL_MAX = 100;
 function testarTodasCritel(caixa, linha) {
   const vis = caixa ? [...caixa.querySelectorAll(linha)].filter(r => r.getClientRects().length) : [];
