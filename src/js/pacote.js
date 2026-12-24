@@ -6876,7 +6876,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v359';
+const SIR_APP_VERSION = 'v360';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -16541,8 +16541,8 @@ async function _usAcao(e) {
    1. Pisca-pisca com lâmpadas de verdade: fio em curvas, bocal, vidro e brilho.
    2. "Feliz Natal" piscando no espaço vazio do destaque, em 25/12 (00:01 até 26/12 00:01);
       o Desenvolvedor vê antes, como prévia. A neve pousa nas letras e derrete.
-   3. Neve que acumula em cima de alguns cartões sorteados, derrete e recomeça em outros.
-   4. Zeros viram caixinhas de presente, com o número na etiqueta.
+   3. Neve que acumula em cima de alguns cards de CF sorteados, derrete e recomeça em outros.
+   4. Todos os zeros viram caixinhas de presente, com o número na etiqueta.
    Tudo no mesmo canvas da neve (~30 quadros/s), parado com a aba oculta, com "reduzir
    movimento" ou em alto contraste. Letras: Lobster (SIL OFL 1.1), só o contorno.
    ══════════════════════════════════════════════════════════════ */
@@ -16639,35 +16639,36 @@ async function _usAcao(e) {
   }
 
   /* ── 3. Neve acumulando nos cartões ── */
-  const BIN = 6, ALT = 13;
+  const BIN = 6;
   let pilhas = [], extra = [], tSorteio = 0, usados = [];
-  const chaves = () => {
-    const l = [];
-    document.querySelectorAll('#main-grid .v2-tile[data-cf]').forEach(e => l.push(`#main-grid .v2-tile[data-cf="${CSS.escape(e.dataset.cf)}"]`));
-    document.querySelectorAll('.v2-kpi[data-key]').forEach(e => l.push(`.v2-kpi[data-key="${CSS.escape(e.dataset.key)}"]`));
-    return l.concat('#nf-hero .nf-hero-top', '#mapa-calor');
-  };
+  /* v360: só nos cards das CFs (os de total, o mapa e o "Em alta" ficaram de fora, a pedido) */
+  const chaves = () => [...document.querySelectorAll('#main-grid .v2-tile[data-cf]')].map(e => `#main-grid .v2-tile[data-cf="${CSS.escape(e.dataset.cf)}"]`);
   const barra = () => { const h = document.querySelector('header'); return h ? Math.max(0, h.getBoundingClientRect().bottom) : 0; };
   function sortear(H) {
-    const max = innerWidth < 700 ? 2 : innerWidth < 1100 ? 3 : 5, b = barra();
-    if (pilhas.length >= max) return;
-    const ok = chaves().filter(s => {
-      if (usados.includes(s) || pilhas.some(p => p.s === s)) return false;
+    const b = barra(), naTela = chaves().filter(s => {
       const r = document.querySelector(s)?.getBoundingClientRect();
-      return r && r.width > 110 && r.top > b + 24 && r.top < H - 90;
+      return r && r.width > 110 && r.top > b + 16 && r.top < H - 70;
     });
-    if (!ok.length) { usados = []; return; }
+    /* perto de dois terços dos cards que estão na tela, um de cada vez */
+    if (pilhas.length >= Math.min(8, Math.ceil(naTela.length * .65))) return;
+    let ok = naTela.filter(s => !pilhas.some(p => p.s === s));
+    const novos = ok.filter(s => !usados.includes(s)); if (novos.length) ok = novos;   /* pula para um que não teve neve há pouco */
+    if (!ok.length) return;
     const s = ok[Math.random() * ok.length | 0];
-    usados.push(s); if (usados.length > 8) usados.shift();
-    pilhas.push({ s, h: null, fase: 'cai', t: 0, sem: Math.random() * 9, gotas: [], prox: 0 });
+    usados.push(s); while (usados.length > Math.max(1, naTela.length - pilhas.length - 2)) usados.shift();
+    /* cada card recebe um monte diferente: largura, lugar, altura e tempo sorteados */
+    const larg = .38 + Math.random() * .62;
+    pilhas.push({ s, h: null, fase: 'cai', t: 0, sem: Math.random() * 9, gotas: [], prox: 0,
+      larg, ini: Math.random() * (1 - larg), alt: 5 + Math.random() * 9, fica: 4 + Math.random() * 6, forca: .8 + Math.random() * .8 });
   }
   function preparar(p, w) {
     const n = Math.max(8, Math.round(w / BIN) + 1);
     if (p.h && p.h.length === n) return;
     p.h = new Float32Array(n); p.teto = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const d = Math.min(i, n - 1 - i) * BIN;
-      p.teto[i] = ALT * (.72 + .18 * Math.sin(i * .33 + p.sem) + .10 * Math.sin(i * .91 + p.sem * 2)) * Math.sqrt(Math.min(1, d / 20));
+    p.i0 = Math.round(p.ini * (n - 1)); p.i1 = Math.min(n - 1, Math.max(p.i0 + 6, Math.round((p.ini + p.larg) * (n - 1))));
+    for (let i = p.i0; i <= p.i1; i++) {
+      const u = (i - p.i0) / (p.i1 - p.i0), borda = Math.min(1, Math.sin(Math.PI * u) * 1.9);   /* pontas morrem suaves */
+      p.teto[i] = p.alt * (.74 + .17 * Math.sin(i * .31 + p.sem) + .09 * Math.sin(i * .87 + p.sem * 2)) * Math.sqrt(Math.max(0, borda));
     }
   }
   function pousar(p, x, r) {
@@ -16676,24 +16677,24 @@ async function _usAcao(e) {
       p.h[i] = Math.min(p.teto[i], p.h[i] + r * .42 * Math.exp(-((i - c) ** 2) / 7));
   }
   function desenharPilha(ctx, p) {
-    const n = p.h.length, y0 = p.y + 2.5, passo = p.w / (n - 1);
-    ctx.beginPath(); ctx.moveTo(p.x + 3, y0);
-    for (let i = 0; i < n; i++) {
-      const x = p.x + i * passo, y = p.y - p.h[i];
-      if (!i) ctx.lineTo(p.x + 3, y); else { const xa = x - passo / 2, ya = p.y - (p.h[i - 1] + p.h[i]) / 2; ctx.quadraticCurveTo(x - passo, p.y - p.h[i - 1], xa, ya); }
-    }
-    ctx.lineTo(p.x + p.w - 3, p.y - p.h[n - 1]); ctx.lineTo(p.x + p.w - 3, y0);
-    /* barra de baixo levemente ondulada: a neve "abraça" a borda do cartão */
-    for (let i = n - 1; i >= 0; i -= 3) ctx.lineTo(p.x + 3 + (p.w - 6) * i / (n - 1), y0 + Math.min(2.6, p.h[i] * .3) * (.5 + .5 * Math.sin(i * 1.1 + p.sem)));
+    const passo = p.w / (p.h.length - 1), X = i => Math.min(p.x + p.w - 4, Math.max(p.x + 4, p.x + i * passo));
+    let a = p.i0, z = p.i1;
+    while (a < z && p.h[a] < .25) a++; while (z > a && p.h[z] < .25) z--;
+    if (z - a < 2) return;
+    ctx.beginPath(); ctx.moveTo(X(a), p.y + 1.5);
+    for (let i = a; i < z; i++) ctx.quadraticCurveTo(X(i), p.y - p.h[i], (X(i) + X(i + 1)) / 2, p.y - (p.h[i] + p.h[i + 1]) / 2);
+    ctx.quadraticCurveTo(X(z), p.y - p.h[z], X(z), p.y + 1.5);
+    /* a neve "abraça" a borda do card, com umas pontinhas escorrendo */
+    for (let i = z; i >= a; i -= 2) ctx.lineTo(X(i), p.y + 1.5 + Math.min(3.4, p.h[i] * .38) * (.5 + .5 * Math.sin(i * 1.05 + p.sem)));
     ctx.closePath();
-    const g = ctx.createLinearGradient(0, p.y - ALT, 0, p.y + 5);
+    const g = ctx.createLinearGradient(0, p.y - p.alt, 0, p.y + 5);
     g.addColorStop(0, '#FFFFFF'); g.addColorStop(.6, '#F1F7FD'); g.addColorStop(1, '#BFD5E8');
     ctx.globalAlpha = .97; ctx.fillStyle = g; ctx.fill();
   }
   function quadro(ctx, dt, flocos, W, H) {
     if (!ativo()) return;
     neveNaFrase(dt);
-    if ((tSorteio -= dt) < 0) { tSorteio = 2.5; if (!document.querySelector('.modal-overlay.active')) sortear(H); }
+    if ((tSorteio -= dt) < 0) { tSorteio = pilhas.length ? 1.6 + Math.random() * 2.4 : .3; if (!document.querySelector('.modal-overlay.active')) sortear(H); }
     const b = barra();
     pilhas = pilhas.filter(p => {
       const r = document.querySelector(p.s)?.getBoundingClientRect();
@@ -16704,13 +16705,13 @@ async function _usAcao(e) {
       let soma = 0, teto = 0; for (let i = 0; i < p.h.length; i++) { soma += p.h[i]; teto += p.teto[i]; }
       if (p.fase === 'cai') {
         /* flocos a mais, só em cima deste cartão */
-        if (p.vis && (p.prox -= dt) < 0) { p.prox = 26 / p.w * (.6 + Math.random() * .8); extra.push({ p, x: p.x + 6 + Math.random() * (p.w - 12), dy: -70 - Math.random() * 120, r: .9 + Math.random() * 1.8, vy: 34 + Math.random() * 22, f: Math.random() * 6, a: 0 }); }
-        if (soma > teto * .86 || p.t > 75) { p.fase = 'fica'; p.t = 0; }
-      } else if (p.fase === 'fica') { if (p.t > 8) { p.fase = 'derrete'; p.t = 0; } }
+        if (p.vis && (p.prox -= dt) < 0) { p.prox = 17 / (p.w * p.larg) / p.forca * (.6 + Math.random() * .8); extra.push({ p, x: p.x + (p.i0 + 1 + Math.random() * (p.i1 - p.i0 - 2)) * p.w / (p.h.length - 1), dy: -70 - Math.random() * 120, r: .9 + Math.random() * 1.8, vy: 34 + Math.random() * 22, f: Math.random() * 6, a: 0 }); }
+        if (soma > teto * .86 || p.t > 50) { p.fase = 'fica'; p.t = 0; }
+      } else if (p.fase === 'fica') { if (p.t > p.fica) { p.fase = 'derrete'; p.t = 0; } }
       else {
-        for (let i = 0; i < p.h.length; i++) p.h[i] = Math.max(0, p.h[i] - dt * (.75 + .35 * Math.sin(i * .5 + p.sem)));
-        if (p.gotas.length < 5 && Math.random() < dt * 2.2 && soma > teto * .1) p.gotas.push({ x: 10 + Math.random() * (p.w - 20), y: 3, v: 0, e: .5 });
-        if (soma < teto * .02) return false;   /* derreteu: outro cartão entra no sorteio */
+        for (let i = 0; i < p.h.length; i++) p.h[i] = Math.max(0, p.h[i] - dt * p.alt * (.10 + .045 * Math.sin(i * .5 + p.sem)));
+        if (p.gotas.length < 5 && Math.random() < dt * 2.2 && soma > teto * .1) p.gotas.push({ x: (p.i0 + 2 + Math.random() * (p.i1 - p.i0 - 4)) * p.w / (p.h.length - 1), y: 3, v: 0, e: .5 });
+        if (soma < teto * .02) { tSorteio = .4; return false; }   /* derreteu: pula para outro card */
       }
       return true;
     });
@@ -16719,7 +16720,7 @@ async function _usAcao(e) {
     /* flocos comuns que passam por cima de um cartão sorteado também pousam */
     for (const p of pilhas) if (p.fase === 'cai' && p.vis) for (const f of flocos) {
       const x = f.x + Math.sin(f.fase) * f.amp;
-      if (x > p.x && x < p.x + p.w && f.y > p.y - 6 && f.y < p.y + 3) { pousar(p, x, f.r); f.y = -6; f.x = Math.random() * W; }
+      if (x > p.x + p.i0 * BIN && x < p.x + p.i1 * BIN && f.y > p.y - 6 && f.y < p.y + 3) { pousar(p, x, f.r); f.y = -6; f.x = Math.random() * W; }
     }
     ctx.fillStyle = '#fff';
     extra = extra.filter(e => {
@@ -16744,24 +16745,16 @@ async function _usAcao(e) {
     ctx.restore();
   }
 
-  /* ── 4. Presentes nos zeros ──
-     RAL e REC zerados sempre; HFC/FTTH, um por cartão, para não virar bagunça. Qualidade fica como está.
-     Região "sem fonte" (ES) fica de fora: ali o zero é falta de dados, não ausência de chamados. */
+  /* ── 4. Presentes em todos os zeros (v360): RAL, REC, HFC, FTTH e Qualidade, nos cards de CF e nos totais ── */
   function presentes() {
-    const on = ativo(), marcados = new Set();
-    if (on) {
-      const semFonte = typeof REGIOES_SEM_FONTE !== 'undefined' ? REGIOES_SEM_FONTE : [];
-      const zero = e => /(^|\s)v2-zero(\s|$)/.test(e.className);
-      document.querySelectorAll('#main-grid .v2-tile[data-cf], .v2-kpi[data-key]').forEach((card, n) => {
-        const reg = card.closest('.v2-region')?.dataset.region || (card.dataset.key || '').replace(/^kpi:/, '');
-        if (semFonte.includes(reg)) return;
-        const q = s => card.querySelector(s);
-        const l = [q('.v2-cell-ral, .v2-kpi-ral'), q('.v2-cell-rec, .v2-kpi-rec')].filter(e => e && zero(e));
-        const ex = [q('.v2-hfc, .v2-kpi-hfc'), q('.v2-ftth')].filter(e => e && zero(e));
-        if (ex.length) l.push(ex[n % ex.length]);
-        l.forEach((e, i) => { marcados.add(e); const v = String((n + i) % 4); if (e.dataset.presente !== v) e.dataset.presente = v; });
+    const marcados = new Set();
+    if (ativo()) document.querySelectorAll('#main-grid .v2-tile[data-cf], .v2-kpi[data-key]').forEach((card, n) => {
+      card.querySelectorAll('.v2-cell.v2-zero, .v2-kpi-btn').forEach((e, i) => {
+        const num = e.querySelector('.animate-num');
+        if (!num || (num.dataset.val ?? num.textContent).trim() !== '0') return;
+        marcados.add(e); const v = String((n + i) % 4); if (e.dataset.presente !== v) e.dataset.presente = v;
       });
-    }
+    });
     document.querySelectorAll('[data-presente]').forEach(e => { if (!marcados.has(e)) delete e.dataset.presente; });
   }
 
