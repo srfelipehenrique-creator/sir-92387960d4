@@ -15955,6 +15955,7 @@ function fecharUsuarios() { document.getElementById('usuarios-modal')?.classList
 async function _usCarregar(abrindo) {
   const eu = (sirUsuario() || {}).email || '';
   if (_us.dono !== eu) { _us.dados = null; _us.dono = eu; }   /* outra conta neste aparelho: não mostra a lista da anterior */
+  const tinha = !!_us.dados;   /* sem lista anterior, a tela é só o esqueleto: sempre redesenha */
   const seq = _us.seq = (_us.seq || 0) + 1;
   _us.carregando = true; _us.erro = ''; _usRender();
   let falha = '', novos = null;
@@ -15964,7 +15965,7 @@ async function _usCarregar(abrindo) {
   if (novos) _us.dados = novos;
   else if (_us.dados && falha !== 'sessão') _usToast('Não consegui atualizar a lista. Mostrando a última leitura.', false);
   else { _us.dados = null; _us.erro = falha; }
-  if (abrindo && _us.mexeu && _us.dados) { _usOcupado(); return; }
+  if (abrindo && tinha && _us.mexeu && _us.dados) { _usOcupado(); return; }
   _usRender();
 }
 function _usOcupado() { document.querySelector('#usuarios-modal .us-box')?.classList.toggle('us-atualizando', !!(_us.carregando && _us.dados)); }
@@ -16045,7 +16046,7 @@ function _usRender() {
       rev: (_usRender._rev = (_usRender._rev || 0) + 1), abas, aba: _us.aba, carregando: _us.carregando, erro: _us.erro, d, pend, eu, ehGerencia,
       recad: _us.recadastro, ui: _us.ui, busca: _us.busca, fNivel: _us.fNivel, fArea: _us.fArea,
       x: { NIVEIS: SIR_NIVEIS, ORDEM: _US_NIVEIS, quando: _usQuando, semAreas: _usSemAreas, niveisPermitidos: _usNiveisPermitidos(), areasDisponiveis: _usAreasDisponiveis() } });
-    if (_us.aba === 'gerenciar' && ehGerencia && d && !_us.carregando) _usFiltrar();
+    if (_us.aba === 'gerenciar' && ehGerencia && d) _usFiltrar();
     return;
   }
   if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirLazy && !_usRender._pedido) {
