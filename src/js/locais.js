@@ -73,7 +73,7 @@ async function _localEnviar(op, d, t) {
   let r = null;
   try { r = await _snPost('/locais', { key: _snKey(), op, d, t }); } catch (e) { window._sirIgnora?.(e, 'locais:enviar'); }
   if (r && r.status === 200 && r.body.l) { _locaisLido = Date.now(); _locaisGuardar(r.body.l); return true; }
-  if (typeof showActionToast === 'function') showActionToast(r && r.status === 401 ? 'Sua sessão expirou. A nota fixa NÃO foi salva: entre de novo' : r && r.status === 403 ? 'Só quem criou ou um Gestor pode mudar esta nota fixa' : 'A nota fixa NÃO foi salva. Confira a conexão e tente de novo', 'error');
+  if (typeof showActionToast === 'function') showActionToast(r && r.status === 401 ? 'Sua sessão expirou. A nota fixa NÃO foi salva: entre de novo' : r && r.status === 403 ? 'Só um Gestor para cima pode mudar esta nota fixa' : 'A nota fixa NÃO foi salva. Confira a conexão e tente de novo', 'error');
   return false;
 }
 function _localEditar(row) {

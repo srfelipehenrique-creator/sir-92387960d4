@@ -531,12 +531,11 @@ export class NotesStore {
   async locais(request) {
     const b = await request.json(), st = this.state.storage, u = b._u || {};
     const d = String(b.d || '').toUpperCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().slice(0, 80);
-    const pode = x => !!u.gestor || (!!x.em && x.em === u.em);
+    const pode = () => !!u.gestor;   /* v375: nota fixa é só de Gestor para cima (criar, editar e apagar); todos veem */
     if (b.op === 'gravar' || b.op === 'excluir') {
       if (d.length < 5 || d === 'N/D') return jsonPlain({ error: 'designacao' }, 400);
       const k = 'loc:' + d, ant = await st.get(k);
-      if (ant && !pode(ant)) return jsonPlain({ error: 'autor' }, 403);
-      if (!ant && b.op === 'gravar' && !u.gestor) return jsonPlain({ error: 'nivel' }, 403);   /* v375: só Gestor para cima cria a nota fixa */
+      if (!pode()) return jsonPlain({ error: 'nivel' }, 403);   /* v375: só Gestor para cima grava ou apaga a nota fixa */
       if (b.op === 'excluir') await st.delete(k);
       else {
         const t = String(b.t == null ? '' : b.t).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, 300);
