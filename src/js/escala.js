@@ -36,6 +36,21 @@
   const OCORR_TIPO = { A: 'atestado', AJ: 'ausência justificada', ANJ: 'ausência injustificada', BP: 'base parceira' };
   const OCORR_JUST = { aj: 'ausência justificada', anj: 'ausência injustificada' };
   const ocorrencia = cel => !cel ? '' : OCORR_TIPO[cel.c] || OCORR_JUST[cel.j] || (ehSolo(cel.ax) ? 'técnico solo' : '');
+  /* Empréstimo de técnico para outra área. Fica no começo da observação do dia ("Emprestado NO2 → SUF · texto"):
+     não muda o formato do servidor, e versões antigas do painel mostram como observação comum. */
+  const RE_EMP = /^Emprestado ([A-Z0-9_-]{1,8}) → ([A-Z0-9_-]{1,8})(?: · (.*))?$/;
+  const EMP_OB_MAX = 110;
+  const empCel = cel => { const x = RE_EMP.exec((cel && cel.ob) || ''); return x ? { de: x[1], para: x[2], ob: x[3] || '' } : null; };
+  const obCel = cel => { const x = empCel(cel); return x ? x.ob : (cel && cel.ob) || ''; };
+  const obComEmp = (de, para, ob) => para ? `Emprestado ${de} → ${para}${ob ? ' · ' + ob : ''}` : ob;
+  /* etiqueta do dia nas visões Dia e Semana: empréstimo (só em dia de trabalho) e justificativa */
+  const rotCel = cel => {
+    const x = cel && TIPO[cel.c] && TIPO[cel.c].trab ? empCel(cel) : null;
+    return [x ? 'Emprestado → ' + x.para : '', cel && cel.j ? justNome(cel.j) : ''].filter(Boolean).join(' · ');
+  };
+  /* destinos possíveis, por região, sem a área de origem */
+  const destinosEmp = de => Object.entries(typeof REGIONS === 'object' ? REGIONS : {})
+    .map(([g, cfs]) => ({ g, cfs: Object.keys(cfs).filter(c => c !== de).map(c => ({ c, nome: nomeCf(c) })) }));
   /* v251: feriados nacionais (lei federal) — fixos + Sexta-feira Santa (Páscoa − 2) */
   const _ferCache = {};
   function feriadosAno(a) {
@@ -437,7 +452,7 @@
       grp.sort((a, b) => a.t.cf.localeCompare(b.t.cf, 'pt-BR') || a.t.nome.localeCompare(b.t.nome, 'pt-BR'));
       linhas.push('', `*${tp.nome.toUpperCase()} (${grp.length})*`);
       grp.forEach(({ t, cel, h }) => {
-        const jn = cel.j ? justNome(cel.j) : '';
+        const jn = rotCel(cel);
         linhas.push(`• [${t.cf}] ${t.nome}${h ? ` · ${h.hi}–${h.hf}` : ''}${jn ? ` · ${jn}` : ''}${ehSolo(cel.ax) ? ' · *TÉCNICO SOLO*' : ''}`);
       });
     });
@@ -671,7 +686,8 @@
       E, TIPO, TIPOS, MESES, SEM, SEM_LONGO, hoje, pad, min, fmtH, chaveMes, diasNoMes, celEm, diasDaSemana,
       tecnicosVisiveis, ocorrencia, porCf, nomeCf, porGestorCf, getTurnoTec, escFavLoad, ordenarPorTurno,
       podeEditar, gestorNome, horario, justNome, ehSolo, feriado, feriadosAno, resumoCoberturaMes,
-      statusAoVivo, waUrl, iniciais, areasEditaveis, justLista
+      statusAoVivo, waUrl, iniciais, areasEditaveis, justLista,
+      empCel, obCel, rotCel, destinosEmp
     });
   }
   let _escRev = 0;
@@ -755,6 +771,7 @@
             <button type="button" data-esc="exp" data-f="xlsx"><i data-lucide="file-spreadsheet"></i>Excel (.xlsx)</button>
             <button type="button" data-esc="exp" data-f="csv"><i data-lucide="file"></i>CSV</button></div></details>` : ''}
           ${E.vista === 'mes' && edita ? `<button type="button" class="esc-link" data-esc="importar" title="Ler uma escala em Excel, CSV ou PDF e atualizar este mês"><i data-lucide="upload"></i>Importar</button>` : ''}
+          <button type="button" class="esc-link" data-esc="emprestimos" title="Quem foi emprestado para outra área e de quem é a vez"><i data-lucide="arrow-left-right"></i>Empréstimos</button>
           ${podeLimpar() ? `<button type="button" class="esc-link esc-btn-limpar" data-esc="limpar-escala" title="Apagar as marcações dos dias para refazer a escala do zero"><i data-lucide="eraser"></i>Limpar escala</button>` : ''}
           ${E.vista === 'mes' && edita ? `<button type="button" class="esc-btn-pintar${pintandoOn ? ' on' : ''}" data-esc="toggle-pincel" aria-pressed="${pintandoOn}"><i data-lucide="paintbrush"></i>Pintar</button>` : ''}
           ${edita ? `<button type="button" class="esc-link esc-btn-equipes" data-esc="equipes" title="Editar cadastro de técnicos por gestor e transferir equipes (férias)"><i data-lucide="users"></i><span>Equipes</span></button>` : ''}
@@ -779,7 +796,7 @@
   }
 
   function legenda(marcas) {
-    return `<div class="esc-legenda" aria-label="Legenda">${TIPOS.map(t => `<span class="esc-leg"><i class="esc-c-${t.c}">${t.curto}</i>${t.nome}</span>`).join('')}${marcas === false ? '' : `<span class="esc-leg"><i class="esc-leg-ax">•</i>Auxiliar trocado no dia</span><span class="esc-leg"><i class="esc-leg-jm"></i>Com justificativa</span><span class="esc-leg"><i class="esc-leg-hm"></i>Horário diferente do turno</span>`}</div>`;
+    return `<div class="esc-legenda" aria-label="Legenda">${TIPOS.map(t => `<span class="esc-leg"><i class="esc-c-${t.c}">${t.curto}</i>${t.nome}</span>`).join('')}${marcas === false ? '' : `<span class="esc-leg"><i class="esc-leg-ax">•</i>Auxiliar trocado no dia</span><span class="esc-leg"><i class="esc-leg-jm"></i>Com justificativa</span><span class="esc-leg"><i class="esc-leg-hm"></i>Horário diferente do turno</span><span class="esc-leg"><i class="esc-leg-emp">↗</i>Emprestado para outra área</span>`}</div>`;
   }
 
   function legendaCompleta() {
@@ -911,7 +928,7 @@
           if (hr) minTot += hr.min;
           const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? (ehSolo(cel.ax) ? ' · técnico solo (falta do auxiliar)' : ` · auxiliar ${cel.ax}`) : ''}${cel.ob ? ` · ${cel.ob}` : ''}${ocorrencia(cel) ? ' · OCORRÊNCIA' : ''}` : `${d}: sem marcação`;
           const oc = ocorrencia(cel);
-          tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${feriado(E.ano, E.mes, d) ? ' esc-fer' : ''}${oc ? ' esc-tem-oc' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}</td>`;
+          tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${feriado(E.ano, E.mes, d) ? ' esc-fer' : ''}${oc ? ' esc-tem-oc' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${tp && tp.trab && empCel(cel) ? '<i class="esc-emp" aria-hidden="true">↗</i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}</td>`;
         }
         const subPartes = [];
         if (E.agrupar !== 'cf' && E.agrupar !== 'gestor') subPartes.push(`<em>${esc(t.cf)}</em>`);
@@ -997,7 +1014,7 @@
       const a = min(h.hi), b = min(h.hf), vira = b <= a, fim = vira ? 1440 : b;
       const al = h.ai && h.af ? [min(h.ai), min(h.af)] : null;
       const alv = al && al[0] >= a && al[1] <= fim && al[1] > al[0];
-      const ed = podeEditar(t.cf), jn = cel.j ? justNome(cel.j) : '', ax = cel.ax || t.aux, gn = gestorNome(t);
+      const ed = podeEditar(t.cf), jn = rotCel(cel), ax = cel.ax || t.aux, gn = gestorNome(t);
       const tp = TIPO[cel.c];
       const curta = (fim - a) < 200;   /* barra curta (ex.: noite que vira o dia): horário do lado de fora */
       const txt = `<span class="esc-tl-txt" aria-hidden="true">${h.hi}–${h.hf}${vira ? '⁺¹' : ''} · ${fmtH(h.min)}</span>`;
@@ -1040,7 +1057,7 @@
       });
     }
     const chipAus = ({ t, cel }) => {
-      const ed = podeEditar(t.cf), jn = cel.j ? justNome(cel.j) : '';
+      const ed = podeEditar(t.cf), jn = rotCel(cel);
       return `<${ed ? 'button type="button"' : 'span'} class="esc-aus esc-c-${cel.c}" ${ed ? `data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${E.ano}" data-m="${E.mes}" data-d="${E.dia}"` : ''}>
         <i aria-hidden="true">${TIPO[cel.c].curto}</i><b>${esc(t.nome)}</b><small>${esc(t.cf)} · ${TIPO[cel.c].nome}${jn ? ' · ' + esc(jn) : ''}</small></${ed ? 'button' : 'span'}>`;
     };
@@ -1079,7 +1096,7 @@
       });
       trab.sort((x, y) => (min(x.h.hi) ?? 0) - (min(y.h.hi) ?? 0) || x.t.nome.localeCompare(y.t.nome, 'pt-BR'));
       const card = ({ t, cel, h }) => {
-        const ed = podeEditar(t.cf), jn = cel.j ? justNome(cel.j) : '', tp = TIPO[cel.c], ax = cel.ax || t.aux;
+        const ed = podeEditar(t.cf), jn = rotCel(cel), tp = TIPO[cel.c], ax = cel.ax || t.aux;
         const tag = ed ? 'button type="button"' : 'div', fim = ed ? 'button' : 'div';
         return `<${tag} class="esc-ag-item esc-c-${cel.c}${h ? '' : ' esc-ag-aus'}" ${ed ? `data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${a}" data-m="${m}" data-d="${d}"` : ''}>
           <span class="esc-ag-hora">${h ? `${h.hi}–${h.hf}` : tp.nome}</span>
@@ -1789,7 +1806,9 @@
         <label class="esc-campo"><span>Nome da nova classificação</span><input name="jnova" maxlength="40" autocomplete="off" placeholder="Ex.: Licença, Curso externo…"></label>
         <button type="button" data-a="addjust">Adicionar</button>
       </div>
-      <label class="esc-campo"><span>Observação</span><input name="ob" maxlength="140" value="${esc(hv('ob'))}" autocomplete="off" placeholder="Opcional"></label>
+      <label class="esc-campo esc-campo-emp"><span>Emprestado para outra área</span>
+        <select name="emp"><option value="">Não, fica em ${esc(t.cf)}</option>${destinosEmp(t.cf).map(g => `<optgroup label="${esc(g.g)}">${g.cfs.map(c => `<option value="${esc(c.c)}"${(empCel(cel) || {}).para === c.c ? ' selected' : ''}>${esc(c.c)} · ${esc(c.nome)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <label class="esc-campo"><span>Observação</span><input name="ob" maxlength="140" value="${esc(obCel(cel))}" autocomplete="off" placeholder="Opcional"></label>
       <label class="esc-campo esc-campo-ax"><span>Auxiliar neste dia</span>
         <input name="ax" value="${esc(hv('ax'))}" placeholder="${esc(t.aux ? 'Vazio = ' + t.aux : 'Vazio = sem auxiliar')}" maxlength="60" autocomplete="off"></label>
       <fieldset class="esc-fs esc-falta"><legend>Notificar falta neste dia</legend>
@@ -1810,6 +1829,7 @@
       const temFixo = !!(t.hi && t.hf), baseH = temFixo ? t : p;
       form.querySelector('.esc-horas').hidden = !trab;
       form.querySelector('.esc-campo-ax').hidden = !trab;
+      form.querySelector('.esc-campo-emp').hidden = !trab;
       ['hi', 'hf', 'ai', 'af'].forEach(f => { form[f].placeholder = baseH[f] || ''; });
       if (btnLimparDiaHor) btnLimparDiaHor.hidden = !(form.hi.value || form.hf.value || form.ai.value || form.af.value);
       if (trab) {
@@ -1879,6 +1899,12 @@
         if ((campos.hi && !campos.hf) || (!campos.hi && campos.hf)) { toast('Informe início e fim (ou deixe os dois vazios para usar o horário fixo/padrão)', 'error'); fm.hi.focus(); return false; }
         if ((campos.ai && !campos.af) || (!campos.ai && campos.af)) { toast('Informe o almoço completo (de / até) ou deixe vazio', 'error'); fm.ai.focus(); return false; }
         campos.ax = String(f.get('ax') || '').trim();
+        const para = String(f.get('emp') || '');
+        if (para) {
+          if (campos.ob.length > EMP_OB_MAX) { toast(`Com empréstimo, a observação vai até ${EMP_OB_MAX} letras`, 'error'); fm.ob.focus(); return false; }
+          const ant = empCel(cel);
+          campos.ob = obComEmp(ant && ant.para === para ? ant.de : t.cf, para, campos.ob);
+        }
       }
       const ateD = Math.max(d, +f.get('ate') || d);
       for (let x = d; x <= ateD; x++) marcarEm(a, m, id, x, { ...campos });
@@ -2241,6 +2267,74 @@
     contar();
   }
 
+  /* ── Empréstimos: relatório (quem foi, para onde, quando) e ordem sugerida do rodízio ──
+     Lê o ano passado e o ano atual no servidor. A ordem é só sugestão: não bloqueia nem marca nada. */
+  function listaEmprestimos(tec, meses) {
+    const out = [];
+    for (const [k, mes] of Object.entries(meses)) for (const [id, dias] of Object.entries(mes || {})) {
+      const t = tec[id]; if (!t) continue;
+      for (const [d, cel] of Object.entries(dias || {})) {
+        const x = TIPO[cel.c] && TIPO[cel.c].trab ? empCel(cel) : null;
+        if (x) out.push({ id, nome: t.nome, aux: ehSolo(cel.ax) ? 'Técnico solo' : cel.ax || t.aux || '', de: x.de, para: x.para, ob: x.ob, data: `${k}-${pad(d)}` });
+      }
+    }
+    return out.sort((p, q) => q.data.localeCompare(p.data) || p.nome.localeCompare(q.nome, 'pt-BR'));
+  }
+  /* nunca foi → primeiro; depois quem foi há mais tempo; empate: menos dias, nome */
+  function rodizioEmprestimos(tec, lista, cf) {
+    return Object.values(tec).filter(t => t.ativo && t.cf === cf).map(t => {
+      const l = lista.filter(x => x.id === t.id && x.de === cf);
+      return { t, n: l.length, ult: l[0] || null };
+    }).sort((p, q) => (p.ult ? p.ult.data : '').localeCompare(q.ult ? q.ult.data : '') || p.n - q.n || p.t.nome.localeCompare(q.t.nome, 'pt-BR'));
+  }
+  async function relatorioEmprestimos() {
+    const dataBr = k => k.split('-').reverse().join('/');
+    const anoHoje = new Date().getFullYear();
+    const cfs = Object.values(typeof REGIONS === 'object' ? REGIONS : {}).flatMap(g => Object.keys(g));
+    const meu = (usuario() || {}).areas || [];
+    const cfIni = /^cf:/.test(E.filtro) ? E.filtro.slice(3) : cfs.find(c => meu.includes(c)) || cfs[0];
+    const mesOpt = E.ano === anoHoje || E.ano === anoHoje - 1 ? `<option value="${chaveMes(E.ano, E.mes)}">${MESES[E.mes]} de ${E.ano}</option>` : '';
+    const dlg = document.createElement('div');
+    dlg.className = 'esc-dlg-fundo';
+    dlg.innerHTML = `<form class="esc-dlg esc-dlg-emp" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-emp-t">
+      <h3 id="esc-emp-t">Empréstimos <small>Para registrar, abra o dia do técnico na escala e escolha a área em “Emprestado para outra área”.</small></h3>
+      <div class="esc-2col">
+        <label class="esc-campo"><span>Área de origem</span><select name="cf">${cfs.map(c => `<option value="${esc(c)}"${c === cfIni ? ' selected' : ''}>${esc(c)} · ${esc(nomeCf(c))}</option>`).join('')}</select></label>
+        <label class="esc-campo"><span>Período do histórico</span><select name="per"><option value="">${anoHoje - 1} e ${anoHoje}</option><option value="${anoHoje}">${anoHoje}</option>${mesOpt}</select></label>
+      </div>
+      <div class="esc-emp-res" aria-live="polite"><p class="esc-dica">Carregando…</p></div>
+      <div class="esc-dlg-acoes"><button type="button" data-a="csv" disabled>Baixar CSV</button><span class="esc-pal-esp"></span><button type="button" data-a="cancelar">Fechar</button></div></form>`;
+    const f = dlg.querySelector('form'), res = f.querySelector('.esc-emp-res'), bCsv = f.querySelector('[data-a="csv"]');
+    let tec = null, lista = [];
+    const hist = () => lista.filter(x => x.de === f.cf.value && x.data.startsWith(f.per.value));
+    const mostrar = () => {
+      if (!tec) return;
+      const h = hist(), rod = rodizioEmprestimos(tec, lista, f.cf.value);
+      const dias = n => `${n} dia${n > 1 ? 's' : ''}`;
+      bCsv.disabled = !h.length;
+      res.innerHTML = `<h4 class="esc-sub">Ordem sugerida em ${esc(f.cf.value)}</h4>
+        ${rod.length ? `<ol class="esc-emp-rod">${rod.map((r, i) => `<li><b>${esc(r.t.nome)}</b>${i ? '' : ' <em>Próximo</em>'}<small>${r.ult ? `último: ${dataBr(r.ult.data)}, ${esc(r.ult.para)} · ${dias(r.n)} no total` : 'ainda não foi emprestado'}</small></li>`).join('')}</ol>
+        <p class="esc-dica">Primeiro quem nunca foi, depois quem foi há mais tempo, contando desde janeiro de ${anoHoje - 1}. É só uma sugestão.</p>` : '<p class="esc-dica">Nenhum técnico ativo nesta área.</p>'}
+        <h4 class="esc-sub">Histórico${h.length ? ` · ${dias(h.length)}` : ''}</h4>
+        ${h.length ? `<div class="esc-emp-tab"><table><thead><tr><th scope="col">Data</th><th scope="col">Técnico</th><th scope="col">Foi para</th></tr></thead><tbody>${h.map(x => `<tr><td>${dataBr(x.data)}</td><td>${esc(x.nome)}${x.aux ? `<small>↳ ${esc(x.aux)}</small>` : ''}</td><td>${esc(x.para)} · ${esc(nomeCf(x.para))}${x.ob ? `<small>${esc(x.ob)}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="esc-dica">Nenhum empréstimo registrado neste período.</p>'}`;
+    };
+    f.addEventListener('change', mostrar);
+    abrirDialogo(dlg, async (fm, acao) => {
+      if (acao !== 'csv') return false;
+      /* célula que começa com = + - @ viraria fórmula no Excel */
+      const q = v => { let x = String(v ?? ''); if (/^[=+\-@]/.test(x)) x = "'" + x; return /[;"\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+      const txt = [['Data', 'Técnico', 'Auxiliar', 'Área de origem', 'Emprestado para', 'Nome da área', 'Observação'], ...hist().map(x => [dataBr(x.data), x.nome, x.aux, x.de, x.para, nomeCf(x.para), x.ob])].map(l => l.map(q).join(';')).join('\r\n');
+      baixar(new Blob(['\uFEFF' + txt], { type: 'text/csv;charset=utf-8;' }), `Emprestimos-${fm.cf.value}-${fm.per.value || `${anoHoje - 1}-${anoHoje}`}.csv`);
+      return false;
+    });
+    try {
+      await esperarPendentes();
+      const [p, q] = await Promise.all([api('ano', { ano: String(anoHoje - 1) }), api('ano', { ano: String(anoHoje) })]);
+      tec = q.tec || {}; lista = listaEmprestimos(tec, { ...(p.meses || {}), ...(q.meses || {}) });
+      mostrar();
+    } catch (e) { res.innerHTML = `<p class="esc-dica">${esc(msgErro(e))}</p>`; }
+  }
+
   /* ── v251: exportar a escala do mês (PDF, Excel, CSV) — mesmos técnicos e ordem da tela ── */
   function linhasExport() {
     const lista = tecnicosVisiveis(), nd = diasNoMes(E.ano, E.mes);
@@ -2594,6 +2688,7 @@
         else if (a === 'irmes') { E.mes = +b.dataset.m; E.vista = 'mes'; carregar(); }
         else if (a === 'preencher') preencherMes();
         else if (a === 'limpar-escala') limparEscala();
+        else if (a === 'emprestimos') relatorioEmprestimos();
         else if (a === 'copiar') repetirMesAnterior();
         else if (a === 'dia-ed') editorDia(b.dataset.id, +b.dataset.a, +b.dataset.m, +b.dataset.d);
         else if (a === 'irdia') { E.ano = +b.dataset.a; E.mes = +b.dataset.m; E.dia = +b.dataset.d; E.vista = 'dia'; carregar(); }

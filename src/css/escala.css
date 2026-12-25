@@ -1046,3 +1046,24 @@ button.esc-ag-item:hover {
 .esc-lp-previa { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--text-main); }
 .esc-lp-desf { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 12.5px; color: var(--text-muted); }
 .esc-dlg-limpar .esc-ok:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ── Empréstimo de técnico para outra área ── */
+.esc-emp { position: absolute; left: 3px; bottom: 1px; font: 800 11px/1 var(--font-sans); color: var(--text-main); }
+.esc-leg > i.esc-leg-emp { --e: var(--text-main); background: transparent; font-size: 14px; }
+.esc-dlg-emp { width: min(600px, 100%); display: flex; flex-direction: column; gap: 14px; }
+.esc-emp-res { display: flex; flex-direction: column; gap: 10px; }
+.esc-emp-res .esc-sub { margin: 4px 0 0; }
+.esc-emp-rod { margin: 0; padding: 0 0 0 26px; max-height: 230px; overflow: auto; font-size: 13.5px; }
+.esc-emp-rod li { padding: 6px 4px; }
+.esc-emp-rod em { font-style: normal; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border: 1px solid var(--line-strong, var(--line)); border-radius: 9px; }
+.esc-emp-rod small, .esc-emp-tab small { display: block; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.esc-emp-tab { max-height: 260px; overflow: auto; }
+.esc-emp-tab table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.esc-emp-tab :is(th, td) { padding: 7px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.esc-emp-tab td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.esc-dlg .esc-campo-emp[hidden] { display: none; }
+.esc-dlg-emp .esc-campo { min-width: 0; }
+.esc-dlg-emp .esc-campo select { width: 100%; min-width: 0; }
+@media (max-width: 560px) { .esc-dlg-emp .esc-2col { grid-template-columns: minmax(0, 1fr); } }
+/* temas claros de vidro: --bg-panel é translúcido e o texto se misturava com a grade atrás */
+[data-mode="light"] .esc-dlg-emp { background: linear-gradient(var(--bg-panel), var(--bg-panel)), #F4F2EC; }
