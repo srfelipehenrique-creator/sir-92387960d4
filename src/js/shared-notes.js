@@ -222,6 +222,8 @@ function _renderNotesCell(row) {
       ? mapaBotaoHTML(_snTkEvento(row), { ticket: row.dataset.ticket, hfc: _snTkEvento(row) === 'hfc', extra: _snTkEvento(row) === 'qual' ? 'QUALIDADE' : '' }) : '') +
     /* v320: últimas recuperações da designação, só nas REC */
     (typeof histBotaoHTML === 'function' && _snTkEvento(row) === 'rec' ? histBotaoHTML(row.dataset.ticket) + histPainelHTML(row.dataset.ticket) : '') +
+    /* v374: histórico da RAL: cards da lixeira com a mesma designação */
+    (typeof ralHistBotaoHTML === 'function' && _snTkEvento(row) === 'ral' ? ralHistBotaoHTML(row.dataset.ticket) + ralHistPainelHTML(row.dataset.ticket) : '') +
     (typeof localBotaoHTML === 'function' && !(typeof portalTicketRestrito === 'function' && portalTicketRestrito(row.dataset.identity)) ? localBotaoHTML(row) : '');
 }
 

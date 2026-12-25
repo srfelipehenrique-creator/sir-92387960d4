@@ -3627,6 +3627,8 @@ function _renderNotesCell(row) {
       ? mapaBotaoHTML(_snTkEvento(row), { ticket: row.dataset.ticket, hfc: _snTkEvento(row) === 'hfc', extra: _snTkEvento(row) === 'qual' ? 'QUALIDADE' : '' }) : '') +
     /* v320: últimas recuperações da designação, só nas REC */
     (typeof histBotaoHTML === 'function' && _snTkEvento(row) === 'rec' ? histBotaoHTML(row.dataset.ticket) + histPainelHTML(row.dataset.ticket) : '') +
+    /* v374: histórico da RAL: cards da lixeira com a mesma designação */
+    (typeof ralHistBotaoHTML === 'function' && _snTkEvento(row) === 'ral' ? ralHistBotaoHTML(row.dataset.ticket) + ralHistPainelHTML(row.dataset.ticket) : '') +
     (typeof localBotaoHTML === 'function' && !(typeof portalTicketRestrito === 'function' && portalTicketRestrito(row.dataset.identity)) ? localBotaoHTML(row) : '');
 }
 
@@ -4102,6 +4104,53 @@ document.addEventListener('click', e => {
   _hrRedesenhar(n);
   tr.querySelector('[data-hist-rec]')?.focus({ preventScroll: true });
 }, true);   /* captura: a janela da lista bloqueia a propagação dos cliques */
+
+/* v374: histórico na RAL — os cards da lixeira com a mesma designação, abertos direto no ticket */
+const _rhAbertos = new Set();
+const _rhNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase().replace(/\s+/g, ' ');
+function _rhItem(ticket) {
+  const t = String(ticket || '').trim().toUpperCase();
+  for (const v of Object.values((typeof modalData !== 'undefined' && modalData && modalData.ral) || {})) {
+    const hit = Array.isArray(v) && v.find(i => i && String(i.ticket || '').trim().toUpperCase() === t);
+    if (hit) return hit;
+  }
+  const e = (typeof _trash !== 'undefined' ? _trash : []).find(x => x && x.item && String(x.item.ticket || '').trim().toUpperCase() === t);
+  return e ? e.item : null;
+}
+function ralHistBotaoHTML(ticket) {
+  const t = String(ticket || '').trim();
+  if (!t) return '';
+  const ab = _rhAbertos.has(t);
+  return `<button type="button" class="btn-ev-end btn-hist-rec btn-hist-ral" data-hist-ral="${escapeHtml(t)}" aria-expanded="${ab}" title="Outros tickets com esta designação na lixeira"><span aria-hidden="true">🕘</span><span>Histórico</span></button>`;
+}
+function ralHistPainelHTML(ticket) {
+  const t = String(ticket || '').trim();
+  if (!_rhAbertos.has(t)) return '';
+  const it = _rhItem(t), desig = _rhNorm(it && it.designacao);
+  const tem = desig && desig !== 'N/D';
+  const todos = typeof _trash !== 'undefined' ? _trash : [];
+  const lista = tem ? todos.filter(e => e && e.item && e.id && String(e.item.ticket || '').trim().toUpperCase() !== t.toUpperCase() && _rhNorm(e.item.designacao) === desig).sort((a, b) => b.at - a.at).slice(0, 30) : [];
+  let corpo;
+  if (!tem) corpo = '<p class="hr-msg">Este ticket não tem designação, então não dá para buscar o histórico.</p>';
+  else if (!lista.length) corpo = '<p class="hr-msg">Nenhum outro ticket desta designação na lixeira.</p>';
+  else corpo = '<ul class="rh-lista">' + lista.map(e => `<li><button type="button" class="rh-item" data-hist-ral-abre="${escapeHtml(e.id)}" title="Abrir este ticket da lixeira"><span class="rh-tk">${escapeHtml(e.item.ticket || '')}</span><span class="rh-tipo">${e.tk === 'rec' ? 'REC' : 'RAL'}</span><span class="rh-quando">${escapeHtml(_snWhen(e.at))}</span><span class="rh-desig">${escapeHtml(e.item.designacao || '')}</span></button></li>`).join('') + '</ul>';
+  return `<section class="hr-painel rh-painel" aria-label="Histórico desta designação"><div class="hr-tit">Lixeira · mesma designação${tem ? ` · ${lista.length}` : ''}</div>${corpo}</section>`;
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('#modal-tbody [data-hist-ral-abre]');
+  if (a) { e.stopPropagation(); if (typeof openTrashTicket === 'function') openTrashTicket(a.dataset.histRalAbre); return; }
+  const b = e.target.closest && e.target.closest('#modal-tbody [data-hist-ral]');
+  if (!b) return;
+  e.stopPropagation();
+  const t = b.dataset.histRal, tr = b.closest('tr');
+  if (tr && tr.querySelector('.obs-input')) {
+    if (typeof showActionToast === 'function') showActionToast('Salve ou cancele a nota antes de abrir o histórico', 'error');
+    return;
+  }
+  if (_rhAbertos.has(t)) _rhAbertos.delete(t); else _rhAbertos.add(t);
+  if (tr) _renderNotesCell(tr);
+  tr && tr.querySelector('[data-hist-ral]')?.focus({ preventScroll: true });
+}, true);
 ;/* ── js/locais.js ── */
 /* ══════════════════════════════════════════════════════════════
    v324 — Alerta do local
@@ -6941,7 +6990,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v373';
+const SIR_APP_VERSION = 'v374';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */

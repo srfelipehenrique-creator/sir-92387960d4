@@ -4273,6 +4273,16 @@ html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] 
   #modal-overlay .modal-title-group #copy-desig-btn::before { content: '#'; font: 800 17px/1 var(--font-mono, monospace); }
 }
 @media (prefers-reduced-motion: reduce) { #modal-overlay .tk-voltar { transition: none; } }
+
+/* v374: histórico da RAL (cards da lixeira com a mesma designação) */
+.rh-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rh-item { width: 100%; display: grid; grid-template-columns: auto auto 1fr; gap: 2px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-panel); color: var(--text-main); text-align: left; cursor: pointer; font: inherit; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.rh-item:hover, .rh-item:focus-visible { transform: translateX(3px); border-color: var(--accent, #e50914); box-shadow: 0 0 12px -4px var(--accent, #e50914); }
+.rh-tk { font-weight: 800; font-variant-numeric: tabular-nums; }
+.rh-tipo { font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line); }
+.rh-quando { font-size: 12px; color: var(--text-muted); justify-self: end; }
+.rh-desig { grid-column: 1 / -1; font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .rh-item { transition: none; } }
 /* ── css/theme-neon.css ── */
 /* ══════════════════════════════════════════════════════════════
    Visual "Neon" — painel azul-marinho com bordas iluminadas
