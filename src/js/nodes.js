@@ -45,6 +45,15 @@ function nodeMapQuery(r) {
   return partes.join(', ') + ` - ${es ? 'ES' : 'RJ'}, Brasil`;
 }
 function nodeMapUrl(r) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(nodeMapQuery(r)); }
+/* v369: link curto para a mensagem copiada (o botão Mapa segue com o endereço completo) */
+function _ndLinkCurto(txt) {
+  const q = String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\s,./-]+/g, ' ').replace(/\s*,\s*/g, ',').replace(/,{2,}/g, ',').trim().replace(/\s+/g, '+');
+  return 'https://maps.google.com/?q=' + q;
+}
+function nodeMapLink(r) {
+  const x = r.slice(); x[2] = String(x[2] || '').replace(/\s+\d+$/, '');   /* "MEIER 2" é a rota; no mapa vale o bairro "MEIER" */
+  return _ndLinkCurto(nodeMapQuery(x).replace(/, Brasil$/, '').replace(/(Rio de Janeiro) - RJ$/, '$1').replace(/ - (RJ|ES)$/, ' $1'));
+}
 function openNodeMap(i) {
   const r = _nodes.rows[i];
   if (!r) return;
@@ -135,7 +144,7 @@ function formatSiglaMsg(it) {
   }
   L.push('');
   L.push(`📍 *Endereço:* ${v(it.end) || '—'}`);
-  if (v(it.end)) L.push(`🗺️ ${sgMapUrl(it)}`);
+  if (v(it.end)) L.push(`🗺️ ${_ndLinkCurto(it.end + (it.uf ? ' ' + it.uf : ''))}`);
   return L.join('\n');
 }
 async function _ndCopyText(text, btn, okMsg) {
@@ -170,7 +179,7 @@ function formatNodeMsg(r) {
   L.push('');
   L.push(`📍 *Endereço:* ${v(r[6]) || '—'}`);
   if (v(r[7])) L.push(`🔢 *Número/Ref.:* ${v(r[7])}`);
-  L.push(`🗺️ ${nodeMapUrl(r)}`);
+  L.push(`🗺️ ${nodeMapLink(r)}`);
   return L.join('\n');
 }
 async function copyNodeInfo(i, btn) {

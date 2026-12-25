@@ -28,7 +28,6 @@ function renderInbox() {
   renderInboxType('ral', appState.inboxItems.filter(i => i.typeKey === 'ral'));
   renderInboxType('rec', appState.inboxItems.filter(i => i.typeKey === 'rec'));
   updatePageTitle();
-  playInboxSound();
   setTimeout(() => { appState.inboxItems.forEach(i => { delete i.isBrandNew; }); }, 3000);
 }
 

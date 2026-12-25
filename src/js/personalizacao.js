@@ -137,10 +137,10 @@ function renderToolbarButtons() {
   const gestaoBtns = config
     .filter(b => b.parent === 'gestao')
     .sort((a, b) => gestaoOrdem.indexOf(a.id) - gestaoOrdem.indexOf(b.id));
-  const qualBtn = config.find(b => b.id === 'cfg-qualidade'), colBtn = config.find(b => b.id === 'cfg-coletor');
-  const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-estatisticas', 'cfg-historico'];
+  const qualBtn = config.find(b => b.id === 'cfg-qualidade');
+  const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-estatisticas', 'cfg-historico', 'cfg-coletor', 'cfg-alimentacao'];   /* v369: Baixar coletor logo acima da Alimentação manual */
   const mainBtns = [
-    ...config.filter(b => b.parent !== 'gestao' && b.id !== 'cfg-qualidade' && b.id !== 'cfg-coletor'),
+    ...config.filter(b => b.parent !== 'gestao' && b.id !== 'cfg-qualidade'),
     { id: 'cfg-areas', label: 'Minhas Áreas', icon: 'layers', onclick: 'openSettings()' }
   ].sort((a, b) => {
     const ia = opOrdem.indexOf(a.id), ib = opOrdem.indexOf(b.id);
@@ -176,9 +176,7 @@ function renderToolbarButtons() {
         <div class="menu-gestao-sub" id="menu-gestao-sub" hidden>${subItems}</div>
       </div>`;
   }
-  if (qualBtn || colBtn) {
-    html += '<div class="menu-sec-lbl">Painel</div>' + (qualBtn ? btnHtml(qualBtn, '') : '') + (colBtn ? btnHtml(colBtn, '') : '');
-  }
+  if (qualBtn) html += '<div class="menu-sec-lbl">Painel</div>' + btnHtml(qualBtn, '');
   html += '</div>';
 
   container.innerHTML = html;

@@ -2666,6 +2666,20 @@ header {
 .nt-card.nt-paused .nt-progress { animation-play-state: paused; }
 @keyframes ntProgress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
+/* v369: card suspenso de ticket novo (temporário) */
+.nt-card.nt-novo { display: flex; align-items: flex-start; padding: 0; border-left-width: 1px; border-left-color: var(--line-strong); border-radius: 14px; }
+.nt-abrir { flex: 1; min-width: 0; display: grid; gap: 5px; padding: 13px 4px 15px 14px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 14px; }
+.nt-abrir:hover { background: var(--bg-hover); }
+.nt-abrir:focus-visible, .nt-novo .nt-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.nt-linha { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.nt-area { font-size: 12.5px; font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-novo .nt-badge, .nt-novo .nt-sla { flex: none; font-size: 11px; letter-spacing: .3px; text-transform: none; }
+.nt-novo .nt-ticket { font-size: 17px; }
+.nt-novo .nt-desig { margin: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-novo .nt-close { width: 44px; height: 44px; margin: 0; }
+.nt-novo:has(.nt-ral) .nt-progress { background: #ef4444; }
+.nt-novo:has(.nt-rec) .nt-progress { background: #f59e0b; }
+
 #btn-notify.nt-off { opacity: .5; }
 #btn-notify svg, #btn-theme-mode svg { width: 17px; height: 17px; }
 
@@ -10606,6 +10620,15 @@ html.sir-lg #app-menu #header-action-btns .menu-item-destaque {
 html.sir-lg #app-menu #header-action-btns .menu-item-destaque svg { color: inherit !important; }
 html.sir-lg #app-menu .menu-item-perigo { color: #fca5a5 !important; }
 html.sir-lg #app-menu .menu-item-perigo svg { color: #f87171 !important; }
+
+/* v369: Gestão em destaque (fundo e contorno na cor do menu, texto branco) */
+html.sir-lg #app-menu #header-action-btns .menu-gestao-toggle,
+html.sir-lg #app-menu #header-action-btns .menu-gestao-toggle:hover {
+  background: color-mix(in srgb, var(--lg-lime) 12%, transparent) !important;
+  border-color: color-mix(in srgb, var(--lg-lime) 42%, transparent) !important;
+  color: #fff !important; font-weight: 700 !important;
+}
+html.sir-lg #app-menu #header-action-btns .menu-gestao-toggle > svg:first-child { color: var(--lg-lime2) !important; }
 
 /* Contadores: pílula verde-lima translúcida, número escuro */
 html.sir-lg #app-menu .ql-tb-badge,

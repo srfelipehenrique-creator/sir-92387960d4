@@ -87,6 +87,15 @@ html.sir-lg #app-menu #header-action-btns .menu-item-destaque svg { color: inher
 html.sir-lg #app-menu .menu-item-perigo { color: #fca5a5 !important; }
 html.sir-lg #app-menu .menu-item-perigo svg { color: #f87171 !important; }
 
+/* v369: Gestão em destaque (fundo e contorno na cor do menu, texto branco) */
+html.sir-lg #app-menu #header-action-btns .menu-gestao-toggle,
+html.sir-lg #app-menu #header-action-btns .menu-gestao-toggle:hover {
+  background: color-mix(in srgb, var(--lg-lime) 12%, transparent) !important;
+  border-color: color-mix(in srgb, var(--lg-lime) 42%, transparent) !important;
+  color: #fff !important; font-weight: 700 !important;
+}
+html.sir-lg #app-menu #header-action-btns .menu-gestao-toggle > svg:first-child { color: var(--lg-lime2) !important; }
+
 /* Contadores: pílula verde-lima translúcida, número escuro */
 html.sir-lg #app-menu .ql-tb-badge,
 html.sir-lg #app-menu .tool-trash-btn .trash-count,

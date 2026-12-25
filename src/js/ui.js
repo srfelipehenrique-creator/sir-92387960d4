@@ -1,5 +1,4 @@
 ﻿let soundEnabled = JSON.parse(localStorage.getItem('sir_sound_enabled') ?? 'true');
-let lastInboxCount = 0;
 
 function showActionToast(msg, type = 'success') {
   const wrap = document.getElementById('action-toasts');
@@ -16,25 +15,6 @@ function updatePageTitle() {
   /* v237: o título da aba é o mesmo nas duas versões (o selo BACKUP continua no rodapé) */
   const base = 'SIR · Dashboard';
   document.title = n > 0 ? `(${n}) ${base}` : base;
-}
-
-function playInboxSound() {
-  const n = appState.inboxItems.length;
-  if (!soundEnabled || n <= lastInboxCount) { lastInboxCount = n; return; }
-  lastInboxCount = n;
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.setValueAtTime(660, ctx.currentTime + 0.1);
-    gain.gain.setValueAtTime(0.18, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 0.4);
-    setTimeout(() => ctx.close(), 600);
-  } catch (e) { window._sirIgnora?.(e, 'ui:36'); }
 }
 
 function toggleSound() {

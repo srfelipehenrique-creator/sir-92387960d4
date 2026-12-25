@@ -1,6 +1,7 @@
 /* ══════════════════════════════════════════════════════════════
    Notificações de RAL/REC novas (somente das suas Minhas Áreas)
-   - Aviso (balão) para cada ticket novo, dentro do cartão "Novas Entradas"
+   - v369: card suspenso e temporário para cada ticket novo, por cima do painel, com som
+     discreto e vibração (celular). O sino liga e desliga tudo isso.
    - Notificação do sistema quando o SIR está aberto em segundo plano
      (aba escondida no PC, app minimizado no celular)
    - Botão de sino no topo: liga/desliga (salvo em 'sir_notify')
@@ -11,7 +12,8 @@
 const LS_NOTIFY      = 'sir_notify';          // 'on' | 'off'
 const _ntNarrow = () => !!(window.matchMedia && matchMedia('(max-width: 640px)').matches);
 const NOTIFY_MAX_PC = 3, NOTIFY_MAX_PHONE = 2;  // pop-ups individuais por atualização
-const NOTIFY_TIMEOUT = 25000;                 // some sozinho após 25 s (pausa ao passar o mouse/tocar)
+const NOTIFY_TIMEOUT = 25000;                 // avisos com botões: somem após 25 s (pausa ao passar o mouse/tocar)
+const NOTIFY_TICKET_MS = 9000;                // v369: card de ticket novo some após 9 s
 
 function notifyEnabled() { try { return localStorage.getItem(LS_NOTIFY) !== 'off'; } catch (e) { return true; } }
 
@@ -37,22 +39,6 @@ function _ntContainer() {
   return c;
 }
 
-/* Avisos de RAL/REC novas: aparecem só dentro do cartão "Novas Entradas" */
-function _ntInboxContainer() {
-  /* v154: com a lista escondida (Hero largo no computador), o aviso sai no canto da tela */
-  if (typeof SirNetflix !== 'undefined' && SirNetflix.inboxOculta && SirNetflix.inboxOculta()) return _ntContainer();
-  let c = document.getElementById('inbox-notify');
-  if (c) return c;
-  const sec = document.getElementById('inbox-section');
-  if (!sec) return _ntContainer();
-  c = document.createElement('div');
-  c.id = 'inbox-notify';
-  c.setAttribute('aria-live', 'polite');
-  const wrap = document.getElementById('inbox-body-wrap');
-  sec.insertBefore(c, wrap || null);
-  return c;
-}
-
 function _ntRemove(card) {
   if (!card || card._closing) return;
   card._closing = true;
@@ -63,23 +49,25 @@ function _ntRemove(card) {
 
 function _ntArmTimer(card) {
   clearTimeout(card._t);
-  card._left = card._left ?? NOTIFY_TIMEOUT;
+  if (card._closing) return;
+  card._left = card._left ?? card._ms ?? NOTIFY_TIMEOUT;
   card._start = Date.now();
   card.style.setProperty('--nt-dur', card._left + 'ms');
   card.classList.remove('nt-paused');
   card._t = setTimeout(() => _ntRemove(card), card._left);
 }
 function _ntPause(card) {
-  if (card._closing) return;
+  if (card._closing || card.classList.contains('nt-paused')) return;
   clearTimeout(card._t);
   card._left = Math.max(1500, card._left - (Date.now() - card._start));
   card.classList.add('nt-paused');
 }
 
-function _ntShowCard(html, onBuild, inInbox) {
-  const stack = inInbox ? _ntInboxContainer() : _ntContainer();
+function _ntShowCard(html, onBuild, ms) {
+  const stack = _ntContainer();
   const card = document.createElement('div');
   card.className = 'nt-card';
+  card._ms = ms;
   card.innerHTML = html + '<div class="nt-progress"></div>';
   stack.prepend(card);
   /* No máximo 4 na tela */
@@ -87,11 +75,55 @@ function _ntShowCard(html, onBuild, inInbox) {
   card.addEventListener('mouseenter', () => _ntPause(card));
   card.addEventListener('mouseleave', () => _ntArmTimer(card));
   card.addEventListener('touchstart', () => _ntPause(card), { passive: true });
+  if (ms) {   /* temporário: volta a contar ao soltar o dedo e só conta com o painel à vista */
+    ['touchend', 'touchcancel'].forEach(t => card.addEventListener(t, () => _ntArmTimer(card), { passive: true }));
+    card.addEventListener('focusin', () => _ntPause(card));
+    card.addEventListener('focusout', () => _ntArmTimer(card));
+  }
   card.querySelector('.nt-close')?.addEventListener('click', () => _ntRemove(card));
   if (onBuild) onBuild(card);
   requestAnimationFrame(() => card.classList.add('nt-in'));
   _ntArmTimer(card);
+  if (ms && document.hidden) {
+    _ntPause(card);
+    const volta = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', volta); _ntArmTimer(card); };
+    document.addEventListener('visibilitychange', volta);
+  }
   return card;
+}
+
+/* ── v369: som discreto (duas notas suaves) e vibração ──
+   O navegador só libera som depois do primeiro toque/clique na página. */
+let _ntAudio = null;
+function _ntLiberarSom() {
+  try {
+    _ntAudio = _ntAudio || new (window.AudioContext || window.webkitAudioContext)();
+    if (_ntAudio.state !== 'running') _ntAudio.resume().catch(() => {});
+  } catch (e) { window._sirIgnora?.(e, 'notify:som'); }
+}
+document.addEventListener('pointerdown', _ntLiberarSom, { passive: true });
+document.addEventListener('keydown', _ntLiberarSom, { passive: true });
+function _ntSom() {
+  if (typeof soundEnabled !== 'undefined' && !soundEnabled) return;   /* Configurações → Alerta sonoro */
+  const ctx = _ntAudio;
+  if (!ctx) return;
+  const tocar = () => {
+    const filtro = ctx.createBiquadFilter(), t0 = ctx.currentTime + 0.02;
+    filtro.type = 'lowpass'; filtro.frequency.value = 2400; filtro.connect(ctx.destination);
+    [[587.33, 0, 0.55], [880, 0.13, 0.75]].forEach(([hz, ini, dur]) => {   /* ré → lá */
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + ini;
+      o.type = 'sine'; o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.07, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(filtro); o.start(t); o.stop(t + dur + 0.05);
+    });
+  };
+  try { if (ctx.state === 'running') tocar(); else ctx.resume().then(tocar).catch(() => {}); } catch (e) { window._sirIgnora?.(e, 'notify:som'); }
+}
+function _ntVibrar() {
+  if (!navigator.vibrate || !(window.matchMedia && matchMedia('(pointer: coarse)').matches)) return;
+  try { navigator.vibrate([70, 60, 70]); } catch (e) { window._sirIgnora?.(e, 'notify:vibrar'); }
 }
 
 /* Abre a lista do CF com o ticket já filtrado */
@@ -106,39 +138,20 @@ function notifyOpenTicket(cf, tk, ticket) {
 }
 
 function _ntTicketCard(item) {
-  const tk = item.typeKey, isRal = tk === 'ral';
-  const sla = _ntSla(item, isRal);
-  const extraLbl = isRal ? 'Tipo' : 'Cliente';
+  const tk = item.typeKey, isRal = tk === 'ral', sla = _ntSla(item, isRal);
+  const extra = item.extra && item.extra !== 'N/D' ? item.extra : '';
+  const sub = isRal ? (item.designacao && item.designacao !== 'N/D' ? item.designacao : extra) : (extra || item.designacao);
   const html = `
-    <div class="nt-head">
-      <span class="nt-badge nt-${tk}">${isRal ? 'RAL' : 'REC'} nova</span>
-      <span class="cf-tag">${_ntEsc(item.cfOrigem)}</span>
-      ${sla ? `<span class="nt-sla nt-sla-${sla.cls}">${_ntEsc(sla.txt)}</span>` : ''}
-      <button class="nt-close" type="button" aria-label="Fechar">×</button>
-    </div>
-    <div class="nt-ticket">${_ntEsc(item.ticket || 'N/D')}</div>
-    <div class="nt-desig">${_ntEsc(item.designacao || '—')}</div>
-    <div class="nt-meta">
-      ${item.extra && item.extra !== 'N/D' ? `<span>${extraLbl}: ${_ntEsc(item.extra)}</span>` : ''}
-      ${item.abertura ? `<span>Abertura ${_ntEsc(item.abertura.replace(' - ', ' · '))}</span>` : ''}
-    </div>
-    <div class="nt-actions">
-      <button type="button" class="nt-btn nt-primary" data-act="ver">Ver</button>
-      <button type="button" class="nt-btn nt-copy" data-act="copiar">Copiar</button>
-      <button type="button" class="nt-btn" data-act="ciente">Ciente</button>
-    </div>`;
+    <button type="button" class="nt-abrir">
+      <span class="nt-linha"><span class="nt-badge nt-${tk}">${isRal ? 'RAL' : 'REC'} nova</span><span class="nt-area">${_ntEsc(item.cfOrigem)}</span>${sla ? `<span class="nt-sla nt-sla-${sla.cls}">${_ntEsc(sla.txt)}</span>` : ''}</span>
+      <span class="nt-ticket">${_ntEsc(item.ticket || 'N/D')}</span>
+      ${sub ? `<span class="nt-desig">${_ntEsc(sub)}</span>` : ''}
+    </button>
+    <button class="nt-close" type="button" aria-label="Fechar aviso">×</button>`;
   _ntShowCard(html, card => {
-    card.addEventListener('click', async e => {
-      const act = e.target.closest('[data-act]')?.dataset.act;
-      if (!act) return;
-      if (act === 'ver') { notifyOpenTicket(item.cfOrigem, tk, item.ticket); _ntRemove(card); }
-      if (act === 'ciente') { if (typeof acknowledgeInboxItem === 'function') acknowledgeInboxItem(item.identity); _ntRemove(card); }
-      if (act === 'copiar' && typeof formatTicketWA === 'function') {
-        const ok = await _waWrite(formatTicketWA(item, isRal));
-        _waFlash(e.target.closest('[data-act]'), ok);
-      }
-    });
-  }, true);
+    card.classList.add('nt-novo');
+    card.querySelector('.nt-abrir').addEventListener('click', () => { notifyOpenTicket(item.cfOrigem, tk, item.ticket); _ntRemove(card); });
+  }, NOTIFY_TICKET_MS);
 }
 
 function _ntSummaryCard(rest) {
@@ -149,7 +162,7 @@ function _ntSummaryCard(rest) {
       <span class="nt-badge nt-sum">+${rest.length} novos</span>
       <button class="nt-close" type="button" aria-label="Fechar">×</button>
     </div>
-    <div class="nt-desig">Mais ${_ntEsc(parts)} nas suas áreas, na lista abaixo.</div>
+    <div class="nt-desig">Mais ${_ntEsc(parts)} nas suas áreas, em Novas Entradas.</div>
     <div class="nt-actions"><button type="button" class="nt-btn nt-primary" data-act="inbox">Ver a lista</button></div>`;
   _ntShowCard(html, card => {
     card.querySelector('[data-act="inbox"]').addEventListener('click', () => {
@@ -158,7 +171,7 @@ function _ntSummaryCard(rest) {
       else if (sec) { if (!appState.inboxBodyVisible && typeof toggleInboxBody === 'function') toggleInboxBody(); sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       _ntRemove(card);
     });
-  }, true);
+  }, NOTIFY_TICKET_MS);
 }
 
 /* Notificação do sistema (fora do navegador) — só com o SIR em segundo plano */
@@ -197,6 +210,8 @@ function notifyNewTickets(items) {
   const show = ordered.slice(-max), rest = ordered.slice(0, -max);
   if (rest.length) _ntSummaryCard(rest);
   show.forEach(_ntTicketCard);
+  /* com o painel em segundo plano, o aviso do sistema já toca e vibra */
+  if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') { _ntSom(); _ntVibrar(); }
   _ntSystem(ordered.slice().reverse());
 }
 
@@ -214,7 +229,7 @@ function _ntUpdateButton() {
   }
   btn.classList.toggle('nt-off', !on);
   const t = on
-    ? `Notificações ligadas (pop-up${typeof pushActive === 'function' && pushActive() ? ' + aviso com o app fechado' : sys === 'granted' ? ' + aviso do sistema' : ''}) — toque para desligar`
+    ? `Notificações ligadas (card, som e vibração${typeof pushActive === 'function' && pushActive() ? ' + aviso com o app fechado' : sys === 'granted' ? ' + aviso do sistema' : ''}) — toque para desligar`
     : 'Notificações desligadas — toque para ligar';
   btn.title = t; btn.setAttribute('aria-label', t);
 }
@@ -226,6 +241,7 @@ async function toggleNotifications() {
     try { await Notification.requestPermission(); } catch (e) { window._sirIgnora?.(e, 'notify:226'); }
   }
   _ntUpdateButton();
+  if (turningOn) { _ntSom(); _ntVibrar(); } else document.querySelectorAll('#notify-stack .nt-novo').forEach(_ntRemove);
   if (typeof showActionToast === 'function') {
     const sys = ('Notification' in window) && Notification.permission === 'granted';
     showActionToast(turningOn ? `Notificações ligadas${sys ? '' : ' (só dentro do app)'}` : 'Notificações desligadas', 'success');

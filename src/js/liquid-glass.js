@@ -25,6 +25,8 @@
      então a gota estica um pouco e se recolhe ao assentar. */
   const K = 420, C = 34, ATRASO_TRAS = 70;
   const KEY = 'sir-lg-ativo';
+  /* v369: no computador a pílula acompanha o mouse; ao sair do menu, volta para o último item acessado */
+  let sobre = null;
   const SEL = '#header-action-btns .tool-group-btn, .btn-offline-feed, .menu-layout-opt';
   const rm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const ease = t => 1 - Math.pow(1 - t, 3);                     /* easeOutCubic (pílula horizontal) */
@@ -44,12 +46,11 @@
   const gravarKey = k => { try { localStorage.setItem(KEY, k); } catch (e) { /* sem armazenamento */ } };
   const chave = el => el.id || (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 48);
 
+  const visiveis = () => body ? Array.from(body.querySelectorAll(SEL)).filter(el => el.getClientRects().length) : [];
   function itens() {
-    if (!body) return [];
-    return Array.from(body.querySelectorAll(SEL)).filter(el =>
+    return visiveis().filter(el =>
       !el.hasAttribute('data-menu-keep-open') &&
-      !el.classList.contains('menu-gestao-toggle') && !el.classList.contains('menu-avancado-toggle') &&
-      el.getClientRects().length);
+      !el.classList.contains('menu-gestao-toggle') && !el.classList.contains('menu-avancado-toggle'));
   }
   function ativo() {
     const k = lerKey();
@@ -102,9 +103,10 @@
   function posicionar() {
     if (!body || animando) return;
     garantirPilula();
-    const el = ativo();
-    const lista = itens();
-    lista.forEach(x => x.classList.toggle('lg-ativo', x === el));
+    const ult = ativo(), lista = visiveis();
+    if (sobre && !lista.includes(sobre)) sobre = null;
+    const el = sobre || ult;
+    lista.forEach(x => x.classList.toggle('lg-ativo', x === ult));
     if (!el) { pill.classList.remove('on'); cur = null; mola = null; lista.forEach(x => x.style.setProperty('--lg-cov', '0')); return; }
     const r = medir(el);
     aplicar(r, 0, true); mola = null;
@@ -113,12 +115,15 @@
     posicionarSeg();
   }
 
-  function irPara(el) {
+  function irPara(el, soMouse) {
     garantirPilula();
-    const lista = itens();
+    const lista = visiveis();
     const alvo = medir(el);
-    gravarKey(chave(el));
-    lista.forEach(x => x.classList.toggle('lg-ativo', x === el));
+    if (!soMouse) {
+      gravarKey(chave(el));
+      lista.forEach(x => x.classList.toggle('lg-ativo', x === el));
+    }
+    const vel = soMouse ? 0.45 : 1;                 /* atrás do mouse a pílula anda mais rápido, para não ficar para trás */
     const comR = lista.map(x => ({ el: x, r: medir(x) }));
     cancelAnimationFrame(raf);
     if (!cur || rm.matches || !pill.classList.contains('on')) {
@@ -133,14 +138,14 @@
       animando = true;
       const passo = now => {
         const e = now - t0;
-        const pL = ease(clamp(e / LEAD)), pT = ease(clamp((e - TRAIL_D) / TRAIL));
+        const pL = ease(clamp(e / (LEAD * vel))), pT = ease(clamp((e - TRAIL_D * vel) / (TRAIL * vel)));
         const p = desce
           ? { bot: lerp(de.bot, alvo.bot, pL), top: lerp(de.top, alvo.top, pT) }
           : { top: lerp(de.top, alvo.top, pL), bot: lerp(de.bot, alvo.bot, pT) };
         p.left = lerp(de.left, alvo.left, pL); p.w = lerp(de.w, alvo.w, pL);
         aplicar(p, Math.abs(pL - pT), desce);
         cobertura(comR, p.top, p.bot);
-        if (e < DUR) raf = requestAnimationFrame(passo);
+        if (e < DUR * vel) raf = requestAnimationFrame(passo);
         else { animando = false; aplicar(alvo, 0, desce); cobertura(comR, alvo.top, alvo.bot); }
       };
       raf = requestAnimationFrame(passo);
@@ -296,6 +301,23 @@
       irPara(el);
     }, true);
 
+    /* v369: segue o mouse (só mouse: no toque a pílula continua no último acessado) */
+    body.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse') return;
+      const el = e.target.closest(SEL);
+      if (!el || el === sobre || !body.contains(el)) return;
+      sobre = el;
+      irPara(el, true);
+    }, { passive: true });
+    body.addEventListener('pointerleave', e => {
+      if (e.pointerType !== 'mouse' || !sobre) return;
+      sobre = null;
+      const ult = ativo();
+      if (ult) { irPara(ult, true); return; }
+      cancelAnimationFrame(raf); animando = false;
+      posicionar();
+    });
+
     /* o menu espera a gota assentar um pouco antes de fechar (só após clicar num item) */
     if (typeof window.closeAppMenu === 'function') {
       const fecharOrig = window.closeAppMenu;
@@ -316,7 +338,7 @@
     new MutationObserver(ms => {
       if (ms.some(m => m.target !== pill && !(pill && pill.contains(m.target)))) agendar();
     }).observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
-    new MutationObserver(agendar).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    new MutationObserver(() => { if (!document.body.classList.contains('app-menu-open') && !document.documentElement.classList.contains('sir-dock')) sobre = null; agendar(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     if ('ResizeObserver' in window) new ResizeObserver(agendar).observe(body);
     window.addEventListener('resize', agendar, { passive: true });
     posicionar();

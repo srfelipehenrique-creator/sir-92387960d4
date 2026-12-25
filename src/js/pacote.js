@@ -873,7 +873,6 @@ const SirEstado = (function () {
 window.SirEstado = SirEstado;
 ;/* ── js/ui.js ── */
 ﻿let soundEnabled = JSON.parse(localStorage.getItem('sir_sound_enabled') ?? 'true');
-let lastInboxCount = 0;
 
 function showActionToast(msg, type = 'success') {
   const wrap = document.getElementById('action-toasts');
@@ -890,25 +889,6 @@ function updatePageTitle() {
   /* v237: o título da aba é o mesmo nas duas versões (o selo BACKUP continua no rodapé) */
   const base = 'SIR · Dashboard';
   document.title = n > 0 ? `(${n}) ${base}` : base;
-}
-
-function playInboxSound() {
-  const n = appState.inboxItems.length;
-  if (!soundEnabled || n <= lastInboxCount) { lastInboxCount = n; return; }
-  lastInboxCount = n;
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.setValueAtTime(660, ctx.currentTime + 0.1);
-    gain.gain.setValueAtTime(0.18, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 0.4);
-    setTimeout(() => ctx.close(), 600);
-  } catch (e) { window._sirIgnora?.(e, 'ui:36'); }
 }
 
 function toggleSound() {
@@ -2868,7 +2848,6 @@ function renderInbox() {
   renderInboxType('ral', appState.inboxItems.filter(i => i.typeKey === 'ral'));
   renderInboxType('rec', appState.inboxItems.filter(i => i.typeKey === 'rec'));
   updatePageTitle();
-  playInboxSound();
   setTimeout(() => { appState.inboxItems.forEach(i => { delete i.isBrandNew; }); }, 3000);
 }
 
@@ -3018,7 +2997,8 @@ const SIR_PUSH_URL = 'https://sir-push.srfelipehenrique.workers.dev';
 ;/* ── js/notify.js ── */
 /* ══════════════════════════════════════════════════════════════
    Notificações de RAL/REC novas (somente das suas Minhas Áreas)
-   - Aviso (balão) para cada ticket novo, dentro do cartão "Novas Entradas"
+   - v369: card suspenso e temporário para cada ticket novo, por cima do painel, com som
+     discreto e vibração (celular). O sino liga e desliga tudo isso.
    - Notificação do sistema quando o SIR está aberto em segundo plano
      (aba escondida no PC, app minimizado no celular)
    - Botão de sino no topo: liga/desliga (salvo em 'sir_notify')
@@ -3029,7 +3009,8 @@ const SIR_PUSH_URL = 'https://sir-push.srfelipehenrique.workers.dev';
 const LS_NOTIFY      = 'sir_notify';          // 'on' | 'off'
 const _ntNarrow = () => !!(window.matchMedia && matchMedia('(max-width: 640px)').matches);
 const NOTIFY_MAX_PC = 3, NOTIFY_MAX_PHONE = 2;  // pop-ups individuais por atualização
-const NOTIFY_TIMEOUT = 25000;                 // some sozinho após 25 s (pausa ao passar o mouse/tocar)
+const NOTIFY_TIMEOUT = 25000;                 // avisos com botões: somem após 25 s (pausa ao passar o mouse/tocar)
+const NOTIFY_TICKET_MS = 9000;                // v369: card de ticket novo some após 9 s
 
 function notifyEnabled() { try { return localStorage.getItem(LS_NOTIFY) !== 'off'; } catch (e) { return true; } }
 
@@ -3055,22 +3036,6 @@ function _ntContainer() {
   return c;
 }
 
-/* Avisos de RAL/REC novas: aparecem só dentro do cartão "Novas Entradas" */
-function _ntInboxContainer() {
-  /* v154: com a lista escondida (Hero largo no computador), o aviso sai no canto da tela */
-  if (typeof SirNetflix !== 'undefined' && SirNetflix.inboxOculta && SirNetflix.inboxOculta()) return _ntContainer();
-  let c = document.getElementById('inbox-notify');
-  if (c) return c;
-  const sec = document.getElementById('inbox-section');
-  if (!sec) return _ntContainer();
-  c = document.createElement('div');
-  c.id = 'inbox-notify';
-  c.setAttribute('aria-live', 'polite');
-  const wrap = document.getElementById('inbox-body-wrap');
-  sec.insertBefore(c, wrap || null);
-  return c;
-}
-
 function _ntRemove(card) {
   if (!card || card._closing) return;
   card._closing = true;
@@ -3081,23 +3046,25 @@ function _ntRemove(card) {
 
 function _ntArmTimer(card) {
   clearTimeout(card._t);
-  card._left = card._left ?? NOTIFY_TIMEOUT;
+  if (card._closing) return;
+  card._left = card._left ?? card._ms ?? NOTIFY_TIMEOUT;
   card._start = Date.now();
   card.style.setProperty('--nt-dur', card._left + 'ms');
   card.classList.remove('nt-paused');
   card._t = setTimeout(() => _ntRemove(card), card._left);
 }
 function _ntPause(card) {
-  if (card._closing) return;
+  if (card._closing || card.classList.contains('nt-paused')) return;
   clearTimeout(card._t);
   card._left = Math.max(1500, card._left - (Date.now() - card._start));
   card.classList.add('nt-paused');
 }
 
-function _ntShowCard(html, onBuild, inInbox) {
-  const stack = inInbox ? _ntInboxContainer() : _ntContainer();
+function _ntShowCard(html, onBuild, ms) {
+  const stack = _ntContainer();
   const card = document.createElement('div');
   card.className = 'nt-card';
+  card._ms = ms;
   card.innerHTML = html + '<div class="nt-progress"></div>';
   stack.prepend(card);
   /* No máximo 4 na tela */
@@ -3105,11 +3072,55 @@ function _ntShowCard(html, onBuild, inInbox) {
   card.addEventListener('mouseenter', () => _ntPause(card));
   card.addEventListener('mouseleave', () => _ntArmTimer(card));
   card.addEventListener('touchstart', () => _ntPause(card), { passive: true });
+  if (ms) {   /* temporário: volta a contar ao soltar o dedo e só conta com o painel à vista */
+    ['touchend', 'touchcancel'].forEach(t => card.addEventListener(t, () => _ntArmTimer(card), { passive: true }));
+    card.addEventListener('focusin', () => _ntPause(card));
+    card.addEventListener('focusout', () => _ntArmTimer(card));
+  }
   card.querySelector('.nt-close')?.addEventListener('click', () => _ntRemove(card));
   if (onBuild) onBuild(card);
   requestAnimationFrame(() => card.classList.add('nt-in'));
   _ntArmTimer(card);
+  if (ms && document.hidden) {
+    _ntPause(card);
+    const volta = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', volta); _ntArmTimer(card); };
+    document.addEventListener('visibilitychange', volta);
+  }
   return card;
+}
+
+/* ── v369: som discreto (duas notas suaves) e vibração ──
+   O navegador só libera som depois do primeiro toque/clique na página. */
+let _ntAudio = null;
+function _ntLiberarSom() {
+  try {
+    _ntAudio = _ntAudio || new (window.AudioContext || window.webkitAudioContext)();
+    if (_ntAudio.state !== 'running') _ntAudio.resume().catch(() => {});
+  } catch (e) { window._sirIgnora?.(e, 'notify:som'); }
+}
+document.addEventListener('pointerdown', _ntLiberarSom, { passive: true });
+document.addEventListener('keydown', _ntLiberarSom, { passive: true });
+function _ntSom() {
+  if (typeof soundEnabled !== 'undefined' && !soundEnabled) return;   /* Configurações → Alerta sonoro */
+  const ctx = _ntAudio;
+  if (!ctx) return;
+  const tocar = () => {
+    const filtro = ctx.createBiquadFilter(), t0 = ctx.currentTime + 0.02;
+    filtro.type = 'lowpass'; filtro.frequency.value = 2400; filtro.connect(ctx.destination);
+    [[587.33, 0, 0.55], [880, 0.13, 0.75]].forEach(([hz, ini, dur]) => {   /* ré → lá */
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + ini;
+      o.type = 'sine'; o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.07, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(filtro); o.start(t); o.stop(t + dur + 0.05);
+    });
+  };
+  try { if (ctx.state === 'running') tocar(); else ctx.resume().then(tocar).catch(() => {}); } catch (e) { window._sirIgnora?.(e, 'notify:som'); }
+}
+function _ntVibrar() {
+  if (!navigator.vibrate || !(window.matchMedia && matchMedia('(pointer: coarse)').matches)) return;
+  try { navigator.vibrate([70, 60, 70]); } catch (e) { window._sirIgnora?.(e, 'notify:vibrar'); }
 }
 
 /* Abre a lista do CF com o ticket já filtrado */
@@ -3124,39 +3135,20 @@ function notifyOpenTicket(cf, tk, ticket) {
 }
 
 function _ntTicketCard(item) {
-  const tk = item.typeKey, isRal = tk === 'ral';
-  const sla = _ntSla(item, isRal);
-  const extraLbl = isRal ? 'Tipo' : 'Cliente';
+  const tk = item.typeKey, isRal = tk === 'ral', sla = _ntSla(item, isRal);
+  const extra = item.extra && item.extra !== 'N/D' ? item.extra : '';
+  const sub = isRal ? (item.designacao && item.designacao !== 'N/D' ? item.designacao : extra) : (extra || item.designacao);
   const html = `
-    <div class="nt-head">
-      <span class="nt-badge nt-${tk}">${isRal ? 'RAL' : 'REC'} nova</span>
-      <span class="cf-tag">${_ntEsc(item.cfOrigem)}</span>
-      ${sla ? `<span class="nt-sla nt-sla-${sla.cls}">${_ntEsc(sla.txt)}</span>` : ''}
-      <button class="nt-close" type="button" aria-label="Fechar">×</button>
-    </div>
-    <div class="nt-ticket">${_ntEsc(item.ticket || 'N/D')}</div>
-    <div class="nt-desig">${_ntEsc(item.designacao || '—')}</div>
-    <div class="nt-meta">
-      ${item.extra && item.extra !== 'N/D' ? `<span>${extraLbl}: ${_ntEsc(item.extra)}</span>` : ''}
-      ${item.abertura ? `<span>Abertura ${_ntEsc(item.abertura.replace(' - ', ' · '))}</span>` : ''}
-    </div>
-    <div class="nt-actions">
-      <button type="button" class="nt-btn nt-primary" data-act="ver">Ver</button>
-      <button type="button" class="nt-btn nt-copy" data-act="copiar">Copiar</button>
-      <button type="button" class="nt-btn" data-act="ciente">Ciente</button>
-    </div>`;
+    <button type="button" class="nt-abrir">
+      <span class="nt-linha"><span class="nt-badge nt-${tk}">${isRal ? 'RAL' : 'REC'} nova</span><span class="nt-area">${_ntEsc(item.cfOrigem)}</span>${sla ? `<span class="nt-sla nt-sla-${sla.cls}">${_ntEsc(sla.txt)}</span>` : ''}</span>
+      <span class="nt-ticket">${_ntEsc(item.ticket || 'N/D')}</span>
+      ${sub ? `<span class="nt-desig">${_ntEsc(sub)}</span>` : ''}
+    </button>
+    <button class="nt-close" type="button" aria-label="Fechar aviso">×</button>`;
   _ntShowCard(html, card => {
-    card.addEventListener('click', async e => {
-      const act = e.target.closest('[data-act]')?.dataset.act;
-      if (!act) return;
-      if (act === 'ver') { notifyOpenTicket(item.cfOrigem, tk, item.ticket); _ntRemove(card); }
-      if (act === 'ciente') { if (typeof acknowledgeInboxItem === 'function') acknowledgeInboxItem(item.identity); _ntRemove(card); }
-      if (act === 'copiar' && typeof formatTicketWA === 'function') {
-        const ok = await _waWrite(formatTicketWA(item, isRal));
-        _waFlash(e.target.closest('[data-act]'), ok);
-      }
-    });
-  }, true);
+    card.classList.add('nt-novo');
+    card.querySelector('.nt-abrir').addEventListener('click', () => { notifyOpenTicket(item.cfOrigem, tk, item.ticket); _ntRemove(card); });
+  }, NOTIFY_TICKET_MS);
 }
 
 function _ntSummaryCard(rest) {
@@ -3167,7 +3159,7 @@ function _ntSummaryCard(rest) {
       <span class="nt-badge nt-sum">+${rest.length} novos</span>
       <button class="nt-close" type="button" aria-label="Fechar">×</button>
     </div>
-    <div class="nt-desig">Mais ${_ntEsc(parts)} nas suas áreas, na lista abaixo.</div>
+    <div class="nt-desig">Mais ${_ntEsc(parts)} nas suas áreas, em Novas Entradas.</div>
     <div class="nt-actions"><button type="button" class="nt-btn nt-primary" data-act="inbox">Ver a lista</button></div>`;
   _ntShowCard(html, card => {
     card.querySelector('[data-act="inbox"]').addEventListener('click', () => {
@@ -3176,7 +3168,7 @@ function _ntSummaryCard(rest) {
       else if (sec) { if (!appState.inboxBodyVisible && typeof toggleInboxBody === 'function') toggleInboxBody(); sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       _ntRemove(card);
     });
-  }, true);
+  }, NOTIFY_TICKET_MS);
 }
 
 /* Notificação do sistema (fora do navegador) — só com o SIR em segundo plano */
@@ -3215,6 +3207,8 @@ function notifyNewTickets(items) {
   const show = ordered.slice(-max), rest = ordered.slice(0, -max);
   if (rest.length) _ntSummaryCard(rest);
   show.forEach(_ntTicketCard);
+  /* com o painel em segundo plano, o aviso do sistema já toca e vibra */
+  if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') { _ntSom(); _ntVibrar(); }
   _ntSystem(ordered.slice().reverse());
 }
 
@@ -3232,7 +3226,7 @@ function _ntUpdateButton() {
   }
   btn.classList.toggle('nt-off', !on);
   const t = on
-    ? `Notificações ligadas (pop-up${typeof pushActive === 'function' && pushActive() ? ' + aviso com o app fechado' : sys === 'granted' ? ' + aviso do sistema' : ''}) — toque para desligar`
+    ? `Notificações ligadas (card, som e vibração${typeof pushActive === 'function' && pushActive() ? ' + aviso com o app fechado' : sys === 'granted' ? ' + aviso do sistema' : ''}) — toque para desligar`
     : 'Notificações desligadas — toque para ligar';
   btn.title = t; btn.setAttribute('aria-label', t);
 }
@@ -3244,6 +3238,7 @@ async function toggleNotifications() {
     try { await Notification.requestPermission(); } catch (e) { window._sirIgnora?.(e, 'notify:226'); }
   }
   _ntUpdateButton();
+  if (turningOn) { _ntSom(); _ntVibrar(); } else document.querySelectorAll('#notify-stack .nt-novo').forEach(_ntRemove);
   if (typeof showActionToast === 'function') {
     const sys = ('Notification' in window) && Notification.permission === 'granted';
     showActionToast(turningOn ? `Notificações ligadas${sys ? '' : ' (só dentro do app)'}` : 'Notificações desligadas', 'success');
@@ -10076,6 +10071,15 @@ function nodeMapQuery(r) {
   return partes.join(', ') + ` - ${es ? 'ES' : 'RJ'}, Brasil`;
 }
 function nodeMapUrl(r) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(nodeMapQuery(r)); }
+/* v369: link curto para a mensagem copiada (o botão Mapa segue com o endereço completo) */
+function _ndLinkCurto(txt) {
+  const q = String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\s,./-]+/g, ' ').replace(/\s*,\s*/g, ',').replace(/,{2,}/g, ',').trim().replace(/\s+/g, '+');
+  return 'https://maps.google.com/?q=' + q;
+}
+function nodeMapLink(r) {
+  const x = r.slice(); x[2] = String(x[2] || '').replace(/\s+\d+$/, '');   /* "MEIER 2" é a rota; no mapa vale o bairro "MEIER" */
+  return _ndLinkCurto(nodeMapQuery(x).replace(/, Brasil$/, '').replace(/(Rio de Janeiro) - RJ$/, '$1').replace(/ - (RJ|ES)$/, ' $1'));
+}
 function openNodeMap(i) {
   const r = _nodes.rows[i];
   if (!r) return;
@@ -10166,7 +10170,7 @@ function formatSiglaMsg(it) {
   }
   L.push('');
   L.push(`📍 *Endereço:* ${v(it.end) || '—'}`);
-  if (v(it.end)) L.push(`🗺️ ${sgMapUrl(it)}`);
+  if (v(it.end)) L.push(`🗺️ ${_ndLinkCurto(it.end + (it.uf ? ' ' + it.uf : ''))}`);
   return L.join('\n');
 }
 async function _ndCopyText(text, btn, okMsg) {
@@ -10201,7 +10205,7 @@ function formatNodeMsg(r) {
   L.push('');
   L.push(`📍 *Endereço:* ${v(r[6]) || '—'}`);
   if (v(r[7])) L.push(`🔢 *Número/Ref.:* ${v(r[7])}`);
-  L.push(`🗺️ ${nodeMapUrl(r)}`);
+  L.push(`🗺️ ${nodeMapLink(r)}`);
   return L.join('\n');
 }
 async function copyNodeInfo(i, btn) {
@@ -11361,10 +11365,10 @@ function renderToolbarButtons() {
   const gestaoBtns = config
     .filter(b => b.parent === 'gestao')
     .sort((a, b) => gestaoOrdem.indexOf(a.id) - gestaoOrdem.indexOf(b.id));
-  const qualBtn = config.find(b => b.id === 'cfg-qualidade'), colBtn = config.find(b => b.id === 'cfg-coletor');
-  const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-estatisticas', 'cfg-historico'];
+  const qualBtn = config.find(b => b.id === 'cfg-qualidade');
+  const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-estatisticas', 'cfg-historico', 'cfg-coletor', 'cfg-alimentacao'];   /* v369: Baixar coletor logo acima da Alimentação manual */
   const mainBtns = [
-    ...config.filter(b => b.parent !== 'gestao' && b.id !== 'cfg-qualidade' && b.id !== 'cfg-coletor'),
+    ...config.filter(b => b.parent !== 'gestao' && b.id !== 'cfg-qualidade'),
     { id: 'cfg-areas', label: 'Minhas Áreas', icon: 'layers', onclick: 'openSettings()' }
   ].sort((a, b) => {
     const ia = opOrdem.indexOf(a.id), ib = opOrdem.indexOf(b.id);
@@ -11400,9 +11404,7 @@ function renderToolbarButtons() {
         <div class="menu-gestao-sub" id="menu-gestao-sub" hidden>${subItems}</div>
       </div>`;
   }
-  if (qualBtn || colBtn) {
-    html += '<div class="menu-sec-lbl">Painel</div>' + (qualBtn ? btnHtml(qualBtn, '') : '') + (colBtn ? btnHtml(colBtn, '') : '');
-  }
+  if (qualBtn) html += '<div class="menu-sec-lbl">Painel</div>' + btnHtml(qualBtn, '');
   html += '</div>';
 
   container.innerHTML = html;
@@ -21590,6 +21592,8 @@ document.addEventListener('DOMContentLoaded', () => {
      então a gota estica um pouco e se recolhe ao assentar. */
   const K = 420, C = 34, ATRASO_TRAS = 70;
   const KEY = 'sir-lg-ativo';
+  /* v369: no computador a pílula acompanha o mouse; ao sair do menu, volta para o último item acessado */
+  let sobre = null;
   const SEL = '#header-action-btns .tool-group-btn, .btn-offline-feed, .menu-layout-opt';
   const rm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const ease = t => 1 - Math.pow(1 - t, 3);                     /* easeOutCubic (pílula horizontal) */
@@ -21609,12 +21613,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const gravarKey = k => { try { localStorage.setItem(KEY, k); } catch (e) { /* sem armazenamento */ } };
   const chave = el => el.id || (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 48);
 
+  const visiveis = () => body ? Array.from(body.querySelectorAll(SEL)).filter(el => el.getClientRects().length) : [];
   function itens() {
-    if (!body) return [];
-    return Array.from(body.querySelectorAll(SEL)).filter(el =>
+    return visiveis().filter(el =>
       !el.hasAttribute('data-menu-keep-open') &&
-      !el.classList.contains('menu-gestao-toggle') && !el.classList.contains('menu-avancado-toggle') &&
-      el.getClientRects().length);
+      !el.classList.contains('menu-gestao-toggle') && !el.classList.contains('menu-avancado-toggle'));
   }
   function ativo() {
     const k = lerKey();
@@ -21667,9 +21670,10 @@ document.addEventListener('DOMContentLoaded', () => {
   function posicionar() {
     if (!body || animando) return;
     garantirPilula();
-    const el = ativo();
-    const lista = itens();
-    lista.forEach(x => x.classList.toggle('lg-ativo', x === el));
+    const ult = ativo(), lista = visiveis();
+    if (sobre && !lista.includes(sobre)) sobre = null;
+    const el = sobre || ult;
+    lista.forEach(x => x.classList.toggle('lg-ativo', x === ult));
     if (!el) { pill.classList.remove('on'); cur = null; mola = null; lista.forEach(x => x.style.setProperty('--lg-cov', '0')); return; }
     const r = medir(el);
     aplicar(r, 0, true); mola = null;
@@ -21678,12 +21682,15 @@ document.addEventListener('DOMContentLoaded', () => {
     posicionarSeg();
   }
 
-  function irPara(el) {
+  function irPara(el, soMouse) {
     garantirPilula();
-    const lista = itens();
+    const lista = visiveis();
     const alvo = medir(el);
-    gravarKey(chave(el));
-    lista.forEach(x => x.classList.toggle('lg-ativo', x === el));
+    if (!soMouse) {
+      gravarKey(chave(el));
+      lista.forEach(x => x.classList.toggle('lg-ativo', x === el));
+    }
+    const vel = soMouse ? 0.45 : 1;                 /* atrás do mouse a pílula anda mais rápido, para não ficar para trás */
     const comR = lista.map(x => ({ el: x, r: medir(x) }));
     cancelAnimationFrame(raf);
     if (!cur || rm.matches || !pill.classList.contains('on')) {
@@ -21698,14 +21705,14 @@ document.addEventListener('DOMContentLoaded', () => {
       animando = true;
       const passo = now => {
         const e = now - t0;
-        const pL = ease(clamp(e / LEAD)), pT = ease(clamp((e - TRAIL_D) / TRAIL));
+        const pL = ease(clamp(e / (LEAD * vel))), pT = ease(clamp((e - TRAIL_D * vel) / (TRAIL * vel)));
         const p = desce
           ? { bot: lerp(de.bot, alvo.bot, pL), top: lerp(de.top, alvo.top, pT) }
           : { top: lerp(de.top, alvo.top, pL), bot: lerp(de.bot, alvo.bot, pT) };
         p.left = lerp(de.left, alvo.left, pL); p.w = lerp(de.w, alvo.w, pL);
         aplicar(p, Math.abs(pL - pT), desce);
         cobertura(comR, p.top, p.bot);
-        if (e < DUR) raf = requestAnimationFrame(passo);
+        if (e < DUR * vel) raf = requestAnimationFrame(passo);
         else { animando = false; aplicar(alvo, 0, desce); cobertura(comR, alvo.top, alvo.bot); }
       };
       raf = requestAnimationFrame(passo);
@@ -21861,6 +21868,23 @@ document.addEventListener('DOMContentLoaded', () => {
       irPara(el);
     }, true);
 
+    /* v369: segue o mouse (só mouse: no toque a pílula continua no último acessado) */
+    body.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse') return;
+      const el = e.target.closest(SEL);
+      if (!el || el === sobre || !body.contains(el)) return;
+      sobre = el;
+      irPara(el, true);
+    }, { passive: true });
+    body.addEventListener('pointerleave', e => {
+      if (e.pointerType !== 'mouse' || !sobre) return;
+      sobre = null;
+      const ult = ativo();
+      if (ult) { irPara(ult, true); return; }
+      cancelAnimationFrame(raf); animando = false;
+      posicionar();
+    });
+
     /* o menu espera a gota assentar um pouco antes de fechar (só após clicar num item) */
     if (typeof window.closeAppMenu === 'function') {
       const fecharOrig = window.closeAppMenu;
@@ -21881,7 +21905,7 @@ document.addEventListener('DOMContentLoaded', () => {
     new MutationObserver(ms => {
       if (ms.some(m => m.target !== pill && !(pill && pill.contains(m.target)))) agendar();
     }).observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
-    new MutationObserver(agendar).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    new MutationObserver(() => { if (!document.body.classList.contains('app-menu-open') && !document.documentElement.classList.contains('sir-dock')) sobre = null; agendar(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     if ('ResizeObserver' in window) new ResizeObserver(agendar).observe(body);
     window.addEventListener('resize', agendar, { passive: true });
     posicionar();
