@@ -24,13 +24,6 @@ export function JanelaEndereco({ regioes, classes }) {
           <input type="search" id="mpe-q" className="mpe-input" placeholder="Endereço do evento ou CEP" autoComplete="off" aria-label="Endereço do evento" />
           <button type="submit" className="mpe-btn mpe-btn-pri">Buscar</button>
         </form>
-        <div className="mpe-cid">
-          <select id="mpe-uf" className="mpe-input mpe-uf" aria-label="Estado" defaultValue="RJ" onChange={W('_mpCidadeUF')}>
-            <option value="RJ">RJ</option><option value="ES">ES</option>
-          </select>
-          <input type="text" id="mpe-cidade" className="mpe-input" list="mpe-cidades" placeholder="Cidade (opcional, ajuda a acertar)" autoComplete="off" aria-label="Cidade" onInput={W('_mpCidadeSug')} />
-          <datalist id="mpe-cidades" />
-        </div>
         <label className="mpe-classe-lbl" htmlFor="mpe-classe">Classificação do evento</label>
         <select id="mpe-classe" className="mpe-input mpe-classe" defaultValue="">
           <option value="">— Sem classificação —</option>

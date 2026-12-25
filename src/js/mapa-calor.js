@@ -143,9 +143,6 @@ function abrirEnderecoEvento(btn) {
   ov.querySelector('.mpe-tit').textContent = `${tk.toUpperCase()} ${item.ticket}`;
   ov.querySelector('.mpe-sub').textContent = [item.cfOrigem && 'CF ' + item.cfOrigem, item.designacao, item.abertura].filter(Boolean).join(' · ');
   ov.querySelector('#mpe-q').value = salvo ? salvo.end : '';
-  ov.querySelector('#mpe-cidade').value = '';
-  ov.querySelector('#mpe-uf').value = 'RJ';
-  _mpCidadeUF();
   ov.querySelector('#mpe-classe').value = (salvo && salvo.classe) || '';
   ov.querySelector('.mpe-res').innerHTML = salvo ? '' : '<div class="mpe-dica">Digite rua, número, bairro e cidade — ou só o CEP. Ex.: <i>Rua Uruguai 200, Tijuca, Rio de Janeiro</i> ou <i>20510-060</i></div>';
   ov.querySelector('.mpe-del').hidden = !salvo;
@@ -164,11 +161,8 @@ function mapaEventoLote(alvos, nome) {
   ov.querySelector('.mpe-tit').textContent = `${nome} · ${alvos.length} ticket${alvos.length === 1 ? '' : 's'}`;
   ov.querySelector('.mpe-sub').textContent = 'A localização vale para todos: ' + alvos.map(a => a.item.ticket).filter(Boolean).slice(0, 6).join(', ') + (alvos.length > 6 ? '…' : '');
   ov.querySelector('#mpe-q').value = salvo ? salvo.end : '';
-  ov.querySelector('#mpe-cidade').value = '';
-  ov.querySelector('#mpe-uf').value = 'RJ';
-  _mpCidadeUF();
   ov.querySelector('#mpe-classe').value = (salvo && salvo.classe) || '';
-  ov.querySelector('.mpe-res').innerHTML = salvo ? '' : '<div class="mpe-dica">Digite o endereço do evento (ou o CEP) e toque em Buscar. Ele será gravado em todos os tickets do evento.</div>';
+  ov.querySelector('.mpe-res').innerHTML = salvo ? '' : '<div class="mpe-dica">Digite o endereço do evento com a cidade (ou o CEP) e toque em Buscar. Ele será gravado em todos os tickets do evento.</div>';
   ov.querySelector('.mpe-del').hidden = true;
   ov.querySelector('.mpe-quem').textContent = salvo ? `Endereço atual de ${ref.item.ticket}, salvo em ${_mpDataTxt(salvo.at)}${salvo.by ? ' por ' + salvo.by : ''}` : '';
   _mpMostrarEscolha();
@@ -176,7 +170,7 @@ function mapaEventoLote(alvos, nome) {
   setTimeout(() => ov.querySelector('#mpe-q').focus(), 60);
 }
 /* v178 — Evento avulso: inserido direto no mapa, sem ticket. Mesma janela e mesmas funções
-   (busca de endereço, cidade, classificação, prévia, remover); pede descrição e CF opcional. */
+   (busca de endereço, classificação, prévia, remover); pede descrição e CF opcional. */
 function mapaNovoEvento(idExistente) {
   const salvo = idExistente ? _mp.itens[idExistente] : null;
   const id = salvo ? idExistente : 'avul:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -189,11 +183,8 @@ function mapaNovoEvento(idExistente) {
   ov.querySelector('#mpe-avul-desc').value = salvo ? (salvo.desig || salvo.ticket || '') : '';
   ov.querySelector('#mpe-avul-cf').value = salvo ? (salvo.cf || '') : '';
   ov.querySelector('#mpe-q').value = salvo ? salvo.end : '';
-  ov.querySelector('#mpe-cidade').value = '';
-  ov.querySelector('#mpe-uf').value = 'RJ';
-  _mpCidadeUF();
   ov.querySelector('#mpe-classe').value = (salvo && salvo.classe) || '';
-  ov.querySelector('.mpe-res').innerHTML = salvo ? '' : '<div class="mpe-dica">Descreva o evento, digite o endereço (ou o CEP) e toque em Buscar.</div>';
+  ov.querySelector('.mpe-res').innerHTML = salvo ? '' : '<div class="mpe-dica">Descreva o evento, digite o endereço com a cidade (ou o CEP) e toque em Buscar.</div>';
   ov.querySelector('.mpe-del').hidden = !salvo;
   ov.querySelector('.mpe-quem').textContent = salvo ? `Salvo em ${_mpDataTxt(salvo.at)}${salvo.by ? ' por ' + salvo.by : ''}` : '';
   _mpMostrarEscolha();
@@ -208,23 +199,6 @@ document.addEventListener('click', e => {
   mapaNovoEvento(b.dataset.mpEditar);
 });
 
-/* v174: cidades oficiais do IBGE (RJ/ES) — sugestões e cidade junto na busca */
-function _mpCidadeUF() {
-  const uf = document.getElementById('mpe-uf')?.value || 'RJ';
-  const dl = document.getElementById('mpe-cidades'); if (dl) dl.innerHTML = '';
-  if (window.SirIbge) SirIbge.carregar(uf).then(() => _mpCidadeSug());
-}
-function _mpCidadeSug() {
-  const ov = document.getElementById('mapa-end-modal'); if (!ov || !window.SirIbge) return;
-  const uf = ov.querySelector('#mpe-uf').value, txt = ov.querySelector('#mpe-cidade').value;
-  ov.querySelector('#mpe-cidades').innerHTML = SirIbge.sugerir(txt, uf).map(m => `<option value="${escapeHtml(m.nome)}"></option>`).join('');
-}
-/* Acrescenta a cidade e a UF à busca, se o endereço ainda não tiver a cidade */
-function _mpQueryComCidade(q, ov) {
-  const cid = ov.querySelector('#mpe-cidade').value.trim(), uf = ov.querySelector('#mpe-uf').value;
-  if (!cid || (window.SirIbge && SirIbge.normaliza(q).includes(SirIbge.normaliza(cid)))) return q;
-  return `${q}, ${cid} - ${uf}`;
-}
 function fecharEnderecoEvento() { document.getElementById('mapa-end-modal')?.classList.remove('active'); }
 
 function _mpJanela() {
@@ -256,13 +230,6 @@ function _mpJanela() {
         <input type="search" id="mpe-q" class="mpe-input" placeholder="Endereço do evento ou CEP" autocomplete="off" aria-label="Endereço do evento">
         <button type="submit" class="mpe-btn mpe-btn-pri">Buscar</button>
       </form>
-      <div class="mpe-cid">
-        <select id="mpe-uf" class="mpe-input mpe-uf" aria-label="Estado" onchange="_mpCidadeUF()">
-          <option value="RJ">RJ</option><option value="ES">ES</option>
-        </select>
-        <input type="text" id="mpe-cidade" class="mpe-input" list="mpe-cidades" placeholder="Cidade (opcional, ajuda a acertar)" autocomplete="off" aria-label="Cidade" oninput="_mpCidadeSug()">
-        <datalist id="mpe-cidades"></datalist>
-      </div>
       <label class="mpe-classe-lbl" for="mpe-classe">Classificação do evento</label>
       <select id="mpe-classe" class="mpe-input mpe-classe">
         <option value="">— Sem classificação —</option>
@@ -310,12 +277,11 @@ async function _mpBuscar() {
   const ov = _mpJanela(), q = ov.querySelector('#mpe-q').value.trim(), box = ov.querySelector('.mpe-res');
   if (q.length < 4) { box.innerHTML = '<div class="mpe-dica">Digite um endereço mais completo ou o CEP.</div>'; return; }
   box.innerHTML = '<div class="mpe-dica">Procurando…</div>';
-  const qc = _mpQueryComCidade(q, ov);
-  const srv = await _mpServidorBusca(qc);
+  const srv = await _mpServidorBusca(q);
   let lista = srv ? srv.resultados.slice() : [];
   const soCep = /^\s*(cep[:\s]*)?\d{2}\.?\d{3}-?\d{3}\s*$/i.test(q);
   if (!lista.some(x => x.fonte === 'TomTom') && !(soCep && lista.length)) {
-    try { lista = lista.concat(await _mpOsm(qc)); }
+    try { lista = lista.concat(await _mpOsm(q)); }
     catch (e) {
       if (!lista.length) { box.innerHTML = '<div class="mpe-dica">Não foi possível buscar agora (sem internet ou serviço de mapas fora do ar). Tente de novo em instantes.</div>'; return; }
     }

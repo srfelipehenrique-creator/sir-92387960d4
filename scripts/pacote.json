@@ -37,7 +37,8 @@
   "css/cf-bolha.css",
   "css/fechamento-tec.css",
   "css/leve.css",
-  "css/natal-plus.css"
+  "css/natal-plus.css",
+    "css/monitores.css"
  ],
  "js": [
   "js/acoes-index.js",

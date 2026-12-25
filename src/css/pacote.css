@@ -11159,3 +11159,30 @@ html.natal-plus.natal-plus.natal-plus.natal-plus body.layout-v2.layout-v2 .v2-ce
     linear-gradient(90deg, var(--cx), var(--cx2)) !important;
 }
 html.natal-plus.natal-plus.natal-plus.natal-plus body.layout-v2.layout-v2 .v2-cells-ftth .v2-qual[data-presente]::after { left: auto; right: 14px; transform: none; top: -9px; }
+/* ── css/monitores.css ── */
+/* ══ v362 — Mesma organização em todos os monitores (modelo aprovado: Full HD de 25/12/2026) ══
+   No computador (1101px ou mais) cada grupo fica com 6 colunas: Capital e Interior sempre em uma
+   linha só, com o mapa à direita. Em telas menores os cards encolhem por igual, sem quebrar a fileira.
+   Celular, tablet e dobrável não mudam. */
+@media (min-width: 1101px) {
+  html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+}
+@media (min-width: 1101px) and (max-width: 1799px) {
+  html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tiles { gap: clamp(6px, .6vw, 10px) !important; }
+}
+/* Cards estreitos: textos inteiros dentro dos botões (RAL, REC, HFC, FTTH), sem cortar letra */
+@media (min-width: 1101px) and (max-width: 1599px) {
+  html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .v2-tile-cells { gap: 3px !important; padding-left: 0 !important; padding-right: 0 !important; margin-left: -4px !important; margin-right: -4px !important; }
+  html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .v2-cell:not(.v2-qual) { padding-left: 0 !important; padding-right: 0 !important; min-width: 0 !important; }
+  html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .v2-cell:not(.v2-qual) .v2-cell-lbl { font-size: 10.5px !important; letter-spacing: 0 !important; }
+  html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .v2-cell:not(.v2-qual) .v2-cell-val { font-size: 22px !important; letter-spacing: 0 !important; }
+  html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .mini-tot { flex-wrap: nowrap; white-space: nowrap; gap: 6px; }
+}
+/* não cabe "novas em 24h" ao lado dos números: a legenda do grupo já diz "aberturas 24h" */
+@media (min-width: 1101px) and (max-width: 1499px) {
+  html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .mini-tot .mt-lbl { display: none; }
+}
+/* janela bem estreita (abaixo de 1280px): os quatro botões em 2 × 2, a fileira de 6 CFs continua */
+@media (min-width: 1101px) and (max-width: 1279px) {
+  html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .v2-tile-cells { grid-template-columns: 1fr 1fr !important; }
+}
