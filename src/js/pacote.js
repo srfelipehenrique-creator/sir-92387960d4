@@ -6876,7 +6876,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v368';
+const SIR_APP_VERSION = 'v369';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -10039,6 +10039,9 @@ var SiglasBusca = (function () {
      para abrir rápido e funcionar sem internet.
    - "Atualizar base": escolha a planilha .xlsx; ela é lida aqui
      mesmo no aparelho e enviada ao servidor para todos.
+   - v369: node sem endereço mostra um campo para digitar; o que for
+     salvo vai para a base de todos e fica. Node que não existe na
+     base pode ser cadastrado na hora (hub, rota e endereço).
    Linha: [node, headend, rota, segmentação, fabricante, modelo, endereço, número/ref, região]
    - v59: a mesma busca também procura nas SIGLAS (base do antigo
      "Buscador de Siglas", em data/siglas.json — carregada só quando
@@ -10247,6 +10250,7 @@ function _ndModal() {
     const sc = e.target.closest('[data-sgcopy]');
     if (sc) copySiglaInfo(Number(sc.dataset.sgcopy), sc);
   });
+  ov.querySelector('#nodes-results').addEventListener('submit', e => { e.preventDefault(); if (e.target.dataset.ndform) salvarEndereco(e.target); });
   return ov;
 }
 
@@ -10321,7 +10325,106 @@ function renderNodeResults() {
   }
   _ndDrawResults(box, q, null);
 }
+/* v369 — endereço digitado à mão, para o node que ainda não tem */
+const _ndVazio = v => ['', '0', '-', '—'].includes(String(v ?? '').trim());
+/* Mesma regra do servidor (/nodes/set): Gerência e Desenvolvedor. Sem conta (chave comum), o servidor decide. */
+function _ndPodeEditar() {
+  if (!_ndReady()) return false;
+  const n = typeof sirNivel === 'function' ? sirNivel() : '';
+  return !n || ['dev', 'gerencia'].includes(n);
+}
+const _ndCampo = (nome, rotulo, max, extra = '') => `<label class="nd-campo"><span class="nd-l">${rotulo}</span><input name="${nome}" maxlength="${max}" autocomplete="off" ${extra}></label>`;
+function _ndFormEndereco(r) {
+  return `<form class="nd-form nd-wide" data-ndform="${escapeHtml([r[0], r[1], r[2]].join('|'))}" data-node="${escapeHtml(r[0])}" data-hub="${escapeHtml(r[1] || '')}" data-rota="${escapeHtml(r[2] || '')}">
+        ${_ndCampo('end', 'Endereço (ainda não cadastrado)', 200, 'required placeholder="Rua, avenida…"')}
+        ${_ndCampo('num', 'Número/Referência', 200)}
+        <button type="submit" class="nd-salvar">Salvar endereço</button>
+      </form>`;
+}
+function _ndFormNovo(q) {
+  const node = _ndNorm(q);
+  if (!_nodes.rows.length || !/^(?=.*[A-Z])[A-Z0-9]{3,10}$/.test(node) || !_ndPodeEditar()) return '';
+  const lista = (id, c) => `<datalist id="${id}">${[...new Set(_nodes.rows.map(r => String(r[c] || '').trim()).filter(v => !_ndVazio(v)))].sort((a, b) => a.localeCompare(b, 'pt-BR')).map(v => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist>`;
+  return `<div class="nd-card nd-novo">
+      <div class="nd-head"><div class="nd-title">${escapeHtml(node)}</div><span class="nd-kind">Node novo</span></div>
+      <form class="nd-form" data-ndform="novo|${escapeHtml(node)}" data-node="${escapeHtml(node)}" data-novo="1">
+        ${_ndCampo('hub', 'Headend/Hub', 200, 'required list="nd-hubs"')}
+        ${_ndCampo('rota', 'Rota', 200, 'required list="nd-rotas"')}
+        ${_ndCampo('end', 'Endereço', 200, 'required placeholder="Rua, avenida…"')}
+        ${_ndCampo('num', 'Número/Referência', 200)}
+        <button type="submit" class="nd-salvar">Cadastrar node</button>
+      </form>${lista('nd-hubs', 1)}${lista('nd-rotas', 2)}
+    </div>`;
+}
+/* O servidor pode levar até ~1 min para mostrar a última gravação. Se a resposta não for mais nova que a
+   cópia deste aparelho, vale a cópia: assim um segundo endereço salvo logo depois não apaga o primeiro. */
+function _ndBaseAtual(body) { return _nodes.rows.length && (Number(body.at) || 0) <= (Number(_nodes.at) || 0) ? { at: _nodes.at, rows: _nodes.rows } : body; }
+/* Muda só a linha do node. Devolve {rows} ou {erro}; nunca troca um endereço que já existe. */
+function aplicarEndereco(base, d) {
+  const n = _ndNorm(d.node), rows = base.map(r => r.slice());
+  const doNode = rows.map((r, i) => i).filter(i => _ndNorm(rows[i][0]) === n);
+  if (d.novo) {
+    if (doNode.length) return { erro: 'esse node já foi cadastrado', rows };
+    rows.push([n, d.hub, d.rota, '', '', '', d.end, d.num, '']);
+    return { rows };
+  }
+  const i = doNode.find(x => _ndNorm(rows[x][1]) === _ndNorm(d.hub) && _ndNorm(rows[x][2]) === _ndNorm(d.rota) && _ndVazio(rows[x][6]));
+  if (i === undefined) return { erro: doNode.some(x => !_ndVazio(rows[x][6])) ? 'esse node já tem endereço' : 'esse node mudou na base', rows };
+  rows[i][6] = d.end;
+  if (d.num) rows[i][7] = d.num;
+  return { rows };
+}
+async function salvarEndereco(form) {
+  const aviso = (t, k) => { if (typeof showActionToast === 'function') showActionToast(t, k); };
+  const v = c => String(form.elements[c]?.value || '').replace(/\s+/g, ' ').trim();
+  const d = { node: form.dataset.node, novo: !!form.dataset.novo, hub: form.dataset.novo ? v('hub') : form.dataset.hub, rota: form.dataset.novo ? v('rota') : form.dataset.rota, end: v('end'), num: v('num') };
+  if (_ndVazio(d.end) || (d.novo && (_ndVazio(d.hub) || _ndVazio(d.rota)))) { aviso(d.novo ? 'Preencha hub, rota e endereço' : 'Digite o endereço', 'error'); return; }
+  const key = _ndKey();
+  if (!key) { if (typeof _ntAskKeyCard === 'function') _ntAskKeyCard(); return; }
+  const chave = form.dataset.ndform, btn = () => [...document.querySelectorAll('#nodes-results form[data-ndform]')].find(f => f.dataset.ndform === chave)?.querySelector('.nd-salvar');
+  if (_ndSalvando) return;
+  _ndSalvando = true;
+  const rotulo = form.querySelector('.nd-salvar').textContent;
+  form.querySelector('.nd-salvar').disabled = true; form.querySelector('.nd-salvar').textContent = 'Salvando…';
+  try {
+    const atual = await _ndPost('/nodes', { key });   /* sempre a base do servidor, não a cópia do aparelho */
+    if (atual.status !== 200 || !Array.isArray(atual.body.rows) || !atual.body.rows.length) throw new Error(atual.status === 403 ? 'chave incorreta' : 'não consegui ler a base atual');
+    const srv = _ndBaseAtual(atual.body), m = aplicarEndereco(srv.rows, d);
+    let at = srv.at;
+    if (!m.erro) {
+      const by = (() => { try { return localStorage.getItem('sir_user_name') || ''; } catch (e) { return ''; } })();
+      const r = await _ndPost('/nodes/set', { key, rows: m.rows, by });
+      if (r.status !== 200) throw new Error(r.status === 403 ? 'só Gerência e Desenvolvedor podem alterar a base' : 'o servidor recusou (' + r.status + ')');
+      at = r.body.at;
+    }
+    _nodes = { at, rows: m.rows, idx: null };
+    try { localStorage.setItem(LS_NODES, JSON.stringify({ at: _nodes.at, rows: _nodes.rows })); } catch (e) { window._sirIgnora?.(e, 'nodes:endereco'); }
+    aviso(m.erro ? 'Não salvei: ' + m.erro : `Endereço do node ${d.node} salvo para todos`, m.erro ? 'error' : 'success');
+    renderNodeResults();
+    document.getElementById('nodes-q')?.focus({ preventScroll: true });
+  } catch (e) {
+    aviso('Não foi possível salvar: ' + (e && e.message), 'error');
+  } finally {
+    _ndSalvando = false;
+    const b = btn(); if (b) { b.disabled = false; b.textContent = rotulo; }
+  }
+}
+let _ndSalvando = false;
+/* A lista é redesenhada quando a base ou as siglas chegam: guarda o que já foi digitado nos campos */
 function _ndDrawResults(box, q, sg) {
+  const campos = [...box.querySelectorAll('form[data-ndform] input')], foco = document.activeElement;
+  const feitos = campos.filter(c => c.value || c === foco).map(c => ({ f: c.form.dataset.ndform, n: c.name, v: c.value, foco: c === foco, s: c.selectionStart, e: c.selectionEnd }));
+  _ndDesenha(box, q, sg);
+  const forms = [...box.querySelectorAll('form[data-ndform]')];
+  for (const x of feitos) {
+    const c = forms.find(f => f.dataset.ndform === x.f)?.elements[x.n];
+    if (!c) continue;
+    c.value = x.v;
+    if (x.foco) { c.focus({ preventScroll: true }); c.setSelectionRange(x.s, x.e); }
+  }
+  if (_ndSalvando) forms.forEach(f => { f.querySelector('.nd-salvar').disabled = true; });
+}
+function _ndDesenha(box, q, sg) {
   const nodesMsg = _nodes.rows.length ? '' : (_ndReady()
       ? 'Base de nodes ainda não carregada. Toque em <b>Atualizar base</b> e escolha a planilha <b>.xlsx</b> de endereços.'
       : 'Nodes: disponível no SIR publicado (site), com a chave de acesso.');
@@ -10334,9 +10437,10 @@ function _ndDrawResults(box, q, sg) {
   const extra = _sg.loading ? ' · carregando siglas…' : (_sg.err ? ' · siglas indisponíveis' : '');
   _ndStatus((res.length ? `${res.length} resultado${res.length > 1 ? 's' : ''}${res.length > NODES_MAX_RESULTS ? ` · mostrando ${NODES_MAX_RESULTS}` : ''}` : 'Nada encontrado') + extra);
   if (!res.length) {
-    box.innerHTML = `<div class="nodes-empty">Nenhum node ou sigla encontrado${_sg.loading ? '<br><small>As siglas ainda estão carregando…</small>' : ''}${nodesMsg ? `<br><small>${nodesMsg}</small>` : ''}</div>`;
+    box.innerHTML = `<div class="nodes-empty">Nenhum node ou sigla encontrado${_sg.loading ? '<br><small>As siglas ainda estão carregando…</small>' : ''}${nodesMsg ? `<br><small>${nodesMsg}</small>` : ''}</div>${_ndFormNovo(q)}`;
     return;
   }
+  const podeEditar = _ndPodeEditar();
   const F = (lbl, v, wide) => `<div class="nd-f${wide ? ' nd-wide' : ''}"><span class="nd-l">${lbl}</span><span class="nd-v">${escapeHtml(v || '—')}</span></div>`;
   const BTNS = (attrCopy, attrMap, name) => `
         <button type="button" class="nd-copy" ${attrCopy} title="Copiar informações para enviar por mensagem" aria-label="Copiar informações de ${escapeHtml(name)}">
@@ -10357,7 +10461,7 @@ function _ndDrawResults(box, q, sg) {
       <div class="nd-grid">
         ${F('HEADEND/HUB', r[1])}${F('ROTA', r[2])}${F('SEGMENTAÇÃO', r[3])}
         ${F('FABRICANTE', r[4])}${F('MODELO', r[5])}
-        ${F('ENDEREÇO', r[6], true)}${F('NÚMERO/REFERÊNCIA', r[7], true)}
+        ${_ndVazio(r[6]) && podeEditar ? (_ndVazio(r[7]) ? '' : F('NÚMERO/REFERÊNCIA', r[7], true)) + _ndFormEndereco(r) : F('ENDEREÇO', r[6], true) + F('NÚMERO/REFERÊNCIA', r[7], true)}
       </div>
     </div>`;
     }
@@ -10392,7 +10496,7 @@ async function syncNodes() {
     if (!_nodes.rows.length) _ndStatus('Carregando base…');
     const r = await _ndPost('/nodes', { key, since: _nodes.at || 0 });
     if (r.status === 403) { if (typeof _ntAskKeyCard === 'function') _ntAskKeyCard('Chave incorreta. Digite novamente.'); return; }
-    if (r.status === 200 && !r.body.same && Array.isArray(r.body.rows)) {
+    if (r.status === 200 && !r.body.same && Array.isArray(r.body.rows) && (Number(r.body.at) || 0) >= (Number(_nodes.at) || 0)) {
       _nodes = { at: r.body.at || 0, rows: r.body.rows, idx: null };
       try { localStorage.setItem(LS_NODES, JSON.stringify({ at: _nodes.at, rows: _nodes.rows })); } catch (e) { window._sirIgnora?.(e, 'nodes:366'); }
       renderNodeResults();
@@ -10486,7 +10590,7 @@ async function uploadNodesXlsx(file) {
     if (btn) btn.textContent = 'Comparando…';
     const atual = await _ndPost('/nodes', { key });   /* sempre a base do servidor, não a cópia do aparelho */
     if (atual.status !== 200 || !Array.isArray(atual.body.rows)) throw new Error(atual.status === 403 ? 'chave incorreta' : 'não consegui ler a base atual (' + atual.status + ')');
-    const m = mesclarNodes(atual.body.rows, parsed.rows), nf = n => n.toLocaleString('pt-BR');
+    const m = mesclarNodes(_ndBaseAtual(atual.body).rows, parsed.rows), nf = n => n.toLocaleString('pt-BR');
     if (!m.novos && !m.alterados) {
       if (typeof showActionToast === 'function') showActionToast(`Nada a mudar: os ${nf(m.iguais)} nodes da planilha já estão iguais na base`, 'success');
       return;

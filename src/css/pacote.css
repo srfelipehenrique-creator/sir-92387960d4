@@ -2999,6 +2999,17 @@ body.high-contrast .obs-textarea { border-width: 1.5px; border-color: var(--text
 .nd-copy svg { width: 15px; height: 15px; }
 .nd-copy.done { background: #2e7d32; border-color: #2e7d32; color: #fff; }
 
+/* v369 — node sem endereço: campos para digitar e salvar */
+.nd-form { display: grid; gap: 10px; }
+.nd-campo { display: grid; gap: 4px; min-width: 0; }
+.nd-campo .nd-l { color: var(--text-muted); }
+.nd-campo input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--r-sm); background: var(--bg-panel); border: 1px solid var(--line-strong); color: var(--text-main); font-size: 16px; }
+.nd-campo input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.nd-salvar { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--text-main); font-size: 14px; font-weight: 700; cursor: pointer; }
+.nd-salvar:hover { background: var(--accent-soft); }
+.nd-salvar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nd-salvar:disabled { opacity: .6; cursor: default; }
+
 /* Card expansível (layout novo): resumo por classificação */
 .v2-tile-head { appearance: none; background: none; border: 0; width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit; border-radius: 6px; }
 .v2-tile-head:hover .v2-tile-cf { color: var(--accent); }
