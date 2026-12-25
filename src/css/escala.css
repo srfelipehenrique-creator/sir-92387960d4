@@ -929,6 +929,7 @@ button.esc-ag-item:hover {
   background: transparent; color: var(--text-main); font: 600 13px/1 var(--font-sans); cursor: pointer; text-align: left; }
 .esc-exp-menu button:hover, .esc-exp-menu button:focus-visible { background: color-mix(in srgb, var(--text-main) 8%, transparent); }
 .esc-exp-menu svg { width: 15px; height: 15px; }
+.esc-exp-mes { padding: 4px 10px; font-size: 12px; color: var(--text-muted); }
 
 /* v251: importar escala */
 .esc-dlg-imp { max-width: 560px; }
@@ -1048,8 +1049,28 @@ button.esc-ag-item:hover {
 .esc-dlg-limpar .esc-ok:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ── Empréstimo de técnico para outra área ── */
-.esc-emp { position: absolute; left: 3px; bottom: 1px; font: 800 11px/1 var(--font-sans); color: var(--text-main); }
-.esc-leg > i.esc-leg-emp { --e: var(--text-main); background: transparent; font-size: 14px; }
+/* v364: destaque amarelo com texto escuro (contraste alto nos temas claros e escuros) */
+.esc-emp { position: absolute; left: 2px; bottom: 2px; padding: 1px 3px; border-radius: 4px; font: 800 11px/1 var(--font-sans); background: #FFD84D; color: #221A00; }
+.esc-cel.esc-tem-emp { box-shadow: inset 0 0 0 2px #E0A800 !important; }   /* vale também em fim de semana e feriado */
+.esc-emp-tag { display: inline-block; align-self: flex-start; max-width: 100%; margin-top: 3px; padding: 2px 8px; border-radius: 9px; font: 700 11.5px/1.3 var(--font-sans); white-space: normal; overflow-wrap: anywhere; background: #FFD84D; color: #221A00; }
+.esc-sc-btn .esc-emp-tag { padding: 1px 6px; font-size: 11px; }
+.esc-dlg .esc-emp-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1.5px solid #E0A800; border-radius: 12px; background: color-mix(in srgb, #FFD84D 9%, transparent); }
+.esc-dlg .esc-emp-box[hidden] { display: none; }
+.esc-emp-box.on .esc-emp-top b { padding: 4px 10px; border-radius: 9px; background: #FFD84D; color: #221A00; }
+.esc-emp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.esc-emp-top b { font-size: 15px; }
+.esc-emp-top select { min-height: 40px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line-strong, var(--line)); background: var(--bg-elevated, var(--bg-panel)); color: var(--text-main); font: 600 13px var(--font-sans); }
+.esc-emp-bts { display: flex; flex-wrap: wrap; gap: 8px; }
+.esc-dlg .esc-emp-bt { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-strong, var(--line)); background: var(--bg-elevated, var(--bg-panel)); color: var(--text-main); font: 700 13.5px var(--font-sans); cursor: pointer; }
+.esc-dlg .esc-emp-bt:hover { border-color: #E0A800; }
+.esc-dlg .esc-emp-bt[aria-pressed="true"] { background: #FFD84D; border-color: #E0A800; color: #221A00; }
+.esc-dlg .esc-emp-volta { border-style: dashed; }
+.esc-emp-mais summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.esc-emp-mais summary::before { content: '▸'; margin-right: 6px; }
+.esc-emp-mais[open] summary::before { content: '▾'; }
+.esc-emp-mais[open] summary { margin-bottom: 6px; }
+.esc-emp-box .esc-dica { margin: 0; }
+.esc-leg > i.esc-leg-emp { --e: #E0A800; background: #FFD84D; color: #221A00; font-size: 13px; }
 .esc-dlg-emp { width: min(600px, 100%); display: flex; flex-direction: column; gap: 14px; }
 .esc-emp-res { display: flex; flex-direction: column; gap: 10px; }
 .esc-emp-res .esc-sub { margin: 4px 0 0; }
@@ -1061,7 +1082,6 @@ button.esc-ag-item:hover {
 .esc-emp-tab table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .esc-emp-tab :is(th, td) { padding: 7px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
 .esc-emp-tab td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.esc-dlg .esc-campo-emp[hidden] { display: none; }
 .esc-dlg-emp .esc-campo { min-width: 0; }
 .esc-dlg-emp .esc-campo select { width: 100%; min-width: 0; }
 @media (max-width: 560px) { .esc-dlg-emp .esc-2col { grid-template-columns: minmax(0, 1fr); } }

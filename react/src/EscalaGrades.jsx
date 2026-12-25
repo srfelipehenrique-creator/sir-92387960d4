@@ -147,7 +147,7 @@ export function Mes({ x }) {
         const oc = x.ocorrencia(cel);
         const html = `${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${tp && tp.trab && x.empCel(cel) ? '<i class="esc-emp" aria-hidden="true">↗</i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}`;
         tds.push(
-          <td key={d} className={`esc-cel${fds(w) ? ' esc-fds' : ''}${x.feriado(E.ano, E.mes, d) ? ' esc-fer' : ''}${oc ? ' esc-tem-oc' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}`}
+          <td key={d} className={`esc-cel${fds(w) ? ' esc-fds' : ''}${x.feriado(E.ano, E.mes, d) ? ' esc-fer' : ''}${oc ? ' esc-tem-oc' : ''}${x.empDia(cel) ? ' esc-tem-emp' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}`}
             data-id={t.id} data-d={d} title={rot2} tabIndex={tabDe(t.id, d, ed)} {...(ed ? { role: 'button', 'aria-label': `${t.nome}, dia ${rot2}` } : { 'aria-label': `${t.nome}, dia ${rot2} (somente leitura)` })}
             dangerouslySetInnerHTML={{ __html: html }} />,
         );
@@ -264,10 +264,10 @@ export function Dia({ x, agora }) {
     const a = x.min(h.hi), b = x.min(h.hf), vira = b <= a, fim = vira ? 1440 : b;
     const al = h.ai && h.af ? [x.min(h.ai), x.min(h.af)] : null;
     const alv = al && al[0] >= a && al[1] <= fim && al[1] > al[0];
-    const ed = x.podeEditar(t.cf), jn = x.rotCel(cel), ax = cel.ax || t.aux, gn = x.gestorNome(t), tp = TIPO[cel.c];
+    const ed = x.podeEditar(t.cf), jn = x.rotCel(cel), ax = cel.ax || t.aux, gn = x.gestorNome(t), tp = TIPO[cel.c], emp = x.empRot(cel);
     const curta = (fim - a) < 200;
     const txt = <span className="esc-tl-txt" aria-hidden="true">{`${h.hi}–${h.hf}${vira ? '⁺¹' : ''} · ${x.fmtH(h.min)}`}</span>;
-    const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${x.fmtH(h.min)} trabalhadas${jn ? ', ' + jn : ''}${ax ? (x.ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
+    const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${x.fmtH(h.min)} trabalhadas${emp ? ', ' + emp : ''}${jn ? ', ' + jn : ''}${ax ? (x.ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
     const Tag = ed ? 'button' : 'div';
     return (
       <div className="esc-tl-linha" role="listitem">
@@ -277,6 +277,7 @@ export function Dia({ x, agora }) {
             <span className="esc-cf">{t.cf}</span>{E.agrupar !== 'gestor' && gn ? ' · ' + gn : ''}
             {x.ehSolo(ax) ? <> · <b className="esc-solo-txt">Técnico solo</b></> : <>{ax ? ' ↳ ' + ax : ''}{cel.ax ? <> <em>(troca)</em></> : null}</>}
           </small>
+          {emp ? <span className="esc-emp-tag">↗ {emp}</span> : null}
         </div>
         <div className="esc-tl-trilha">
           <Tag {...(ed ? { type: 'button', ...edAttrs(t, E.ano, E.mes, E.dia) } : {})} className={`esc-tl-barra esc-c-${cel.c}${vira ? ' esc-tl-vira' : ''}`}
@@ -396,6 +397,7 @@ export function Semana({ x }) {
               <span className="esc-ag-hora">{h ? `${h.hi}–${h.hf}` : tp.nome}</span>
               <b>{t.nome}</b>
               <small>{t.cf}{h && ax ? (x.ehSolo(ax) ? ' · técnico solo' : ' ↳ ' + ax) : ''}{h ? ' · ' + x.fmtH(h.min) : ''}</small>
+              {x.empRot(cel) ? <span className="esc-emp-tag">↗ {x.empRot(cel)}</span> : null}
               {jn ? <span className="esc-ag-just">{jn}</span> : null}
             </Tag>
           );
@@ -451,8 +453,8 @@ export function SemanaGrade({ x }) {
                 {dias.map((dt) => {
                   const a = dt.getFullYear(), m = dt.getMonth(), d = dt.getDate(), w = dt.getDay();
                   const cel = x.celEm(t.id, a, m, d), tp = cel && TIPO[cel.c], hr = tp ? x.horario(cel, t) : null;
-                  const txt = tp ? <><b>{tp.curto}</b><small>{hr ? `${hr.hi}–${hr.hf}` : tp.nome}</small></> : <small>—</small>;
-                  const rot = `${t.nome}, ${x.SEM_LONGO[w]} ${d}: ${tp ? tp.nome + (hr ? ` ${hr.hi} às ${hr.hf}` : '') : 'sem marcação'}`;
+                  const txt = tp ? <><b>{tp.curto}</b><small>{hr ? `${hr.hi}–${hr.hf}` : tp.nome}</small>{x.empDia(cel) ? <span className="esc-emp-tag">↗ {x.nomeArea(x.empDia(cel).para)}</span> : null}</> : <small>—</small>;
+                  const rot = `${t.nome}, ${x.SEM_LONGO[w]} ${d}: ${tp ? tp.nome + (hr ? ` ${hr.hi} às ${hr.hf}` : '') + (x.empDia(cel) ? ', ' + x.empRot(cel) : '') : 'sem marcação'}`;
                   const cls = `esc-sc${fds(w) ? ' esc-fds' : ''}${ehH(dt) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}`;
                   return (
                     <td key={d} className={cls}>
@@ -540,6 +542,26 @@ export function EscalaConteudo({ x, agora, celular }) {
   return <Mes x={x} />;
 }
 
+/* v364: empréstimo num toque (igual a caixaEmp em js/escala.js, que salva) */
+function CaixaEmp({ x, t, a, m, d, nd, cel }) {
+  const emp = x.empCel(cel), g = x.destinosEmp(t.cf), dm = (y) => `${x.pad(y)}/${x.pad(m + 1)}`;
+  const Bt = ({ c }) => <button type="button" className="esc-emp-bt" data-a={`emp:${c.c}`} aria-pressed={!!emp && emp.para === c.c}>{c.nome}</button>;
+  const ate = [<option key={d} value={d}>Só dia {dm(d)}</option>];
+  for (let y = d + 1; y <= nd; y++) ate.push(<option key={y} value={y}>Até {dm(y)} ({x.SEM_LONGO[new Date(a, m, y).getDay()].slice(0, 3)})</option>);
+  return (
+    <section className={`esc-emp-box${emp ? ' on' : ''}`} aria-labelledby="esc-emp-h">
+      <div className="esc-emp-top"><b id="esc-emp-h">{emp ? `↗ Emprestado para ${x.nomeArea(emp.para)}` : 'Emprestar para outra área'}</b>
+        <select name="empate" defaultValue={d} aria-label="Período do empréstimo">{ate}</select></div>
+      <div className="esc-emp-bts">
+        {emp ? <button type="button" className="esc-emp-bt esc-emp-volta" data-a="emp:">Devolver para {x.nomeArea(t.cf)}</button> : null}
+        {g.perto.map((c) => <Bt key={c.c} c={c} />)}
+      </div>
+      <details className="esc-emp-mais" open={!!emp && g.outras.some((c) => c.c === emp.para)}><summary>Mais áreas</summary><div className="esc-emp-bts">{g.outras.map((c) => <Bt key={c.c} c={c} />)}</div></details>
+      <p className="esc-dica">Toque na área para {emp ? 'trocar' : 'emprestar'}. Salva na hora.</p>
+    </section>
+  );
+}
+
 /* ── Parte 10c-1: janela do dia (editorDia). Só o formulário; a lógica (salvar, faltas, nova
    classificação, foco) continua em js/escala.js, que liga os eventos depois de desenhado. ── */
 export function FormDia({ x, t, a, m, d, cel }) {
@@ -551,6 +573,7 @@ export function FormDia({ x, t, a, m, d, cel }) {
   return (
     <form className="esc-dlg esc-dlg-dia" noValidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
       <h3 id="esc-dlg-t">{t.nome} <small>{x.SEM_LONGO[w]}, {d} de {x.MESES[m].toLowerCase()} de {a}</small></h3>
+      <CaixaEmp x={x} t={t} a={a} m={m} d={d} nd={nd} cel={cel} />
       <div className="esc-opcoes" role="radiogroup" aria-label="Tipo do dia">
         {TIPOS.map((tp) => (
           <label key={tp.c} className={`esc-chip esc-c-${tp.c}`}><input type="radio" name="c" value={tp.c} defaultChecked={!!cel && cel.c === tp.c} /><b aria-hidden="true">{tp.curto}</b>{tp.nome}</label>
@@ -581,11 +604,6 @@ export function FormDia({ x, t, a, m, d, cel }) {
         <label className="esc-campo"><span>Nome da nova classificação</span><input name="jnova" maxLength={40} autoComplete="off" placeholder="Ex.: Licença, Curso externo…" /></label>
         <button type="button" data-a="addjust">Adicionar</button>
       </div>
-      <label className="esc-campo esc-campo-emp"><span>Emprestado para outra área</span>
-        <select name="emp" defaultValue={(x.empCel(cel) || {}).para || ''}>
-          <option value="">Não, fica em {t.cf}</option>
-          {x.destinosEmp(t.cf).map((g) => <optgroup key={g.g} label={g.g}>{g.cfs.map((c) => <option key={c.c} value={c.c}>{c.c} · {c.nome}</option>)}</optgroup>)}
-        </select></label>
       <label className="esc-campo"><span>Observação</span><input name="ob" maxLength={140} defaultValue={x.obCel(cel)} autoComplete="off" placeholder="Opcional" /></label>
       <label className="esc-campo esc-campo-ax"><span>Auxiliar neste dia</span>
         <input name="ax" defaultValue={hv('ax')} placeholder={t.aux ? 'Vazio = ' + t.aux : 'Vazio = sem auxiliar'} maxLength={60} autoComplete="off" /></label>

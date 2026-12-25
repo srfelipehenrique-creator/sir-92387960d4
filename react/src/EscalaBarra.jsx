@@ -80,18 +80,19 @@ export function EscalaBarra(p) {
         {vista === 'dia' && (
           <button type="button" className="esc-link esc-btn-wpp" data-esc="copiar-dia" title="Copiar resumo da escala do dia para colar no WhatsApp">{ic(Copy, 'copy')}Copiar escala</button>
         )}
-        {vista === 'mes' && (
+        {vista !== 'ano' && (
           <details className="esc-exp">
             <summary className="esc-link" title="Exportar a escala do mês (respeita filtros)">{ic(Download, 'download')}Exportar</summary>
             <div className="esc-exp-menu" role="group" aria-label="Exportar escala">
+              <small className="esc-exp-mes">Mês inteiro: {p.mesRot}</small>
               <button type="button" data-esc="exp" data-f="pdf">{ic(FileText, 'file-text')}PDF (imprimir)</button>
               <button type="button" data-esc="exp" data-f="xlsx">{ic(FileSpreadsheet, 'file-spreadsheet')}Excel (.xlsx)</button>
               <button type="button" data-esc="exp" data-f="csv">{ic(File, 'file')}CSV</button>
             </div>
           </details>
         )}
-        {vista === 'mes' && p.edita && (
-          <button type="button" className="esc-link" data-esc="importar" title="Ler uma escala em Excel, CSV ou PDF e atualizar este mês">{ic(Upload, 'upload')}Importar</button>
+        {vista !== 'ano' && p.edita && (
+          <button type="button" className="esc-link" data-esc="importar" title={`Ler uma escala em Excel, CSV ou PDF e atualizar o mês de ${p.mesRot}`}>{ic(Upload, 'upload')}Importar</button>
         )}
         <button type="button" className="esc-link" data-esc="emprestimos" title="Quem foi emprestado para outra área e de quem é a vez">{ic(ArrowLeftRight, 'arrow-left-right')}Empréstimos</button>
         {p.limpar && (

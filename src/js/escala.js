@@ -43,14 +43,27 @@
   const empCel = cel => { const x = RE_EMP.exec((cel && cel.ob) || ''); return x ? { de: x[1], para: x[2], ob: x[3] || '' } : null; };
   const obCel = cel => { const x = empCel(cel); return x ? x.ob : (cel && cel.ob) || ''; };
   const obComEmp = (de, para, ob) => para ? `Emprestado ${de} → ${para}${ob ? ' · ' + ob : ''}` : ob;
-  /* etiqueta do dia nas visões Dia e Semana: empréstimo (só em dia de trabalho) e justificativa */
-  const rotCel = cel => {
-    const x = cel && TIPO[cel.c] && TIPO[cel.c].trab ? empCel(cel) : null;
-    return [x ? 'Emprestado → ' + x.para : '', cel && cel.j ? justNome(cel.j) : ''].filter(Boolean).join(' · ');
+  /* v364: nome curto da área ("Norte 1"); as do ES continuam com o estado */
+  const nomeArea = cf => nomeCf(cf).replace(/ - RJ$/, '') || cf;
+  const empDia = cel => (cel && TIPO[cel.c] && TIPO[cel.c].trab ? empCel(cel) : null);   /* empréstimo só vale em dia de trabalho */
+  const empRot = cel => { const x = empDia(cel); return x ? 'Emprestado para ' + nomeArea(x.para) : ''; };
+  const rotCel = cel => (cel && cel.j ? justNome(cel.j) : '');
+  /* destinos possíveis: 1º a região do técnico (um toque), depois as outras; sem a área de origem */
+  const destinosEmp = de => {
+    const rs = Object.values(typeof REGIONS === 'object' ? REGIONS : {}).map(cfs => Object.keys(cfs));
+    const lista = l => l.filter(c => c !== de).map(c => ({ c, nome: nomeArea(c) }));
+    return { perto: lista(rs.find(l => l.includes(de)) || []), outras: lista(rs.filter(l => !l.includes(de)).flat()) };
   };
-  /* destinos possíveis, por região, sem a área de origem */
-  const destinosEmp = de => Object.entries(typeof REGIONS === 'object' ? REGIONS : {})
-    .map(([g, cfs]) => ({ g, cfs: Object.keys(cfs).filter(c => c !== de).map(c => ({ c, nome: nomeCf(c) })) }));
+  /* empréstimos do mês de um técnico, para o relatório: "Emprestado para Norte 1 em 24 e 25/12" */
+  function empTextoMes(row, m) {
+    const por = new Map();
+    Object.keys(row || {}).map(Number).sort((p, q) => p - q).forEach(d => {
+      const x = empDia(row[d]); if (!x) return;
+      if (!por.has(x.para)) por.set(x.para, []);
+      por.get(x.para).push(d);
+    });
+    return [...por].map(([para, ds]) => `Emprestado para ${nomeArea(para)} em ${ds.length > 1 ? ds.slice(0, -1).map(pad).join(', ') + ' e ' : ''}${pad(ds[ds.length - 1])}/${pad(m + 1)}`).join('; ');
+  }
   /* v251: feriados nacionais (lei federal) — fixos + Sexta-feira Santa (Páscoa − 2) */
   const _ferCache = {};
   function feriadosAno(a) {
@@ -431,29 +444,29 @@
     if (!lista.length) { toast('Nenhum técnico neste filtro para copiar', 'info'); return; }
     const dt = new Date(E.ano, E.mes, E.dia);
     const dataFmt = `${pad(E.dia)}/${pad(E.mes + 1)}/${E.ano} (${SEM_LONGO[dt.getDay()]})`;
-    const trabPorTipo = new Map();
+    /* v364: uma equipe por área; quem foi emprestado continua na equipe dele, com o destino ao lado do nome */
+    const porArea = new Map(), ordTipo = TIPOS.map(x => x.c);
     lista.forEach(t => {
       const cel = celEm(t.id, E.ano, E.mes, E.dia), tp = cel && TIPO[cel.c];
       if (!tp || !tp.trab) return;
-      if (!trabPorTipo.has(tp.c)) trabPorTipo.set(tp.c, []);
-      trabPorTipo.get(tp.c).push({ t, cel, h: horario(cel, t) });
+      if (!porArea.has(t.cf)) porArea.set(t.cf, []);
+      porArea.get(t.cf).push({ t, cel, tp, h: horario(cel, t) });
     });
-    if (!trabPorTipo.size) { toast('Ninguém escalado para trabalhar neste dia para copiar', 'info'); return; }
+    if (!porArea.size) { toast('Ninguém escalado para trabalhar neste dia para copiar', 'info'); return; }
     const linhas = [`*ESCALA SIR · ${dataFmt}*`];
-    if (E.filtro !== 'todas') linhas.push(`Filtro: ${E.filtro.replace(/^g:|^cf:/, '')}`);
+    if (/^g:/.test(E.filtro)) linhas.push(`Filtro: ${E.filtro.slice(2)}`);
     if (E.filtroGestor !== 'todos') {
       const rotG = E.filtroGestor === 'meu' ? 'Minha equipe'
         : E.filtroGestor === 'sem' ? 'Sem gestor vinculado'
         : (todosGestores().find(g => g.chave === E.filtroGestor) || {}).nome || E.filtroGestor;
       linhas.push(`Gestor: ${rotG}`);
     }
-    TIPOS.filter(tp => tp.trab && trabPorTipo.has(tp.c)).forEach(tp => {
-      const grp = trabPorTipo.get(tp.c);
-      grp.sort((a, b) => a.t.cf.localeCompare(b.t.cf, 'pt-BR') || a.t.nome.localeCompare(b.t.nome, 'pt-BR'));
-      linhas.push('', `*${tp.nome.toUpperCase()} (${grp.length})*`);
-      grp.forEach(({ t, cel, h }) => {
-        const jn = rotCel(cel);
-        linhas.push(`• [${t.cf}] ${t.nome}${h ? ` · ${h.hi}–${h.hf}` : ''}${jn ? ` · ${jn}` : ''}${ehSolo(cel.ax) ? ' · *TÉCNICO SOLO*' : ''}`);
+    [...porArea].sort((a, b) => nomeArea(a[0]).localeCompare(nomeArea(b[0]), 'pt-BR')).forEach(([cf, grp]) => {
+      grp.sort((a, b) => ordTipo.indexOf(a.tp.c) - ordTipo.indexOf(b.tp.c) || a.t.nome.localeCompare(b.t.nome, 'pt-BR'));
+      linhas.push('', `*EQUIPE ${nomeArea(cf).toUpperCase()} (${grp.length})*`);
+      grp.forEach(({ t, cel, tp, h }) => {
+        const jn = rotCel(cel), emp = empRot(cel);
+        linhas.push(`• ${t.nome}${emp ? ` (*${emp.replace(/^E/, 'e')}*)` : ''} · ${tp.nome}${h ? ` ${h.hi}–${h.hf}` : ''}${jn ? ` · ${jn}` : ''}${ehSolo(cel.ax) ? ' · *TÉCNICO SOLO*' : ''}`);
       });
     });
     copiarTexto(linhas.join('\n'))
@@ -663,7 +676,7 @@
       vista: E.vista, titulo, tituloCurto, filtrosAbertos: !!E.filtrosAbertos,
       filtrosAtivos: (E.filtro !== 'todas' ? 1 : 0) + (E.filtroGestor && E.filtroGestor !== 'todos' ? 1 : 0) + (E.busca ? 1 : 0),
       pilulas, filtro: E.filtro, agrupar: E.agrupar, ordem: E.ordem, opcoesArea: _escOpcoesArea(), opcoesGestor, filtroGestor: E.filtroGestor,
-      busca: E.busca || '', edita: areasEditaveis().length > 0, limpar: podeLimpar(), pintandoOn: !!(E.pincelAberto || E.pincel),
+      busca: E.busca || '', edita: areasEditaveis().length > 0, limpar: podeLimpar(), mesRot: `${MESES[E.mes]} ${E.ano}`, pintandoOn: !!(E.pincelAberto || E.pincel),
     };
   }
   /* corpo no modo React: [barra (React)] [paleta (React)] [.esc-conteudo (grades, React desde a v295)] */
@@ -687,7 +700,7 @@
       tecnicosVisiveis, ocorrencia, porCf, nomeCf, porGestorCf, getTurnoTec, escFavLoad, ordenarPorTurno,
       podeEditar, gestorNome, horario, justNome, ehSolo, feriado, feriadosAno, resumoCoberturaMes,
       statusAoVivo, waUrl, iniciais, areasEditaveis, justLista,
-      empCel, obCel, rotCel, destinosEmp
+      empCel, obCel, rotCel, destinosEmp, empDia, empRot, nomeArea
     });
   }
   let _escRev = 0;
@@ -766,11 +779,11 @@
           <select class="esc-sel esc-sel-gestor" data-esc="filtro-gestor" aria-label="Filtrar por gestor">${opcoesFiltroGestor()}</select>
           <input class="esc-busca" type="search" data-esc="busca" placeholder="Buscar técnico, gestor ou auxiliar" value="${esc(E.busca)}" aria-label="Buscar técnico, gestor ou auxiliar">
           ${E.vista === 'dia' ? `<button type="button" class="esc-link esc-btn-wpp" data-esc="copiar-dia" title="Copiar resumo da escala do dia para colar no WhatsApp"><i data-lucide="copy"></i>Copiar escala</button>` : ''}
-          ${E.vista === 'mes' ? `<details class="esc-exp"><summary class="esc-link" title="Exportar a escala do mês (respeita filtros)"><i data-lucide="download"></i>Exportar</summary><div class="esc-exp-menu" role="group" aria-label="Exportar escala">
+          ${E.vista !== 'ano' ? `<details class="esc-exp"><summary class="esc-link" title="Exportar a escala do mês (respeita filtros)"><i data-lucide="download"></i>Exportar</summary><div class="esc-exp-menu" role="group" aria-label="Exportar escala"><small class="esc-exp-mes">Mês inteiro: ${MESES[E.mes]} ${E.ano}</small>
             <button type="button" data-esc="exp" data-f="pdf"><i data-lucide="file-text"></i>PDF (imprimir)</button>
             <button type="button" data-esc="exp" data-f="xlsx"><i data-lucide="file-spreadsheet"></i>Excel (.xlsx)</button>
             <button type="button" data-esc="exp" data-f="csv"><i data-lucide="file"></i>CSV</button></div></details>` : ''}
-          ${E.vista === 'mes' && edita ? `<button type="button" class="esc-link" data-esc="importar" title="Ler uma escala em Excel, CSV ou PDF e atualizar este mês"><i data-lucide="upload"></i>Importar</button>` : ''}
+          ${E.vista !== 'ano' && edita ? `<button type="button" class="esc-link" data-esc="importar" title="Ler uma escala em Excel, CSV ou PDF e atualizar o mês de ${MESES[E.mes]}"><i data-lucide="upload"></i>Importar</button>` : ''}
           <button type="button" class="esc-link" data-esc="emprestimos" title="Quem foi emprestado para outra área e de quem é a vez"><i data-lucide="arrow-left-right"></i>Empréstimos</button>
           ${podeLimpar() ? `<button type="button" class="esc-link esc-btn-limpar" data-esc="limpar-escala" title="Apagar as marcações dos dias para refazer a escala do zero"><i data-lucide="eraser"></i>Limpar escala</button>` : ''}
           ${E.vista === 'mes' && edita ? `<button type="button" class="esc-btn-pintar${pintandoOn ? ' on' : ''}" data-esc="toggle-pincel" aria-pressed="${pintandoOn}"><i data-lucide="paintbrush"></i>Pintar</button>` : ''}
@@ -928,7 +941,7 @@
           if (hr) minTot += hr.min;
           const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? (ehSolo(cel.ax) ? ' · técnico solo (falta do auxiliar)' : ` · auxiliar ${cel.ax}`) : ''}${cel.ob ? ` · ${cel.ob}` : ''}${ocorrencia(cel) ? ' · OCORRÊNCIA' : ''}` : `${d}: sem marcação`;
           const oc = ocorrencia(cel);
-          tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${feriado(E.ano, E.mes, d) ? ' esc-fer' : ''}${oc ? ' esc-tem-oc' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${tp && tp.trab && empCel(cel) ? '<i class="esc-emp" aria-hidden="true">↗</i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}</td>`;
+          tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${feriado(E.ano, E.mes, d) ? ' esc-fer' : ''}${oc ? ' esc-tem-oc' : ''}${empDia(cel) ? ' esc-tem-emp' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${tp && tp.trab && empCel(cel) ? '<i class="esc-emp" aria-hidden="true">↗</i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}</td>`;
         }
         const subPartes = [];
         if (E.agrupar !== 'cf' && E.agrupar !== 'gestor') subPartes.push(`<em>${esc(t.cf)}</em>`);
@@ -1018,9 +1031,9 @@
       const tp = TIPO[cel.c];
       const curta = (fim - a) < 200;   /* barra curta (ex.: noite que vira o dia): horário do lado de fora */
       const txt = `<span class="esc-tl-txt" aria-hidden="true">${h.hi}–${h.hf}${vira ? '⁺¹' : ''} · ${fmtH(h.min)}</span>`;
-      const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${fmtH(h.min)} trabalhadas${jn ? ', ' + jn : ''}${ax ? (ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
+      const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${fmtH(h.min)} trabalhadas${empRot(cel) ? ', ' + empRot(cel) : ''}${jn ? ', ' + jn : ''}${ax ? (ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
       return `<div class="esc-tl-linha" role="listitem">
-        <div class="esc-tl-quem"><div class="esc-tl-quem-top">${btnFav(t.id)}<b>${esc(t.nome)}</b></div><small><span class="esc-cf">${esc(t.cf)}</span>${E.agrupar !== 'gestor' && gn ? ' · ' + esc(gn) : ''}${ehSolo(ax) ? ' · <b class="esc-solo-txt">Técnico solo</b>' : `${ax ? ' ↳ ' + esc(ax) : ''}${cel.ax ? ' <em>(troca)</em>' : ''}`}</small></div>
+        <div class="esc-tl-quem"><div class="esc-tl-quem-top">${btnFav(t.id)}<b>${esc(t.nome)}</b></div><small><span class="esc-cf">${esc(t.cf)}</span>${E.agrupar !== 'gestor' && gn ? ' · ' + esc(gn) : ''}${ehSolo(ax) ? ' · <b class="esc-solo-txt">Técnico solo</b>' : `${ax ? ' ↳ ' + esc(ax) : ''}${cel.ax ? ' <em>(troca)</em>' : ''}`}</small>${empRot(cel) ? `<span class="esc-emp-tag">↗ ${esc(empRot(cel))}</span>` : ''}</div>
         <div class="esc-tl-trilha">
           <${ed ? 'button type="button"' : 'div'} class="esc-tl-barra esc-c-${cel.c}${vira ? ' esc-tl-vira' : ''}" style="left:${pct(a)};width:${pct(fim - a)}"
             ${ed ? `data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${E.ano}" data-m="${E.mes}" data-d="${E.dia}"` : ''} title="${esc(desc)}" aria-label="${esc(desc)}${ed ? '. Editar' : ''}">
@@ -1102,6 +1115,7 @@
           <span class="esc-ag-hora">${h ? `${h.hi}–${h.hf}` : tp.nome}</span>
           <b>${esc(t.nome)}</b>
           <small>${esc(t.cf)}${h && ax ? (ehSolo(ax) ? ' · técnico solo' : ' ↳ ' + esc(ax)) : ''}${h ? ' · ' + fmtH(h.min) : ''}</small>
+          ${empRot(cel) ? `<span class="esc-emp-tag">↗ ${esc(empRot(cel))}</span>` : ''}
           ${jn ? `<span class="esc-ag-just">${esc(jn)}</span>` : ''}
         </${fim}>`;
       };
@@ -1765,6 +1779,21 @@
     elBusca.focus();
   }
 
+  /* v364: empréstimo num toque — escolheu a área, está salvo */
+  function caixaEmp(t, cel, m, d, nd, sem) {
+    const x = empCel(cel), g = destinosEmp(t.cf);
+    const bt = c => `<button type="button" class="esc-emp-bt" data-a="emp:${esc(c.c)}" aria-pressed="${!!x && x.para === c.c}">${esc(c.nome)}</button>`;
+    let ate = `<option value="${d}">Só dia ${pad(d)}/${pad(m + 1)}</option>`;
+    for (let y = d + 1; y <= nd; y++) ate += `<option value="${y}">Até ${pad(y)}/${pad(m + 1)} (${sem(y)})</option>`;
+    return `<section class="esc-emp-box${x ? ' on' : ''}" aria-labelledby="esc-emp-h">
+        <div class="esc-emp-top"><b id="esc-emp-h">${x ? `↗ Emprestado para ${esc(nomeArea(x.para))}` : 'Emprestar para outra área'}</b>
+          <select name="empate" aria-label="Período do empréstimo">${ate}</select></div>
+        <div class="esc-emp-bts">${x ? `<button type="button" class="esc-emp-bt esc-emp-volta" data-a="emp:">Devolver para ${esc(nomeArea(t.cf))}</button>` : ''}${g.perto.map(bt).join('')}</div>
+        <details class="esc-emp-mais"${x && g.outras.some(c => c.c === x.para) ? ' open' : ''}><summary>Mais áreas</summary><div class="esc-emp-bts">${g.outras.map(bt).join('')}</div></details>
+        <p class="esc-dica">Toque na área para ${x ? 'trocar' : 'emprestar'}. Salva na hora.</p>
+      </section>`;
+  }
+
   /* ── Detalhe de um dia: tipo, horário (início, almoço, fim), justificativa, auxiliar ── */
   function editorDia(id, a, m, d) {
     if (a === undefined) { a = E.ano; m = E.mes; }
@@ -1782,6 +1811,7 @@
     if (_escReact()) window.SirReact.montarEscala({ dia: dlg }, { dia: { x: _escDadosGrades(), t, a, m, d, cel } });   /* v297 (parte 10c-1) */
     else dlg.innerHTML = `<form class="esc-dlg esc-dlg-dia" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
       <h3 id="esc-dlg-t">${esc(t.nome)} <small>${SEM_LONGO[w]}, ${d} de ${MESES[m].toLowerCase()} de ${a}</small></h3>
+      ${caixaEmp(t, cel, m, d, nd, w2 => SEM_LONGO[new Date(a, m, w2).getDay()].slice(0, 3))}
       <div class="esc-opcoes" role="radiogroup" aria-label="Tipo do dia">
         ${TIPOS.map(tp => `<label class="esc-chip esc-c-${tp.c}"><input type="radio" name="c" value="${tp.c}" ${cel && cel.c === tp.c ? 'checked' : ''}><b aria-hidden="true">${tp.curto}</b>${tp.nome}</label>`).join('')}
         <label class="esc-chip esc-c-X"><input type="radio" name="c" value="" ${cel ? '' : 'checked'}><b aria-hidden="true">—</b>Sem marcação</label>
@@ -1806,8 +1836,6 @@
         <label class="esc-campo"><span>Nome da nova classificação</span><input name="jnova" maxlength="40" autocomplete="off" placeholder="Ex.: Licença, Curso externo…"></label>
         <button type="button" data-a="addjust">Adicionar</button>
       </div>
-      <label class="esc-campo esc-campo-emp"><span>Emprestado para outra área</span>
-        <select name="emp"><option value="">Não, fica em ${esc(t.cf)}</option>${destinosEmp(t.cf).map(g => `<optgroup label="${esc(g.g)}">${g.cfs.map(c => `<option value="${esc(c.c)}"${(empCel(cel) || {}).para === c.c ? ' selected' : ''}>${esc(c.c)} · ${esc(c.nome)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label class="esc-campo"><span>Observação</span><input name="ob" maxlength="140" value="${esc(obCel(cel))}" autocomplete="off" placeholder="Opcional"></label>
       <label class="esc-campo esc-campo-ax"><span>Auxiliar neste dia</span>
         <input name="ax" value="${esc(hv('ax'))}" placeholder="${esc(t.aux ? 'Vazio = ' + t.aux : 'Vazio = sem auxiliar')}" maxlength="60" autocomplete="off"></label>
@@ -1829,7 +1857,7 @@
       const temFixo = !!(t.hi && t.hf), baseH = temFixo ? t : p;
       form.querySelector('.esc-horas').hidden = !trab;
       form.querySelector('.esc-campo-ax').hidden = !trab;
-      form.querySelector('.esc-campo-emp').hidden = !trab;
+      form.querySelector('.esc-emp-box').hidden = !!c && !trab;   /* folga, férias, ausência: não empresta */
       ['hi', 'hf', 'ai', 'af'].forEach(f => { form[f].placeholder = baseH[f] || ''; });
       if (btnLimparDiaHor) btnLimparDiaHor.hidden = !(form.hi.value || form.hf.value || form.ai.value || form.af.value);
       if (trab) {
@@ -1890,6 +1918,11 @@
         } catch (e) { toast(msgErro(e), 'error'); }
         return false;
       }
+      /* v364: toque numa área (ou "Devolver"): salva o dia já com o empréstimo */
+      const toque = /^emp:/.test(acao);
+      if (toque && !fm.querySelector('input[name=c]:checked')?.value) {   /* dia sem marcação: entra no turno do técnico */
+        const r = fm.querySelector(`input[name=c][value="${getTurnoTec(id) || 'M'}"]`); if (r) r.checked = true;
+      }
       const f = new FormData(fm);
       const c = String(f.get('c') || ''), trab = !!(TIPO[c] && TIPO[c].trab);
       let j = String(f.get('j') || ''); if (j === '__nova') j = '';
@@ -1899,12 +1932,27 @@
         if ((campos.hi && !campos.hf) || (!campos.hi && campos.hf)) { toast('Informe início e fim (ou deixe os dois vazios para usar o horário fixo/padrão)', 'error'); fm.hi.focus(); return false; }
         if ((campos.ai && !campos.af) || (!campos.ai && campos.af)) { toast('Informe o almoço completo (de / até) ou deixe vazio', 'error'); fm.ai.focus(); return false; }
         campos.ax = String(f.get('ax') || '').trim();
-        const para = String(f.get('emp') || '');
+        const para = toque ? acao.slice(4) : (empCel(cel) || {}).para || '';
         if (para) {
           if (campos.ob.length > EMP_OB_MAX) { toast(`Com empréstimo, a observação vai até ${EMP_OB_MAX} letras`, 'error'); fm.ob.focus(); return false; }
           const ant = empCel(cel);
           campos.ob = obComEmp(ant && ant.para === para ? ant.de : t.cf, para, campos.ob);
         }
+      }
+      if (toque) {
+        const para = acao.slice(4), fim = Math.max(d, +f.get('empate') || d);
+        marcarEm(a, m, id, d, campos);
+        let n = 1;
+        /* demais dias do período: só os de trabalho, sem mexer no turno, horário e auxiliar de cada um */
+        for (let y = d + 1; y <= fim; y++) {
+          const cx = celEm(id, a, m, y); if (!cx || !TIPO[cx.c] || !TIPO[cx.c].trab) continue;
+          const ex = empCel(cx); if (!para && !ex) continue;
+          marcarEm(a, m, id, y, { c: cx.c, ob: obComEmp(ex && ex.para === para ? ex.de : t.cf, para, obCel(cx).slice(0, EMP_OB_MAX)) });
+          n++;
+        }
+        desenhar();
+        toast(`${t.nome} ${para ? 'emprestado para ' + nomeArea(para) : 'de volta para ' + nomeArea(t.cf)}: ${n > 1 ? n + ' dias' : pad(d) + '/' + pad(m + 1)}`, 'success');
+        return true;
       }
       const ateD = Math.max(d, +f.get('ate') || d);
       for (let x = d; x <= ateD; x++) marcarEm(a, m, id, x, { ...campos });
@@ -1938,7 +1986,7 @@
       if (await aoSalvar(form, b.dataset.a)) fechar();
     });
     form.addEventListener('submit', async e => { e.preventDefault(); if (await aoSalvar(form, 'salvar')) fechar(); });
-    const primeiro = form.querySelector('input:checked, input:not([disabled]):not([type=radio]), select, button');
+    const primeiro = form.querySelector('.esc-opcoes input:checked') || form.querySelector('input:checked, input:not([disabled]):not([type=radio]), select, button');
     if (primeiro) primeiro.focus();
   }
 
@@ -2297,7 +2345,7 @@
     const dlg = document.createElement('div');
     dlg.className = 'esc-dlg-fundo';
     dlg.innerHTML = `<form class="esc-dlg esc-dlg-emp" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-emp-t">
-      <h3 id="esc-emp-t">Empréstimos <small>Para registrar, abra o dia do técnico na escala e escolha a área em “Emprestado para outra área”.</small></h3>
+      <h3 id="esc-emp-t">Empréstimos <small>Para registrar, clique no dia do técnico na escala e toque na área.</small></h3>
       <div class="esc-2col">
         <label class="esc-campo"><span>Área de origem</span><select name="cf">${cfs.map(c => `<option value="${esc(c)}"${c === cfIni ? ' selected' : ''}>${esc(c)} · ${esc(nomeCf(c))}</option>`).join('')}</select></label>
         <label class="esc-campo"><span>Período do histórico</span><select name="per"><option value="">${anoHoje - 1} e ${anoHoje}</option><option value="${anoHoje}">${anoHoje}</option>${mesOpt}</select></label>
@@ -2339,17 +2387,11 @@
   function linhasExport() {
     const lista = tecnicosVisiveis(), nd = diasNoMes(E.ano, E.mes);
     const grupos = [];
-    if (E.agrupar === 'cf') porCf(lista).forEach((ts, cf) => grupos.push({ titulo: `${cf} · ${nomeCf(cf)}`, ts }));
-    else if (E.agrupar === 'gestor') porGestorCf(lista).forEach(g => grupos.push({ titulo: `${g.gNome} · ${g.cf}`, ts: g.ts }));
-    else {
-      const ROT = { M: 'Manhã', T: 'Tarde', N: 'Noite', P: 'Plantão', '': 'Sem turno' };
-      (E.ordem === 'tm' ? ['T', 'M', 'N', 'P', ''] : ['M', 'T', 'N', 'P', '']).forEach(k => {
-        const ts = lista.filter(t => (getTurnoTec(t.id) || '') === k || (k === '' && !ROT[getTurnoTec(t.id)]));
-        if (ts.length) grupos.push({ titulo: ROT[k], ts });
-      });
-    }
+    /* v364: o relatório sai por equipe da área; só o agrupamento por gestor muda isso */
+    if (E.agrupar === 'gestor') porGestorCf(lista).forEach(g => grupos.push({ titulo: `${g.gNome} · ${g.cf}`, ts: g.ts }));
+    else porCf(lista).forEach((ts, cf) => grupos.push({ titulo: `Equipe ${nomeArea(cf)} (${cf})`, ts }));
     const dias = Array.from({ length: nd }, (_, i) => i + 1);
-    const cab = ['Grupo', 'Técnico', 'CF', 'Turno', 'Horário fixo', 'Auxiliar', ...dias.map(d => `${d} ${SEM[new Date(E.ano, E.mes, d).getDay()]}`), 'Dias trab.', 'Horas'];
+    const cab = ['Grupo', 'Técnico', 'Emprestado', 'CF', 'Turno', 'Horário fixo', 'Auxiliar', ...dias.map(d => `${d} ${SEM[new Date(E.ano, E.mes, d).getDay()]}`), 'Dias trab.', 'Horas'];
     const linhas = [];
     grupos.forEach(g => ordenarPorTurno(g.ts).forEach(t => {
       const row = E.dias[t.id] || {};
@@ -2360,7 +2402,8 @@
         if (tp.trab) { trab++; mins += (horario(cel, t) || {}).min || 0; }
         return tp.curto + (ocorrencia(cel) ? '*' : '');
       });
-      linhas.push({ t, cels, vals: [g.titulo, t.nome, t.cf, getTurnoTec(t.id) || '', t.hi && t.hf ? `${t.hi}-${t.hf}` : '', t.aux || '', ...cels, trab, fmtH(mins)] });
+      const emp = empTextoMes(row, E.mes);   /* v364: ao lado do nome */
+      linhas.push({ t, cels, emp, empDias: dias.map(d => !!empDia(row[d])), vals: [g.titulo, t.nome, emp, t.cf, getTurnoTec(t.id) || '', t.hi && t.hf ? `${t.hi}-${t.hf}` : '', t.aux || '', ...cels, trab, fmtH(mins)] });
     }));
     return { cab, linhas, dias, nd };
   }
@@ -2381,7 +2424,7 @@
     const { cab, linhas, dias } = linhasExport();
     if (!linhas.length) { toast('Nenhum técnico neste filtro para exportar', 'info'); return; }
     const titulo = `Escala ${MESES[E.mes]} ${E.ano}`;
-    const legenda = 'Legenda: ' + TIPOS.map(t => `${t.curto}=${t.nome}`).join(', ') + ' · * = ocorrência (atestado, ausência, base parceira ou técnico solo)';
+    const legenda = 'Legenda: ' + TIPOS.map(t => `${t.curto}=${t.nome}`).join(', ') + ' · * = ocorrência (atestado, ausência, base parceira ou técnico solo)' + (linhas.some(l => l.emp) && f === 'pdf' ? ' · contorno laranja = emprestado para outra área' : '');
     const fers = dias.filter(d => feriado(E.ano, E.mes, d)).map(d => `${d} ${feriado(E.ano, E.mes, d)}`);
     try {
       if (f === 'csv') {
@@ -2393,7 +2436,7 @@
         await carregarScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', () => typeof XLSX !== 'undefined');
         const aoa = [[titulo], [legenda], fers.length ? ['Feriados: ' + fers.join(', ')] : [], [], cab, ...linhas.map(l => l.vals)];
         const ws = XLSX.utils.aoa_to_sheet(aoa);
-        ws['!cols'] = [{ wch: 22 }, { wch: 24 }, { wch: 6 }, { wch: 6 }, { wch: 12 }, { wch: 16 }, ...dias.map(() => ({ wch: 5 })), { wch: 9 }, { wch: 8 }];
+        ws['!cols'] = [{ wch: 22 }, { wch: 24 }, { wch: linhas.some(l => l.emp) ? 36 : 11 }, { wch: 6 }, { wch: 6 }, { wch: 12 }, { wch: 16 }, ...dias.map(() => ({ wch: 5 })), { wch: 9 }, { wch: 8 }];
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, `${MESES[E.mes].slice(0, 3)} ${E.ano}`);
         const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
@@ -2432,18 +2475,22 @@
             y += rh - 1; grpAnt = g;
           }
           doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(20);
-          doc.text(doc.splitTextToSize(`${l.t.nome}${l.vals[4] ? ' · ' + l.vals[4] : ''}`, nomeW - 2)[0], mg + 1, y + 4);
+          doc.text(doc.splitTextToSize(`${l.t.nome}${l.vals[5] ? ' · ' + l.vals[5] : ''}`, nomeW - 2)[0], mg + 1, y + 4);
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(6);
+          const empL = l.emp ? doc.splitTextToSize(l.emp, nomeW - 2) : [], hL = rh + empL.length * 2.6;
+          if (empL.length) { doc.setTextColor(150, 75, 0); doc.text(empL, mg + 1, y + 6.8); }
           l.cels.forEach((v, i) => {
             const x = mg + nomeW + i * dW, d = dias[i], w = new Date(E.ano, E.mes, d).getDay(), c = v.replace('*', ''), tp = TIPOS.find(tt => tt.curto === c);
-            if (tp && COR[tp.c]) { const k = COR[tp.c]; doc.setFillColor(k[0] + (255 - k[0]) * .55, k[1] + (255 - k[1]) * .55, k[2] + (255 - k[2]) * .55); doc.rect(x + .2, y + .2, dW - .4, rh - .4, 'F'); }
-            else if (feriado(E.ano, E.mes, d)) { doc.setFillColor(254, 236, 214); doc.rect(x, y, dW, rh, 'F'); }
-            else if (w === 0 || w === 6) { doc.setFillColor(232, 240, 252); doc.rect(x, y, dW, rh, 'F'); }
+            if (tp && COR[tp.c]) { const k = COR[tp.c]; doc.setFillColor(k[0] + (255 - k[0]) * .55, k[1] + (255 - k[1]) * .55, k[2] + (255 - k[2]) * .55); doc.rect(x + .2, y + .2, dW - .4, hL - .4, 'F'); }
+            else if (feriado(E.ano, E.mes, d)) { doc.setFillColor(254, 236, 214); doc.rect(x, y, dW, hL, 'F'); }
+            else if (w === 0 || w === 6) { doc.setFillColor(232, 240, 252); doc.rect(x, y, dW, hL, 'F'); }
+            if (l.empDias[i]) { doc.setDrawColor(200, 100, 0); doc.setLineWidth(.6); doc.rect(x + .4, y + .4, dW - .8, hL - .8); doc.setLineWidth(.2); }
             if (v) { doc.setFont('helvetica', 'bold'); doc.setFontSize(6); doc.setTextColor(v.includes('*') ? 180 : 30, 20, 20); doc.text(v, x + dW / 2, y + 4, { align: 'center' }); }
           });
           doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(20);
           doc.text(`${l.vals[l.vals.length - 2]} · ${l.vals[l.vals.length - 1]}`, mg + nomeW + dias.length * dW + totW / 2, y + 4, { align: 'center' });
-          doc.setDrawColor(220); doc.line(mg, y + rh, W - mg, y + rh);
-          y += rh;
+          doc.setDrawColor(220); doc.line(mg, y + hL, W - mg, y + hL);
+          y += hL;
         });
         doc.save(nomeArqExp('pdf'));
       }
