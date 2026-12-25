@@ -714,7 +714,8 @@ body.high-contrast .obs-textarea { border-width: 1.5px; border-color: var(--text
 /* v369 — node sem endereço: campos para digitar e salvar */
 .nd-form { display: grid; gap: 10px; }
 .nd-campo { display: grid; gap: 4px; min-width: 0; }
-.nd-campo .nd-l { color: var(--text-muted); }
+.nd-campo .nd-l { color: var(--text-soft, var(--text-main)); }
+body.high-contrast :is(.nd-campo input, .nd-salvar, .nt-card.nt-novo) { border-color: var(--text-main); }
 .nd-campo input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--r-sm); background: var(--bg-panel); border: 1px solid var(--line-strong); color: var(--text-main); font-size: 16px; }
 .nd-campo input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .nd-salvar { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--text-main); font-size: 14px; font-weight: 700; cursor: pointer; }

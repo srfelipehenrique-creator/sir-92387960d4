@@ -3067,8 +3067,8 @@ function _ntShowCard(html, onBuild, ms) {
   card._ms = ms;
   card.innerHTML = html + '<div class="nt-progress"></div>';
   stack.prepend(card);
-  /* No máximo 4 na tela */
-  Array.from(stack.children).slice(_ntNarrow() ? 3 : 4).forEach(_ntRemove);
+  /* No máximo 4 temporários na tela; os avisos fixos (chave, nome, coletor) nunca são tirados por um ticket novo */
+  Array.from(stack.children).filter(c => c._ms && !c._closing).slice(_ntNarrow() ? 3 : 4).forEach(_ntRemove);
   card.addEventListener('mouseenter', () => _ntPause(card));
   card.addEventListener('mouseleave', () => _ntArmTimer(card));
   card.addEventListener('touchstart', () => _ntPause(card), { passive: true });
@@ -3116,7 +3116,7 @@ function _ntSom() {
       o.connect(g); g.connect(filtro); o.start(t); o.stop(t + dur + 0.05);
     });
   };
-  try { if (ctx.state === 'running') tocar(); else ctx.resume().then(tocar).catch(() => {}); } catch (e) { window._sirIgnora?.(e, 'notify:som'); }
+  try { if (ctx.state === 'running') tocar(); else { const t = Date.now(); ctx.resume().then(() => { if (Date.now() - t < 1000) tocar(); }).catch(() => {}); }   /* não toca atrasado */ } catch (e) { window._sirIgnora?.(e, 'notify:som'); }
 }
 function _ntVibrar() {
   if (!navigator.vibrate || !(window.matchMedia && matchMedia('(pointer: coarse)').matches)) return;
