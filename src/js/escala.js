@@ -2339,44 +2339,85 @@
       return { t, n: l.length, ult: l[0] || null };
     }).sort((p, q) => (p.ult ? p.ult.data : '').localeCompare(q.ult ? q.ult.data : '') || p.n - q.n || p.t.nome.localeCompare(q.t.nome, 'pt-BR'));
   }
+  /* v365: estatística por área de destino e por mês. Técnico conta uma vez em cada recorte; dias = dias emprestados. */
+  function statsEmprestimos(l) {
+    const soma = xs => ({ tec: new Set(xs.map(x => x.id)).size, dias: xs.length });
+    const por = new Map();
+    l.forEach(x => { if (!por.has(x.para)) por.set(x.para, []); por.get(x.para).push(x); });
+    const areas = [...por].map(([cf, xs]) => ({ cf, ...soma(xs), meses: Array.from({ length: 12 }, (_, m) => soma(xs.filter(x => +x.data.slice(5, 7) === m + 1))) }))
+      .sort((p, q) => q.tec - p.tec || q.dias - p.dias || nomeArea(p.cf).localeCompare(nomeArea(q.cf), 'pt-BR'));
+    return { total: soma(l), areas, meses: Array.from({ length: 12 }, (_, m) => soma(l.filter(x => +x.data.slice(5, 7) === m + 1))) };
+  }
+  function graficoEmprestimos(doAno, mes, ano) {
+    const nT = n => `${n} técnico${n === 1 ? '' : 's'}`, nD = n => `${n} dia${n === 1 ? '' : 's'}`;
+    const A = statsEmprestimos(doAno), S = mes < 0 ? A : statsEmprestimos(doAno.filter(x => +x.data.slice(5, 7) === mes + 1));
+    const maxA = Math.max(1, ...S.areas.map(a => a.tec)), maxM = Math.max(1, ...A.meses.map(m => m.tec));
+    return `<div class="esc-est-kpis">
+        <div><b>${S.total.tec}</b><span>técnico${S.total.tec === 1 ? '' : 's'} emprestado${S.total.tec === 1 ? '' : 's'}</span></div>
+        <div><b>${S.total.dias}</b><span>dia${S.total.dias === 1 ? '' : 's'} de apoio</span></div>
+        <div><b>${S.areas.length}</b><span>área${S.areas.length === 1 ? '' : 's'} ajudada${S.areas.length === 1 ? '' : 's'}</span></div>
+      </div>
+      <h4 class="esc-sub">Áreas mais ajudadas · ${mes < 0 ? ano : `${MESES[mes]} de ${ano}`}</h4>
+      ${S.areas.length ? `<ul class="esc-est-barras">${S.areas.map(a => `<li title="${esc(nomeArea(a.cf))}: ${nT(a.tec)}, ${nD(a.dias)}"><span class="esc-est-area">${esc(nomeArea(a.cf))}</span><span class="esc-est-trilha" aria-hidden="true"><i style="width:${(a.tec / maxA * 100).toFixed(1)}%"></i></span><span class="esc-est-val"><b>${nT(a.tec)}</b> · ${nD(a.dias)}</span></li>`).join('')}</ul>` : '<p class="esc-dica">Nenhum empréstimo neste mês.</p>'}
+      <h4 class="esc-sub">Técnicos emprestados por mês</h4>
+      <div class="esc-est-meses" role="group" aria-label="Escolher o mês">${A.meses.map((m, i) => `<button type="button" data-a="mes:${i}" aria-pressed="${i === mes}" title="${MESES[i]}: ${nT(m.tec)}, ${nD(m.dias)}" aria-label="${MESES[i]}: ${nT(m.tec)}, ${nD(m.dias)}"><b>${m.tec || ''}</b><i style="height:${(m.tec / maxM * 72).toFixed(0)}px"></i><span>${MESES[i].slice(0, 3)}</span></button>`).join('')}</div>
+      <div class="esc-est-rod"><p class="esc-dica">Toque num mês para ver só ele. Quem foi mais de uma vez conta como um técnico.</p>${mes < 0 ? '' : `<button type="button" class="esc-mini-clear" data-a="mes:-1">Ver ${ano} inteiro</button>`}</div>
+      <details class="esc-emp-mais"><summary>Ver em tabela: técnicos por área e mês</summary><div class="esc-emp-tab"><table class="esc-est-tab"><thead><tr><th scope="col">Área</th>${MESES.map(m => `<th scope="col">${m.slice(0, 3)}</th>`).join('')}<th scope="col">Ano</th></tr></thead><tbody>${A.areas.map(a => `<tr><th scope="row">${esc(nomeArea(a.cf))}</th>${a.meses.map(m => `<td>${m.tec || '–'}</td>`).join('')}<td><b>${a.tec}</b></td></tr>`).join('')}<tr><th scope="row">Todas</th>${A.meses.map(m => `<td>${m.tec || '–'}</td>`).join('')}<td><b>${A.total.tec}</b></td></tr></tbody></table></div><p class="esc-dica">Um técnico que foi para duas áreas, ou em dois meses, conta uma vez no total.</p></details>`;
+  }
   async function relatorioEmprestimos() {
     const dataBr = k => k.split('-').reverse().join('/');
     const anoHoje = new Date().getFullYear();
     const cfs = Object.values(typeof REGIONS === 'object' ? REGIONS : {}).flatMap(g => Object.keys(g));
     const meu = (usuario() || {}).areas || [];
     const cfIni = /^cf:/.test(E.filtro) ? E.filtro.slice(3) : cfs.find(c => meu.includes(c)) || cfs[0];
-    const mesOpt = E.ano === anoHoje || E.ano === anoHoje - 1 ? `<option value="${chaveMes(E.ano, E.mes)}">${MESES[E.mes]} de ${E.ano}</option>` : '';
     const dlg = document.createElement('div');
     dlg.className = 'esc-dlg-fundo';
     dlg.innerHTML = `<form class="esc-dlg esc-dlg-emp" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-emp-t">
       <h3 id="esc-emp-t">Empréstimos <small>Para registrar, clique no dia do técnico na escala e toque na área.</small></h3>
       <div class="esc-2col">
         <label class="esc-campo"><span>Área de origem</span><select name="cf">${cfs.map(c => `<option value="${esc(c)}"${c === cfIni ? ' selected' : ''}>${esc(c)} · ${esc(nomeCf(c))}</option>`).join('')}</select></label>
-        <label class="esc-campo"><span>Período do histórico</span><select name="per"><option value="">${anoHoje - 1} e ${anoHoje}</option><option value="${anoHoje}">${anoHoje}</option>${mesOpt}</select></label>
+        <label class="esc-campo"><span>Ano</span><select name="per"><option value="${anoHoje}">${anoHoje}</option><option value="${anoHoje - 1}">${anoHoje - 1}</option></select></label>
       </div>
-      <div class="esc-emp-res" aria-live="polite"><p class="esc-dica">Carregando…</p></div>
+      <p class="esc-est-frase" aria-live="polite" hidden></p>
+      <div class="esc-emp-res"><p class="esc-dica">Carregando…</p></div>
       <div class="esc-dlg-acoes"><button type="button" data-a="csv" disabled>Baixar CSV</button><span class="esc-pal-esp"></span><button type="button" data-a="cancelar">Fechar</button></div></form>`;
     const f = dlg.querySelector('form'), res = f.querySelector('.esc-emp-res'), bCsv = f.querySelector('[data-a="csv"]');
-    let tec = null, lista = [];
-    const hist = () => lista.filter(x => x.de === f.cf.value && x.data.startsWith(f.per.value));
+    let tec = null, lista = [], mes = -1;
+    const frase = f.querySelector('.esc-est-frase');
+    const doAno = () => lista.filter(x => x.de === f.cf.value && x.data.startsWith(f.per.value));
+    const hist = () => doAno().filter(x => mes < 0 || +x.data.slice(5, 7) === mes + 1);
     const mostrar = () => {
       if (!tec) return;
       const h = hist(), rod = rodizioEmprestimos(tec, lista, f.cf.value);
       const dias = n => `${n} dia${n > 1 ? 's' : ''}`;
       bCsv.disabled = !h.length;
-      res.innerHTML = `<h4 class="esc-sub">Ordem sugerida em ${esc(f.cf.value)}</h4>
+      const anoL = doAno(), top = statsEmprestimos(h).areas, quando = mes < 0 ? `Em ${f.per.value}` : `Em ${MESES[mes].toLowerCase()} de ${f.per.value}`;
+      const n0 = top.length ? new Set(h.map(x => x.id)).size : 0, lid = top.filter(a => a.tec === top[0].tec && a.dias === top[0].dias);
+      frase.hidden = false;
+      frase.textContent = !top.length ? `${quando}, a equipe ${nomeArea(f.cf.value)} não emprestou técnicos.`
+        : `${quando}, a equipe ${nomeArea(f.cf.value)} emprestou ${n0} técnico${n0 > 1 ? 's' : ''}. ${lid.length > 1 ? 'Mais ajudadas' : 'Mais ajudada'}: ${lid.map(a => nomeArea(a.cf)).join(' e ')}.`;
+      res.innerHTML = `${anoL.length ? graficoEmprestimos(anoL, mes, f.per.value) : ''}
+        <h4 class="esc-sub">De quem é a vez em ${esc(nomeArea(f.cf.value))}</h4>
         ${rod.length ? `<ol class="esc-emp-rod">${rod.map((r, i) => `<li><b>${esc(r.t.nome)}</b>${i ? '' : ' <em>Próximo</em>'}<small>${r.ult ? `último: ${dataBr(r.ult.data)}, ${esc(r.ult.para)} · ${dias(r.n)} no total` : 'ainda não foi emprestado'}</small></li>`).join('')}</ol>
         <p class="esc-dica">Primeiro quem nunca foi, depois quem foi há mais tempo, contando desde janeiro de ${anoHoje - 1}. É só uma sugestão.</p>` : '<p class="esc-dica">Nenhum técnico ativo nesta área.</p>'}
         <h4 class="esc-sub">Histórico${h.length ? ` · ${dias(h.length)}` : ''}</h4>
         ${h.length ? `<div class="esc-emp-tab"><table><thead><tr><th scope="col">Data</th><th scope="col">Técnico</th><th scope="col">Foi para</th></tr></thead><tbody>${h.map(x => `<tr><td>${dataBr(x.data)}</td><td>${esc(x.nome)}${x.aux ? `<small>↳ ${esc(x.aux)}</small>` : ''}</td><td>${esc(x.para)} · ${esc(nomeCf(x.para))}${x.ob ? `<small>${esc(x.ob)}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="esc-dica">Nenhum empréstimo registrado neste período.</p>'}`;
     };
-    f.addEventListener('change', mostrar);
+    f.addEventListener('change', () => { mes = -1; mostrar(); });
     abrirDialogo(dlg, async (fm, acao) => {
+      if (/^mes:/.test(acao)) {
+        const m = +acao.slice(4), foco = m < 0 ? mes : m;
+        mes = m === mes ? -1 : m;   /* tocar de novo no mesmo mês volta ao ano */
+        const y = f.scrollTop, aberta = !!res.querySelector('details[open]'); mostrar();
+        const det = res.querySelector('details'); if (det) det.open = aberta;
+        f.scrollTop = y; res.querySelector(`[data-a="mes:${foco}"]`)?.focus({ preventScroll: true });
+        return false;
+      }
       if (acao !== 'csv') return false;
       /* célula que começa com = + - @ viraria fórmula no Excel */
       const q = v => { let x = String(v ?? ''); if (/^[=+\-@]/.test(x)) x = "'" + x; return /[;"\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
       const txt = [['Data', 'Técnico', 'Auxiliar', 'Área de origem', 'Emprestado para', 'Nome da área', 'Observação'], ...hist().map(x => [dataBr(x.data), x.nome, x.aux, x.de, x.para, nomeCf(x.para), x.ob])].map(l => l.map(q).join(';')).join('\r\n');
-      baixar(new Blob(['\uFEFF' + txt], { type: 'text/csv;charset=utf-8;' }), `Emprestimos-${fm.cf.value}-${fm.per.value || `${anoHoje - 1}-${anoHoje}`}.csv`);
+      baixar(new Blob(['\uFEFF' + txt], { type: 'text/csv;charset=utf-8;' }), `Emprestimos-${fm.cf.value}-${fm.per.value}${mes < 0 ? '' : '-' + pad(mes + 1)}.csv`);
       return false;
     });
     try {
