@@ -232,15 +232,21 @@ function _ndModal() {
   return ov;
 }
 
-function openNodes() {
+function openNodes(origem) {   /* origem: botão que abriu (v370: a janela nasce dele) */
   const ov = _ndModal();
-  ov.classList.add('active');
-  renderNodeResults();
-  setTimeout(() => ov.querySelector('#nodes-q').focus(), 60);
+  const mostrar = () => { ov.classList.add('active'); renderNodeResults(); };
+  if (typeof SirGota !== 'undefined') SirGota.abrir(origem instanceof Element ? origem : null, ov, mostrar); else mostrar();
+  /* a janela pode demorar um quadro para ficar visível: tenta de novo se o foco não pegou */
+  [60, 260, 600].forEach(t => setTimeout(() => { if (ov.classList.contains('active') && !ov.contains(document.activeElement)) ov.querySelector('#nodes-q').focus({ preventScroll: true }); }, t));
   syncNodes();
   if (!_sg.pronto) _sgLoad().then(renderNodeResults);
 }
-function closeNodes() { document.getElementById('nodes-modal')?.classList.remove('active'); }
+function closeNodes() {
+  const ov = document.getElementById('nodes-modal');
+  if (!ov) return;
+  const esconder = () => ov.classList.remove('active');
+  if (typeof SirGota !== 'undefined') SirGota.fechar(ov, esconder); else esconder();
+}
 
 function _ndStatus(html) { const s = document.getElementById('nodes-status'); if (s) s.innerHTML = html; }
 function _ndInfo() {

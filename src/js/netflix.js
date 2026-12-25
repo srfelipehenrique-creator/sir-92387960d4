@@ -251,7 +251,7 @@
             btn.title = lbl; btn.setAttribute('aria-label', lbl);
           }
         }
-        else if (act === 'enderecos' && typeof openNodes === 'function') openNodes();
+        else if (act === 'enderecos' && typeof openNodes === 'function') openNodes(btn);
         else if (act === 'torpedos' && typeof openTorpedos === 'function') openTorpedos();
         else if (act === 'mascaras' && typeof openMascaras === 'function') openMascaras();
         else if (act === 'scripts' && typeof openScripts === 'function') openScripts();
@@ -482,8 +482,9 @@
             <button type="button" class="nf-btn-play" data-nf-act="open-modal" data-nf-key="${esc(playKey)}" data-nf-ral="${playIsRal ? '1' : '0'}" data-nf-title="${esc(playTitle)}">
               <span aria-hidden="true">▶</span> ${esc(playLabel)}
             </button>
-            <button type="button" class="nf-btn-info" data-nf-act="enderecos" title="Endereços de node (o mesmo do menu)">
-              <span aria-hidden="true">📍</span> Endereços
+            <button type="button" class="nf-btn-end" data-nf-act="enderecos" title="Buscar endereço de node ou sigla">
+              <span class="nf-end-base" aria-hidden="true"></span>
+              <span class="nf-end-face"><svg class="nf-end-pino" viewBox="0 0 24 31" aria-hidden="true"><defs><radialGradient id="nf-pino-g" cx="35%" cy="24%" r="80%"><stop offset="0" stop-color="#FFC9B0"/><stop offset=".38" stop-color="#FF6B45"/><stop offset="1" stop-color="#B3261A"/></radialGradient></defs><ellipse cx="12" cy="29" rx="5.5" ry="1.7" fill="#04163F" opacity=".5"/><path d="M12 28C8.6 21.6 2.8 17.4 2.8 11a9.2 9.2 0 0 1 18.4 0c0 6.4-5.8 10.6-9.2 17Z" fill="url(#nf-pino-g)"/><circle cx="12" cy="11" r="3.7" fill="#fff"/></svg><span class="nf-end-txt">Endereços</span></span>
             </button>
           </div>
           <div class="nf-hero-chips${_nfBusca.on ? ' nf-hc-busca' : ''}" aria-label="Atalhos rápidos">

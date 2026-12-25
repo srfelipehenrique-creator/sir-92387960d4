@@ -1,0 +1,70 @@
+/* ══ v370 — Botão "Endereços" em 3D (destaque do painel) e abertura em gota ══
+   O botão tem uma base fixa (a espessura) e uma face que inclina com o mouse,
+   levanta ao passar por cima e afunda ao apertar. Movimento em js/enderecos-gota.js. */
+html.rec-netflix .nf-btn-end {
+  --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 0%; --alt: 5px;
+  position: relative; isolation: isolate; padding: 0 !important; border: 0; background: none !important; box-shadow: none !important;
+  min-height: 48px !important; min-width: 148px; margin-bottom: 3px; border-radius: 13px; perspective: 480px;
+  color: #fff !important; font: 700 14px/1 var(--font-sans); cursor: pointer; overflow: visible !important;
+  transform: none !important; scale: none !important; translate: none !important; -webkit-tap-highlight-color: transparent;
+}
+.nf-end-base, .nf-end-face { position: absolute; inset: 0; border-radius: 13px; }
+.nf-end-base { background: linear-gradient(180deg, #0f3d94, #08245c); box-shadow: 0 10px 20px -6px rgba(8, 36, 92, .75), 0 3px 6px rgba(0, 0, 0, .4); z-index: -1; }
+.nf-end-face {
+  display: flex; align-items: center; justify-content: center; gap: 9px; padding: 0 16px; overflow: hidden;
+  background:
+    radial-gradient(120px 70px at var(--mx) var(--my), rgba(255, 255, 255, .34), transparent 70%),
+    linear-gradient(180deg, #2470e6 0%, #1759c6 55%, #124aa8 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -2px 3px rgba(4, 22, 66, .45), inset 0 0 0 1px rgba(255, 255, 255, .12);
+  transform: translateY(calc(var(--alt) * -1)) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform .16s cubic-bezier(.2, .8, .3, 1);
+}
+.nf-end-face::before {   /* ruas do mapa, bem de leve */
+  content: ''; position: absolute; inset: 0; opacity: .2;
+  background: linear-gradient(24deg, transparent 47%, #fff 48% 51%, transparent 52%) 0 0 / 58px 40px, linear-gradient(-58deg, transparent 47%, #fff 48% 50%, transparent 51%) 12px 0 / 44px 48px;
+}
+.nf-end-face > * { position: relative; }
+.nf-end-pino { width: 21px; height: 27px; flex: none; overflow: visible; transition: transform .32s cubic-bezier(.3, 1.7, .5, 1); transform-origin: 50% 92%; }
+.nf-end-txt { text-shadow: 0 1px 2px rgba(4, 22, 66, .55); letter-spacing: .1px; }
+@media (hover: hover) and (pointer: fine) {
+  html.rec-netflix .nf-btn-end:hover { --alt: 8px; }
+  .nf-btn-end:hover .nf-end-pino { transform: translateY(-3px) scale(1.12); }
+}
+html.rec-netflix .nf-btn-end:active, html.rec-netflix .nf-btn-end.is-pressed { --alt: 0px; }
+.nf-btn-end:is(:active, .is-pressed) .nf-end-face { transition-duration: .06s; }
+.nf-btn-end:is(:active, .is-pressed) .nf-end-pino { transform: translateY(1px) scale(1.08, .86); }
+html.rec-netflix .nf-btn-end:focus-visible { outline: 2px solid #fff !important; outline-offset: 4px; }
+html.rec-netflix[data-mode="light"] .nf-btn-end:focus-visible { outline-color: #0b2f78 !important; }
+@media (max-width: 640px) { html.rec-netflix .nf-btn-end { min-width: 0; min-height: 48px !important; margin-top: 5px; } }
+
+/* ── Gota: sai do botão, incha e vira a janela ── */
+.end-gota {
+  position: fixed; inset: 0; z-index: 1001; pointer-events: none; will-change: clip-path, opacity;
+  background:
+    radial-gradient(34px 15px at calc(var(--gx, 50%) - 10px) calc(var(--gy, 40%) - 20px), rgba(255, 255, 255, .85), transparent),
+    radial-gradient(220px 110px at calc(var(--gx, 50%) + 40px) calc(var(--gy, 40%) - 10px), rgba(160, 205, 255, .55), transparent),
+    radial-gradient(60vmax 40vmax at var(--gx, 50%) var(--gy, 40%), #3a84f5, #1759c6 45%, #0d3885);
+}
+#nodes-modal.em-gota .modal-content { animation: none !important; transition: none !important; transform: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nf-end-face, .nf-end-pino { transition: none; }
+  html.rec-netflix .nf-btn-end { --rx: 0deg !important; --ry: 0deg !important; }
+}
+
+/* ── v370: Acesso para outro portal (só Desenvolvedor) ── */
+.ax-janela { max-width: 520px !important; }
+.ax-corpo { padding: 16px 18px 20px; display: grid; gap: 12px; overflow-y: auto; font-size: 14px; line-height: 1.5; color: var(--text-main); }
+.ax-corpo p { margin: 0; }
+.ax-sit { font-weight: 700; }
+.ax-aviso, .ax-corpo label { font-size: 13px; color: var(--text-soft, var(--text-main)); }
+#ax-bloco { display: grid; gap: 8px; }
+#ax-bloco[hidden], .ax-btn[hidden], .ax-aviso[hidden] { display: none; }
+#ax-texto { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg-panel-2); color: var(--text-main); font: 400 13px/1.5 var(--font-mono, monospace); resize: vertical; }
+.ax-btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line-strong); background: transparent; color: var(--text-main); font: 700 14px/1 var(--font-sans); cursor: pointer; }
+.ax-btn:hover { background: var(--bg-hover); }
+.ax-btn:focus-visible { outline: 2px solid var(--text-main); outline-offset: 2px; }
+.ax-btn:disabled { opacity: .6; cursor: default; }
+.ax-main { background: #1759c6; border-color: #1759c6; color: #fff; }
+.ax-main:hover { background: #124aa8; }
+.ax-perigo { border-color: #dc2626; }

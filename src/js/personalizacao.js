@@ -125,10 +125,12 @@ function escolherRede(v) {
   window.sirMoverSeletores?.();   /* desliza a pílula até a rede escolhida (liquid-glass.js) */
 }
 
+document.addEventListener('sir-recursos', () => renderToolbarButtons());
 function renderToolbarButtons() {
   const container = document.getElementById('header-action-btns');
   if (!container) return;
-  const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible && _btnPermitido(b));
+  const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible && _btnPermitido(b))
+    .filter(b => b.id !== 'cfg-nodes' || !document.documentElement.classList.contains('rec-netflix'));   /* v370: Endereços fica só no botão do painel; volta ao menu se o Visual Netflix for desligado */
 
   if (!config.length) { container.innerHTML = MENU_REDE_HTML; renderMenuRede(); return; }
 

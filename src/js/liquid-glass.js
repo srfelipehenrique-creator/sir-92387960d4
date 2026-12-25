@@ -378,7 +378,7 @@
       for (const m of ms) {
         const t = m.target;
         if (!t.classList || !t.classList.contains('modal-overlay') || !t.classList.contains('active')) continue;
-        if ((m.oldValue || '').split(/\s+/).includes('active')) continue;
+        if ((m.oldValue || '').split(/\s+/).includes('active') || t.classList.contains('em-gota')) continue;
         foco(t.querySelector('.modal-content') || t.firstElementChild, 0);
       }
     }).observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });

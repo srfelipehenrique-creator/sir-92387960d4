@@ -239,7 +239,8 @@ function _sirMenuConta() {
         <i data-lucide="sliders-horizontal"></i><span>Avançado</span><i data-lucide="chevron-down" class="menu-avancado-chev"></i>
       </button>
       <div class="menu-avancado-sub" id="menu-avancado-sub" hidden>
-        ${ehDev ? `<button type="button" class="menu-layout-opt menu-avancado-item" onclick="closeAppMenu(); abrirErros();"><i data-lucide="bug"></i><span>Erros deste aparelho</span></button>` : ''}
+        ${ehDev ? `<button type="button" class="menu-layout-opt menu-avancado-item" onclick="closeAppMenu(); abrirErros();"><i data-lucide="bug"></i><span>Erros deste aparelho</span></button>
+        <button type="button" class="menu-layout-opt menu-avancado-item" onclick="closeAppMenu(); abrirAcessoExterno();"><i data-lucide="key-round"></i><span>Acesso para outro portal</span></button>` : ''}
         <button type="button" class="menu-layout-opt menu-avancado-item menu-item-perigo" onclick="sirSairLimpar()" title="Para computador compartilhado: sai e apaga tudo o que o SIR guardou neste aparelho"><i data-lucide="eraser"></i><span>Sair e apagar dados deste aparelho</span></button>
       </div>
     </div>`;

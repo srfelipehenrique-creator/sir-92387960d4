@@ -271,7 +271,7 @@ const HB_EVERY_MS  = 8 * 60000;    /* grava o "sinal de vida" no máximo a cada 
    o coletor e os avisos gastavam esse limite e o LOGIN parava de
    funcionar até as 21h. Estas chaves agora ficam num Durable Object
    (SQLite, limite muito maior). Leitura cai no KV antigo se ainda não existir. */
-const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok', 'ingest_tok_gest', 'hist_ext', 'ingest_feeds', 'col_vers']);
+const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok', 'ingest_tok_gest', 'hist_ext', 'ingest_feeds', 'col_vers', 'ext_chave', 'ext_uso']);
 const _hotStub = env => env.NOTES.get(env.NOTES.idFromName('hot'));
 async function hotGet(env, k) {
   try {
@@ -1930,6 +1930,44 @@ const app = {
       const hashes = [novo, ...((prev && (prev.hashes || (prev.hash ? [prev.hash] : []))) || [])].slice(0, 10);
       await hotPut(env, 'ingest_tok', { hashes, at: Date.now() });
       return json({ ok: true, token }, 200, h);
+    }
+
+    /* v370 — leitura das RAL/REC por um portal externo, de servidor para servidor.
+       /externo/chave {key, op: ver|gerar|cancelar} → só o Desenvolvedor; a chave sai uma vez e só o hash fica guardado
+       GET /externo/chamados (Authorization: Bearer <chave>) → chamados abertos, sem nenhuma gravação */
+    if (req.method === 'POST' && url.pathname === '/externo/chave') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      const dono = await usuarioDaSessao(env, String(body.key || '').trim());
+      if (!dono || dono.nivel !== 'dev') return json({ error: 'permissao' }, 403, h);
+      if (body.op === 'gerar') {
+        const chave = 'SIREXT.' + b64u(crypto.getRandomValues(new Uint8Array(32)));
+        await hotPut(env, 'ext_chave', { hash: await sha256Hex(chave), at: Date.now() });
+        await hotPut(env, 'ext_uso', { at: 0 });
+        await auditar(env, dono.email, 'gerou a chave do portal externo');
+        return json({ ok: true, chave }, 200, h);
+      }
+      if (body.op === 'cancelar') { await hotPut(env, 'ext_chave', { hash: '', at: Date.now() }); await auditar(env, dono.email, 'cancelou a chave do portal externo'); return json({ ok: true, ativa: false }, 200, h); }
+      const k = await hotGet(env, 'ext_chave'), uso = await hotGet(env, 'ext_uso');
+      return json({ ok: true, ativa: !!(k && k.hash), at: (k && k.at) || 0, uso: (uso && uso.at) || 0 }, 200, h);
+    }
+    if (url.pathname === '/externo/chamados') {
+      if (req.method !== 'GET') return json({ error: 'use GET' }, 405, h);
+      if (origin) return json({ error: 'chame pelo servidor, não pelo navegador' }, 403, h);
+      const m = /^Bearer\s+(SIREXT\.[A-Za-z0-9_-]{40,60})$/.exec(req.headers.get('Authorization') || '');
+      const k = m ? await hotGet(env, 'ext_chave') : null;
+      if (!k || !k.hash || k.hash !== await sha256Hex(m[1])) return json({ error: 'chave' }, 401, h);
+      const uso = await hotGet(env, 'ext_uso');
+      if (!uso || Date.now() - uso.at > 5 * 60000) ctx.waitUntil(hotPut(env, 'ext_uso', { at: Date.now() }).catch(() => {}));
+      const d = await hotGet(env, 'data');
+      if (!d || !d.ral || !d.rec) return json({ error: 'sem dados' }, 503, h);
+      if (url.searchParams.get('versao') === String(d.at)) return json({ ok: true, mesma: true, versao: String(d.at) }, 200, h);
+      const lista = (txt, isRal) => {
+        const vistos = new Set();
+        return parseCsv(txt, isRal).filter(t => { const id = idOf(t); if (vistos.has(id)) return false; vistos.add(id); return true; })
+          .map(t => ({ ticket: t.ticket, area: t.cf, regiao: Object.keys(REGIONS).find(r => REGIONS[r][t.cf]) || '', designacao: t.designacao, [isRal ? 'tipo' : 'cliente']: t.extra, abertura: t.abertura }));
+      };
+      const ral = lista(d.ral, true), rec = lista(d.rec, false);
+      return json({ ok: true, versao: String(d.at), atualizadoEm: new Date(d.at).toISOString(), totais: { ral: ral.length, rec: rec.length }, ral, rec }, 200, h);
     }
 
     if (req.method === 'POST' && (url.pathname === '/data' || url.pathname === '/ingest')) {

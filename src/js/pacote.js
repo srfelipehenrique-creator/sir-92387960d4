@@ -6871,7 +6871,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v369';
+const SIR_APP_VERSION = 'v370';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -8791,7 +8791,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
             btn.title = lbl; btn.setAttribute('aria-label', lbl);
           }
         }
-        else if (act === 'enderecos' && typeof openNodes === 'function') openNodes();
+        else if (act === 'enderecos' && typeof openNodes === 'function') openNodes(btn);
         else if (act === 'torpedos' && typeof openTorpedos === 'function') openTorpedos();
         else if (act === 'mascaras' && typeof openMascaras === 'function') openMascaras();
         else if (act === 'scripts' && typeof openScripts === 'function') openScripts();
@@ -9022,8 +9022,9 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
             <button type="button" class="nf-btn-play" data-nf-act="open-modal" data-nf-key="${esc(playKey)}" data-nf-ral="${playIsRal ? '1' : '0'}" data-nf-title="${esc(playTitle)}">
               <span aria-hidden="true">▶</span> ${esc(playLabel)}
             </button>
-            <button type="button" class="nf-btn-info" data-nf-act="enderecos" title="Endereços de node (o mesmo do menu)">
-              <span aria-hidden="true">📍</span> Endereços
+            <button type="button" class="nf-btn-end" data-nf-act="enderecos" title="Buscar endereço de node ou sigla">
+              <span class="nf-end-base" aria-hidden="true"></span>
+              <span class="nf-end-face"><svg class="nf-end-pino" viewBox="0 0 24 31" aria-hidden="true"><defs><radialGradient id="nf-pino-g" cx="35%" cy="24%" r="80%"><stop offset="0" stop-color="#FFC9B0"/><stop offset=".38" stop-color="#FF6B45"/><stop offset="1" stop-color="#B3261A"/></radialGradient></defs><ellipse cx="12" cy="29" rx="5.5" ry="1.7" fill="#04163F" opacity=".5"/><path d="M12 28C8.6 21.6 2.8 17.4 2.8 11a9.2 9.2 0 0 1 18.4 0c0 6.4-5.8 10.6-9.2 17Z" fill="url(#nf-pino-g)"/><circle cx="12" cy="11" r="3.7" fill="#fff"/></svg><span class="nf-end-txt">Endereços</span></span>
             </button>
           </div>
           <div class="nf-hero-chips${_nfBusca.on ? ' nf-hc-busca' : ''}" aria-label="Atalhos rápidos">
@@ -10023,6 +10024,99 @@ var SiglasBusca = (function () {
   }
   return { carregar, pronto, total, item, indice, buscar };
 })();
+;/* ── js/enderecos-gota.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v370 — Endereços: botão 3D que reage ao mouse e janela que nasce dele
+   - A face do botão inclina na direção do mouse (só mouse; no toque ela afunda).
+   - Ao clicar, uma gota sai do botão, incha e vira a janela de busca (~0,5 s).
+     Ao fechar, a janela volta para o botão (~0,26 s).
+   - Com "reduzir movimento" ligado no aparelho, abre e fecha direto.
+   ══════════════════════════════════════════════════════════════ */
+const SirGota = (function () {
+  const parado = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const seletor = '.nf-btn-end';
+  let gota = null, animJan = null, origem = null;
+
+  /* ── inclinação com o mouse ── */
+  let raf = 0;
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const b = e.target.closest && e.target.closest(seletor);
+    if (!b || parado()) return;
+    const x = e.clientX, y = e.clientY;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      const r = b.getBoundingClientRect(), px = (x - r.left) / r.width, py = (y - r.top) / r.height;
+      b.style.setProperty('--ry', ((px - .5) * 16).toFixed(1) + 'deg');
+      b.style.setProperty('--rx', ((.5 - py) * 18).toFixed(1) + 'deg');
+      b.style.setProperty('--mx', (px * 100).toFixed(0) + '%');
+      b.style.setProperty('--my', (py * 100).toFixed(0) + '%');
+    });
+  }, { passive: true });
+  document.addEventListener('pointerout', e => {
+    const b = e.target.closest && e.target.closest(seletor);
+    if (!b || (e.relatedTarget && b.contains(e.relatedTarget))) return;
+    cancelAnimationFrame(raf);
+    ['--rx', '--ry', '--mx', '--my'].forEach(p => b.style.removeProperty(p));
+  }, { passive: true });
+
+  /* ── gota ── */
+  const naTela = r => r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+  const recorte = (r, raio) => `inset(${r.top.toFixed(1)}px ${(innerWidth - r.right).toFixed(1)}px ${(innerHeight - r.bottom).toFixed(1)}px ${r.left.toFixed(1)}px round ${raio})`;
+  const caixa = (cx, cy, w, h) => ({ left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 });
+  function limpar() {
+    if (gota) { gota.remove(); gota = null; }
+    if (animJan) { animJan.cancel(); animJan = null; }
+  }
+  function criar(cx, cy) {
+    limpar();
+    gota = document.createElement('div');
+    gota.className = 'end-gota'; gota.setAttribute('aria-hidden', 'true');
+    gota.style.setProperty('--gx', cx + 'px'); gota.style.setProperty('--gy', cy + 'px');
+    document.body.appendChild(gota);
+    return gota;
+  }
+  /* Abre: mostrar() deixa a janela pronta na tela; a gota cresce por cima e entrega para ela */
+  function abrir(botao, janela, mostrar) {
+    const b = botao && botao.isConnected ? botao.getBoundingClientRect() : null;
+    if (!b || !naTela(b) || parado() || !janela.animate) { origem = null; mostrar(); return; }
+    origem = botao;
+    janela.classList.add('em-gota');
+    mostrar();
+    const cont = janela.querySelector('.modal-content'), m = cont.getBoundingClientRect();
+    const cx = b.left + b.width / 2, cy = b.top + b.height / 2, mx = m.left + m.width / 2, my = m.top + m.height / 2;
+    const d = Math.max(58, b.height * 1.25);
+    const meio = caixa(cx + (mx - cx) * .42, cy + (my - cy) * .42, Math.max(d * 2.2, m.width * .46), Math.max(d * 2, m.height * .5));
+    const g = criar(cx, cy);
+    g.animate([
+      { clipPath: recorte(b, '13px 13px 13px 13px / 13px 13px 13px 13px'), offset: 0, easing: 'cubic-bezier(.3,0,.6,1)' },
+      { clipPath: recorte(caixa(cx, cy - 5, d, d * 1.16), '50% 50% 50% 50% / 62% 62% 38% 38%'), offset: .22, easing: 'cubic-bezier(.5,0,.8,.5)' },
+      { clipPath: recorte(meio, '58% 42% 46% 54% / 46% 56% 44% 54%'), offset: .55, easing: 'cubic-bezier(.15,.7,.3,1)' },
+      { clipPath: recorte({ left: m.left - 7, right: m.right + 7, top: m.top - 7, bottom: m.bottom + 7 }, '30px 30px 30px 30px / 30px 30px 30px 30px'), offset: .82, easing: 'ease-out' },
+      { clipPath: recorte(m, '12px 12px 12px 12px / 12px 12px 12px 12px'), offset: 1 }
+    ], { duration: 460, fill: 'forwards' });
+    g.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: .68 }, { opacity: 0, offset: 1 }], { duration: 560, fill: 'forwards' }).onfinish = () => { if (gota === g) limpar(); janela.classList.remove('em-gota'); };
+    animJan = cont.animate([{ opacity: 0, offset: 0 }, { opacity: 0, offset: .6 }, { opacity: 1, offset: .78 }, { opacity: 1, offset: 1 }], { duration: 560 });
+  }
+  /* Fecha: a janela encolhe de volta para o botão que a abriu */
+  function fechar(janela, esconder) {
+    const b = origem && origem.isConnected ? origem.getBoundingClientRect() : null, volta = origem;
+    origem = null;
+    const cont = janela.querySelector('.modal-content');
+    if (!janela.classList.contains('active') || !b || !naTela(b) || parado()) { limpar(); janela.classList.remove('em-gota'); esconder(); return; }
+    const m = cont.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2, d = Math.max(58, b.height * 1.25);
+    const g = criar(cx, cy);
+    janela.classList.remove('em-gota');
+    esconder();
+    g.animate([
+      { clipPath: recorte(m, '12px 12px 12px 12px / 12px 12px 12px 12px'), opacity: .95, offset: 0, easing: 'cubic-bezier(.5,0,.75,.4)' },
+      { clipPath: recorte(caixa(cx, cy, d, d), '50% 50% 50% 50% / 50% 50% 50% 50%'), opacity: 1, offset: .8, easing: 'ease-out' },
+      { clipPath: recorte(b, '13px 13px 13px 13px / 13px 13px 13px 13px'), opacity: 0, offset: 1 }
+    ], { duration: 260, fill: 'forwards' }).onfinish = () => { if (gota === g) limpar(); };
+    if (volta && volta.isConnected) volta.focus({ preventScroll: true });
+  }
+  return { abrir, fechar };
+})();
 ;/* ── js/nodes.js ── */
 /* ══════════════════════════════════════════════════════════════
    Endereços de Node
@@ -10258,15 +10352,21 @@ function _ndModal() {
   return ov;
 }
 
-function openNodes() {
+function openNodes(origem) {   /* origem: botão que abriu (v370: a janela nasce dele) */
   const ov = _ndModal();
-  ov.classList.add('active');
-  renderNodeResults();
-  setTimeout(() => ov.querySelector('#nodes-q').focus(), 60);
+  const mostrar = () => { ov.classList.add('active'); renderNodeResults(); };
+  if (typeof SirGota !== 'undefined') SirGota.abrir(origem instanceof Element ? origem : null, ov, mostrar); else mostrar();
+  /* a janela pode demorar um quadro para ficar visível: tenta de novo se o foco não pegou */
+  [60, 260, 600].forEach(t => setTimeout(() => { if (ov.classList.contains('active') && !ov.contains(document.activeElement)) ov.querySelector('#nodes-q').focus({ preventScroll: true }); }, t));
   syncNodes();
   if (!_sg.pronto) _sgLoad().then(renderNodeResults);
 }
-function closeNodes() { document.getElementById('nodes-modal')?.classList.remove('active'); }
+function closeNodes() {
+  const ov = document.getElementById('nodes-modal');
+  if (!ov) return;
+  const esconder = () => ov.classList.remove('active');
+  if (typeof SirGota !== 'undefined') SirGota.fechar(ov, esconder); else esconder();
+}
 
 function _ndStatus(html) { const s = document.getElementById('nodes-status'); if (s) s.innerHTML = html; }
 function _ndInfo() {
@@ -11402,10 +11502,12 @@ function escolherRede(v) {
   window.sirMoverSeletores?.();   /* desliza a pílula até a rede escolhida (liquid-glass.js) */
 }
 
+document.addEventListener('sir-recursos', () => renderToolbarButtons());
 function renderToolbarButtons() {
   const container = document.getElementById('header-action-btns');
   if (!container) return;
-  const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible && _btnPermitido(b));
+  const config = loadToolbarConfig().sort((a, b) => a.order - b.order).filter(b => b.visible && _btnPermitido(b))
+    .filter(b => b.id !== 'cfg-nodes' || !document.documentElement.classList.contains('rec-netflix'));   /* v370: Endereços fica só no botão do painel; volta ao menu se o Visual Netflix for desligado */
 
   if (!config.length) { container.innerHTML = MENU_REDE_HTML; renderMenuRede(); return; }
 
@@ -15533,7 +15635,8 @@ function _sirMenuConta() {
         <i data-lucide="sliders-horizontal"></i><span>Avançado</span><i data-lucide="chevron-down" class="menu-avancado-chev"></i>
       </button>
       <div class="menu-avancado-sub" id="menu-avancado-sub" hidden>
-        ${ehDev ? `<button type="button" class="menu-layout-opt menu-avancado-item" onclick="closeAppMenu(); abrirErros();"><i data-lucide="bug"></i><span>Erros deste aparelho</span></button>` : ''}
+        ${ehDev ? `<button type="button" class="menu-layout-opt menu-avancado-item" onclick="closeAppMenu(); abrirErros();"><i data-lucide="bug"></i><span>Erros deste aparelho</span></button>
+        <button type="button" class="menu-layout-opt menu-avancado-item" onclick="closeAppMenu(); abrirAcessoExterno();"><i data-lucide="key-round"></i><span>Acesso para outro portal</span></button>` : ''}
         <button type="button" class="menu-layout-opt menu-avancado-item menu-item-perigo" onclick="sirSairLimpar()" title="Para computador compartilhado: sai e apaga tudo o que o SIR guardou neste aparelho"><i data-lucide="eraser"></i><span>Sair e apagar dados deste aparelho</span></button>
       </div>
     </div>`;
@@ -19940,6 +20043,121 @@ setInterval(() => fecBuscar(false), 20000);
     if (ref) ref.after(b); else corpo.appendChild(b);
   });
 })();
+;/* ── js/acesso-externo.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v370 — Acesso para outro portal (só Desenvolvedor)
+   Gera uma chave SÓ DE LEITURA para um portal externo (ex.: Gestão Rede Externa)
+   buscar as RAL e REC abertas no servidor do SIR, e copia o texto pronto para colar
+   no Antigravity. A chave aparece uma vez só (o servidor guarda apenas o hash).
+   Gerar outra troca a anterior; "Cancelar acesso" corta na hora.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  let ov = null, foco = null, ocupado = false;
+  const el = id => ov.querySelector('#' + id);
+  const hora = ms => new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
+
+  function textoAntigravity(url, chave) {
+    return `Quero que este portal (Gestão Rede Externa) mostre os chamados abertos de RAL e REC vindos do servidor do SIR. Antes de alterar, leia o projeto e siga a estrutura, a linguagem e o visual que ele já usa.
+
+1. CHAVE
+- Salve a chave abaixo só em variável de ambiente do servidor, com o nome SIR_API_KEY (no .env local e no painel da hospedagem).
+- Confirme que o .env está no .gitignore. Nunca escreva a chave no código, no GitHub, em logs ou em qualquer arquivo enviado ao navegador (não use prefixos como VITE_ ou NEXT_PUBLIC_).
+SIR_API_KEY=${chave}
+
+2. COMO BUSCAR (somente no servidor)
+GET ${url}/externo/chamados
+Cabeçalho: Authorization: Bearer <SIR_API_KEY>
+Não chame esse endereço pelo navegador: ele recusa. Se o projeto não tiver servidor, crie uma função de servidor simples para isso.
+
+Resposta (JSON):
+{
+  "ok": true,
+  "versao": "1735142400000",
+  "atualizadoEm": "2026-12-25T14:00:00.000Z",
+  "totais": { "ral": 12, "rec": 40 },
+  "ral": [{ "ticket": "RAL-123456/2026", "area": "NO2", "regiao": "CAPITAL", "designacao": "...", "tipo": "BACKBONE", "abertura": "25/12/2026 - 10:30" }],
+  "rec": [{ "ticket": "REC-123456/2026", "area": "NO2", "regiao": "CAPITAL", "designacao": "...", "cliente": "...", "abertura": "25/12/2026 - 10:30" }]
+}
+- "atualizadoEm" é a última vez que a lista mudou, em UTC. "abertura" está no horário de Brasília.
+- Envie ?versao=<última versão recebida>. Se nada mudou, a resposta é { "ok": true, "mesma": true }: mantenha os dados que já tem.
+- Regiões: CAPITAL, INTERIOR e ES.
+- Erros: 401 = chave errada ou cancelada. 503 = ainda sem dados. Nos dois casos, mostre os últimos dados recebidos com o horário deles e um aviso discreto.
+
+3. NO PORTAL
+- Crie uma rota interna, por exemplo /api/chamados, que faça essa busca e guarde o resultado por 2 minutos na memória do servidor, para todos usarem a mesma cópia.
+- Essa rota só pode responder a quem está logado no portal, porque os dados têm nomes de clientes. Se o portal não tiver login, pare e me avise antes de continuar.
+- A tela consulta a rota interna a cada 2 minutos.
+- Mostre os totais de RAL e REC, a lista por área com filtro e busca, e o horário da última atualização.
+- O acesso é só de leitura: não tente gravar nada no SIR.
+
+4. TESTE ANTES DE TERMINAR
+- Rode o projeto e confirme que os totais da tela são iguais aos de "totais".
+- Procure o valor da chave nos arquivos enviados ao navegador e confirme que ela não aparece.
+- Confirme que /api/chamados recusa quem não está logado.
+- No fim, me diga quais arquivos mudou e onde devo cadastrar a SIR_API_KEY na hospedagem.`;
+  }
+
+  async function pedir(op) {
+    const r = await fetch(_pushUrl() + '/externo/chave', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: _pushKey(), op }) });
+    if (!r.ok) throw new Error(String(r.status));
+    return r.json();
+  }
+  function mostrar(s) {
+    el('ax-sit').textContent = s.ativa ? `Acesso ligado desde ${hora(s.at)}. ${s.uso ? 'Última consulta: ' + hora(s.uso) + '.' : 'O portal ainda não consultou.'}` : 'Nenhum portal tem acesso agora.';
+    el('ax-gerar').textContent = s.ativa ? 'Trocar a chave e copiar o texto' : 'Gerar a chave e copiar o texto';
+    el('ax-cancelar').hidden = !s.ativa;
+    el('ax-aviso').hidden = !s.ativa;
+  }
+  async function agir(fn) {
+    if (ocupado) return;
+    ocupado = true; ov.querySelectorAll('.ax-btn').forEach(b => { b.disabled = true; });
+    try { await fn(); }
+    catch (e) { el('ax-sit').textContent = 'Não consegui falar com o servidor. Tente de novo.'; }
+    finally { ocupado = false; ov.querySelectorAll('.ax-btn').forEach(b => { b.disabled = false; }); }
+  }
+  const gerar = () => agir(async () => {
+    const s = await pedir('gerar'), txt = textoAntigravity(_pushUrl(), s.chave);
+    mostrar({ ativa: true, at: Date.now() });
+    el('ax-texto').value = txt; el('ax-bloco').hidden = false;
+    const ok = await _waWrite(txt);
+    showActionToast(ok ? 'Texto copiado. Envie só para o gestor.' : 'Toque em Copiar o texto', ok ? 'success' : 'error');
+  });
+  const cancelar = () => agir(async () => {
+    await pedir('cancelar'); mostrar({ ativa: false });
+    el('ax-texto').value = ''; el('ax-bloco').hidden = true;
+    showActionToast('Acesso cancelado. O portal não consegue mais consultar.', 'success');
+  });
+  function fechar() {
+    ov.classList.remove('active'); el('ax-texto').value = ''; el('ax-bloco').hidden = true;
+    if (foco && document.contains(foco)) foco.focus(); foco = null;
+  }
+  window.abrirAcessoExterno = function () {
+    if (typeof sirNivel !== 'function' || sirNivel() !== 'dev') return;
+    if (!ov) {
+      ov = document.createElement('div'); ov.id = 'acesso-externo-modal'; ov.className = 'modal-overlay';
+      ov.innerHTML = `<div class="modal-content ax-janela" role="dialog" aria-modal="true" aria-labelledby="ax-tit">
+        <div class="modal-header"><div class="modal-title" id="ax-tit">Acesso para outro portal</div><div class="modal-tools"><button type="button" class="modal-close-btn" id="ax-x" aria-label="Fechar">&times;</button></div></div>
+        <div class="ax-corpo">
+          <p>Permite que um portal de fora leia as RAL e REC abertas do SIR, com nomes de clientes. Ele não altera nada e não vê notas, escala, endereços nem usuários.</p>
+          <p class="ax-sit" id="ax-sit" role="status">Consultando…</p>
+          <p class="ax-aviso" id="ax-aviso" hidden>Trocar a chave derruba a anterior: o portal para até receber a nova.</p>
+          <button type="button" class="ax-btn ax-main" id="ax-gerar">Gerar a chave e copiar o texto</button>
+          <div id="ax-bloco" hidden><label for="ax-texto">Texto para colar no Antigravity. A chave está nele e não aparece de novo.</label><textarea id="ax-texto" readonly rows="9"></textarea><button type="button" class="ax-btn" id="ax-copiar">Copiar o texto</button></div>
+          <button type="button" class="ax-btn ax-perigo" id="ax-cancelar" hidden>Cancelar acesso</button>
+        </div></div>`;
+      document.body.appendChild(ov);
+      ov.addEventListener('click', e => { if (e.target === ov) fechar(); });
+      el('ax-x').addEventListener('click', fechar);
+      el('ax-gerar').addEventListener('click', gerar);
+      el('ax-cancelar').addEventListener('click', cancelar);
+      el('ax-copiar').addEventListener('click', async () => { const ok = await _waWrite(el('ax-texto').value); showActionToast(ok ? 'Texto copiado' : 'Não consegui copiar. Selecione o texto e copie.', ok ? 'success' : 'error'); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('active')) fechar(); });
+    }
+    foco = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    ov.classList.add('active'); el('ax-x').focus();
+    agir(async () => mostrar(await pedir('ver')));
+  };
+})();
 ;/* ── js/stale.js ── */
 /* ══════════════════════════════════════════════════════════════
    Aviso de dados parados
@@ -21995,7 +22213,7 @@ document.addEventListener('DOMContentLoaded', () => {
       for (const m of ms) {
         const t = m.target;
         if (!t.classList || !t.classList.contains('modal-overlay') || !t.classList.contains('active')) continue;
-        if ((m.oldValue || '').split(/\s+/).includes('active')) continue;
+        if ((m.oldValue || '').split(/\s+/).includes('active') || t.classList.contains('em-gota')) continue;
         foco(t.querySelector('.modal-content') || t.firstElementChild, 0);
       }
     }).observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
