@@ -271,7 +271,7 @@ const HB_EVERY_MS  = 8 * 60000;    /* grava o "sinal de vida" no máximo a cada 
    o coletor e os avisos gastavam esse limite e o LOGIN parava de
    funcionar até as 21h. Estas chaves agora ficam num Durable Object
    (SQLite, limite muito maior). Leitura cai no KV antigo se ainda não existir. */
-const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok', 'ingest_tok_gest', 'hist_ext', 'ingest_feeds']);
+const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok', 'ingest_tok_gest', 'hist_ext', 'ingest_feeds', 'col_vers']);
 const _hotStub = env => env.NOTES.get(env.NOTES.idFromName('hot'));
 async function hotGet(env, k) {
   try {
@@ -1778,6 +1778,17 @@ async function guardarSituacaoHist(env, ext, por) {
   if (ant && Date.now() - ant.at < 5 * 60000 && ['v', 'por', 'ok', 'falhas', 'login'].every(k => ant[k] === novo[k])) return;
   await hotPut(env, 'hist_ext', { ...novo, at: Date.now() });
 }
+/* v369: versão da extensão que cada pessoa está usando, para o painel avisar só a dona de uma extensão antiga.
+   '0' = anterior à 1.2 (não informava a versão). O Coletor Windows não entra. */
+async function guardarVersaoColetor(env, dono, ext, por) {
+  const v = ext && typeof ext === 'object' ? String(ext.v || '').replace(/[^\d.]/g, '').slice(0, 10) || '0' : /^extens[aã]o\s+sir/i.test(String(por || '')) ? '0' : '';
+  if (!dono || !v) return;
+  const agora = Date.now(), t = (await hotGet(env, 'col_vers')) || {}, ant = Object.prototype.hasOwnProperty.call(t, dono) ? t[dono] : null;
+  if (ant && ant.v === v && agora - ant.at < 5 * 60000) return;
+  const novo = Object.fromEntries(Object.entries(t).filter(([, x]) => x && agora - x.at < 7 * 86400000));
+  novo[dono] = { v, at: agora };
+  await hotPut(env, 'col_vers', novo);
+}
 const HIST_PED_MS = 30 * 60000;
 async function pedirHistorico(env, rec) {
   const ped = (await hotGet(env, 'hist_ped')) || {}, agora = Date.now();
@@ -1871,7 +1882,9 @@ const app = {
       const subs = ehDev ? (await lerSubs(env)).length : 0;
       const hb = await hotGet(env, 'data_hb');
       const tk = await hotGet(env, 'ingest_tok');
-      return json({ ok: true, coletorConfigurado: !!tk, ultimaMudanca: st ? new Date(st.at).toISOString() : null, ticketsConhecidos: st ? st.ids.length : 0,
+      const eu = ehDev ? 'dev' : ((await usuarioDaSessao(env, String(body.key || '').trim())) || {}).email;
+      const cv = eu ? ((await hotGet(env, 'col_vers')) || {})[eu] : null;
+      return json({ ok: true, meuColetor: cv && Date.now() - cv.at < OWN_FRESH_MS ? { v: cv.v } : null, coletorConfigurado: !!tk, ultimaMudanca: st ? new Date(st.at).toISOString() : null, ticketsConhecidos: st ? st.ids.length : 0,
                     fonte: st ? (st.src || 'espelho') : null, dadosGuardados: !!(st && st.dfp),
                     coletor: hb ? { ultimoEnvio: new Date(hb.at).toISOString(), ativo: Date.now() - hb.at < OWN_FRESH_MS, por: hb.by || '' } : null,
                     ...(ehDev ? { aparelhos: subs, ultimoErro: le ? { em: new Date(le.at).toISOString(), msg: le.msg } : null,
@@ -1922,7 +1935,7 @@ const app = {
     if (req.method === 'POST' && (url.pathname === '/data' || url.pathname === '/ingest')) {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       /* v104: ler (/data) = qualquer acesso válido; gravar (/ingest) = chave, sessão de Desenvolvedor ou código do coletor */
-      let deGestor = false;
+      let deGestor = false, donoCol = 'dev';
       let allowed = url.pathname === '/ingest' ? await authorizedNivel(env, body.key, ['dev']) : await authorized(env, body.key);
       if (!allowed && url.pathname === '/ingest' && typeof body.token === 'string' && body.token.length >= 20) {
         const tk = await hotGet(env, 'ingest_tok');
@@ -1933,6 +1946,7 @@ const app = {
           const dono = Object.keys(gest).find(e => gest[e].includes(th));
           const u = dono ? await contaAtiva(env, dono) : null;
           allowed = deGestor = !!(u && NIVEIS_COLETOR.includes(u.nivel));
+          if (deGestor) donoCol = u.nivel === 'dev' ? 'dev' : u.email || dono;
         }
       }
       if (!allowed) return json({ error: 'chave' }, 403, h);
@@ -2067,6 +2081,7 @@ function mergeCsvFeeds(feedsList, field) {
       }
 
       let histOk = 0;
+      try { await guardarVersaoColetor(env, donoCol, body.ext, body.by); } catch (e) { /* extra: não atrapalha RAL/REC */ }
       try {
         histOk = await guardarHistoricoRec(env, body.hist);
         if (!principalVivo) await guardarSituacaoHist(env, body.ext, byStr);

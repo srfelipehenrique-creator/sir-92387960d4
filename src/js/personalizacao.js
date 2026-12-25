@@ -158,6 +158,7 @@ function renderToolbarButtons() {
   if (!mainBtns.some(b => b.id === 'cfg-apoio-tecnico')) html += MENU_REDE_HTML;   /* Apoio Técnico escondido: a rede fica no topo */
   mainBtns.forEach(btn => {
     const dest = btn.id === 'cfg-apoio-tecnico' ? ' menu-item-destaque' : '';
+    if (btn.id === 'cfg-coletor' && window._sirColVelho) { html += btnHtml({ ...btn, label: 'Atualize seu coletor', icon: 'refresh-cw' }, ' menu-col-velho'); return; }   /* v369 */
     html += btnHtml(btn, dest) + (dest ? MENU_REDE_HTML : '');
   });
   if (gestaoBtns.length) {

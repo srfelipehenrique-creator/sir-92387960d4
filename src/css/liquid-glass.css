@@ -96,6 +96,11 @@ html.sir-lg #app-menu #header-action-btns .menu-gestao-toggle:hover {
 }
 html.sir-lg #app-menu #header-action-btns .menu-gestao-toggle > svg:first-child { color: var(--lg-lime2) !important; }
 
+/* v369: coletor desatualizado — o item do menu chama atenção em âmbar */
+html.sir-lg #app-menu #header-action-btns .menu-col-velho {
+  background: rgba(245, 158, 11, .14) !important; border-color: rgba(245, 158, 11, .6) !important; color: #fcd34d !important; font-weight: 700 !important;
+}
+
 /* Contadores: pílula verde-lima translúcida, número escuro */
 html.sir-lg #app-menu .ql-tb-badge,
 html.sir-lg #app-menu .tool-trash-btn .trash-count,

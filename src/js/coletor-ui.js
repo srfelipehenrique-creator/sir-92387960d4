@@ -448,9 +448,58 @@ function _colAvisarParada(s) {
     card.querySelector('[data-act="coletor"]').addEventListener('click', () => { _ntRemove(card); abrirGuiaColetor(); });
   });
 }
+/* v369: a extensão DESTA pessoa está ligada e é mais antiga que a do painel → aviso temporário (uma vez por dia)
+   e o convite fixo no rodapé e no menu, até ela enviar com a versão nova */
+const COL_LS_VERSAO = 'sir_col_versao_v1';
+let _colVersaoNova = '';
+window._sirColVelho = false;
+const _colMaisAntiga = (a, b) => {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0; }
+  return false;
+};
+async function _colLerVersaoNova() {
+  if (_colVersaoNova) return _colVersaoNova;
+  try {
+    const j = await fetch('coletor/extensao/manifest.json?v=' + Date.now(), { cache: 'no-store' }).then(r => r.json());
+    if (/^[\d.]+$/.test(j.version)) _colVersaoNova = j.version;
+  } catch (e) { window._sirIgnora?.(e, 'coletor-ui:versao'); }
+  return _colVersaoNova;
+}
+async function _colConferirVersao(s) {
+  if (!s || !_colDevCanSee()) return;
+  const minha = s.meuColetor && s.meuColetor.v, nova = minha ? await _colLerVersaoNova() : '';
+  if (minha && !nova) return;   /* não deu para comparar agora */
+  const velho = !!minha && _colMaisAntiga(minha, nova);
+  if (velho !== window._sirColVelho) {
+    window._sirColVelho = velho;
+    if (typeof renderToolbarButtons === 'function') renderToolbarButtons();
+  }
+  let b = document.getElementById('col-atualize');
+  if (!velho) { b?.remove(); return; }
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button'; b.id = 'col-atualize'; b.className = 'col-atualize'; b.textContent = 'Atualize seu coletor aqui';
+    b.addEventListener('click', () => abrirGuiaColetor('atualizar'));
+    (document.getElementById('dev-feed-pill') || document.querySelector('.page-footer .footer-brand'))?.after(b);
+  }
+  const marca = nova + '|' + new Date().toDateString();
+  let visto = '';
+  try { visto = localStorage.getItem(COL_LS_VERSAO) || ''; } catch (e) { window._sirIgnora?.(e, 'coletor-ui:versao'); }
+  if (visto === marca || document.hidden || document.getElementById('guia-coletor')?.classList.contains('active') || typeof _ntShowCard !== 'function') return;
+  try { localStorage.setItem(COL_LS_VERSAO, marca); } catch (e) { window._sirIgnora?.(e, 'coletor-ui:versao'); }
+  _ntShowCard(`
+    <div class="nt-head"><span class="nt-badge nt-rec">Coletor desatualizado</span>
+      <button class="nt-close" type="button" aria-label="Fechar aviso">×</button></div>
+    <div class="nt-desig">Seu coletor está ${minha === '0' ? 'em uma versão antiga' : 'na versão ' + _colEsc(minha)}. Baixe a ${_colEsc(nova)} em 3 passos.</div>
+    <div class="nt-actions"><button type="button" class="nt-btn nt-primary" data-act="atualizar">Atualizar agora</button></div>`, card => {
+    card.querySelector('[data-act="atualizar"]').addEventListener('click', () => { _ntRemove(card); abrirGuiaColetor('atualizar'); });
+  }, 20000);
+}
 function _colUpdateDevPill(s) {
   _colDevStatus = s || null;
   _colAvisarParada(s);
+  _colConferirVersao(s);
   document.dispatchEvent(new CustomEvent('sir-coletor-status'));   /* v324: o destaque confere se os dados são recentes */
   const btn = _colEnsureDevPill();
   if (!btn) return;
@@ -586,7 +635,7 @@ function _guiaFechar() {
   clearTimeout(_guiaT); _guiaGer++; document.getElementById('guia-coletor')?.classList.remove('active');
   if (_guiaFoco && document.contains(_guiaFoco)) _guiaFoco.focus(); _guiaFoco = null;
 }
-function abrirGuiaColetor() {
+function abrirGuiaColetor(modo) {
   if (!_colDevCanSee()) return;
   let ov = document.getElementById('guia-coletor');
   if (!ov) {
@@ -605,7 +654,7 @@ function abrirGuiaColetor() {
   }
   _guiaFoco = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   if (typeof closeAppMenu === 'function') closeAppMenu();
-  if (!_guiaVer) fetch('coletor/extensao/manifest.json?v=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => { if (/^[\d.]+$/.test(j.version)) _guiaVer = ` (versão ${j.version})`; }).catch(e => window._sirIgnora?.(e, 'coletor-ui:versao'));
-  _guiaModo = ''; _guia = 0; _guiaAntes = (_colDevStatus && _colDevStatus.coletor && _colDevStatus.coletor.ultimoEnvio) || null; _guiaBaixou = false;
+  if (_colVersaoNova) _guiaVer = ` (versão ${_colVersaoNova})`; else _colLerVersaoNova().then(v => { if (v) _guiaVer = ` (versão ${v})`; });
+  _guiaModo = modo === 'atualizar' || window._sirColVelho ? 'atualizar' : ''; _guia = 0; _guiaAntes = (_colDevStatus && _colDevStatus.coletor && _colDevStatus.coletor.ultimoEnvio) || null; _guiaBaixou = false;
   ov.classList.add('active'); _guiaDesenhar(); ov.querySelector('#guia-tit').focus();
 }
