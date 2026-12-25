@@ -379,7 +379,7 @@ export function Semana({ x }) {
   if (!lista.length) return <Vazio x={x} />;
   return (
     <div className="esc-agenda">
-      {x.diasDaSemana().map((dt) => {
+      {x.diasSemanaVista().map((dt) => {
         const a = dt.getFullYear(), m = dt.getMonth(), d = dt.getDate();
         const ehHoje = a === x.hoje.getFullYear() && m === x.hoje.getMonth() && d === x.hoje.getDate();
         const trab = [], aus = [];
@@ -405,7 +405,7 @@ export function Semana({ x }) {
         return (
           <section key={`${a}-${m}-${d}`} className={`esc-ag-col${ehHoje ? ' esc-ag-hoje' : ''}${fds(dt.getDay()) ? ' esc-fds' : ''}`} aria-label={`${x.SEM_LONGO[dt.getDay()]} ${d}`}>
             <header>
-              <button type="button" className="esc-ag-dia" data-esc="irdia" data-a={a} data-m={m} data-d={d} title="Abrir o dia"><span>{x.SEM_LONGO[dt.getDay()].slice(0, 3)}</span><b>{d}</b></button>
+              <button type="button" className="esc-ag-dia" data-esc="irdia" data-a={a} data-m={m} data-d={d} title="Abrir o dia"><span>{x.SEM_LONGO[dt.getDay()].slice(0, 3)}</span><b>{d}</b>{d === 1 ? <span>{x.MESES[m].slice(0, 3)}</span> : null}</button>
               <small>{trab.length} trab. · {x.fmtH(trab.reduce((s, v) => s + v.h.min, 0))}</small>
             </header>
             <div className="esc-ag-lista">
@@ -424,7 +424,7 @@ export function SemanaGrade({ x }) {
   const { TIPO } = x;
   const lista = x.ordenarPorTurno(x.tecnicosVisiveis());
   if (!lista.length) return <Vazio x={x} />;
-  const dias = x.diasDaSemana();
+  const dias = x.diasSemanaVista();
   const ehH = (dt) => dt.getFullYear() === x.hoje.getFullYear() && dt.getMonth() === x.hoje.getMonth() && dt.getDate() === x.hoje.getDate();
   return (
     <div className="esc-tabela-wrap esc-sem-grade">
@@ -435,7 +435,7 @@ export function SemanaGrade({ x }) {
             const w = dt.getDay(), fer = x.feriado(dt.getFullYear(), dt.getMonth(), dt.getDate());
             return (
               <th key={dt.getTime()} scope="col" className={`esc-th-d esc-th-sem${fds(w) ? ' esc-fds' : ''}${fer ? ' esc-fer' : ''}${ehH(dt) ? ' esc-hoje-col' : ''}`}
-                title={x.SEM_LONGO[w] + (fer ? ' · feriado: ' + fer : '')}><span>{x.SEM_LONGO[w].slice(0, 3)}</span>{dt.getDate()}</th>
+                title={x.SEM_LONGO[w] + (fer ? ' · feriado: ' + fer : '')}><span>{x.SEM_LONGO[w].slice(0, 3)}</span>{dt.getDate()}{dt.getDate() === 1 ? '/' + x.pad(dt.getMonth() + 1) : ''}</th>
             );
           })}
         </tr></thead>

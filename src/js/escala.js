@@ -171,7 +171,7 @@
       } catch (e) { window._sirIgnora?.(e, 'escala:ordem'); return 'nome'; }
     })(),
     tec: {}, gestores: [], cache: {}, just: [], rev: 0, carregando: false, erro: '',
-    pend: new Map(), tPend: 0, tAuto: 0, seq: 0, salvando: false
+    pend: new Map(), tPend: 0, tAuto: 0, mesesOk: new Set(), semIni: null, semTit: null, semFoco: '', semMais: 14, semRef: null, tSem: 0, seq: 0, salvando: false
   };
 
   /* E.dias = o mês em foco; E.meses = todos os meses carregados (chave AAAA-MM) */
@@ -181,11 +181,24 @@
   });
   Object.defineProperty(E, 'meses', { get() { return E.cache; } });
   const celEm = (id, a, m, d) => ((E.cache[chaveMes(a, m)] || {})[id] || {})[d] || null;
-  /* semana de segunda a domingo que contém o dia em foco */
-  function diasDaSemana() {
-    const base = new Date(E.ano, E.mes, E.dia), w = (base.getDay() + 6) % 7;
-    return Array.from({ length: 7 }, (_, i) => new Date(E.ano, E.mes, E.dia - w + i));
+  /* v367 — Semana que continua para o lado: começa na segunda da semana do dia em foco e segue com os dias
+     seguintes; perto do fim entram mais 2 semanas (até 26). Arrastar muda o dia em foco sem mexer no começo;
+     qualquer outra troca de dia (setas, Hoje, abrir o dia) recomeça da segunda daquela semana. */
+  const SEM_PASSO = 14, SEM_MAX = 175;
+  const focoKey = () => `${E.ano}-${E.mes}-${E.dia}`;
+  const maisDias = (dt, n) => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + n);
+  function semInicio() {
+    if (!E.semIni || E.semFoco !== focoKey()) {
+      const base = new Date(E.ano, E.mes, E.dia);
+      E.semIni = E.semTit = maisDias(base, -((base.getDay() + 6) % 7));
+      E.semFoco = focoKey(); E.semMais = SEM_PASSO; E.semRef = null;
+    }
+    return E.semIni;
   }
+  /* os 7 dias à vista (título) e todos os dias montados na tela */
+  function diasDaSemana() { semInicio(); return Array.from({ length: 7 }, (_, i) => maisDias(E.semTit, i)); }
+  function diasSemanaVista() { const ini = semInicio(); return Array.from({ length: 7 + E.semMais }, (_, i) => maisDias(ini, i)); }
+  const semChave = () => { const i = semInicio(); return `${i.getFullYear()}-${i.getMonth()}-${i.getDate()}`; };
 
   /* ── Quem pode o quê ── */
   function usuario() { return typeof sirUsuario === 'function' ? (sirUsuario() || null) : null; }
@@ -218,7 +231,7 @@
 
   async function carregar(silencioso) {
     if (silencioso && (E.pend.size || E.salvando)) return;   /* não atropela o que ainda está sendo salvo */
-    const alvoDe = () => E.vista + '|' + E.ano + '|' + E.mes + '|' + (E.vista === 'semana' ? E.dia : '');
+    const alvoDe = () => (E.vista === 'semana' ? 'semana|' + semChave() : E.vista + '|' + E.ano + '|' + E.mes);
     const seq = ++E.seq, alvo = alvoDe();
     E.carregando = !silencioso; if (!silencioso) desenhar();
     try {
@@ -227,7 +240,7 @@
         j = await api('ano', { ano: String(E.ano) });
         for (let i = 0; i < 12; i++) novos[chaveMes(E.ano, i)] = (j.meses || {})[chaveMes(E.ano, i)] || {};
       } else {
-        const ks = E.vista === 'semana' ? [...new Set(diasDaSemana().map(d => chaveMes(d.getFullYear(), d.getMonth())))] : [chaveMes(E.ano, E.mes)];
+        const ks = E.vista === 'semana' ? [...new Set(diasSemanaVista().map(d => chaveMes(d.getFullYear(), d.getMonth())))] : [chaveMes(E.ano, E.mes)];
         const rs = await Promise.all(ks.map(k => api('get', { mes: k })));
         rs.forEach((r, i) => { novos[ks[i]] = r.dias || {}; }); j = rs[rs.length - 1];
       }
@@ -236,7 +249,7 @@
       if (E.pend.size || E.salvando) { E.carregando = false; desenhar(); return; }
       E.tec = j.tec || {}; E.rev = j.rev || 0; E.just = j.just || [];
       if (Array.isArray(j.gestores)) E.gestores = j.gestores;
-      Object.assign(E.cache, novos);
+      Object.assign(E.cache, novos); Object.keys(novos).forEach(k => E.mesesOk.add(k));
       E.erro = '';
     } catch (e) { if (seq !== E.seq) return; E.erro = msgErro(e); }
     E.carregando = false;
@@ -696,7 +709,7 @@
   let _escX = null;
   function _escDadosGrades() {
     return _escX || (_escX = {
-      E, TIPO, TIPOS, MESES, SEM, SEM_LONGO, hoje, pad, min, fmtH, chaveMes, diasNoMes, celEm, diasDaSemana,
+      E, TIPO, TIPOS, MESES, SEM, SEM_LONGO, hoje, pad, min, fmtH, chaveMes, diasNoMes, celEm, diasDaSemana, diasSemanaVista,
       tecnicosVisiveis, ocorrencia, porCf, nomeCf, porGestorCf, getTurnoTec, escFavLoad, ordenarPorTurno,
       podeEditar, gestorNome, horario, justNome, ehSolo, feriado, feriadosAno, resumoCoberturaMes,
       statusAoVivo, waUrl, iniciais, areasEditaveis, justLista,
@@ -1098,7 +1111,7 @@
   function vistaSemana() {
     const lista = tecnicosVisiveis();
     if (!lista.length) return vazio();
-    const cols = diasDaSemana().map(dt => {
+    const cols = diasSemanaVista().map(dt => {
       const a = dt.getFullYear(), m = dt.getMonth(), d = dt.getDate();
       const ehHoje = a === hoje.getFullYear() && m === hoje.getMonth() && d === hoje.getDate();
       const trab = [], aus = [];
@@ -1120,7 +1133,7 @@
         </${fim}>`;
       };
       return `<section class="esc-ag-col${ehHoje ? ' esc-ag-hoje' : ''}${dt.getDay() === 0 || dt.getDay() === 6 ? ' esc-fds' : ''}" aria-label="${SEM_LONGO[dt.getDay()]} ${d}">
-        <header><button type="button" class="esc-ag-dia" data-esc="irdia" data-a="${a}" data-m="${m}" data-d="${d}" title="Abrir o dia"><span>${SEM_LONGO[dt.getDay()].slice(0, 3)}</span><b>${d}</b></button><small>${trab.length} trab. · ${fmtH(trab.reduce((s, x) => s + x.h.min, 0))}</small></header>
+        <header><button type="button" class="esc-ag-dia" data-esc="irdia" data-a="${a}" data-m="${m}" data-d="${d}" title="Abrir o dia"><span>${SEM_LONGO[dt.getDay()].slice(0, 3)}</span><b>${d}</b>${d === 1 ? `<span>${MESES[m].slice(0, 3)}</span>` : ''}</button><small>${trab.length} trab. · ${fmtH(trab.reduce((s, x) => s + x.h.min, 0))}</small></header>
         <div class="esc-ag-lista">${trab.map(card).join('') || '<p class="esc-nada">—</p>'}${aus.length ? `<div class="esc-ag-sep">Folga / ausência</div>${aus.map(card).join('')}` : ''}</div>
       </section>`;
     }).join('');
@@ -1133,11 +1146,11 @@
   function vistaSemanaGrade() {
     const lista = ordenarPorTurno(tecnicosVisiveis());
     if (!lista.length) return vazio();
-    const dias = diasDaSemana();
+    const dias = diasSemanaVista();
     const ehH = dt => dt.getFullYear() === hoje.getFullYear() && dt.getMonth() === hoje.getMonth() && dt.getDate() === hoje.getDate();
     const th = `<th class="esc-th-nome" scope="col">Técnico</th>` + dias.map(dt => {
       const w = dt.getDay(), fer = feriado(dt.getFullYear(), dt.getMonth(), dt.getDate());
-      return `<th scope="col" class="esc-th-d esc-th-sem${w === 0 || w === 6 ? ' esc-fds' : ''}${fer ? ' esc-fer' : ''}${ehH(dt) ? ' esc-hoje-col' : ''}" title="${esc(SEM_LONGO[w] + (fer ? ' · feriado: ' + fer : ''))}"><span>${SEM_LONGO[w].slice(0, 3)}</span>${dt.getDate()}</th>`;
+      return `<th scope="col" class="esc-th-d esc-th-sem${w === 0 || w === 6 ? ' esc-fds' : ''}${fer ? ' esc-fer' : ''}${ehH(dt) ? ' esc-hoje-col' : ''}" title="${esc(SEM_LONGO[w] + (fer ? ' · feriado: ' + fer : ''))}"><span>${SEM_LONGO[w].slice(0, 3)}</span>${dt.getDate()}${dt.getDate() === 1 ? '/' + pad(dt.getMonth() + 1) : ''}</th>`;
     }).join('');
     const linhas = lista.map(t => {
       const ed = podeEditar(t.cf);
@@ -1201,9 +1214,9 @@
     if (!ov || !ov.classList.contains('active')) return;
     const corpo = ov.querySelector('.esc-corpo');
     /* v270: só guarda a rolagem se a visão for a mesma (trocar Mês → Semana volta para hoje) */
-    const chaveVista = E.vista + '|' + E.ano + '|' + E.mes + (E.vista === 'semana' ? '|' + E.dia : '');
+    const chaveVista = E.vista === 'semana' ? 'semana|' + semChave() : E.vista + '|' + E.ano + '|' + E.mes;
     const mesmaVista = E._vistaDesenhada === chaveVista; E._vistaDesenhada = chaveVista;
-    const sx = mesmaVista ? corpo.querySelector('.esc-tabela-wrap') : null, scrollX = sx ? sx.scrollLeft : null, scrollY = sx ? sx.scrollTop : null;
+    const sx = mesmaVista ? corpo.querySelector('.esc-tabela-wrap, .esc-agenda') : null, scrollX = sx ? sx.scrollLeft : null, scrollY = sx ? sx.scrollTop : null;
     const foco = corpo.contains(document.activeElement) ? seletorFoco(document.activeElement) : null;
     let conteudo = '';
     if (_escReact()) { /* v295: as grades vêm do React (_escGrades) */ }
@@ -1231,7 +1244,7 @@
       const pop = ov.querySelector('#esc-leg-pop');
       if (pop) pop.innerHTML = legendaCompleta();
     }
-    const nx = corpo.querySelector('.esc-tabela-wrap');
+    const nx = corpo.querySelector('.esc-tabela-wrap, .esc-agenda');
     if (nx && scrollX !== null) { nx.scrollLeft = scrollX; nx.scrollTop = scrollY; }
     else if (nx && (E.vista === 'mes' || E.vista === 'semana') && !E.ultCel) {   /* abre com o dia de hoje à vista */
       const h = nx.querySelector('th.esc-hoje-col'), nome = nx.querySelector('thead .esc-th-nome');
@@ -1247,6 +1260,13 @@
       const h = nx.querySelectorAll('thead th')[hoje.getMonth() + 1], nome = nx.querySelector('thead .esc-th-nome');
       if (h) nx.scrollLeft = Math.max(0, h.offsetLeft - (nome ? nome.offsetWidth : 0) - h.offsetWidth);
     }
+    if (nx && E.vista === 'semana' && (!mesmaVista || E.semRef === null)) {
+      if (nx.matches('.esc-agenda')) {   /* agenda: começa na segunda; em tela estreita, com hoje à vista */
+        const h = nx.querySelector('.esc-ag-hoje');
+        nx.scrollLeft = h && h.offsetLeft + h.offsetWidth - nx.offsetLeft > nx.clientWidth ? h.offsetLeft - nx.offsetLeft : 0;
+      }
+      E.semRef = semPrimeira(nx);
+    }
     if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(corpo.querySelectorAll('[data-lucide]')) });
     /* grade: uma célula entra no Tab (a última usada ou a primeira); as outras pelas setas */
     const cels = _escReact() ? [] : corpo.querySelectorAll('td.esc-cel.esc-ed');   /* v295: no React, a grade já sai com o tabIndex certo */
@@ -1255,6 +1275,59 @@
       (ult || cels[0]).tabIndex = 0;
     }
     if (foco) { const el = corpo.querySelector(foco); if (el) el.focus({ preventScroll: true }); }
+  }
+  /* v367: arrastar a semana para o lado */
+  const semColunas = nx => nx.querySelectorAll(nx.matches('.esc-agenda') ? ':scope > .esc-ag-col' : 'thead th.esc-th-sem');
+  function semPrimeira(nx) {   /* posição do 1º dia inteiro à vista */
+    const cs = semColunas(nx); if (cs.length < 2) return 0;
+    return Math.max(0, Math.min(cs.length - 1, Math.round(nx.scrollLeft / (cs[1].offsetLeft - cs[0].offsetLeft))));
+  }
+  function semEncaixar(nx) {   /* ao soltar: encosta no começo do dia mais perto */
+    const cs = semColunas(nx); if (cs.length < 2) return;
+    const calmo = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    nx.scrollTo({ left: semPrimeira(nx) * (cs[1].offsetLeft - cs[0].offsetLeft), behavior: calmo ? 'auto' : 'smooth' });
+  }
+  function semRolou(nx) {
+    if (E.vista !== 'semana' || E.carregando || !nx.isConnected || nx.closest('.esc-dlg')) return;
+    const p = semPrimeira(nx), cs = semColunas(nx);
+    let mudou = false;
+    if (p !== E.semRef && cs.length) {
+      E.semRef = p; E.semTit = maisDias(semInicio(), p);
+      /* dia em foco: hoje, se estiver à vista; senão o 1º dia da tela (é ele que "Dia", "Mês" e "Exportar" usam) */
+      const n = Math.round((new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()) - E.semTit) / 86400000);
+      const f = n >= 0 && n < 7 ? maisDias(E.semTit, n) : E.semTit;
+      E.ano = f.getFullYear(); E.mes = f.getMonth(); E.dia = f.getDate(); E.semFoco = focoKey();
+      mudou = true;
+    }
+    if (nx.scrollLeft + nx.clientWidth * 1.6 > nx.scrollWidth && E.semMais < SEM_MAX) { E.semMais = Math.min(SEM_MAX, E.semMais + SEM_PASSO); mudou = true; }
+    if (!mudou) return;
+    desenhar();
+    if (diasSemanaVista().some(d => !E.mesesOk.has(chaveMes(d.getFullYear(), d.getMonth())))) carregar(true);
+  }
+  function ligarArrastoSemana(ov) {
+    ov.addEventListener('scroll', e => {
+      const nx = e.target;
+      if (E.vista !== 'semana' || !nx.matches || !nx.matches('.esc-agenda, .esc-sem-grade')) return;
+      clearTimeout(E.tSem); E.tSem = setTimeout(() => semRolou(nx), 120);
+    }, true);
+    /* mouse: segurar e puxar (no toque e no touchpad o navegador já rola sozinho) */
+    let g = null, barrar = false;
+    ov.addEventListener('pointerdown', e => {
+      barrar = false;
+      const nx = e.pointerType === 'mouse' && e.button === 0 && e.target.closest('.esc-agenda, .esc-sem-grade');
+      g = nx ? { nx, x: e.clientX, s: nx.scrollLeft, on: false } : null;
+    });
+    window.addEventListener('pointermove', e => {
+      if (!g) return;
+      if (!(e.buttons & 1)) { g.nx.classList.remove('esc-puxando'); g = null; return; }
+      const dx = e.clientX - g.x;
+      if (!g.on && Math.abs(dx) < 7) return;
+      if (!g.on) { g.on = true; g.nx.classList.add('esc-puxando'); }
+      g.nx.scrollLeft = g.s - dx; e.preventDefault();
+    });
+    window.addEventListener('pointerup', () => { if (g && g.on) { barrar = true; g.nx.classList.remove('esc-puxando'); semEncaixar(g.nx); setTimeout(() => { barrar = false; }, 60); } g = null; });
+    ov.addEventListener('click', e => { if (barrar) { barrar = false; e.stopPropagation(); e.preventDefault(); } }, true);   /* soltar não abre o dia */
+    ov.addEventListener('dragstart', e => { if (g) e.preventDefault(); });
   }
   /* seletor estável para achar "o mesmo" controle depois de redesenhar */
   function seletorFoco(el) {
@@ -2740,7 +2813,7 @@
       const b = e.target.closest('[data-esc]');
       if (b) {
         const a = b.dataset.esc;
-        if (a === 'vista') { E.vista = b.dataset.v; E.pincel = null; E.pincelAberto = false; carregar(); }
+        if (a === 'vista') { E.semIni = null; E.vista = b.dataset.v; E.pincel = null; E.pincelAberto = false; carregar(); }
         else if (a === 'ant' || a === 'prox') {
           const s = a === 'ant' ? -1 : 1;
           if (E.vista === 'ano') E.ano += s;
@@ -2753,7 +2826,7 @@
           else { const dt = new Date(E.ano, E.mes + s, 1); E.ano = dt.getFullYear(); E.mes = dt.getMonth(); E.dia = Math.min(E.dia, diasNoMes(E.ano, E.mes)); }
           carregar();
         }
-        else if (a === 'hoje') { E.ano = hoje.getFullYear(); E.mes = hoje.getMonth(); E.dia = hoje.getDate(); carregar(); }
+        else if (a === 'hoje') { E.semIni = null; E._vistaDesenhada = ''; E.ano = hoje.getFullYear(); E.mes = hoje.getMonth(); E.dia = hoje.getDate(); carregar(); }
         else if (a === 'recarregar') carregar();
         else if (a === 'filtro-pill') { E.filtro = b.dataset.f; desenhar(); }
         else if (a === 'filtros-toggle') { E.filtrosAbertos = !E.filtrosAbertos; desenhar(); }
@@ -2921,7 +2994,7 @@
         <div class="esc-leg-pop" id="esc-leg-pop" role="region" aria-label="Legenda da escala" hidden></div>
         <div class="esc-corpo"></div></div>`;
       ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-esc-fechar]')) fecharEscala(); });
-      ligarEventos(ov);
+      ligarEventos(ov); ligarArrastoSemana(ov);
       document.body.appendChild(ov);
       if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(ov.querySelectorAll('[data-lucide]')) });
     }
@@ -2929,6 +3002,7 @@
     /* sempre abre na linha do tempo de hoje: prévia de quem está escalado */
     E.vista = 'dia'; E.pincel = null; E.pincelAberto = false; E.legendaAberta = false;
     sincronizarLegenda(ov);
+    E.semIni = null;
     { const n = new Date(); hoje.setTime(n.getTime()); E.ano = n.getFullYear(); E.mes = n.getMonth(); E.dia = n.getDate(); }
     ov.classList.add('active');
     document.body.classList.add('esc-aberta');
