@@ -1984,14 +1984,20 @@ const app = {
       if (!dono || dono.nivel !== 'dev') return json({ error: 'permissao' }, 403, h);
       if (body.op === 'gerar') {
         const chave = 'SIREXT.' + b64u(crypto.getRandomValues(new Uint8Array(32)));
-        await hotPut(env, 'ext_chave', { hash: await sha256Hex(chave), at: Date.now() });
+        const antes = await hotGet(env, 'ext_chave');
+        await hotPut(env, 'ext_chave', { hash: await sha256Hex(chave), at: Date.now(), notas: !!(antes && antes.notas) });
         await hotPut(env, 'ext_uso', { at: 0 });
         await auditar(env, dono.email, 'gerou a chave do portal externo');
         return json({ ok: true, chave }, 200, h);
       }
       if (body.op === 'cancelar') { await hotPut(env, 'ext_chave', { hash: '', at: Date.now() }); await auditar(env, dono.email, 'cancelou a chave do portal externo'); return json({ ok: true, ativa: false }, 200, h); }
       const k = await hotGet(env, 'ext_chave'), uso = await hotGet(env, 'ext_uso');
-      return json({ ok: true, ativa: !!(k && k.hash), at: (k && k.at) || 0, uso: (uso && uso.at) || 0 }, 200, h);
+      if (body.op === 'notas') {   /* v372: o Desenvolvedor escolhe se as últimas notas vão junto (começa desligado) */
+        if (!k || !k.hash) return json({ error: 'sem chave' }, 400, h);
+        k.notas = body.on === true; await hotPut(env, 'ext_chave', k);
+        await auditar(env, dono.email, k.notas ? 'ligou as notas no portal externo' : 'desligou as notas no portal externo');
+      }
+      return json({ ok: true, notas: !!(k && k.notas), ativa: !!(k && k.hash), at: (k && k.at) || 0, uso: (uso && uso.at) || 0 }, 200, h);
     }
     if (url.pathname === '/externo/chamados') {
       if (req.method !== 'GET') return json({ error: 'use GET' }, 405, h);
@@ -2003,14 +2009,28 @@ const app = {
       if (!uso || Date.now() - uso.at > 5 * 60000) ctx.waitUntil(hotPut(env, 'ext_uso', { at: Date.now() }).catch(() => {}));
       const d = await hotGet(env, 'data');
       if (!d || !d.ral || !d.rec) return json({ error: 'sem dados' }, 503, h);
-      if (url.searchParams.get('versao') === String(d.at)) return json({ ok: true, mesma: true, versao: String(d.at) }, 200, h);
+      /* v372: últimas notas de cada chamado, sem o nome de quem escreveu */
+      const porTicket = new Map(), ch = (tk, t) => tk + '|' + String(t || '').toUpperCase().replace(/^(RAL|REC)[-\s]*/, '').replace(/\s+/g, '').replace(/^0+/, '');
+      if (k.notas) {
+        const r = await env.NOTES.get(env.NOTES.idFromName('notes')).fetch('https://notes/notes', { method: 'POST', body: '{}' });
+        if (!r.ok) return json({ error: 'notas' }, 503, h);   /* o portal mantém o que já tem */
+        for (const [id, n] of Object.entries((await r.json()).notes || {})) {
+          const p = id.split('::'); if ((p[0] !== 'ral' && p[0] !== 'rec') || !/\d/.test(p[1]) || !(n.list || []).length) continue;   /* linha sem número (N/D): não dá para saber de qual chamado é */
+          const c = ch(p[0], p[1]); porTicket.set(c, [...(porTicket.get(c) || []), ...n.list]);
+        }
+      }
+      const notasDe = (tk, ticket) => ((/\d/.test(ticket || '') && porTicket.get(ch(tk, ticket))) || []).sort((a, b) => b.at - a.at).slice(0, 3).map(n => ({ texto: String(n.t || ''), em: new Date(n.at || 0).toISOString(), ...(n.et ? { editadaEm: new Date(n.et).toISOString() } : {}) }));
       const lista = (txt, isRal) => {
         const vistos = new Set();
         return parseCsv(txt, isRal).filter(t => { const id = idOf(t); if (vistos.has(id)) return false; vistos.add(id); return true; })
-          .map(t => ({ ticket: t.ticket, area: t.cf, regiao: Object.keys(REGIONS).find(r => REGIONS[r][t.cf]) || '', designacao: t.designacao, [isRal ? 'tipo' : 'cliente']: t.extra, abertura: t.abertura }));
+          .map(t => ({ ticket: t.ticket, area: t.cf, regiao: Object.keys(REGIONS).find(r => REGIONS[r][t.cf]) || '', designacao: t.designacao, [isRal ? 'tipo' : 'cliente']: t.extra, abertura: t.abertura, ...(k.notas ? { notas: notasDe(isRal ? 'ral' : 'rec', t.ticket) } : {}) }));
       };
       const ral = lista(d.ral, true), rec = lista(d.rec, false);
-      return json({ ok: true, versao: String(d.at), atualizadoEm: new Date(d.at).toISOString(), totais: { ral: ral.length, rec: rec.length }, ral, rec }, 200, h);
+      const ultimas = k.notas ? [...ral, ...rec].flatMap(t => t.notas.map(n => ({ ticket: t.ticket, area: t.area, ...n }))).sort((a, b) => (a.em < b.em ? 1 : -1)).slice(0, 20) : null;
+      /* a versão muda também quando uma nota entra, sai ou é editada */
+      const versao = k.notas ? d.at + '.' + (await sha256Hex(JSON.stringify([...ral, ...rec].map(t => t.notas)))).slice(0, 12) : String(d.at);
+      if (url.searchParams.get('versao') === versao) return json({ ok: true, mesma: true, versao }, 200, h);
+      return json({ ok: true, versao, atualizadoEm: new Date(d.at).toISOString(), totais: { ral: ral.length, rec: rec.length }, ral, rec, ...(ultimas ? { ultimasNotas: ultimas } : {}) }, 200, h);
     }
 
     if (req.method === 'POST' && (url.pathname === '/data' || url.pathname === '/ingest')) {

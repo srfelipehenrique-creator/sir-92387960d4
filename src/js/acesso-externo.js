@@ -32,6 +32,7 @@ Resposta (JSON):
   "ral": [{ "ticket": "RAL-123456/2026", "area": "NO2", "regiao": "CAPITAL", "designacao": "...", "tipo": "BACKBONE", "abertura": "25/12/2026 - 10:30" }],
   "rec": [{ "ticket": "REC-123456/2026", "area": "NO2", "regiao": "CAPITAL", "designacao": "...", "cliente": "...", "abertura": "25/12/2026 - 10:30" }]
 }
+- Se o SIR liberar as notas, cada chamado traz também "notas": até 3, da mais nova para a mais antiga, no formato { "texto": "...", "em": "2026-12-25T14:00:00.000Z" }. A resposta traz ainda "ultimasNotas": as 20 mais recentes, com "ticket", "area", "texto" e "em". Esses campos podem não vir: trate como opcionais, sem erro.
 - "atualizadoEm" é a última vez que a lista mudou, em UTC. "abertura" está no horário de Brasília.
 - Envie ?versao=<última versão recebida>. Se nada mudou, a resposta é { "ok": true, "mesma": true }: mantenha os dados que já tem.
 - Regiões: CAPITAL, INTERIOR e ES.
@@ -41,7 +42,8 @@ Resposta (JSON):
 - Crie uma rota interna, por exemplo /api/chamados, que faça essa busca e guarde o resultado por 2 minutos na memória do servidor, para todos usarem a mesma cópia.
 - Essa rota só pode responder a quem está logado no portal, porque os dados têm nomes de clientes. Se o portal não tiver login, pare e me avise antes de continuar.
 - A tela consulta a rota interna a cada 2 minutos.
-- Mostre os totais de RAL e REC, a lista por área com filtro e busca, e o horário da última atualização.
+- Mostre os totais de RAL e REC em destaque, a lista por área com filtro e busca, e o horário da última atualização.
+- Quando houver notas, mostre a mais recente em cada chamado e um bloco "Últimas notas" com o número do chamado e o horário. Exiba o texto das notas sempre como texto simples, nunca como HTML.
 - O acesso é só de leitura: não tente gravar nada no SIR.
 
 4. TESTE ANTES DE TERMINAR
@@ -51,8 +53,8 @@ Resposta (JSON):
 - No fim, me diga quais arquivos mudou e onde devo cadastrar a SIR_API_KEY na hospedagem.`;
   }
 
-  async function pedir(op) {
-    const r = await fetch(_pushUrl() + '/externo/chave', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: _pushKey(), op }) });
+  async function pedir(op, extra) {
+    const r = await fetch(_pushUrl() + '/externo/chave', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: _pushKey(), op, ...extra }) });
     if (!r.ok) throw new Error(String(r.status));
     return r.json();
   }
@@ -61,6 +63,8 @@ Resposta (JSON):
     el('ax-gerar').textContent = s.ativa ? 'Trocar a chave' : 'Gerar a chave';
     el('ax-cancelar').hidden = !s.ativa;
     el('ax-aviso').hidden = !s.ativa;
+    el('ax-notas-l').hidden = !s.ativa;
+    if (s.notas !== undefined) el('ax-notas').checked = !!s.notas;
   }
   async function agir(fn) {
     if (ocupado) return;
@@ -71,7 +75,7 @@ Resposta (JSON):
   }
   const gerar = () => agir(async () => {
     const s = await pedir('gerar'), chave = s.chave;
-    mostrar({ ativa: true, at: Date.now() });
+    mostrar({ ativa: true, at: Date.now(), uso: 0 });   /* sem outra consulta aqui: se ela falhasse, a chave não apareceria */
     if (!ov.classList.contains('active')) return;   /* fechou antes da resposta: é só gerar outra */
     el('ax-chave').value = chave; el('ax-bloco').hidden = false; el('ax-cop-chave').focus();
   });
@@ -91,9 +95,10 @@ Resposta (JSON):
       ov.innerHTML = `<div class="modal-content ax-janela" role="dialog" aria-modal="true" aria-labelledby="ax-tit">
         <div class="modal-header"><div class="modal-title" id="ax-tit">Acesso para outro portal</div><div class="modal-tools"><button type="button" class="modal-close-btn" id="ax-x" aria-label="Fechar">&times;</button></div></div>
         <div class="ax-corpo">
-          <p>Permite que um portal de fora leia as RAL e REC abertas do SIR, com nomes de clientes. Ele não altera nada e não vê notas, escala, endereços nem usuários.</p>
+          <p>Permite que um portal de fora leia as RAL e REC abertas do SIR, com nomes de clientes. Ele não altera nada e não vê escala, endereços nem usuários. As notas só vão se você ligar abaixo.</p>
           <p class="ax-sit" id="ax-sit" role="status">Consultando…</p>
           <p class="ax-aviso" id="ax-aviso" hidden>Trocar a chave derruba a anterior: o portal para até receber a nova.</p>
+          <label class="ax-notas" id="ax-notas-l" hidden><input type="checkbox" id="ax-notas"><span><b>Enviar também as últimas notas</b><small>Até 3 por chamado, sem o nome de quem escreveu.</small></span></label>
           <button type="button" class="ax-btn ax-main" id="ax-gerar">Gerar a chave</button>
           <div id="ax-bloco" hidden><label for="ax-chave">Chave. Envie só para o gestor, separada do texto. Ela não aparece de novo.</label><input id="ax-chave" readonly><button type="button" class="ax-btn" id="ax-cop-chave">Copiar a chave</button></div>
           <button type="button" class="ax-btn" id="ax-copiar">Copiar o texto para o Antigravity</button>
@@ -104,6 +109,12 @@ Resposta (JSON):
       el('ax-x').addEventListener('click', fechar);
       el('ax-gerar').addEventListener('click', gerar);
       el('ax-cancelar').addEventListener('click', cancelar);
+      el('ax-notas').addEventListener('change', e => {
+        const on = e.target.checked;
+        if (ocupado) { e.target.checked = !on; return; }
+        e.target.checked = !on;   /* só vira depois que o servidor confirmar */
+        agir(async () => { mostrar(await pedir('notas', { on })); showActionToast(on ? 'As últimas notas passam a ir para o portal' : 'As notas pararam de ir para o portal', 'success'); });
+      });
       const copiar = (id, pega, msg) => el(id).addEventListener('click', async () => { const ok = await _waWrite(pega()); showActionToast(ok ? msg : 'Não consegui copiar. Tente de novo.', ok ? 'success' : 'error'); });
       copiar('ax-copiar', () => textoAntigravity(_pushUrl()), 'Texto copiado');
       copiar('ax-cop-chave', () => el('ax-chave').value, 'Chave copiada. Envie só para o gestor.');

@@ -228,7 +228,9 @@ async function trashSync() {
 window.addEventListener('sir:trash-ready', () => setTimeout(trashSync, 2000));
 window.addEventListener('online', () => setTimeout(trashSync, 2000));
 
+let _trashTudoAgora = 0;
 function trashScope() {
+  if (_trashTudoAgora) { if (trashModeActive() || Date.now() - _trashTudoAgora < 1500) return 'all'; _trashTudoAgora = 0; }
   const hasMine = getUserSavedAreas().length > 0;
   if (!hasMine) return 'all';
   try { return localStorage.getItem(LS_TRASH_SCOPE) === 'all' ? 'all' : 'mine'; } catch (e) { return 'mine'; }
@@ -287,7 +289,32 @@ function _trashReabrir() {
   if (sc && y) sc.scrollTop = y;
 }
 
+/* v372: RAL e REC que saíram da tela há pouco, para o letreiro (mais recentes primeiro) */
+let _trashRec = null;
+function trashRecentes(ms, max, areas) {
+  const chave = _trashVer + '|' + Math.floor(Date.now() / 60000) + '|' + (areas ? areas.join(',') : '');
+  if (_trashRec && _trashRec.chave === chave) return _trashRec.lista;
+  const corte = Date.now() - ms, set = areas ? new Set(areas) : null;
+  const lista = _trash.filter(e => e && e.item && e.at > corte && (e.tk === 'ral' || e.tk === 'rec') && (!set || set.has(e.item.cfOrigem))).sort((a, b) => b.at - a.at).slice(0, max);
+  _trashRec = { chave, lista };
+  return lista;
+}
+/* abre a Lixeira já no ticket tocado no letreiro */
+function openTrashTicket(id) {
+  const e = trashEntry(id); if (!e) return false;
+  if (trashScope() === 'mine' && !getUserSavedAreas().includes(e.item.cfOrigem)) _trashTudoAgora = Date.now();   /* só nesta abertura: a escolha salva não muda */
+  _trashPurge(); _trashLimite = TRASH_BLOCO; _trashBusca = String(e.item.ticket || '');
+  buildTrashModalData(); openList(e.tk, TRASH_KEY);
+  setTimeout(() => {
+    const f = document.getElementById('modal-filter-input');
+    if (f && trashModeActive()) { f.value = _trashBusca; if (typeof filterModalTable === 'function') filterModalTable(); }
+  }, 120);
+  return true;
+}
+
+let _trashVerTela = -1;
 function updateTrashBadge() {
+  if (_trashVerTela !== _trashVer) { _trashVerTela = _trashVer; setTimeout(() => { try { window.SirNetflix?.renderHero(); } catch (e) { window._sirIgnora?.(e, 'lixeira:hero'); } }, 0); }
   const n = _trashVisible().length;
   document.querySelectorAll('.trash-count').forEach(b => { b.textContent = n > 99 ? '99+' : n; b.hidden = !n; });
 }
@@ -298,6 +325,7 @@ function trashModeActive() {
 }
 
 function openTrash(kind) {
+  _trashTudoAgora = 0;
   _trashPurge();
   _trashLimite = TRASH_BLOCO; _trashBusca = '';
   buildTrashModalData();

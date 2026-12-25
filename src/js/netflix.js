@@ -147,6 +147,7 @@
           ? (it.designacao && it.designacao !== 'N/D' ? it.designacao : (it.extra || ''))
           : (it.extra && it.extra !== 'N/D' ? it.extra : (it.designacao || '')),
         cf: it.cfOrigem || '',
+        ab: 1, id: 'a:' + tk + ':' + it.ticket,
         _rem: s ? s.remaining : Infinity
       };
     };
@@ -157,8 +158,15 @@
         sub: it.typeKey === 'ral'
           ? (it.designacao && it.designacao !== 'N/D' ? it.designacao : (it.extra || ''))
           : (it.extra && it.extra !== 'N/D' ? it.extra : (it.designacao || '')),
-        cf: it.cfOrigem || ''
+        cf: it.cfOrigem || '',
+        id: 'n:' + it.typeKey + ':' + it.ticket
       }));
+    /* v372: o que saiu da tela nas últimas 24h passa como encerrado */
+    const encerrados = (typeof trashRecentes === 'function' ? trashRecentes(24 * 3600000, 30, scope === 'mine' ? areas : null) : []).map(e => ({
+      tk: e.tk, fim: 1, id: 'f:' + e.id, lixo: e.id, ticket: e.item.ticket || 'N/D', cf: e.item.cfOrigem || '',
+      sub: (e.tk === 'ral' ? [e.item.designacao, e.item.extra] : [e.item.extra, e.item.designacao]).find(x => x && x !== 'N/D') || '',
+      hora: new Date(e.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    }));
     const emTela = [
       ...ralList.map(it => _tkMap(it, 'ral')),
       ...recList.map(it => _tkMap(it, 'rec'))
@@ -168,7 +176,7 @@
       scope, baseKey,
       ral: ralList.length, rec: recList.length, qual: qualList.length,
       totalSla, pct, vence30, fora, novas,
-      slaRal, slaRec, entradas, emTela,
+      slaRal, slaRec, entradas, emTela, encerrados,
       top: porCf.slice(0, 3)
     };
   }
@@ -250,6 +258,8 @@
             btn.title = lbl; btn.setAttribute('aria-label', lbl);
           }
         }
+        else if (act === 'dobra') alternarDobra();
+        else if (act === 'lixeira' && typeof openTrash === 'function') openTrash();
         else if (act === 'enderecos' && typeof openNodes === 'function') openNodes(btn);
         else if (act === 'torpedos' && typeof openTorpedos === 'function') openTorpedos();
         else if (act === 'mascaras' && typeof openMascaras === 'function') openMascaras();
@@ -264,6 +274,7 @@
         }
       } catch (err) { console.warn('netflix act', err); }
     });
+    ligarCliqueLetreiro(el);
     return el;
   }
 
@@ -419,8 +430,57 @@
         <div class="nf-top-list">${topHTML}</div>
       </div>`;
 
-    renderTicker(d.entradas, { fallback: d.emTela, totalAbertos: d.ral + d.rec, playKey, playIsRal, playTitle });
+    aplicarDobra(el);
+    renderTicker(d.entradas, { fallback: d.emTela, encerrados: d.encerrados, totalAbertos: d.ral + d.rec, playKey, playIsRal, playTitle });
     integrarKpis(el);
+  }
+
+  /* ── v372: tocar num chamado do letreiro abre direto nele, pausado ou passando ──
+     Vale o chamado que estava sob o dedo ao encostar: ao soltar, a faixa já andou. */
+  let _tkItens = new Map(), _tkAlvo = null;
+  function ligarCliqueLetreiro(el) {
+    const noLetreiro = e => e.target.closest && e.target.closest('.nf-tk-viewport');
+    el.addEventListener('pointerdown', e => {
+      const b = noLetreiro(e) && e.target.closest('[data-tk-id]');
+      _tkAlvo = b && !e.button ? { id: b.dataset.tkId, x: e.clientX, y: e.clientY, at: Date.now() } : null;
+    });
+    el.addEventListener('click', e => {
+      const vp = noLetreiro(e); if (!vp) return;
+      const a = _tkAlvo; _tkAlvo = null;
+      const b = e.target.closest('[data-tk-id]');
+      if (e.detail && a && Math.hypot(e.clientX - a.x, e.clientY - a.y) > 14) return;   /* arrastou: não é toque */
+      const x = _tkItens.get(e.detail && a && Date.now() - a.at < 1500 ? a.id : b ? b.dataset.tkId : '');
+      if (!x) return;
+      if (x.fim) { if (typeof openTrashTicket === 'function') openTrashTicket(x.lixo); }
+      else if (typeof notifyOpenTicket === 'function') notifyOpenTicket(x.cf, x.tk, x.ticket);
+    });
+    /* pelo teclado o item focado rola para dentro da faixa; ao sair, ela volta ao começo */
+    el.addEventListener('focusout', e => { const vp = noLetreiro(e); if (vp && !vp.contains(e.relatedTarget)) vp.scrollLeft = 0; });
+  }
+
+  /* ── v372: a faixa do destaque recolhe e abre; recolhida, fica só o letreiro, maior (salvo no aparelho) ── */
+  const LS_DOBRA = 'sir_destaque_recolhido_v1';
+  let _dobra = null;
+  function dobrada() {
+    if (_dobra === null) { try { _dobra = localStorage.getItem(LS_DOBRA) === '1'; } catch (e) { _dobra = false; } }
+    return _dobra;
+  }
+  function aplicarDobra(el) {
+    el.classList.toggle('nf-hero-recolhido', dobrada());
+    document.body.classList.toggle('nf-destaque-recolhido', dobrada());
+  }
+  const botaoDobra = r => `<button type="button" class="nf-tk-dobra" data-nf-act="dobra" aria-expanded="${!r}" title="${r ? 'Abrir a faixa do topo' : 'Recolher a faixa do topo'}" aria-label="${r ? 'Abrir a faixa do topo' : 'Recolher a faixa do topo'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${r ? 'm6 9 6 6 6-6' : 'm6 15 6-6 6 6'}"/></svg><span class="nf-tk-ctl-txt">${r ? 'Abrir' : 'Recolher'}</span></button>`;
+  function alternarDobra() {
+    const el = document.getElementById('nf-hero'); if (!el) return;
+    const antes = el.offsetHeight;
+    _dobra = !dobrada();
+    try { localStorage.setItem(LS_DOBRA, _dobra ? '1' : '0'); } catch (e) { window._sirIgnora?.(e, 'netflix:dobra'); }
+    renderHero();
+    const b = el.querySelector('[data-nf-act="dobra"]'); if (b) b.focus({ preventScroll: true });
+    const fim = () => { if (typeof sirFitTela === 'function') sirFitTela(); window.dispatchEvent(new Event('resize')); };
+    const depois = el.offsetHeight;
+    if (!el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(depois - antes) < 4) { fim(); return; }
+    el.animate([{ height: antes + 'px', minHeight: '0px', overflow: 'hidden' }, { height: depois + 'px', minHeight: '0px', overflow: 'hidden' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' }).onfinish = fim;
   }
 
   /* ── v150: Letreiro das novas entradas (corre da direita para a esquerda) ──
@@ -472,14 +532,19 @@
     const novas = Array.isArray(entradas) ? entradas : [];
     const fallback = Array.isArray(_tickOpts.fallback) ? _tickOpts.fallback : [];
     const usandoAbertos = novas.length === 0 && fallback.length > 0;
-    const lista = novas.length ? novas : fallback;
+    const fins = Array.isArray(_tickOpts.encerrados) ? _tickOpts.encerrados : [];
+    const base = novas.length ? novas : fallback;
+    /* alterna aberto e encerrado, para nenhum dos dois esperar a volta inteira */
+    const lista = [];
+    for (let i = 0; i < Math.max(base.length, fins.length); i++) { if (base[i]) lista.push(base[i]); if (fins[i]) lista.push(fins[i]); }
+    const soFins = !base.length && fins.length > 0, recolhida = dobrada();
     _tickLast = novas;
 
     const pref = tkPref();
     const vel = TK_VEL.find(v => v.k === pref.vel) || TK_VEL[2];
     const mode = novas.length ? 'n' : (fallback.length ? 'a' : 'v');
     const dados = nfDados();
-    const sig = (dados.ok ? '' : 'x' + (dados.at || 0)) + mode + ':' + (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + '#' + lista.map(e => e.tk + e.ticket).join('|') + '#' + (_tickOpts.totalAbertos || 0);
+    const sig = (dados.ok ? '' : 'x' + (dados.at || 0)) + mode + ':' + (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + (recolhida ? 'r' : '') + '#' + lista.map(e => e.id).join('|') + '#' + (_tickOpts.totalAbertos || 0);
     if (sig === _tickSig && !box.hidden) return;   /* nada mudou: deixa correndo */
     _tickSig = sig;
     box.hidden = false;
@@ -492,26 +557,29 @@
         <span class="nf-tk-count">0</span>
       </button>
       <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">${dados.ok ? 'Operação estável · aguardando novas entradas' : dados.vazio ? 'Aguardando os primeiros dados' : 'Sem dados novos' + (dados.quando ? ' desde ' + dados.quando : '')}</span></div>
-      <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista de novas entradas">Ver todas</button>`;
+      <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista de novas entradas">Ver todas</button>${botaoDobra(recolhida)}`;
       return;
     }
 
-    const item = e => `<li class="nf-tk-item">
+    _tkItens = new Map(lista.map(e => [e.id, e]));
+    const rotulo = e => (e.fim ? `${e.tk.toUpperCase()} encerrada` : e.ab ? e.tk.toUpperCase() : e.tk === 'ral' ? 'RAL aberta' : 'REC nova');
+    const item = (e, copia) => `<li class="nf-tk-item${e.fim ? ' nf-tk-fim' : ''}"><button type="button" class="nf-tk-ir" data-tk-id="${esc(e.id)}"${copia ? ' tabindex="-1"' : ''} title="Abrir ${esc(e.ticket)}">
         <span class="nf-tk-dot nf-tk-${e.tk}" aria-hidden="true"></span>
-        <b class="nf-tk-tipo">${usandoAbertos ? e.tk.toUpperCase() : (e.tk === 'ral' ? 'RAL aberta' : 'REC nova')}</b>
+        <b class="nf-tk-tipo">${rotulo(e)}</b>
         <span class="nf-tk-num">${esc(e.ticket)}</span>
         ${e.cf ? `<span class="nf-tk-cf">${esc(e.cf)}</span>` : ''}
         ${e.sub ? `<span class="nf-tk-sub">${esc(e.sub)}</span>` : ''}
-      </li>`;
-    const seq = lista.map(item).join('');
+        ${e.hora ? `<span class="nf-tk-hora">às ${esc(e.hora)}</span>` : ''}
+      </button></li>`;
+    const seq = lista.map(e => item(e)).join(''), seq2 = lista.map(e => item(e, true)).join('');
     /* a faixa é duplicada para o laço ficar contínuo; velocidade acompanha a quantidade */
     const dur = Math.min(vel.seg * 18, Math.max(Math.round(vel.seg * 3.4), lista.length * vel.seg));
-    const n = usandoAbertos ? (_tickOpts.totalAbertos || lista.length) : lista.length;
-    const lblTxt = usandoAbertos ? 'Em tela' : 'Novas entradas';
-    const dotCls = usandoAbertos ? 'nf-tk-live nf-tk-live-ok' : 'nf-tk-live';
+    const n = usandoAbertos ? (_tickOpts.totalAbertos || base.length) : soFins ? fins.length : base.length;
+    const lblTxt = soFins ? 'Encerradas em 24h' : usandoAbertos ? 'Em tela' : 'Novas entradas';
+    const dotCls = usandoAbertos || soFins ? 'nf-tk-live nf-tk-live-ok' : 'nf-tk-live';
     const actAttrs = usandoAbertos
       ? `data-nf-act="open-modal" data-nf-key="${esc(_tickOpts.playKey || 'ALL')}" data-nf-ral="${_tickOpts.playIsRal === false ? '0' : '1'}" data-nf-title="${esc(_tickOpts.playTitle || 'Chamados em tela')}"`
-      : `data-nf-act="inbox"`;
+      : soFins ? 'data-nf-act="lixeira"' : `data-nf-act="inbox"`;
 
     const paused = box.classList.contains('nf-tk-paused');
     box.classList.toggle('nf-tk-off', !pref.on);
@@ -532,9 +600,9 @@
         <span class="${dotCls}" aria-hidden="true"></span><span class="nf-tk-lbl-txt">${lblTxt}</span>
         <span class="nf-tk-count">${n}</span>
       </button>
-      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">Letreiro desligado · ${n} ${usandoAbertos ? (n === 1 ? 'chamado aberto' : 'chamados abertos') : (n === 1 ? 'nova entrada' : 'novas entradas')}</span></div>
+      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">Letreiro desligado · ${n} ${soFins ? (n === 1 ? 'encerrada' : 'encerradas') : usandoAbertos ? (n === 1 ? 'chamado aberto' : 'chamados abertos') : (n === 1 ? 'nova entrada' : 'novas entradas')}</span></div>
       ${ctrl}
-      <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
+      <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>${botaoDobra(recolhida)}`;
       return;
     }
     box.innerHTML = `
@@ -546,11 +614,11 @@
       <div class="nf-tk-viewport" tabindex="0" role="region" aria-label="${lblTxt} passando — ${n} no total; use Ver todas para a lista completa">
         <div class="nf-tk-track" style="--nf-tk-dur:${dur}s${_tkDur && _tkT0 ? `;animation-delay:-${(((performance.now() - _tkT0) / 1000) % _tkDur).toFixed(2)}s` : ''}">
           <ul class="nf-tk-run" role="list" aria-label="${lblTxt}">${seq}</ul>
-          <ul class="nf-tk-run" role="list" aria-hidden="true">${seq}</ul>
+          <ul class="nf-tk-run" role="list" aria-hidden="true">${seq2}</ul>
         </div>
       </div>
       ${ctrl}
-      <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
+      <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>${botaoDobra(recolhida)}`;
     const trk = box.querySelector('.nf-tk-track');
     if (trk && typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS) tkAjustar(trk, vel);   /* v272: novo letreiro (v296: nas duas versões) */
   }

@@ -6941,7 +6941,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v371';
+const SIR_APP_VERSION = 'v372';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -8841,6 +8841,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
           ? (it.designacao && it.designacao !== 'N/D' ? it.designacao : (it.extra || ''))
           : (it.extra && it.extra !== 'N/D' ? it.extra : (it.designacao || '')),
         cf: it.cfOrigem || '',
+        ab: 1, id: 'a:' + tk + ':' + it.ticket,
         _rem: s ? s.remaining : Infinity
       };
     };
@@ -8851,8 +8852,15 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
         sub: it.typeKey === 'ral'
           ? (it.designacao && it.designacao !== 'N/D' ? it.designacao : (it.extra || ''))
           : (it.extra && it.extra !== 'N/D' ? it.extra : (it.designacao || '')),
-        cf: it.cfOrigem || ''
+        cf: it.cfOrigem || '',
+        id: 'n:' + it.typeKey + ':' + it.ticket
       }));
+    /* v372: o que saiu da tela nas últimas 24h passa como encerrado */
+    const encerrados = (typeof trashRecentes === 'function' ? trashRecentes(24 * 3600000, 30, scope === 'mine' ? areas : null) : []).map(e => ({
+      tk: e.tk, fim: 1, id: 'f:' + e.id, lixo: e.id, ticket: e.item.ticket || 'N/D', cf: e.item.cfOrigem || '',
+      sub: (e.tk === 'ral' ? [e.item.designacao, e.item.extra] : [e.item.extra, e.item.designacao]).find(x => x && x !== 'N/D') || '',
+      hora: new Date(e.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    }));
     const emTela = [
       ...ralList.map(it => _tkMap(it, 'ral')),
       ...recList.map(it => _tkMap(it, 'rec'))
@@ -8862,7 +8870,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
       scope, baseKey,
       ral: ralList.length, rec: recList.length, qual: qualList.length,
       totalSla, pct, vence30, fora, novas,
-      slaRal, slaRec, entradas, emTela,
+      slaRal, slaRec, entradas, emTela, encerrados,
       top: porCf.slice(0, 3)
     };
   }
@@ -8944,6 +8952,8 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
             btn.title = lbl; btn.setAttribute('aria-label', lbl);
           }
         }
+        else if (act === 'dobra') alternarDobra();
+        else if (act === 'lixeira' && typeof openTrash === 'function') openTrash();
         else if (act === 'enderecos' && typeof openNodes === 'function') openNodes(btn);
         else if (act === 'torpedos' && typeof openTorpedos === 'function') openTorpedos();
         else if (act === 'mascaras' && typeof openMascaras === 'function') openMascaras();
@@ -8958,6 +8968,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
         }
       } catch (err) { console.warn('netflix act', err); }
     });
+    ligarCliqueLetreiro(el);
     return el;
   }
 
@@ -9113,8 +9124,57 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
         <div class="nf-top-list">${topHTML}</div>
       </div>`;
 
-    renderTicker(d.entradas, { fallback: d.emTela, totalAbertos: d.ral + d.rec, playKey, playIsRal, playTitle });
+    aplicarDobra(el);
+    renderTicker(d.entradas, { fallback: d.emTela, encerrados: d.encerrados, totalAbertos: d.ral + d.rec, playKey, playIsRal, playTitle });
     integrarKpis(el);
+  }
+
+  /* ── v372: tocar num chamado do letreiro abre direto nele, pausado ou passando ──
+     Vale o chamado que estava sob o dedo ao encostar: ao soltar, a faixa já andou. */
+  let _tkItens = new Map(), _tkAlvo = null;
+  function ligarCliqueLetreiro(el) {
+    const noLetreiro = e => e.target.closest && e.target.closest('.nf-tk-viewport');
+    el.addEventListener('pointerdown', e => {
+      const b = noLetreiro(e) && e.target.closest('[data-tk-id]');
+      _tkAlvo = b && !e.button ? { id: b.dataset.tkId, x: e.clientX, y: e.clientY, at: Date.now() } : null;
+    });
+    el.addEventListener('click', e => {
+      const vp = noLetreiro(e); if (!vp) return;
+      const a = _tkAlvo; _tkAlvo = null;
+      const b = e.target.closest('[data-tk-id]');
+      if (e.detail && a && Math.hypot(e.clientX - a.x, e.clientY - a.y) > 14) return;   /* arrastou: não é toque */
+      const x = _tkItens.get(e.detail && a && Date.now() - a.at < 1500 ? a.id : b ? b.dataset.tkId : '');
+      if (!x) return;
+      if (x.fim) { if (typeof openTrashTicket === 'function') openTrashTicket(x.lixo); }
+      else if (typeof notifyOpenTicket === 'function') notifyOpenTicket(x.cf, x.tk, x.ticket);
+    });
+    /* pelo teclado o item focado rola para dentro da faixa; ao sair, ela volta ao começo */
+    el.addEventListener('focusout', e => { const vp = noLetreiro(e); if (vp && !vp.contains(e.relatedTarget)) vp.scrollLeft = 0; });
+  }
+
+  /* ── v372: a faixa do destaque recolhe e abre; recolhida, fica só o letreiro, maior (salvo no aparelho) ── */
+  const LS_DOBRA = 'sir_destaque_recolhido_v1';
+  let _dobra = null;
+  function dobrada() {
+    if (_dobra === null) { try { _dobra = localStorage.getItem(LS_DOBRA) === '1'; } catch (e) { _dobra = false; } }
+    return _dobra;
+  }
+  function aplicarDobra(el) {
+    el.classList.toggle('nf-hero-recolhido', dobrada());
+    document.body.classList.toggle('nf-destaque-recolhido', dobrada());
+  }
+  const botaoDobra = r => `<button type="button" class="nf-tk-dobra" data-nf-act="dobra" aria-expanded="${!r}" title="${r ? 'Abrir a faixa do topo' : 'Recolher a faixa do topo'}" aria-label="${r ? 'Abrir a faixa do topo' : 'Recolher a faixa do topo'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${r ? 'm6 9 6 6 6-6' : 'm6 15 6-6 6 6'}"/></svg><span class="nf-tk-ctl-txt">${r ? 'Abrir' : 'Recolher'}</span></button>`;
+  function alternarDobra() {
+    const el = document.getElementById('nf-hero'); if (!el) return;
+    const antes = el.offsetHeight;
+    _dobra = !dobrada();
+    try { localStorage.setItem(LS_DOBRA, _dobra ? '1' : '0'); } catch (e) { window._sirIgnora?.(e, 'netflix:dobra'); }
+    renderHero();
+    const b = el.querySelector('[data-nf-act="dobra"]'); if (b) b.focus({ preventScroll: true });
+    const fim = () => { if (typeof sirFitTela === 'function') sirFitTela(); window.dispatchEvent(new Event('resize')); };
+    const depois = el.offsetHeight;
+    if (!el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(depois - antes) < 4) { fim(); return; }
+    el.animate([{ height: antes + 'px', minHeight: '0px', overflow: 'hidden' }, { height: depois + 'px', minHeight: '0px', overflow: 'hidden' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' }).onfinish = fim;
   }
 
   /* ── v150: Letreiro das novas entradas (corre da direita para a esquerda) ──
@@ -9166,14 +9226,19 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     const novas = Array.isArray(entradas) ? entradas : [];
     const fallback = Array.isArray(_tickOpts.fallback) ? _tickOpts.fallback : [];
     const usandoAbertos = novas.length === 0 && fallback.length > 0;
-    const lista = novas.length ? novas : fallback;
+    const fins = Array.isArray(_tickOpts.encerrados) ? _tickOpts.encerrados : [];
+    const base = novas.length ? novas : fallback;
+    /* alterna aberto e encerrado, para nenhum dos dois esperar a volta inteira */
+    const lista = [];
+    for (let i = 0; i < Math.max(base.length, fins.length); i++) { if (base[i]) lista.push(base[i]); if (fins[i]) lista.push(fins[i]); }
+    const soFins = !base.length && fins.length > 0, recolhida = dobrada();
     _tickLast = novas;
 
     const pref = tkPref();
     const vel = TK_VEL.find(v => v.k === pref.vel) || TK_VEL[2];
     const mode = novas.length ? 'n' : (fallback.length ? 'a' : 'v');
     const dados = nfDados();
-    const sig = (dados.ok ? '' : 'x' + (dados.at || 0)) + mode + ':' + (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + '#' + lista.map(e => e.tk + e.ticket).join('|') + '#' + (_tickOpts.totalAbertos || 0);
+    const sig = (dados.ok ? '' : 'x' + (dados.at || 0)) + mode + ':' + (pref.fixo ? 'f' : '') + (pref.on ? '1' : '0') + vel.k + (recolhida ? 'r' : '') + '#' + lista.map(e => e.id).join('|') + '#' + (_tickOpts.totalAbertos || 0);
     if (sig === _tickSig && !box.hidden) return;   /* nada mudou: deixa correndo */
     _tickSig = sig;
     box.hidden = false;
@@ -9186,26 +9251,29 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
         <span class="nf-tk-count">0</span>
       </button>
       <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">${dados.ok ? 'Operação estável · aguardando novas entradas' : dados.vazio ? 'Aguardando os primeiros dados' : 'Sem dados novos' + (dados.quando ? ' desde ' + dados.quando : '')}</span></div>
-      <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista de novas entradas">Ver todas</button>`;
+      <button type="button" class="nf-tk-all" data-nf-act="inbox" title="Abrir a lista de novas entradas">Ver todas</button>${botaoDobra(recolhida)}`;
       return;
     }
 
-    const item = e => `<li class="nf-tk-item">
+    _tkItens = new Map(lista.map(e => [e.id, e]));
+    const rotulo = e => (e.fim ? `${e.tk.toUpperCase()} encerrada` : e.ab ? e.tk.toUpperCase() : e.tk === 'ral' ? 'RAL aberta' : 'REC nova');
+    const item = (e, copia) => `<li class="nf-tk-item${e.fim ? ' nf-tk-fim' : ''}"><button type="button" class="nf-tk-ir" data-tk-id="${esc(e.id)}"${copia ? ' tabindex="-1"' : ''} title="Abrir ${esc(e.ticket)}">
         <span class="nf-tk-dot nf-tk-${e.tk}" aria-hidden="true"></span>
-        <b class="nf-tk-tipo">${usandoAbertos ? e.tk.toUpperCase() : (e.tk === 'ral' ? 'RAL aberta' : 'REC nova')}</b>
+        <b class="nf-tk-tipo">${rotulo(e)}</b>
         <span class="nf-tk-num">${esc(e.ticket)}</span>
         ${e.cf ? `<span class="nf-tk-cf">${esc(e.cf)}</span>` : ''}
         ${e.sub ? `<span class="nf-tk-sub">${esc(e.sub)}</span>` : ''}
-      </li>`;
-    const seq = lista.map(item).join('');
+        ${e.hora ? `<span class="nf-tk-hora">às ${esc(e.hora)}</span>` : ''}
+      </button></li>`;
+    const seq = lista.map(e => item(e)).join(''), seq2 = lista.map(e => item(e, true)).join('');
     /* a faixa é duplicada para o laço ficar contínuo; velocidade acompanha a quantidade */
     const dur = Math.min(vel.seg * 18, Math.max(Math.round(vel.seg * 3.4), lista.length * vel.seg));
-    const n = usandoAbertos ? (_tickOpts.totalAbertos || lista.length) : lista.length;
-    const lblTxt = usandoAbertos ? 'Em tela' : 'Novas entradas';
-    const dotCls = usandoAbertos ? 'nf-tk-live nf-tk-live-ok' : 'nf-tk-live';
+    const n = usandoAbertos ? (_tickOpts.totalAbertos || base.length) : soFins ? fins.length : base.length;
+    const lblTxt = soFins ? 'Encerradas em 24h' : usandoAbertos ? 'Em tela' : 'Novas entradas';
+    const dotCls = usandoAbertos || soFins ? 'nf-tk-live nf-tk-live-ok' : 'nf-tk-live';
     const actAttrs = usandoAbertos
       ? `data-nf-act="open-modal" data-nf-key="${esc(_tickOpts.playKey || 'ALL')}" data-nf-ral="${_tickOpts.playIsRal === false ? '0' : '1'}" data-nf-title="${esc(_tickOpts.playTitle || 'Chamados em tela')}"`
-      : `data-nf-act="inbox"`;
+      : soFins ? 'data-nf-act="lixeira"' : `data-nf-act="inbox"`;
 
     const paused = box.classList.contains('nf-tk-paused');
     box.classList.toggle('nf-tk-off', !pref.on);
@@ -9226,9 +9294,9 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
         <span class="${dotCls}" aria-hidden="true"></span><span class="nf-tk-lbl-txt">${lblTxt}</span>
         <span class="nf-tk-count">${n}</span>
       </button>
-      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">Letreiro desligado · ${n} ${usandoAbertos ? (n === 1 ? 'chamado aberto' : 'chamados abertos') : (n === 1 ? 'nova entrada' : 'novas entradas')}</span></div>
+      <div class="nf-tk-viewport nf-tk-parado"><span class="nf-tk-msg">Letreiro desligado · ${n} ${soFins ? (n === 1 ? 'encerrada' : 'encerradas') : usandoAbertos ? (n === 1 ? 'chamado aberto' : 'chamados abertos') : (n === 1 ? 'nova entrada' : 'novas entradas')}</span></div>
       ${ctrl}
-      <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
+      <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>${botaoDobra(recolhida)}`;
       return;
     }
     box.innerHTML = `
@@ -9240,11 +9308,11 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
       <div class="nf-tk-viewport" tabindex="0" role="region" aria-label="${lblTxt} passando — ${n} no total; use Ver todas para a lista completa">
         <div class="nf-tk-track" style="--nf-tk-dur:${dur}s${_tkDur && _tkT0 ? `;animation-delay:-${(((performance.now() - _tkT0) / 1000) % _tkDur).toFixed(2)}s` : ''}">
           <ul class="nf-tk-run" role="list" aria-label="${lblTxt}">${seq}</ul>
-          <ul class="nf-tk-run" role="list" aria-hidden="true">${seq}</ul>
+          <ul class="nf-tk-run" role="list" aria-hidden="true">${seq2}</ul>
         </div>
       </div>
       ${ctrl}
-      <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>`;
+      <button type="button" class="nf-tk-all" ${actAttrs} title="Abrir a lista completa">Ver todas</button>${botaoDobra(recolhida)}`;
     const trk = box.querySelector('.nf-tk-track');
     if (trk && typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS) tkAjustar(trk, vel);   /* v272: novo letreiro (v296: nas duas versões) */
   }
@@ -19515,7 +19583,9 @@ async function trashSync() {
 window.addEventListener('sir:trash-ready', () => setTimeout(trashSync, 2000));
 window.addEventListener('online', () => setTimeout(trashSync, 2000));
 
+let _trashTudoAgora = 0;
 function trashScope() {
+  if (_trashTudoAgora) { if (trashModeActive() || Date.now() - _trashTudoAgora < 1500) return 'all'; _trashTudoAgora = 0; }
   const hasMine = getUserSavedAreas().length > 0;
   if (!hasMine) return 'all';
   try { return localStorage.getItem(LS_TRASH_SCOPE) === 'all' ? 'all' : 'mine'; } catch (e) { return 'mine'; }
@@ -19574,7 +19644,32 @@ function _trashReabrir() {
   if (sc && y) sc.scrollTop = y;
 }
 
+/* v372: RAL e REC que saíram da tela há pouco, para o letreiro (mais recentes primeiro) */
+let _trashRec = null;
+function trashRecentes(ms, max, areas) {
+  const chave = _trashVer + '|' + Math.floor(Date.now() / 60000) + '|' + (areas ? areas.join(',') : '');
+  if (_trashRec && _trashRec.chave === chave) return _trashRec.lista;
+  const corte = Date.now() - ms, set = areas ? new Set(areas) : null;
+  const lista = _trash.filter(e => e && e.item && e.at > corte && (e.tk === 'ral' || e.tk === 'rec') && (!set || set.has(e.item.cfOrigem))).sort((a, b) => b.at - a.at).slice(0, max);
+  _trashRec = { chave, lista };
+  return lista;
+}
+/* abre a Lixeira já no ticket tocado no letreiro */
+function openTrashTicket(id) {
+  const e = trashEntry(id); if (!e) return false;
+  if (trashScope() === 'mine' && !getUserSavedAreas().includes(e.item.cfOrigem)) _trashTudoAgora = Date.now();   /* só nesta abertura: a escolha salva não muda */
+  _trashPurge(); _trashLimite = TRASH_BLOCO; _trashBusca = String(e.item.ticket || '');
+  buildTrashModalData(); openList(e.tk, TRASH_KEY);
+  setTimeout(() => {
+    const f = document.getElementById('modal-filter-input');
+    if (f && trashModeActive()) { f.value = _trashBusca; if (typeof filterModalTable === 'function') filterModalTable(); }
+  }, 120);
+  return true;
+}
+
+let _trashVerTela = -1;
 function updateTrashBadge() {
+  if (_trashVerTela !== _trashVer) { _trashVerTela = _trashVer; setTimeout(() => { try { window.SirNetflix?.renderHero(); } catch (e) { window._sirIgnora?.(e, 'lixeira:hero'); } }, 0); }
   const n = _trashVisible().length;
   document.querySelectorAll('.trash-count').forEach(b => { b.textContent = n > 99 ? '99+' : n; b.hidden = !n; });
 }
@@ -19585,6 +19680,7 @@ function trashModeActive() {
 }
 
 function openTrash(kind) {
+  _trashTudoAgora = 0;
   _trashPurge();
   _trashLimite = TRASH_BLOCO; _trashBusca = '';
   buildTrashModalData();
@@ -20184,6 +20280,7 @@ Resposta (JSON):
   "ral": [{ "ticket": "RAL-123456/2026", "area": "NO2", "regiao": "CAPITAL", "designacao": "...", "tipo": "BACKBONE", "abertura": "25/12/2026 - 10:30" }],
   "rec": [{ "ticket": "REC-123456/2026", "area": "NO2", "regiao": "CAPITAL", "designacao": "...", "cliente": "...", "abertura": "25/12/2026 - 10:30" }]
 }
+- Se o SIR liberar as notas, cada chamado traz também "notas": até 3, da mais nova para a mais antiga, no formato { "texto": "...", "em": "2026-12-25T14:00:00.000Z" }. A resposta traz ainda "ultimasNotas": as 20 mais recentes, com "ticket", "area", "texto" e "em". Esses campos podem não vir: trate como opcionais, sem erro.
 - "atualizadoEm" é a última vez que a lista mudou, em UTC. "abertura" está no horário de Brasília.
 - Envie ?versao=<última versão recebida>. Se nada mudou, a resposta é { "ok": true, "mesma": true }: mantenha os dados que já tem.
 - Regiões: CAPITAL, INTERIOR e ES.
@@ -20193,7 +20290,8 @@ Resposta (JSON):
 - Crie uma rota interna, por exemplo /api/chamados, que faça essa busca e guarde o resultado por 2 minutos na memória do servidor, para todos usarem a mesma cópia.
 - Essa rota só pode responder a quem está logado no portal, porque os dados têm nomes de clientes. Se o portal não tiver login, pare e me avise antes de continuar.
 - A tela consulta a rota interna a cada 2 minutos.
-- Mostre os totais de RAL e REC, a lista por área com filtro e busca, e o horário da última atualização.
+- Mostre os totais de RAL e REC em destaque, a lista por área com filtro e busca, e o horário da última atualização.
+- Quando houver notas, mostre a mais recente em cada chamado e um bloco "Últimas notas" com o número do chamado e o horário. Exiba o texto das notas sempre como texto simples, nunca como HTML.
 - O acesso é só de leitura: não tente gravar nada no SIR.
 
 4. TESTE ANTES DE TERMINAR
@@ -20203,8 +20301,8 @@ Resposta (JSON):
 - No fim, me diga quais arquivos mudou e onde devo cadastrar a SIR_API_KEY na hospedagem.`;
   }
 
-  async function pedir(op) {
-    const r = await fetch(_pushUrl() + '/externo/chave', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: _pushKey(), op }) });
+  async function pedir(op, extra) {
+    const r = await fetch(_pushUrl() + '/externo/chave', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: _pushKey(), op, ...extra }) });
     if (!r.ok) throw new Error(String(r.status));
     return r.json();
   }
@@ -20213,6 +20311,8 @@ Resposta (JSON):
     el('ax-gerar').textContent = s.ativa ? 'Trocar a chave' : 'Gerar a chave';
     el('ax-cancelar').hidden = !s.ativa;
     el('ax-aviso').hidden = !s.ativa;
+    el('ax-notas-l').hidden = !s.ativa;
+    if (s.notas !== undefined) el('ax-notas').checked = !!s.notas;
   }
   async function agir(fn) {
     if (ocupado) return;
@@ -20223,7 +20323,7 @@ Resposta (JSON):
   }
   const gerar = () => agir(async () => {
     const s = await pedir('gerar'), chave = s.chave;
-    mostrar({ ativa: true, at: Date.now() });
+    mostrar({ ativa: true, at: Date.now(), uso: 0 });   /* sem outra consulta aqui: se ela falhasse, a chave não apareceria */
     if (!ov.classList.contains('active')) return;   /* fechou antes da resposta: é só gerar outra */
     el('ax-chave').value = chave; el('ax-bloco').hidden = false; el('ax-cop-chave').focus();
   });
@@ -20243,9 +20343,10 @@ Resposta (JSON):
       ov.innerHTML = `<div class="modal-content ax-janela" role="dialog" aria-modal="true" aria-labelledby="ax-tit">
         <div class="modal-header"><div class="modal-title" id="ax-tit">Acesso para outro portal</div><div class="modal-tools"><button type="button" class="modal-close-btn" id="ax-x" aria-label="Fechar">&times;</button></div></div>
         <div class="ax-corpo">
-          <p>Permite que um portal de fora leia as RAL e REC abertas do SIR, com nomes de clientes. Ele não altera nada e não vê notas, escala, endereços nem usuários.</p>
+          <p>Permite que um portal de fora leia as RAL e REC abertas do SIR, com nomes de clientes. Ele não altera nada e não vê escala, endereços nem usuários. As notas só vão se você ligar abaixo.</p>
           <p class="ax-sit" id="ax-sit" role="status">Consultando…</p>
           <p class="ax-aviso" id="ax-aviso" hidden>Trocar a chave derruba a anterior: o portal para até receber a nova.</p>
+          <label class="ax-notas" id="ax-notas-l" hidden><input type="checkbox" id="ax-notas"><span><b>Enviar também as últimas notas</b><small>Até 3 por chamado, sem o nome de quem escreveu.</small></span></label>
           <button type="button" class="ax-btn ax-main" id="ax-gerar">Gerar a chave</button>
           <div id="ax-bloco" hidden><label for="ax-chave">Chave. Envie só para o gestor, separada do texto. Ela não aparece de novo.</label><input id="ax-chave" readonly><button type="button" class="ax-btn" id="ax-cop-chave">Copiar a chave</button></div>
           <button type="button" class="ax-btn" id="ax-copiar">Copiar o texto para o Antigravity</button>
@@ -20256,6 +20357,12 @@ Resposta (JSON):
       el('ax-x').addEventListener('click', fechar);
       el('ax-gerar').addEventListener('click', gerar);
       el('ax-cancelar').addEventListener('click', cancelar);
+      el('ax-notas').addEventListener('change', e => {
+        const on = e.target.checked;
+        if (ocupado) { e.target.checked = !on; return; }
+        e.target.checked = !on;   /* só vira depois que o servidor confirmar */
+        agir(async () => { mostrar(await pedir('notas', { on })); showActionToast(on ? 'As últimas notas passam a ir para o portal' : 'As notas pararam de ir para o portal', 'success'); });
+      });
       const copiar = (id, pega, msg) => el(id).addEventListener('click', async () => { const ok = await _waWrite(pega()); showActionToast(ok ? msg : 'Não consegui copiar. Tente de novo.', ok ? 'success' : 'error'); });
       copiar('ax-copiar', () => textoAntigravity(_pushUrl()), 'Texto copiado');
       copiar('ax-cop-chave', () => el('ax-chave').value, 'Chave copiada. Envie só para o gestor.');
