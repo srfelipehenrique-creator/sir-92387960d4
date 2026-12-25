@@ -991,7 +991,6 @@
       if (!tp) sem.push(t); else if (tp.trab) trab.push({ t, cel, h: horario(cel, t) }); else aus.push({ t, cel });
     });
     trab.sort((a, b) => (min(a.h.hi) ?? 0) - (min(b.h.hi) ?? 0) || a.t.nome.localeCompare(b.t.nome, 'pt-BR'));
-    const totMin = trab.reduce((a, x) => a + x.h.min, 0);
     const ehHoje = E.ano === hoje.getFullYear() && E.mes === hoje.getMonth() && E.dia === hoje.getDate();
     const agora = new Date(), agoraMin = agora.getHours() * 60 + agora.getMinutes();
     const favSet = new Set(escFavLoad());
@@ -1013,7 +1012,7 @@
         <div class="esc-live-mid">
           <b title="${esc(t.nome)}">${esc(t.nome)}</b>
           <span class="esc-live-meta"><em>${esc(t.cf)}</em>${gn ? ` · ${esc(gn)}` : ''} · ${esc(tp.nome)}</span>
-          <small>${h ? `${h.hi}–${h.hf} (${fmtH(h.min)})` : ''}${ax && !ehSolo(ax) ? ` · ↳ ${esc(ax)}` : ''}</small>
+          <small>${h ? `${h.hi}–${h.hf}` : ''}${ax && !ehSolo(ax) ? ` · ↳ ${esc(ax)}` : ''}</small>
         </div>
         ${wa || ehSolo(ax) ? `<div class="esc-live-acts">
           ${ehSolo(ax) ? `<span class="esc-solo-chip" title="Falta do auxiliar neste dia"><i data-lucide="user-x"></i>Técnico solo</span>` : ''}
@@ -1044,8 +1043,8 @@
       const ed = podeEditar(t.cf), jn = rotCel(cel), ax = cel.ax || t.aux, gn = gestorNome(t);
       const tp = TIPO[cel.c];
       const curta = (fim - a) < 200;   /* barra curta (ex.: noite que vira o dia): horário do lado de fora */
-      const txt = `<span class="esc-tl-txt" aria-hidden="true">${h.hi}–${h.hf}${vira ? '⁺¹' : ''} · ${fmtH(h.min)}</span>`;
-      const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${fmtH(h.min)} trabalhadas${empRot(cel) ? ', ' + empRot(cel) : ''}${jn ? ', ' + jn : ''}${ax ? (ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
+      const txt = `<span class="esc-tl-txt" aria-hidden="true">${h.hi}–${h.hf}${vira ? '⁺¹' : ''}</span>`;
+      const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}${empRot(cel) ? ', ' + empRot(cel) : ''}${jn ? ', ' + jn : ''}${ax ? (ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
       return `<div class="esc-tl-linha" role="listitem">
         <div class="esc-tl-quem"><div class="esc-tl-quem-top">${btnFav(t.id)}<b>${esc(t.nome)}</b></div><small><span class="esc-cf">${esc(t.cf)}</span>${E.agrupar !== 'gestor' && gn ? ' · ' + esc(gn) : ''}${ehSolo(ax) ? ' · <b class="esc-solo-txt">Técnico solo</b>' : `${ax ? ' ↳ ' + esc(ax) : ''}${cel.ax ? ' <em>(troca)</em>' : ''}`}</small>${empRot(cel) ? `<span class="esc-emp-tag">↗ ${esc(empRot(cel))}</span>` : ''}</div>
         <div class="esc-tl-trilha">
@@ -1092,7 +1091,6 @@
       <div class="esc-dia-resumo">
         ${ehHoje ? `<div class="esc-kpi-live"><b><i></i>${emCampo}</b><span>em campo agora</span></div>` : ''}
         <div><b>${trab.length}</b><span>trabalhando</span></div>
-        <div><b>${fmtH(totMin)}</b><span>horas previstas</span></div>
         <div><b>${aus.length}</b><span>folga / ausentes</span></div>
         <div><b>${sem.length}</b><span>sem marcação</span></div>
       </div>
@@ -1128,13 +1126,13 @@
         return `<${tag} class="esc-ag-item esc-c-${cel.c}${h ? '' : ' esc-ag-aus'}" ${ed ? `data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${a}" data-m="${m}" data-d="${d}"` : ''}>
           <span class="esc-ag-hora">${h ? `${h.hi}–${h.hf}` : tp.nome}</span>
           <b>${esc(t.nome)}</b>
-          <small>${esc(t.cf)}${h && ax ? (ehSolo(ax) ? ' · técnico solo' : ' ↳ ' + esc(ax)) : ''}${h ? ' · ' + fmtH(h.min) : ''}</small>
+          <small>${esc(t.cf)}${h && ax ? (ehSolo(ax) ? ' · técnico solo' : ' ↳ ' + esc(ax)) : ''}</small>
           ${empRot(cel) ? `<span class="esc-emp-tag">↗ ${esc(empRot(cel))}</span>` : ''}
           ${jn ? `<span class="esc-ag-just">${esc(jn)}</span>` : ''}
         </${fim}>`;
       };
       return `<section class="esc-ag-col${ehHoje ? ' esc-ag-hoje' : ''}${dt.getDay() === 0 || dt.getDay() === 6 ? ' esc-fds' : ''}" aria-label="${SEM_LONGO[dt.getDay()]} ${d}">
-        <header><button type="button" class="esc-ag-dia" data-esc="irdia" data-a="${a}" data-m="${m}" data-d="${d}" title="Abrir o dia"><span>${SEM_LONGO[dt.getDay()].slice(0, 3)}</span><b>${d}</b>${d === 1 ? `<span>${MESES[m].slice(0, 3)}</span>` : ''}</button><small>${trab.length} trab. · ${fmtH(trab.reduce((s, x) => s + x.h.min, 0))}</small></header>
+        <header><button type="button" class="esc-ag-dia" data-esc="irdia" data-a="${a}" data-m="${m}" data-d="${d}" title="Abrir o dia"><span>${SEM_LONGO[dt.getDay()].slice(0, 3)}</span><b>${d}</b>${d === 1 ? `<span>${MESES[m].slice(0, 3)}</span>` : ''}</button><small>${trab.length} trab.</small></header>
         <div class="esc-ag-lista">${trab.map(card).join('') || '<p class="esc-nada">—</p>'}${aus.length ? `<div class="esc-ag-sep">Folga / ausência</div>${aus.map(card).join('')}` : ''}</div>
       </section>`;
     }).join('');

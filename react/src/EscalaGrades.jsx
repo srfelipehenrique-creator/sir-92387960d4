@@ -217,7 +217,6 @@ export function Dia({ x, agora }) {
     if (!tp) sem.push(t); else if (tp.trab) trab.push({ t, cel, h: x.horario(cel, t) }); else aus.push({ t, cel });
   });
   trab.sort((a, b) => (x.min(a.h.hi) ?? 0) - (x.min(b.h.hi) ?? 0) || a.t.nome.localeCompare(b.t.nome, 'pt-BR'));
-  const totMin = trab.reduce((a, v) => a + v.h.min, 0);
   const ehHoje = E.ano === x.hoje.getFullYear() && E.mes === x.hoje.getMonth() && E.dia === x.hoje.getDate();
   const ag = new Date(agora), agoraMin = ag.getHours() * 60 + ag.getMinutes();
   const favSet = new Set(x.escFavLoad());
@@ -242,7 +241,7 @@ export function Dia({ x, agora }) {
         <div className="esc-live-mid">
           <b title={t.nome}>{t.nome}</b>
           <span className="esc-live-meta"><em>{t.cf}</em>{gn ? ` · ${gn}` : ''} · {tp.nome}</span>
-          <small>{h ? `${h.hi}–${h.hf} (${x.fmtH(h.min)})` : ''}{ax && !x.ehSolo(ax) ? ` · ↳ ${ax}` : ''}</small>
+          <small>{h ? `${h.hi}–${h.hf}` : ''}{ax && !x.ehSolo(ax) ? ` · ↳ ${ax}` : ''}</small>
         </div>
         {wa || x.ehSolo(ax) ? (
           <div className="esc-live-acts">
@@ -266,8 +265,8 @@ export function Dia({ x, agora }) {
     const alv = al && al[0] >= a && al[1] <= fim && al[1] > al[0];
     const ed = x.podeEditar(t.cf), jn = x.rotCel(cel), ax = cel.ax || t.aux, gn = x.gestorNome(t), tp = TIPO[cel.c], emp = x.empRot(cel);
     const curta = (fim - a) < 200;
-    const txt = <span className="esc-tl-txt" aria-hidden="true">{`${h.hi}–${h.hf}${vira ? '⁺¹' : ''} · ${x.fmtH(h.min)}`}</span>;
-    const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${x.fmtH(h.min)} trabalhadas${emp ? ', ' + emp : ''}${jn ? ', ' + jn : ''}${ax ? (x.ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
+    const txt = <span className="esc-tl-txt" aria-hidden="true">{`${h.hi}–${h.hf}${vira ? '⁺¹' : ''}`}</span>;
+    const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}${emp ? ', ' + emp : ''}${jn ? ', ' + jn : ''}${ax ? (x.ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
     const Tag = ed ? 'button' : 'div';
     return (
       <div className="esc-tl-linha" role="listitem">
@@ -323,7 +322,6 @@ export function Dia({ x, agora }) {
       <div className="esc-dia-resumo">
         {ehHoje ? <div className="esc-kpi-live"><b><i />{emCampo}</b><span>em campo agora</span></div> : null}
         <div><b>{trab.length}</b><span>trabalhando</span></div>
-        <div><b>{x.fmtH(totMin)}</b><span>horas previstas</span></div>
         <div><b>{aus.length}</b><span>folga / ausentes</span></div>
         <div><b>{sem.length}</b><span>sem marcação</span></div>
       </div>
@@ -396,7 +394,7 @@ export function Semana({ x }) {
             <Tag {...(ed ? { type: 'button', 'data-esc': 'dia-ed', 'data-id': t.id, 'data-a': a, 'data-m': m, 'data-d': d } : {})} className={`esc-ag-item esc-c-${cel.c}${h ? '' : ' esc-ag-aus'}`}>
               <span className="esc-ag-hora">{h ? `${h.hi}–${h.hf}` : tp.nome}</span>
               <b>{t.nome}</b>
-              <small>{t.cf}{h && ax ? (x.ehSolo(ax) ? ' · técnico solo' : ' ↳ ' + ax) : ''}{h ? ' · ' + x.fmtH(h.min) : ''}</small>
+              <small>{t.cf}{h && ax ? (x.ehSolo(ax) ? ' · técnico solo' : ' ↳ ' + ax) : ''}</small>
               {x.empRot(cel) ? <span className="esc-emp-tag">↗ {x.empRot(cel)}</span> : null}
               {jn ? <span className="esc-ag-just">{jn}</span> : null}
             </Tag>
@@ -406,7 +404,7 @@ export function Semana({ x }) {
           <section key={`${a}-${m}-${d}`} className={`esc-ag-col${ehHoje ? ' esc-ag-hoje' : ''}${fds(dt.getDay()) ? ' esc-fds' : ''}`} aria-label={`${x.SEM_LONGO[dt.getDay()]} ${d}`}>
             <header>
               <button type="button" className="esc-ag-dia" data-esc="irdia" data-a={a} data-m={m} data-d={d} title="Abrir o dia"><span>{x.SEM_LONGO[dt.getDay()].slice(0, 3)}</span><b>{d}</b>{d === 1 ? <span>{x.MESES[m].slice(0, 3)}</span> : null}</button>
-              <small>{trab.length} trab. · {x.fmtH(trab.reduce((s, v) => s + v.h.min, 0))}</small>
+              <small>{trab.length} trab.</small>
             </header>
             <div className="esc-ag-lista">
               {trab.length ? trab.map((v) => <Card key={v.t.id} v={v} />) : <p className="esc-nada">—</p>}
