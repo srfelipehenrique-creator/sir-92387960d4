@@ -555,8 +555,13 @@ export class NotesStore {
       if (!Number.isInteger(dia) || dia < 1 || dia > diasNoMes(b.mes)) return err('dia');
       const mes = (await st.get('esc:m:' + b.mes)) || {};
       const tec = {}, dias = {};
+      /* v366: técnico emprestado hoje para este CF entra também (o destino fica no começo da observação do dia) */
+      const veio = t => {
+        const c = (mes[t.id] || {})[dia]; if (!c || !['M', 'T', 'N', 'P', 'TR', 'BP'].includes(c.c)) return false;   /* só em dia de trabalho */
+        const x = /^Emprestado [A-Z0-9_-]{1,8} → ([A-Z0-9_-]{1,8})(?: · |$)/.exec(c.ob || ''); return !!x && x[1] === cf;
+      };
       for (const t of Object.values(tecs)) {
-        if (!t || t.ativo === false || String(t.cf || '').toUpperCase() !== cf) continue;
+        if (!t || t.ativo === false || (String(t.cf || '').toUpperCase() !== cf && !veio(t))) continue;
         tec[t.id] = { id: t.id, nome: t.nome, cf: t.cf, tel: t.tel || '', aux: t.aux || '', turno: t.turno || '',
                       gestor: t.gestor || '', gestorEmail: t.gestorEmail || '',
                       hi: t.hi || '', hf: t.hf || '', ai: t.ai || '', af: t.af || '', ativo: true };

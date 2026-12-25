@@ -44,13 +44,13 @@ function Plantao({ cf, pode, carregando, pl, erro, podeEscala, aux }) {
       </div>
     );
   }
-  const { list, emCampo, agora } = pl, { pad2 } = aux;
+  const { list, n, emCampo, agora } = pl, { pad2 } = aux;
   const Solo = () => <span className="esc-solo-chip" title="Falta do auxiliar neste dia">{ic(UserX, 'user-x')}Técnico solo</span>;
   const Card = ({ v }) => {
-    const { t, cel, h, st, fav } = v, tp = aux.TIPO_ESC[cel.c], ax = cel.ax || t.aux;
+    const { t, cel, h, st, fav, fora, emp } = v, tp = aux.TIPO_ESC[cel.c], ax = cel.ax || t.aux;
     const solo = String(cel.ax || '').trim().toUpperCase() === 'TÉCNICO SOLO', wa = aux.waUrl(t.tel), gn = aux.gestorNomeEscala(t);
     return (
-      <article className={`esc-live-card esc-c-${cel.c}${fav ? ' is-fav' : ''}`}>
+      <article className={`esc-live-card esc-c-${cel.c}${fav ? ' is-fav' : ''}${fora ? ' cfh-fora' : ''}`}>
         <div className="esc-live-top">
           <span className="esc-avatar" aria-hidden="true">{aux.iniciais(t.nome)}</span>
           <span className={`esc-live-st ${st.cls}`}>{st.k === 'campo' ? <i /> : null}{st.txt}</span>
@@ -61,6 +61,7 @@ function Plantao({ cf, pode, carregando, pl, erro, podeEscala, aux }) {
           <b title={t.nome}>{t.nome}</b>
           <span className="esc-live-meta"><em>{t.cf}</em>{gn ? ` · ${gn}` : ''} · {tp.nome}</span>
           <small>{h && h.hi && h.hf ? `${h.hi}–${h.hf} (${aux.fmtH(h.min)})` : tp.nome}{ax && !solo ? ` · ↳ ${ax}` : ''}</small>
+          {emp ? <span className="esc-emp-tag">↗ {emp}</span> : null}
         </div>
         {wa ? (
           <div className="esc-live-acts">
@@ -76,7 +77,7 @@ function Plantao({ cf, pode, carregando, pl, erro, podeEscala, aux }) {
     <div className="cfh-card cfh-plantao-card">
       <div className="esc-live-sec">
         <div className="esc-live-head cfh-live-head">
-          <div className="esc-live-title"><span className="esc-live-dot" aria-hidden="true" />EM CAMPO AGORA <b>{emCampo}/{list.length}</b></div>
+          <div className="esc-live-title"><span className="esc-live-dot" aria-hidden="true" />EM CAMPO AGORA <b>{emCampo}/{n}</b></div>
           <div className="cfh-live-right">
             <span className="esc-live-sub">Atualizado às {pad2(agora.getHours())}:{pad2(agora.getMinutes())} · ★ fixados aparecem primeiro</span>
             {list.length ? <button type="button" className="cfh-btn-mini" data-cfh="copiar-escala" title="Copiar plantonistas do CF para WhatsApp">{ic(Copy, 'copy')}<span>Copiar escala</span></button> : null}

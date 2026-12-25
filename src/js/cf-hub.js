@@ -279,20 +279,32 @@
     return String(t.gestor || '').trim();
   }
 
+  /* v366: empréstimo do dia (gravado pela Escala no começo da observação: "Emprestado NO2 → NO1") */
+  const _nomeArea = cf => String((typeof CF_NAMES === 'object' && CF_NAMES[cf]) || cf).replace(/ - RJ$/, '');
+  function _destinoEmp(cel) {
+    const x = /^Emprestado [A-Z0-9_-]{1,8} → ([A-Z0-9_-]{1,8})(?: · |$)/.exec((cel && cel.ob) || '');
+    return x ? x[1] : '';
+  }
+
+  /* Quem trabalha hoje no CF: a equipe da área + quem veio emprestado. Quem foi emprestado para fora
+     aparece no fim, com o destino, e não conta como disponível aqui (list = todos; n = disponíveis). */
   function getPlantaoHoje(cf, nowDate) {
     const agora = nowDate || new Date();
     const d = agora.getDate();
     const agoraMin = agora.getHours() * 60 + agora.getMinutes();
     const favSet = new Set(_favLoad());
-    const tecs = Object.values(S.escala.tec || {}).filter(t => t && t.ativo !== false && t.cf === cf);
+    const tecs = Object.values(S.escala.tec || {}).filter(t => t && t.ativo !== false);
     const list = [];
     for (const t of tecs) {
       const cel = (S.escala.dias && S.escala.dias[t.id] && S.escala.dias[t.id][d]) || null;
       const tp = cel && TIPO_ESC[cel.c];
       if (!tp || !tp.trab) continue;
-      const h = horarioEscala(cel, t);
-      const st = statusAoVivo(h, agoraMin);
-      list.push({ t, cel, tp, h, st, fav: favSet.has(t.id) });
+      const para = _destinoEmp(cel), onde = para || t.cf;
+      if (t.cf !== cf && onde !== cf) continue;
+      const fora = onde !== cf, h = horarioEscala(cel, t);
+      const st = fora ? { k: 'fora', prio: 9, cls: 'is-fim', txt: 'EMPRESTADO' } : statusAoVivo(h, agoraMin);
+      const emp = fora ? `Emprestado para ${_nomeArea(para)}` : t.cf !== cf ? `Emprestado de ${_nomeArea(t.cf)}` : '';
+      list.push({ t, cel, tp, h, st, fora, emp, fav: favSet.has(t.id) });
     }
     list.sort((a, b) =>
       a.st.prio - b.st.prio
@@ -300,7 +312,7 @@
       || ((_min(a.h && a.h.hi) ?? 0) - (_min(b.h && b.h.hi) ?? 0))
       || String(a.t.nome || '').localeCompare(String(b.t.nome || ''), 'pt-BR')
     );
-    return { list, emCampo: list.filter(x => x.st.k === 'campo').length, agora };
+    return { list, n: list.filter(x => !x.fora).length, emCampo: list.filter(x => x.st.k === 'campo').length, agora };
   }
 
   async function loadEscalaHoje() {
@@ -352,8 +364,9 @@
   }
 
   function formatarCopiaPlantao(cf, nowDate) {
-    const { list, agora } = getPlantaoHoje(cf, nowDate);
-    if (!list.length) return '';
+    const { list: todos, agora } = getPlantaoHoje(cf, nowDate);
+    if (!todos.length) return '';
+    const list = todos.filter(x => !x.fora), fora = todos.filter(x => x.fora);
     const semLongo = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
     const dataFmt = `${pad2(agora.getDate())}/${pad2(agora.getMonth() + 1)}/${agora.getFullYear()} (${semLongo[agora.getDay()]})`;
     const linhas = [`*ESCALA SIR · ${dataFmt}*`, `Área: ${cf}`];
@@ -368,9 +381,13 @@
         String(a.t.nome || '').localeCompare(String(b.t.nome || ''), 'pt-BR')
       );
       linhas.push('', `*${tp.nome.toUpperCase()} (${grp.length})*`);
-      grp.forEach(({ t, h }) => {
-        linhas.push(`• [${t.cf}] ${t.nome}${h && h.hi && h.hf ? ` · ${h.hi}–${h.hf}` : ''}`);
+      grp.forEach(({ t, h, emp }) => {
+        linhas.push(`• [${t.cf}] ${t.nome}${emp ? ` (*${emp.replace(/^E/, 'e')}*)` : ''}${h && h.hi && h.hf ? ` · ${h.hi}–${h.hf}` : ''}`);
       });
+    }
+    if (fora.length) {
+      linhas.push('', `*EMPRESTADOS PARA OUTRA ÁREA (${fora.length})*`);
+      fora.forEach(({ t, h, emp }) => linhas.push(`• ${t.nome} (*${emp.replace(/^E/, 'e')}*)${h && h.hi && h.hf ? ` · ${h.hi}–${h.hf}` : ''}`));
     }
     return linhas.join('\n');
   }
@@ -726,14 +743,14 @@
       return p.length ? p.join(' · ') : 'Todos no prazo';
     };
 
-    const pl = _podeVerCampo() ? getPlantaoHoje(cf) : { list: [], emCampo: 0 };
+    const pl = _podeVerCampo() ? getPlantaoHoje(cf) : { list: [], n: 0, emCampo: 0 };
     const mp = getMapaCfEvents(cf);
     const reinc = mp.grupos.filter(g => g.itens.length >= 2).length;
 
     if (_cfhReact()) {
       return _cfhMontar(slot, 'kpis', { ralsReais: ralsReais.length, rals: rals.length, recs: recs.length, quals: quals.length, hfcs: hfcs.length,
         slaRal, slaRec, txtRal: slaTxt(ralsReais.length, slaRal), txtRec: slaTxt(recs.length, slaRec),
-        podeCampo: _podeVerCampo(), carregando: S.escala.loading, emCampo: pl.emCampo, nPlantao: pl.list.length,
+        podeCampo: _podeVerCampo(), carregando: S.escala.loading, emCampo: pl.emCampo, nPlantao: pl.n,
         nMapa: mp.list.length, reinc, nLocais: mp.grupos.length });
     }
     _cfhPedirReact();
@@ -760,8 +777,8 @@
       </button>
       <button type="button" class="cfh-kpi is-campo" data-cfh="jump" data-target="cfh-plantao-slot">
         <span class="cfh-kpi-lbl">Em campo agora</span>
-        <strong class="cfh-kpi-val">${_podeVerCampo() ? (S.escala.loading ? '…' : `${pl.emCampo}/${pl.list.length}`) : '—'}</strong>
-        <span class="cfh-kpi-sub">${_podeVerCampo() ? (S.escala.loading ? 'Carregando escala…' : `${pl.list.length} técnico(s) escalados hoje`) : 'Entre com sua conta'}</span>
+        <strong class="cfh-kpi-val">${_podeVerCampo() ? (S.escala.loading ? '…' : `${pl.emCampo}/${pl.n}`) : '—'}</strong>
+        <span class="cfh-kpi-sub">${_podeVerCampo() ? (S.escala.loading ? 'Carregando escala…' : `${pl.n} técnico(s) escalados hoje`) : 'Entre com sua conta'}</span>
       </button>
       <button type="button" class="cfh-kpi is-mapa" data-cfh="jump" data-target="cfh-mapa-slot">
         <span class="cfh-kpi-lbl">Mapa de Calor</span>
@@ -818,15 +835,15 @@
     }
 
     const focoSel = _saveFocusSel(slot);
-    const { list, emCampo, agora } = getPlantaoHoje(cf);
-    const liveCard = ({ t, cel, h, st, fav }) => {
+    const { list, n, emCampo, agora } = getPlantaoHoje(cf);
+    const liveCard = ({ t, cel, h, st, fav, fora, emp }) => {
       const tp = TIPO_ESC[cel.c];
       const ax = cel.ax || t.aux;
       const solo = String(cel.ax || '').trim().toUpperCase() === 'TÉCNICO SOLO';   /* v250: falta do auxiliar */
       const wa = waUrl(t.tel);
       const gn = gestorNomeEscala(t);
       const btnFav = `<button type="button" class="esc-fav-btn${fav ? ' on' : ''}" data-cfh="fav-tec" data-id="${esc(t.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Desafixar' : 'Fixar'} técnico ${esc(t.nome)}" title="${fav ? 'Desafixar técnico' : 'Fixar técnico'}"><span aria-hidden="true">★</span></button>`;
-      return `<article class="esc-live-card esc-c-${esc(cel.c)}${fav ? ' is-fav' : ''}">
+      return `<article class="esc-live-card esc-c-${esc(cel.c)}${fav ? ' is-fav' : ''}${fora ? ' cfh-fora' : ''}">
         <div class="esc-live-top">
           <span class="esc-avatar" aria-hidden="true">${esc(iniciais(t.nome))}</span>
           <span class="esc-live-st ${st.cls}">${st.k === 'campo' ? '<i></i>' : ''}${esc(st.txt)}</span>
@@ -836,6 +853,7 @@
           <b title="${esc(t.nome)}">${esc(t.nome)}</b>
           <span class="esc-live-meta"><em>${esc(t.cf)}</em>${gn ? ` · ${esc(gn)}` : ''} · ${esc(tp.nome)}</span>
           <small>${h && h.hi && h.hf ? `${esc(h.hi)}–${esc(h.hf)} (${esc(_fmtH(h.min))})` : esc(tp.nome)}${ax && !solo ? ` · ↳ ${esc(ax)}` : ''}</small>
+          ${emp ? `<span class="esc-emp-tag">↗ ${esc(emp)}</span>` : ''}
         </div>
         ${wa ? `<div class="esc-live-acts">
           ${solo ? `<span class="esc-solo-chip" title="Falta do auxiliar neste dia"><i data-lucide="user-x"></i>Técnico solo</span>` : ''}
@@ -861,7 +879,7 @@
           <div class="esc-live-title">
             <span class="esc-live-dot" aria-hidden="true"></span>
             EM CAMPO AGORA
-            <b>${emCampo}/${list.length}</b>
+            <b>${emCampo}/${n}</b>
           </div>
           <div class="cfh-live-right">
             <span class="esc-live-sub">Atualizado às ${pad2(agora.getHours())}:${pad2(agora.getMinutes())} · ★ fixados aparecem primeiro</span>
