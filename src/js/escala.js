@@ -31,8 +31,11 @@
   const SOLO = 'TÉCNICO SOLO';
   const ehSolo = v => String(v || '').trim().toUpperCase() === SOLO;
   const axTxt = ax => ehSolo(ax) ? 'técnico solo' : ax;
-  /* v251: ocorrência = falta do técnico (ANJ) ou falta do auxiliar (técnico solo) */
-  const ocorrencia = cel => !cel ? '' : cel.c === 'ANJ' ? 'falta do técnico' : ehSolo(cel.ax) ? 'técnico solo' : '';
+  /* ocorrência = atestado, ausência (justificada ou não, pelo tipo do dia ou pela justificativa),
+     base parceira e falta do auxiliar (técnico solo). Um dia conta uma vez só. */
+  const OCORR_TIPO = { A: 'atestado', AJ: 'ausência justificada', ANJ: 'ausência injustificada', BP: 'base parceira' };
+  const OCORR_JUST = { aj: 'ausência justificada', anj: 'ausência injustificada' };
+  const ocorrencia = cel => !cel ? '' : OCORR_TIPO[cel.c] || OCORR_JUST[cel.j] || (ehSolo(cel.ax) ? 'técnico solo' : '');
   /* v251: feriados nacionais (lei federal) — fixos + Sexta-feira Santa (Páscoa − 2) */
   const _ferCache = {};
   function feriadosAno(a) {
@@ -856,7 +859,7 @@
     const ehHoje = d => E.ano === hoje.getFullYear() && E.mes === hoje.getMonth() && d === hoje.getDate();
     const semana = d => new Date(E.ano, E.mes, d).getDay();
     let th = `<th class="esc-th-nome" scope="col">Técnico / auxiliar</th>`;
-    /* v251: ocorrências (falta do técnico / técnico solo) por dia, para o aviso no cabeçalho */
+    /* v251: ocorrências por dia, para o aviso no cabeçalho */
     const ocDia = {};
     lista.forEach(t => { const row = E.dias[t.id] || {}; for (let d = 1; d <= nd; d++) { const o = ocorrencia(row[d]); if (o) (ocDia[d] = ocDia[d] || []).push(`${t.nome} (${o})`); } });
     for (let d = 1; d <= nd; d++) {
@@ -2284,7 +2287,7 @@
     const { cab, linhas, dias } = linhasExport();
     if (!linhas.length) { toast('Nenhum técnico neste filtro para exportar', 'info'); return; }
     const titulo = `Escala ${MESES[E.mes]} ${E.ano}`;
-    const legenda = 'Legenda: ' + TIPOS.map(t => `${t.curto}=${t.nome}`).join(', ') + ' · * = ocorrência (falta do técnico ou técnico solo)';
+    const legenda = 'Legenda: ' + TIPOS.map(t => `${t.curto}=${t.nome}`).join(', ') + ' · * = ocorrência (atestado, ausência, base parceira ou técnico solo)';
     const fers = dias.filter(d => feriado(E.ano, E.mes, d)).map(d => `${d} ${feriado(E.ano, E.mes, d)}`);
     try {
       if (f === 'csv') {
