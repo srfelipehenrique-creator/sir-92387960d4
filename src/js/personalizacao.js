@@ -24,8 +24,8 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-bfm',        label: 'BFM · Fechamentos', icon: 'bar-chart-3', onclick: 'abrirBfmMenu()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard BFM (Gestor para cima) */
   { id: 'cfg-mapa-calor', label: 'Mapa de Calor', icon: 'flame',       onclick: 'openMapaCalorDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v205: dashboard interativo Mapa de Calor (Gestor para cima) */
   { id: 'cfg-rede-externa', label: 'Gestão Rede Externa', icon: 'external-link', onclick: 'openGestaoRedeExterna()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v208: link externo Gestão Rede Externa (Gestor para cima) */
-  { id: 'cfg-alimentacao', label: 'Alimentação manual', icon: 'file-input', onclick: 'abrirAlimentacao()', visible: true, group: 'util', minNivel: 'gestor' },  /* v337: inserir tickets e enviar o CSV do SGO (Gestor para cima) */
-  { id: 'cfg-coletor',    label: 'Baixar coletor', icon: 'download', onclick: 'abrirGuiaColetor()', visible: true, group: 'util', minNivel: 'gestor' },  /* v331: extensão Coletor SIR, com passo a passo (Gestor para cima) */
+  { id: 'cfg-alimentacao', label: 'Alimentação manual', icon: 'file-input', onclick: 'abrirAlimentacao()', visible: true, group: 'util', minNivel: 'gestor', parent: 'dados' },  /* v337: inserir tickets e enviar o CSV do SGO (Gestor para cima) */
+  { id: 'cfg-coletor',    label: 'Baixar coletor', icon: 'download', onclick: 'abrirGuiaColetor()', visible: true, group: 'util', minNivel: 'gestor', parent: 'dados' },  /* v331: extensão Coletor SIR, com passo a passo (Gestor para cima) */
   { id: 'cfg-relatorios', label: 'Relatórios', icon: 'file-chart-column', onclick: 'openRelatorios()', visible: true, group: 'consulta', minNivel: 'gmaster', parent: 'gestao' },  /* v152: só Gestor Master para cima */
   { id: 'cfg-apoio-tecnico', label: 'Apoio Técnico', icon: 'headset', onclick: 'openApoioTecnico()', visible: true, group: 'consulta', minNivel: 'apoio' },  /* v202: Apoio Técnico para cima */
   { id: 'cfg-timer',      label: 'Timer',      icon: 'timer',        onclick: 'toggleTimerFloat()', visible: true, group: 'util', oculto: true }  /* v172: fora do menu a pedido */,
@@ -142,7 +142,7 @@ function renderToolbarButtons() {
   const qualBtn = config.find(b => b.id === 'cfg-qualidade');
   const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-estatisticas', 'cfg-historico', 'cfg-coletor', 'cfg-alimentacao'];   /* v369: Baixar coletor logo acima da Alimentação manual */
   const mainBtns = [
-    ...config.filter(b => b.parent !== 'gestao' && b.id !== 'cfg-qualidade'),
+    ...config.filter(b => b.parent !== 'gestao' && b.parent !== 'dados' && b.id !== 'cfg-qualidade'),
     { id: 'cfg-areas', label: 'Minhas Áreas', icon: 'layers', onclick: 'openSettings()' }
   ].sort((a, b) => {
     const ia = opOrdem.indexOf(a.id), ib = opOrdem.indexOf(b.id);
@@ -179,12 +179,40 @@ function renderToolbarButtons() {
         <div class="menu-gestao-sub" id="menu-gestao-sub" hidden>${subItems}</div>
       </div>`;
   }
+  /* v377: Dados é uma função-mãe: abre com o mouse (e com o toque) e traz Alimentação manual, Baixar coletor e Alimentar off-line */
+  const dadosBtns = config.filter(b => b.parent === 'dados');
+  const dadosHtml = dadosBtns.map(btn => btn.id === 'cfg-coletor' && window._sirColVelho
+    ? btnHtml({ ...btn, label: 'Atualize seu coletor', icon: 'refresh-cw' }, ' menu-gestao-item menu-col-velho')
+    : btnHtml(btn, ' menu-gestao-item')).join('');
+  if (dadosBtns.length) {
+    html += `
+      <div class="menu-sec-lbl">Dados</div>
+      <div class="menu-gestao-wrap menu-dados-wrap">
+        <button type="button" class="tool-group-btn menu-gestao-toggle" id="btn-menu-dados"
+                data-menu-keep-open="true" aria-expanded="false" aria-controls="menu-dados-sub"
+                title="Dados" aria-label="Dados">
+          <i data-lucide="database"></i>
+          <span>Dados</span>
+          <i data-lucide="chevron-down" class="menu-gestao-chev"></i>
+        </button>
+        <div class="menu-gestao-sub menu-dados-sub" id="menu-dados-sub" hidden>${dadosHtml}<div id="menu-dados-offline"></div></div>
+      </div>`;
+  }
   if (qualBtn) html += '<div class="menu-sec-lbl">Painel</div>' + btnHtml(qualBtn, '');
   html += '</div>';
 
   container.innerHTML = html;
   renderMenuRede();
   container.querySelector('#btn-menu-gestao')?.addEventListener('click', function () { toggleGestaoSubmenu(this); });
+  const dadosWrap = container.querySelector('.menu-dados-wrap'), dadosBtn = container.querySelector('#btn-menu-dados');
+  if (dadosWrap && dadosBtn) {
+    dadosBtn.addEventListener('click', function () { toggleDadosSubmenu(this, true); });
+    if (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) {   /* com mouse: abre ao passar; no toque, fica no clique */
+      dadosWrap.addEventListener('mouseenter', () => toggleDadosSubmenu(dadosBtn, false, true));
+      dadosWrap.addEventListener('mouseleave', () => toggleDadosSubmenu(dadosBtn, false, false));
+    }
+  }
+  if (typeof _moverOfflineParaDados === 'function') _moverOfflineParaDados();
   container.closest('.header-actions')?.classList.add('has-tool-areas');
   if (typeof _updateQlIndicators === 'function') _updateQlIndicators();
   if (typeof lucide !== 'undefined')

@@ -52,12 +52,22 @@ function toggleAvancadoSubmenu(btn) {
   btn.classList.toggle('is-open', open);
 }
 
-function _moverOfflineParaAvancado() {
-  const off = document.getElementById('btn-offline-feed');
-  const sub = document.getElementById('menu-avancado-sub');
-  if (off && sub && off.parentNode !== sub) {
-    off.classList.add('menu-avancado-item');
-    sub.insertBefore(off, sub.firstChild);
+/* v377: Alimentar off-line vai para Dados (com as outras duas funções), saindo de Avançado */
+function toggleDadosSubmenu(btn, fixar, abrir) {
+  const sub = document.getElementById('menu-dados-sub');
+  if (!sub || !btn) return;
+  const open = fixar ? sub.hidden : !!abrir;
+  if (fixar || sub.hidden !== !open) {
+    sub.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    btn.classList.toggle('is-open', open);
+  }
+}
+function _moverOfflineParaDados() {
+  const off = document.getElementById('btn-offline-feed'), slot = document.getElementById('menu-dados-offline');
+  if (off && slot && off.parentNode !== slot) {
+    off.classList.add('menu-gestao-item', 'menu-dados-item');
+    slot.appendChild(off);
   }
 }
 
@@ -72,5 +82,5 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAppMenu(); });
   if (typeof lucide !== 'undefined')
     lucide.createIcons({ nodes: Array.from(document.querySelectorAll('header [data-lucide], #app-menu [data-lucide]')) });
-  setTimeout(_moverOfflineParaAvancado, 0);
+  setTimeout(_moverOfflineParaDados, 0);
 });
