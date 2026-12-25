@@ -6441,9 +6441,6 @@ body.mp-full-on::after { content: ''; position: fixed; inset: 0; background: rgb
 .mapa-calor .mp-rodape { padding: 4px 10px; }
 
 /* v174 — cidade + UF na janela de endereço */
-.mpe-cid { display: flex; gap: 6px; margin: 6px 0 4px; }
-.mpe-cid .mpe-uf { width: 78px; flex: 0 0 auto; }
-.mpe-cid input { flex: 1; min-width: 0; }
 
 /* v178 — evento avulso (sem ticket) */
 .mp-pin-avul { background: #f59e0b; }
@@ -11179,10 +11176,12 @@ html.natal-plus.natal-plus.natal-plus.natal-plus body.layout-v2.layout-v2 .v2-ce
   html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .mini-tot { flex-wrap: nowrap; white-space: nowrap; gap: 6px; }
 }
 /* não cabe "novas em 24h" ao lado dos números: a legenda do grupo já diz "aberturas 24h" */
-@media (min-width: 1101px) and (max-width: 1499px) {
+@media (min-width: 1101px) and (max-width: 1599px) {
   html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .mini-tot .mt-lbl { display: none; }
 }
 /* janela bem estreita (abaixo de 1280px): os quatro botões em 2 × 2, a fileira de 6 CFs continua */
 @media (min-width: 1101px) and (max-width: 1279px) {
   html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .v2-tile-cells { grid-template-columns: 1fr 1fr !important; }
+  html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .v2-cell.v2-qual { padding-left: 4px !important; padding-right: 4px !important; gap: 4px !important; }
+  html[class][class] body.layout-v2.nf-hero-largo .v2-regions .v2-tile:not(.v2-open) .v2-cell.v2-qual .v2-cell-lbl { font-size: 10.5px !important; letter-spacing: 0 !important; }
 }
