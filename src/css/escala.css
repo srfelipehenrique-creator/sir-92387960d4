@@ -1066,4 +1066,4 @@ button.esc-ag-item:hover {
 .esc-dlg-emp .esc-campo select { width: 100%; min-width: 0; }
 @media (max-width: 560px) { .esc-dlg-emp .esc-2col { grid-template-columns: minmax(0, 1fr); } }
 /* temas claros de vidro: --bg-panel é translúcido e o texto se misturava com a grade atrás */
-[data-mode="light"] .esc-dlg-emp { background: linear-gradient(var(--bg-panel), var(--bg-panel)), #F4F2EC; }
+[data-mode="light"] .esc-dlg { background: linear-gradient(var(--bg-panel), var(--bg-panel)), #F4F2EC; }   /* o painel dos temas claros é translúcido: a janela não pode mostrar a escala por baixo */
