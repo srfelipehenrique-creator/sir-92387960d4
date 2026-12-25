@@ -16765,9 +16765,12 @@ async function _usAcao(e) {
     else if (act === 'ir-gerenciar') { _us.aba = 'gerenciar'; _us.busca = email; _usRender(); document.getElementById('us-g-busca')?.focus(); return; }
     else if (act === 'salvar') {
       const u = (_us.dados.usuarios || []).find(x => x.email === email) || {};
-      const nv = nivel(), org = ['gestor', 'gmaster'].includes(nv) ? (box.querySelector('[data-campo="origem"]') || {}).value : undefined;
+      const nv = nivel(); let org = ['gestor', 'gmaster'].includes(nv) ? (box.querySelector('[data-campo="origem"]') || {}).value : undefined;
       const ars = _usSemAreas(nv) ? [] : areas();
-      if (org && nv === 'gestor' && !ars.includes(org)) ars.unshift(org);
+      if (org && (ars.length || nv === 'gestor') && !ars.includes(org)) {
+        if (org === u.areaOrigem) org = '';   /* tirou a área antiga sem escolher outra origem: não traz a antiga de volta */
+        else ars.unshift(org);
+      }
       if (!_usSemAreas(nv) && !ars.length && !confirm(`${u.nome || email} vai ficar sem nenhuma área e não verá chamados. Continuar?`)) return;
       if (nv !== u.nivel && !confirm(`Mudar ${u.nome || email} de ${SIR_NIVEIS[u.nivel] || u.nivel} para ${SIR_NIVEIS[nv] || nv}?`)) return;
       await _usApi('alterar', { email, nivel: nv, areas: ars, areaOrigem: org });
