@@ -1941,13 +1941,17 @@
       }
       if (toque) {
         const para = acao.slice(4), fim = Math.max(d, +f.get('empate') || d);
+        for (let y = d + 1; para && y <= fim; y++) {   /* confere antes de gravar: não corta observação de ninguém */
+          const cx = celEm(id, a, m, y);
+          if (cx && TIPO[cx.c] && TIPO[cx.c].trab && obCel(cx).length > EMP_OB_MAX) { toast(`A observação do dia ${pad(y)}/${pad(m + 1)} passa de ${EMP_OB_MAX} letras. Encurte antes de emprestar.`, 'error'); return false; }
+        }
         marcarEm(a, m, id, d, campos);
         let n = 1;
         /* demais dias do período: só os de trabalho, sem mexer no turno, horário e auxiliar de cada um */
         for (let y = d + 1; y <= fim; y++) {
           const cx = celEm(id, a, m, y); if (!cx || !TIPO[cx.c] || !TIPO[cx.c].trab) continue;
           const ex = empCel(cx); if (!para && !ex) continue;
-          marcarEm(a, m, id, y, { c: cx.c, ob: obComEmp(ex && ex.para === para ? ex.de : t.cf, para, obCel(cx).slice(0, EMP_OB_MAX)) });
+          marcarEm(a, m, id, y, { c: cx.c, ob: obComEmp(ex && ex.para === para ? ex.de : t.cf, para, obCel(cx)) });
           n++;
         }
         desenhar();
@@ -2467,8 +2471,11 @@
         cabeca();
         let grpAnt = null;
         linhas.forEach(l => {
-          if (y > 200) { doc.addPage(); cabeca(); grpAnt = null; }
           const g = l.vals[0];
+          /* v364: a linha cresce com o texto do empréstimo; a quebra de página conta a altura dela e a faixa da equipe */
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(6);
+          const empL = l.emp ? doc.splitTextToSize(l.emp, nomeW - 2) : [], hL = rh + empL.length * 2.6;
+          if (y + hL + (g !== grpAnt ? rh - 1 : 0) > 206) { doc.addPage(); cabeca(); grpAnt = null; }
           if (g !== grpAnt) {
             doc.setFillColor(235, 235, 240); doc.rect(mg, y, W - 2 * mg, rh - 1, 'F');
             doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(40); doc.text(String(g), mg + 1, y + 3.6);
@@ -2477,7 +2484,6 @@
           doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(20);
           doc.text(doc.splitTextToSize(`${l.t.nome}${l.vals[5] ? ' · ' + l.vals[5] : ''}`, nomeW - 2)[0], mg + 1, y + 4);
           doc.setFont('helvetica', 'bold'); doc.setFontSize(6);
-          const empL = l.emp ? doc.splitTextToSize(l.emp, nomeW - 2) : [], hL = rh + empL.length * 2.6;
           if (empL.length) { doc.setTextColor(150, 75, 0); doc.text(empL, mg + 1, y + 6.8); }
           l.cels.forEach((v, i) => {
             const x = mg + nomeW + i * dW, d = dias[i], w = new Date(E.ano, E.mes, d).getDay(), c = v.replace('*', ''), tp = TIPOS.find(tt => tt.curto === c);
