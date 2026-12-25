@@ -6941,7 +6941,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v372';
+const SIR_APP_VERSION = 'v373';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -15157,7 +15157,8 @@ function _portalLer() {   /* cópia do servidor neste aparelho (vale sem interne
 }
 const _portalCsvVale = p => !!p.at && Date.now() - p.at < PORTAL_VALE_MS;
 /* CSV (até 24 h) + inseridos à mão */
-function _portalTodos() { const p = _portalLer(); return (_portalCsvVale(p) ? p.itens : []).concat(p.manual); }
+/* v373: o CSV guardado conta sempre (o servidor já guarda o último). Antes, depois de 24 h os halls e FTTH do CSV sumiam da tela. */
+function _portalTodos() { const p = _portalLer(); return p.itens.concat(p.manual); }
 
 /* ── Servidor: ele manda; aqui só fica a cópia ── */
 const PORTAL_ERROS = { nivel: 'Seu nível de acesso não permite fazer isso.', sessao: 'Sua sessão terminou. Entre de novo.', nocsv: 'Este incidente já veio no CSV do SGO, que atualiza os dados dele.',
@@ -15510,7 +15511,7 @@ function _portalTotais() {
     + (sem.length ? `<br><b>${sem.length} sem área.</b> Escolha abaixo e o card vai para o CF. <button type="button" class="hr-link" data-portal="sem">Ver na lista</button>
       <span class="portal-sem">${sem.map(r => `<span class="portal-lin"><span><b>${escapeHtml(r.t)}</b><small>${r.rede === 'ftth' ? 'FTTH' : 'HFC'} · ${escapeHtml(r.tipo)} · ${escapeHtml(r.top)}</small></span>${_portalSelect(r.t, '')}</span>`).join('')}</span>` : '');
 }
-const _portalQuando = p => `CSV de ${new Date(p.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '')}${p.by ? ' · ' + p.by : ''}${_portalCsvVale(p) ? '' : ' · vencido (mais de 24 h), não conta'}`;
+const _portalQuando = p => `CSV de ${new Date(p.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '')}${p.by ? ' · ' + p.by : ''}${_portalCsvVale(p) ? '' : ' · há mais de 24 h, envie o CSV de novo para atualizar'}`;
 function _portalResumo() {
   const el = document.getElementById('portal-resumo'), p = _portalLer();
   if (!el) return;

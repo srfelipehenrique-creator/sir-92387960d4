@@ -2864,6 +2864,36 @@
     btn.setAttribute('aria-expanded', String(E.legendaAberta));
     btn.classList.toggle('on', E.legendaAberta);
   }
+  /* v373: hover vivo na grade — a célula inclina com o cursor e a coluna do dia, a linha do técnico
+     e o cabeçalho do dia acendem juntos. Só mouse; a inclinação some ao sair e com movimento reduzido. */
+  function ligarHoverGrade(ov) {
+    let ultTd = null;
+    const limpaMarcas = () => {
+      ov.querySelectorAll('.esc-hov-d,.esc-hov-r,.esc-hov-cel').forEach(n => n.classList.remove('esc-hov-d', 'esc-hov-r', 'esc-hov-cel'));
+    };
+    const zeraTilt = td => { if (td) { td.style.removeProperty('--rx'); td.style.removeProperty('--ry'); } };
+    ov.addEventListener('pointermove', e => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      if (pintando) return;
+      const td = e.target.closest && e.target.closest('td.esc-cel');
+      if (!td || !td.closest('table')) { if (ultTd) { zeraTilt(ultTd); ultTd = null; limpaMarcas(); } return; }
+      const r = td.getBoundingClientRect();
+      if (r.width && r.height) {
+        td.style.setProperty('--rx', ((0.5 - (e.clientY - r.top) / r.height) * 12).toFixed(2) + 'deg');
+        td.style.setProperty('--ry', (((e.clientX - r.left) / r.width - 0.5) * 12).toFixed(2) + 'deg');
+      }
+      if (td === ultTd) return;
+      zeraTilt(ultTd); ultTd = td;
+      limpaMarcas();
+      td.classList.add('esc-hov-cel');
+      const tr = td.parentElement, tab = td.closest('table'), idx = td.cellIndex;
+      if (tr && !tr.classList.contains('esc-grupo')) tr.querySelectorAll('td.esc-cel').forEach(c => c.classList.add('esc-hov-r'));
+      Array.from(tab.rows).forEach(row => { const c = row.cells[idx]; if (c && c.classList.contains('esc-cel')) c.classList.add('esc-hov-d'); });
+      const cab = tab.tHead && tab.tHead.rows[0] && tab.tHead.rows[0].cells[idx];
+      if (cab) cab.classList.add('esc-hov-d');
+    });
+    ov.addEventListener('pointerleave', () => { zeraTilt(ultTd); ultTd = null; limpaMarcas(); });
+  }
   function ligarEventos(ov) {
     ov.addEventListener('click', e => {
       if (E.legendaAberta && !e.target.closest('#esc-leg-pop') && !e.target.closest('[data-esc="legenda"]')) {
@@ -3055,7 +3085,7 @@
         <div class="esc-leg-pop" id="esc-leg-pop" role="region" aria-label="Legenda da escala" hidden></div>
         <div class="esc-corpo"></div></div>`;
       ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-esc-fechar]')) fecharEscala(); });
-      ligarEventos(ov); ligarArrastoSemana(ov);
+      ligarEventos(ov); ligarArrastoSemana(ov); ligarHoverGrade(ov);
       document.body.appendChild(ov);
       if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(ov.querySelectorAll('[data-lucide]')) });
     }
