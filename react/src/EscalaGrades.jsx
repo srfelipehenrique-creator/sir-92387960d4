@@ -540,23 +540,17 @@ export function EscalaConteudo({ x, agora, celular }) {
   return <Mes x={x} />;
 }
 
-/* v364: empréstimo num toque (igual a caixaEmp em js/escala.js, que salva) */
-function CaixaEmp({ x, t, a, m, d, nd, cel }) {
-  const emp = x.empCel(cel), g = x.destinosEmp(t.cf), dm = (y) => `${x.pad(y)}/${x.pad(m + 1)}`;
-  const Bt = ({ c }) => <button type="button" className="esc-emp-bt" data-a={`emp:${c.c}`} aria-pressed={!!emp && emp.para === c.c}>{c.nome}</button>;
-  const ate = [<option key={d} value={d}>Só dia {dm(d)}</option>];
-  for (let y = d + 1; y <= nd; y++) ate.push(<option key={y} value={y}>Até {dm(y)} ({x.SEM_LONGO[new Date(a, m, y).getDay()].slice(0, 3)})</option>);
+/* v368: um botão que abre a lista de áreas (igual a botaoEmp em js/escala.js, que salva) */
+function BotaoEmp({ x, t, cel }) {
+  const emp = x.empCel(cel), g = x.destinosEmp(t.cf);
   return (
-    <section className={`esc-emp-box${emp ? ' on' : ''}`} aria-labelledby="esc-emp-h">
-      <div className="esc-emp-top"><b id="esc-emp-h">{emp ? `↗ Emprestado para ${x.nomeArea(emp.para)}` : 'Emprestar para outra área'}</b>
-        <select name="empate" defaultValue={d} aria-label="Período do empréstimo">{ate}</select></div>
-      <div className="esc-emp-bts">
-        {emp ? <button type="button" className="esc-emp-bt esc-emp-volta" data-a="emp:">Devolver para {x.nomeArea(t.cf)}</button> : null}
-        {g.perto.map((c) => <Bt key={c.c} c={c} />)}
+    <details className={`esc-emp-box${emp ? ' on' : ''}`}>
+      <summary>{ic(ArrowLeftRight, 'arrow-left-right')}{emp ? `Emprestado: ${x.nomeArea(emp.para)}` : 'Emprestar'}</summary>
+      <div className="esc-emp-menu" role="group" aria-label="Emprestar para qual área">
+        {emp ? <button type="button" className="esc-emp-volta" data-a="emp:">Devolver para {x.nomeArea(t.cf)}</button> : null}
+        {[...g.perto, ...g.outras].map((c) => <button key={c.c} type="button" data-a={`emp:${c.c}`} aria-pressed={!!emp && emp.para === c.c}>{c.nome}</button>)}
       </div>
-      <details className="esc-emp-mais" open={!!emp && g.outras.some((c) => c.c === emp.para)}><summary>Mais áreas</summary><div className="esc-emp-bts">{g.outras.map((c) => <Bt key={c.c} c={c} />)}</div></details>
-      <p className="esc-dica">Toque na área para {emp ? 'trocar' : 'emprestar'}. Salva na hora.</p>
-    </section>
+    </details>
   );
 }
 
@@ -570,8 +564,7 @@ export function FormDia({ x, t, a, m, d, cel }) {
   for (let y = d + 1; y <= nd; y++) ate.push(<option key={y} value={y}>Até o dia {y} ({x.SEM_LONGO[new Date(a, m, y).getDay()].slice(0, 3)})</option>);
   return (
     <form className="esc-dlg esc-dlg-dia" noValidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
-      <h3 id="esc-dlg-t">{t.nome} <small>{x.SEM_LONGO[w]}, {d} de {x.MESES[m].toLowerCase()} de {a}</small></h3>
-      <CaixaEmp x={x} t={t} a={a} m={m} d={d} nd={nd} cel={cel} />
+      <div className="esc-dia-cab"><h3 id="esc-dlg-t">{t.nome} <small>{x.SEM_LONGO[w]}, {d} de {x.MESES[m].toLowerCase()} de {a}</small></h3><BotaoEmp x={x} t={t} cel={cel} /></div>
       <div className="esc-opcoes" role="radiogroup" aria-label="Tipo do dia">
         {TIPOS.map((tp) => (
           <label key={tp.c} className={`esc-chip esc-c-${tp.c}`}><input type="radio" name="c" value={tp.c} defaultChecked={!!cel && cel.c === tp.c} /><b aria-hidden="true">{tp.curto}</b>{tp.nome}</label>

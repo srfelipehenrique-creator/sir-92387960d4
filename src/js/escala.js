@@ -1854,19 +1854,11 @@
     elBusca.focus();
   }
 
-  /* v364: empréstimo num toque — escolheu a área, está salvo */
-  function caixaEmp(t, cel, m, d, nd, sem) {
+  /* v368: um botão só; abre a lista de áreas e o toque na área já salva (vale o "Repetir até" da janela) */
+  function botaoEmp(t, cel) {
     const x = empCel(cel), g = destinosEmp(t.cf);
-    const bt = c => `<button type="button" class="esc-emp-bt" data-a="emp:${esc(c.c)}" aria-pressed="${!!x && x.para === c.c}">${esc(c.nome)}</button>`;
-    let ate = `<option value="${d}">Só dia ${pad(d)}/${pad(m + 1)}</option>`;
-    for (let y = d + 1; y <= nd; y++) ate += `<option value="${y}">Até ${pad(y)}/${pad(m + 1)} (${sem(y)})</option>`;
-    return `<section class="esc-emp-box${x ? ' on' : ''}" aria-labelledby="esc-emp-h">
-        <div class="esc-emp-top"><b id="esc-emp-h">${x ? `↗ Emprestado para ${esc(nomeArea(x.para))}` : 'Emprestar para outra área'}</b>
-          <select name="empate" aria-label="Período do empréstimo">${ate}</select></div>
-        <div class="esc-emp-bts">${x ? `<button type="button" class="esc-emp-bt esc-emp-volta" data-a="emp:">Devolver para ${esc(nomeArea(t.cf))}</button>` : ''}${g.perto.map(bt).join('')}</div>
-        <details class="esc-emp-mais"${x && g.outras.some(c => c.c === x.para) ? ' open' : ''}><summary>Mais áreas</summary><div class="esc-emp-bts">${g.outras.map(bt).join('')}</div></details>
-        <p class="esc-dica">Toque na área para ${x ? 'trocar' : 'emprestar'}. Salva na hora.</p>
-      </section>`;
+    return `<details class="esc-emp-box${x ? ' on' : ''}"><summary><i data-lucide="arrow-left-right"></i>${x ? `Emprestado: ${esc(nomeArea(x.para))}` : 'Emprestar'}</summary>
+        <div class="esc-emp-menu" role="group" aria-label="Emprestar para qual área">${x ? `<button type="button" class="esc-emp-volta" data-a="emp:">Devolver para ${esc(nomeArea(t.cf))}</button>` : ''}${[...g.perto, ...g.outras].map(c => `<button type="button" data-a="emp:${esc(c.c)}" aria-pressed="${!!x && x.para === c.c}">${esc(c.nome)}</button>`).join('')}</div></details>`;
   }
 
   /* ── Detalhe de um dia: tipo, horário (início, almoço, fim), justificativa, auxiliar ── */
@@ -1885,8 +1877,7 @@
     dlg.className = 'esc-dlg-fundo';
     if (_escReact()) window.SirReact.montarEscala({ dia: dlg }, { dia: { x: _escDadosGrades(), t, a, m, d, cel } });   /* v297 (parte 10c-1) */
     else dlg.innerHTML = `<form class="esc-dlg esc-dlg-dia" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
-      <h3 id="esc-dlg-t">${esc(t.nome)} <small>${SEM_LONGO[w]}, ${d} de ${MESES[m].toLowerCase()} de ${a}</small></h3>
-      ${caixaEmp(t, cel, m, d, nd, w2 => SEM_LONGO[new Date(a, m, w2).getDay()].slice(0, 3))}
+      <div class="esc-dia-cab"><h3 id="esc-dlg-t">${esc(t.nome)} <small>${SEM_LONGO[w]}, ${d} de ${MESES[m].toLowerCase()} de ${a}</small></h3>${botaoEmp(t, cel)}</div>
       <div class="esc-opcoes" role="radiogroup" aria-label="Tipo do dia">
         ${TIPOS.map(tp => `<label class="esc-chip esc-c-${tp.c}"><input type="radio" name="c" value="${tp.c}" ${cel && cel.c === tp.c ? 'checked' : ''}><b aria-hidden="true">${tp.curto}</b>${tp.nome}</label>`).join('')}
         <label class="esc-chip esc-c-X"><input type="radio" name="c" value="" ${cel ? '' : 'checked'}><b aria-hidden="true">—</b>Sem marcação</label>
@@ -1952,6 +1943,10 @@
     });
     form.addEventListener('input', atualizar);
     atualizar();
+    /* lista de áreas: fecha ao clicar fora; Esc fecha só ela */
+    const emp = form.querySelector('.esc-emp-box');
+    form.addEventListener('click', e => { if (emp.open && !emp.contains(e.target)) emp.open = false; });
+    form.addEventListener('keydown', e => { if (e.key === 'Escape' && emp.open) { e.stopPropagation(); emp.open = false; emp.querySelector('summary').focus(); } });
     abrirDialogo(dlg, async (fm, acao) => {
       if (acao === 'limpar-dia-hor') {
         ['hi', 'ai', 'af', 'hf'].forEach(k => { if (fm[k]) fm[k].value = ''; });
@@ -2015,7 +2010,7 @@
         }
       }
       if (toque) {
-        const para = acao.slice(4), fim = Math.max(d, +f.get('empate') || d);
+        const para = acao.slice(4), fim = Math.max(d, +f.get('ate') || d);
         for (let y = d + 1; para && y <= fim; y++) {   /* confere antes de gravar: não corta observação de ninguém */
           const cx = celEm(id, a, m, y);
           if (cx && TIPO[cx.c] && TIPO[cx.c].trab && obCel(cx).length > EMP_OB_MAX) { toast(`A observação do dia ${pad(y)}/${pad(m + 1)} passa de ${EMP_OB_MAX} letras. Encurte antes de emprestar.`, 'error'); return false; }
