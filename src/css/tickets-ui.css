@@ -772,3 +772,30 @@ html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] 
 .rh-quando { font-size: 12px; color: var(--text-muted); justify-self: end; }
 .rh-desig { grid-column: 1 / -1; font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .rh-item { transition: none; } }
+
+/* v376: ferramentas do ticket — ícone pequeno e painel de vidro (liquid glass) com Inserir evento, Histórico e Nota fixa */
+.sn-ferr { position: relative; display: inline-flex; vertical-align: middle; }
+.sn-ferr-btn {
+  width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--text-main) 22%, transparent); cursor: pointer; color: var(--text-main);
+  background: linear-gradient(150deg, color-mix(in srgb, #fff 26%, transparent), color-mix(in srgb, #fff 4%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 42%, transparent), 0 6px 14px -8px rgba(0, 0, 0, .6);
+  -webkit-backdrop-filter: blur(10px) saturate(1.5); backdrop-filter: blur(10px) saturate(1.5);
+  transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s ease, border-color .22s ease, color .22s ease;
+  transform-style: preserve-3d;
+}
+.sn-ferr-btn:hover, .sn-ferr.is-on .sn-ferr-btn { transform: translateY(-2px) scale(1.06) rotateX(10deg); color: #fff; border-color: color-mix(in srgb, var(--accent, #e50914) 55%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 50%, transparent), 0 10px 20px -8px color-mix(in srgb, var(--accent, #e50914) 70%, transparent); }
+.sn-ferr-btn:focus-visible { outline: 2px solid var(--accent, #e50914); outline-offset: 2px; }
+.sn-ferr-pop {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; min-width: max-content; max-width: 320px;
+  border-radius: 16px; border: 1px solid color-mix(in srgb, #fff 26%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, #fff 20%, rgba(15, 23, 42, .78)), rgba(15, 23, 42, .66));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 36%, transparent), 0 18px 38px -12px rgba(0, 0, 0, .7);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6);
+  transform-origin: top left; animation: snFerrEntra .3s cubic-bezier(.2, .9, .25, 1.15) both;
+}
+[data-mode="light"] .sn-ferr-pop { background: linear-gradient(160deg, rgba(255, 255, 255, .86), rgba(255, 255, 255, .7)); border-color: rgba(15, 23, 42, .12); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 16px 34px -12px rgba(15, 23, 42, .35); }
+[data-mode="light"] .sn-ferr-btn { background: linear-gradient(150deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .55)); }
+.sn-ferr-pop > button { margin: 0; }
+@keyframes snFerrEntra { from { opacity: 0; transform: translateY(-6px) scale(.92) perspective(400px) rotateX(-8deg); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@media (prefers-reduced-motion: reduce) { .sn-ferr-pop { animation: none; } .sn-ferr-btn, .sn-ferr-btn:hover { transition: none; transform: none; } }

@@ -217,15 +217,46 @@ function _renderNotesCell(row) {
         </div>
       </div>`).join('')}</div>` : '') +
     `<button type="button" class="btn-add-obs${list.length ? ' btn-add-more' : ''}" onclick="startAddObs(this)" title="Adicionar nota">${list.length ? '+ Nota' : '+'}</button>` +
-    /* v101: "Inserir evento" ao lado de adicionar nota · v150: HFC/Qualidade pelo tipo do modal aberto */
-    (typeof mapaBotaoHTML === 'function' && row.dataset.ticket && _snTkEvento(row) !== 'ftth' && !(typeof portalTicketRestrito === 'function' && portalTicketRestrito(row.dataset.identity))
-      ? mapaBotaoHTML(_snTkEvento(row), { ticket: row.dataset.ticket, hfc: _snTkEvento(row) === 'hfc', extra: _snTkEvento(row) === 'qual' ? 'QUALIDADE' : '' }) : '') +
-    /* v320: últimas recuperações da designação, só nas REC */
-    (typeof histBotaoHTML === 'function' && _snTkEvento(row) === 'rec' ? histBotaoHTML(row.dataset.ticket) + histPainelHTML(row.dataset.ticket) : '') +
-    /* v374: histórico da RAL: cards da lixeira com a mesma designação */
-    (typeof ralHistBotaoHTML === 'function' && _snTkEvento(row) === 'ral' ? ralHistBotaoHTML(row.dataset.ticket) + ralHistPainelHTML(row.dataset.ticket) : '') +
-    (typeof localBotaoHTML === 'function' && !(typeof portalTicketRestrito === 'function' && portalTicketRestrito(row.dataset.identity)) ? localBotaoHTML(row) : '');
+    /* v376: Inserir evento, Histórico e Nota fixa ficam na ferramenta do ticket */
+    _snFerramentas(row)
 }
+
+/* v376: ferramentas do ticket — Inserir evento, Histórico (REC e RAL) e Nota fixa abrem num painel de vidro */
+const _snFerrAbertos = new Set();
+const _SN_FERR_ICONE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
+function _snFerramentas(row) {
+  const tk = row.dataset.ticket || '', ev = _snTkEvento(row), botoes = [];
+  let paineis = '';
+  if (typeof mapaBotaoHTML === 'function' && tk && ev !== 'ftth' && !(typeof portalTicketRestrito === 'function' && portalTicketRestrito(row.dataset.identity)))
+    botoes.push(mapaBotaoHTML(ev, { ticket: tk, hfc: ev === 'hfc', extra: ev === 'qual' ? 'QUALIDADE' : '' }));
+  if (typeof histBotaoHTML === 'function' && ev === 'rec') { botoes.push(histBotaoHTML(tk)); paineis += histPainelHTML(tk); }
+  if (typeof ralHistBotaoHTML === 'function' && ev === 'ral') { botoes.push(ralHistBotaoHTML(tk)); paineis += ralHistPainelHTML(tk); }
+  if (typeof localBotaoHTML === 'function' && !(typeof portalTicketRestrito === 'function' && portalTicketRestrito(row.dataset.identity))) { const l = localBotaoHTML(row); if (l) botoes.push(l); }
+  const lista = botoes.filter(Boolean);
+  if (!lista.length) return paineis;
+  const ab = _snFerrAbertos.has(tk);
+  return `<div class="sn-ferr${ab ? ' is-on' : ''}" data-sn-ferr-tk="${escapeHtml(tk)}">
+    <button type="button" class="sn-ferr-btn" data-sn-ferr="${escapeHtml(tk)}" aria-expanded="${ab}" aria-label="Ferramentas do ticket" title="Ferramentas">${_SN_FERR_ICONE}</button>
+    ${ab ? `<div class="sn-ferr-pop" role="group" aria-label="Ferramentas do ticket">${lista.join('')}</div>` : ''}
+  </div>` + paineis;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('#modal-tbody [data-sn-ferr]');
+  if (!b) {
+    if (e.target.closest && e.target.closest('.sn-ferr')) return;
+    if (!_snFerrAbertos.size) return;
+    const fechar = [..._snFerrAbertos];
+    _snFerrAbertos.clear();
+    fechar.forEach(tk => document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(tr => { if (tr.dataset.ticket === tk) _renderNotesCell(tr); }));
+    return;
+  }
+  e.stopPropagation();
+  const tk = b.dataset.snFerr, tr = b.closest('tr');
+  if (tr && tr.querySelector('.obs-input')) return;
+  if (_snFerrAbertos.has(tk)) _snFerrAbertos.delete(tk); else _snFerrAbertos.add(tk);
+  if (tr) _renderNotesCell(tr);
+  tr && tr.querySelector('[data-sn-ferr]')?.focus({ preventScroll: true });
+}, true);
 
 function _snLogado() { return typeof sirUsuario === 'function' && !!sirUsuario() && !!_snUser(); }
 function _snInputHTML(value, withName) {
