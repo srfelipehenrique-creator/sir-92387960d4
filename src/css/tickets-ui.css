@@ -799,3 +799,12 @@ html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] 
 .sn-ferr-pop > button { margin: 0; }
 @keyframes snFerrEntra { from { opacity: 0; transform: translateY(-6px) scale(.92) perspective(400px) rotateX(-8deg); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 @media (prefers-reduced-motion: reduce) { .sn-ferr-pop { animation: none; } .sn-ferr-btn, .sn-ferr-btn:hover { transition: none; transform: none; } }
+
+/* v379: no celular o card corta o popover absoluto da ferramenta. Vira folha fixa embaixo da tela. */
+@media (max-width: 600px), (hover: none) and (pointer: coarse) {
+  .sn-ferr-pop {
+    position: fixed; left: 10px; right: 10px; top: auto; bottom: max(12px, env(safe-area-inset-bottom));
+    max-width: none; min-width: 0; z-index: 2000; flex-direction: column; flex-wrap: nowrap; padding: 12px; gap: 8px;
+  }
+  .sn-ferr-pop > button { width: 100%; min-height: 44px; }
+}
