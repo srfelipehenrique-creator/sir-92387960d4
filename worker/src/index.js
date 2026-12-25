@@ -1690,9 +1690,15 @@ async function _pushPara(env, quem, payload, filtroSub, comAcompanhar) {
 async function avisoDeNota(env, quem, payload) {
   const reg = { at: Date.now(), cf: payload.data.cf, ticket: payload.data.ticket, pessoas: quem.size, semAparelho: 0, aparelhos: 0, enviados: 0, erro: '' };
   try {
-    const itens = (await lerSubs(env)).filter(([, r]) => r && r.email && quem.has(r.email) && !r.soAcompanhar);
+    /* v380: além da equipe/gestor, recebe qualquer aparelho que tenha a CF marcada em "Minhas Áreas" (com aviso de nota ligado) */
+    const cf = payload.data.cf;
+    const ativos = await usuariosAtivos(env);
+    const itens = (await lerSubs(env)).filter(([, r]) => r && !r.soAcompanhar && (
+      (r.email && quem.has(r.email)) ||
+      (cf && r.enabled !== false && (r.areas || []).includes(cf) && (!r.email || avisoLiberado(ativos.get(r.email), 'notas')))
+    ));
     reg.aparelhos = itens.length;
-    reg.semAparelho = quem.size - new Set(itens.map(([, r]) => r.email)).size;
+    reg.semAparelho = quem.size - new Set(itens.map(([, r]) => r.email).filter(e => quem.has(e))).size;
     reg.enviados = (await enviarLote(env, itens.map(([id, r]) => ({ id, sub: r.subscription, payload })))).ok;
   } catch (e) { reg.erro = String(e && e.message || e).slice(0, 120); }
   try { await hotPut(env, 'avisos_nota', [reg, ...((await hotGet(env, 'avisos_nota')) || [])].slice(0, 30)); } catch (e) {}
