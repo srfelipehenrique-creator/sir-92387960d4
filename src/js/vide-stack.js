@@ -64,7 +64,7 @@
     return `<div class="vide-linha ${info ? _glow(info.cls) : ''}" data-ab="${esc(r.dataset.abertura || '')}" data-slah="${esc(r.dataset.slaH || '')}">
         <span class="vide-num">${esc(r.dataset.ticket || '')}</span>
         <span class="vide-desig">${esc(desig) || '—'}</span>
-        ${info ? `<span class="sla-badge vide-sla sla-${info.cls}">${esc(info.txt)}</span>` : ''}${alerta ? `<span class="vide-alerta"><b>⚠️ Alerta do local:</b> ${esc(alerta.t)}</span>` : ''}
+        ${info ? `<span class="sla-badge vide-sla sla-${info.cls}">${esc(info.txt)}</span>` : ''}${alerta ? `<span class="vide-alerta"><b>📌 Nota fixa:</b> ${esc(alerta.t)}</span>` : ''}
       </div>`;
   }
 

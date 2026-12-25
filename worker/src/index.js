@@ -536,6 +536,7 @@ export class NotesStore {
       if (d.length < 5 || d === 'N/D') return jsonPlain({ error: 'designacao' }, 400);
       const k = 'loc:' + d, ant = await st.get(k);
       if (ant && !pode(ant)) return jsonPlain({ error: 'autor' }, 403);
+      if (!ant && b.op === 'gravar' && !u.gestor) return jsonPlain({ error: 'nivel' }, 403);   /* v375: só Gestor para cima cria a nota fixa */
       if (b.op === 'excluir') await st.delete(k);
       else {
         const t = String(b.t == null ? '' : b.t).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, 300);
