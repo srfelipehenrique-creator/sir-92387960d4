@@ -426,12 +426,18 @@ function mesclarNodes(base, planilha) {
   for (const [k, linhas] of grupos) {
     const livres = (porNode.get(k) || []).slice();
     const pega = cond => { const j = livres.findIndex(cond); return j < 0 ? -1 : livres.splice(j, 1)[0]; };
+    /* mesmo node em mais de uma linha: altera a mais parecida, para não trocar a linha errada */
+    const parecida = (p, cond) => {
+      let melhor = -1, pts = -1;
+      for (const i of livres) { if (!cond(i)) continue; const n = p.filter((v, c) => _ndNorm(v) === _ndNorm(rows[i][c])).length; if (n > pts) { pts = n; melhor = i; } }
+      return melhor < 0 ? -1 : pega(i => i === melhor);
+    };
     /* 1º as iguais, depois as do mesmo hub, por último a que sobrar com o mesmo nome */
     const faltam = linhas.filter(p => { if (pega(i => igual(rows[i], p)) < 0) return true; iguais++; return false; });
     const resto = [];
     const troca = (i, p) => { rows[i] = rows[i].map((v, c) => (vazio(p[c]) || _ndNorm(p[c]) === _ndNorm(v) ? v : p[c])); alterados++; };
-    for (const p of faltam) { const i = pega(x => _ndNorm(rows[x][1]) === _ndNorm(p[1])); if (i < 0) resto.push(p); else troca(i, p); }
-    for (const p of resto) { const i = pega(() => true); if (i < 0) { rows.push(p.slice()); novos++; } else troca(i, p); }
+    for (const p of faltam) { const i = parecida(p, x => _ndNorm(rows[x][1]) === _ndNorm(p[1])); if (i < 0) resto.push(p); else troca(i, p); }
+    for (const p of resto) { const i = parecida(p, () => true); if (i < 0) { rows.push(p.slice()); novos++; } else troca(i, p); }
   }
   return { rows, novos, alterados, iguais };
 }
