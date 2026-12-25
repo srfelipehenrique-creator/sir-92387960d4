@@ -457,7 +457,7 @@ export function SemanaGrade({ x }) {
                   const rot = `${t.nome}, ${x.SEM_LONGO[w]} ${d}: ${tp ? tp.nome + (hr ? ` ${hr.hi} às ${hr.hf}` : '') + (x.empDia(cel) ? ', ' + x.empRot(cel) : '') : 'sem marcação'}`;
                   const cls = `esc-sc${fds(w) ? ' esc-fds' : ''}${ehH(dt) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}`;
                   return (
-                    <td key={d} className={cls}>
+                    <td key={dt.getTime()} className={cls}>
                       {ed
                         ? <button type="button" className="esc-sc-btn" data-esc="dia-ed" data-id={t.id} data-a={a} data-m={m} data-d={d} aria-label={rot}>{txt}</button>
                         : <span className="esc-sc-btn" aria-label={rot}>{txt}</span>}

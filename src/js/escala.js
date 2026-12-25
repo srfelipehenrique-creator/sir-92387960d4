@@ -230,7 +230,7 @@
   const msgErro = e => MSG_ERRO[e && e.message] || (navigator.onLine ? 'Não foi possível falar com o servidor da escala.' : 'Sem internet — a escala precisa de conexão.');
 
   async function carregar(silencioso) {
-    if (silencioso && (E.pend.size || E.salvando)) return;   /* não atropela o que ainda está sendo salvo */
+    if (silencioso && (E.pend.size || E.salvando)) { E.relerDepois = true; return; }   /* não atropela o que ainda está sendo salvo */
     const alvoDe = () => (E.vista === 'semana' ? 'semana|' + semChave() : E.vista + '|' + E.ano + '|' + E.mes);
     const seq = ++E.seq, alvo = alvoDe();
     E.carregando = !silencioso; if (!silencioso) desenhar();
@@ -305,6 +305,7 @@
     }
     E.salvando = false;
     if (E.pend.size) { clearTimeout(E.tPend); E.tPend = setTimeout(enviarPendentes, 600); }
+    else if (E.relerDepois) { E.relerDepois = false; carregar(true); }   /* leitura pedida durante a gravação */
   }
   function setStatus(t) {
     const el = document.getElementById('esc-status'); if (!el) return;
@@ -1245,7 +1246,10 @@
       if (pop) pop.innerHTML = legendaCompleta();
     }
     const nx = corpo.querySelector('.esc-tabela-wrap, .esc-agenda');
-    if (nx && scrollX !== null) { nx.scrollLeft = scrollX; nx.scrollTop = scrollY; }
+    if (nx && scrollX !== null) { if (nx.scrollLeft !== scrollX) nx.scrollLeft = scrollX; if (nx.scrollTop !== scrollY) nx.scrollTop = scrollY; }
+    else if (nx && E.vista === 'semana' && E.semRef) {   /* recarregou no meio do arrasto: volta ao dia que estava à vista */
+      const cs = semColunas(nx); if (cs.length > 1) nx.scrollLeft = E.semRef * (cs[1].offsetLeft - cs[0].offsetLeft);
+    }
     else if (nx && (E.vista === 'mes' || E.vista === 'semana') && !E.ultCel) {   /* abre com o dia de hoje à vista */
       const h = nx.querySelector('th.esc-hoje-col'), nome = nx.querySelector('thead .esc-th-nome');
       if (h) nx.scrollLeft = Math.max(0, h.offsetLeft - (nome ? nome.offsetWidth : 0) - (E.vista === 'mes' ? h.offsetWidth : 0));
@@ -1260,7 +1264,7 @@
       const h = nx.querySelectorAll('thead th')[hoje.getMonth() + 1], nome = nx.querySelector('thead .esc-th-nome');
       if (h) nx.scrollLeft = Math.max(0, h.offsetLeft - (nome ? nome.offsetWidth : 0) - h.offsetWidth);
     }
-    if (nx && E.vista === 'semana' && (!mesmaVista || E.semRef === null)) {
+    if (nx && E.vista === 'semana' && E.semRef === null) {   /* semInicio zera semRef quando a semana recomeça */
       if (nx.matches('.esc-agenda')) {   /* agenda: começa na segunda; em tela estreita, com hoje à vista */
         const h = nx.querySelector('.esc-ag-hoje');
         nx.scrollLeft = h && h.offsetLeft + h.offsetWidth - nx.offsetLeft > nx.clientWidth ? h.offsetLeft - nx.offsetLeft : 0;
@@ -1325,7 +1329,7 @@
       if (!g.on) { g.on = true; g.nx.classList.add('esc-puxando'); }
       g.nx.scrollLeft = g.s - dx; e.preventDefault();
     });
-    window.addEventListener('pointerup', () => { if (g && g.on) { barrar = true; g.nx.classList.remove('esc-puxando'); semEncaixar(g.nx); setTimeout(() => { barrar = false; }, 60); } g = null; });
+    window.addEventListener('pointerup', () => { if (g && g.on) { barrar = true; g.nx.classList.remove('esc-puxando'); clearTimeout(E.tSem); semEncaixar(g.nx); setTimeout(() => { barrar = false; }, 60); } g = null; });
     ov.addEventListener('click', e => { if (barrar) { barrar = false; e.stopPropagation(); e.preventDefault(); } }, true);   /* soltar não abre o dia */
     ov.addEventListener('dragstart', e => { if (g) e.preventDefault(); });
   }
@@ -2320,7 +2324,7 @@
       setStatus('Salvo');
       toast(`${feitos} dia(s) devolvido(s) à escala${mantidos ? ` · ${mantidos} já estavam marcados e ficaram como estão` : ''}`, 'success');
     } catch (e) { setStatus('Não terminou de devolver'); toast('Não terminou de devolver a escala. Tente de novo. ' + msgErro(e), 'error'); }
-    E.cache = {};
+    E.cache = {}; E.mesesOk.clear();
     await carregar();
   }
   function limparEscala() {
@@ -2385,7 +2389,7 @@
         if (!comecou) { ocupado = false; prev.textContent = msgErro(e) + ' Nada foi apagado.'; sync(); return false; }
         toast('A limpeza parou no meio. Abra Limpar escala para tentar de novo ou desfazer.', 'error');
       }
-      E.cache = {};
+      E.cache = {}; E.mesesOk.clear();
       carregar();
       return true;
     });
