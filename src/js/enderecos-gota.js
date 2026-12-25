@@ -68,12 +68,13 @@ const SirGota = (function () {
       { clipPath: recorte({ left: m.left - 7, right: m.right + 7, top: m.top - 7, bottom: m.bottom + 7 }, '30px 30px 30px 30px / 30px 30px 30px 30px'), offset: .82, easing: 'ease-out' },
       { clipPath: recorte(m, '12px 12px 12px 12px / 12px 12px 12px 12px'), offset: 1 }
     ], { duration: 460, fill: 'forwards' });
-    g.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: .68 }, { opacity: 0, offset: 1 }], { duration: 560, fill: 'forwards' }).onfinish = () => { if (gota === g) limpar(); janela.classList.remove('em-gota'); };
+    g.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: .68 }, { opacity: 0, offset: 1 }], { duration: 560, fill: 'forwards' }).onfinish = () => { if (gota !== g) return; limpar(); janela.classList.remove('em-gota'); };
     animJan = cont.animate([{ opacity: 0, offset: 0 }, { opacity: 0, offset: .6 }, { opacity: 1, offset: .78 }, { opacity: 1, offset: 1 }], { duration: 560 });
   }
   /* Fecha: a janela encolhe de volta para o botão que a abriu */
   function fechar(janela, esconder) {
-    const b = origem && origem.isConnected ? origem.getBoundingClientRect() : null, volta = origem;
+    if (origem && !origem.isConnected) origem = document.querySelector(seletor);   /* o painel redesenhou com a janela aberta */
+    const b = origem ? origem.getBoundingClientRect() : null, volta = origem;
     origem = null;
     const cont = janela.querySelector('.modal-content');
     if (!janela.classList.contains('active') || !b || !naTela(b) || parado()) { limpar(); janela.classList.remove('em-gota'); esconder(); return; }

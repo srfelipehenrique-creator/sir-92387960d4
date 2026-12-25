@@ -9735,7 +9735,7 @@ html.rec-netflix[data-mode="light"] .nf-btn-end:focus-visible { outline-color: #
 .ax-aviso, .ax-corpo label { font-size: 13px; color: var(--text-soft, var(--text-main)); }
 #ax-bloco { display: grid; gap: 8px; }
 #ax-bloco[hidden], .ax-btn[hidden], .ax-aviso[hidden] { display: none; }
-#ax-texto { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg-panel-2); color: var(--text-main); font: 400 13px/1.5 var(--font-mono, monospace); resize: vertical; }
+#ax-chave { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg-panel-2); color: var(--text-main); font: 400 13px/1.5 var(--font-mono, monospace); }
 .ax-btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line-strong); background: transparent; color: var(--text-main); font: 700 14px/1 var(--font-sans); cursor: pointer; }
 .ax-btn:hover { background: var(--bg-hover); }
 .ax-btn:focus-visible { outline: 2px solid var(--text-main); outline-offset: 2px; }

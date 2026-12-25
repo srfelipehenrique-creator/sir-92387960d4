@@ -215,7 +215,7 @@ function _ndModal() {
   document.body.appendChild(ov);
   const q = ov.querySelector('#nodes-q');
   let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(renderNodeResults, 120); });
-  q.addEventListener('keydown', e => { if (e.key === 'Escape') closeNodes(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('active')) closeNodes(); });
   ov.querySelector('#nodes-update-btn').addEventListener('click', () => ov.querySelector('#nodes-file').click());
   ov.querySelector('#nodes-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f && window.sirArquivoOk(f, 40, ['.xlsx', '.xls'])) uploadNodesXlsx(f); });
   ov.querySelector('#nodes-results').addEventListener('click', e => {

@@ -10095,12 +10095,13 @@ const SirGota = (function () {
       { clipPath: recorte({ left: m.left - 7, right: m.right + 7, top: m.top - 7, bottom: m.bottom + 7 }, '30px 30px 30px 30px / 30px 30px 30px 30px'), offset: .82, easing: 'ease-out' },
       { clipPath: recorte(m, '12px 12px 12px 12px / 12px 12px 12px 12px'), offset: 1 }
     ], { duration: 460, fill: 'forwards' });
-    g.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: .68 }, { opacity: 0, offset: 1 }], { duration: 560, fill: 'forwards' }).onfinish = () => { if (gota === g) limpar(); janela.classList.remove('em-gota'); };
+    g.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: .68 }, { opacity: 0, offset: 1 }], { duration: 560, fill: 'forwards' }).onfinish = () => { if (gota !== g) return; limpar(); janela.classList.remove('em-gota'); };
     animJan = cont.animate([{ opacity: 0, offset: 0 }, { opacity: 0, offset: .6 }, { opacity: 1, offset: .78 }, { opacity: 1, offset: 1 }], { duration: 560 });
   }
   /* Fecha: a janela encolhe de volta para o botão que a abriu */
   function fechar(janela, esconder) {
-    const b = origem && origem.isConnected ? origem.getBoundingClientRect() : null, volta = origem;
+    if (origem && !origem.isConnected) origem = document.querySelector(seletor);   /* o painel redesenhou com a janela aberta */
+    const b = origem ? origem.getBoundingClientRect() : null, volta = origem;
     origem = null;
     const cont = janela.querySelector('.modal-content');
     if (!janela.classList.contains('active') || !b || !naTela(b) || parado()) { limpar(); janela.classList.remove('em-gota'); esconder(); return; }
@@ -10335,7 +10336,7 @@ function _ndModal() {
   document.body.appendChild(ov);
   const q = ov.querySelector('#nodes-q');
   let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(renderNodeResults, 120); });
-  q.addEventListener('keydown', e => { if (e.key === 'Escape') closeNodes(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('active')) closeNodes(); });
   ov.querySelector('#nodes-update-btn').addEventListener('click', () => ov.querySelector('#nodes-file').click());
   ov.querySelector('#nodes-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f && window.sirArquivoOk(f, 40, ['.xlsx', '.xls'])) uploadNodesXlsx(f); });
   ov.querySelector('#nodes-results').addEventListener('click', e => {
@@ -20047,8 +20048,8 @@ setInterval(() => fecBuscar(false), 20000);
 /* ══════════════════════════════════════════════════════════════
    v370 — Acesso para outro portal (só Desenvolvedor)
    Gera uma chave SÓ DE LEITURA para um portal externo (ex.: Gestão Rede Externa)
-   buscar as RAL e REC abertas no servidor do SIR, e copia o texto pronto para colar
-   no Antigravity. A chave aparece uma vez só (o servidor guarda apenas o hash).
+   buscar as RAL e REC abertas no servidor do SIR e copia, à parte, o texto
+   pronto para colar no Antigravity. A chave aparece uma vez só (o servidor guarda apenas o hash).
    Gerar outra troca a anterior; "Cancelar acesso" corta na hora.
    ══════════════════════════════════════════════════════════════ */
 (function () {
@@ -20056,13 +20057,13 @@ setInterval(() => fecBuscar(false), 20000);
   const el = id => ov.querySelector('#' + id);
   const hora = ms => new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
 
-  function textoAntigravity(url, chave) {
+  function textoAntigravity(url) {   /* sem a chave: ela vai à parte, para não ficar no histórico da IA */
     return `Quero que este portal (Gestão Rede Externa) mostre os chamados abertos de RAL e REC vindos do servidor do SIR. Antes de alterar, leia o projeto e siga a estrutura, a linguagem e o visual que ele já usa.
 
 1. CHAVE
-- Salve a chave abaixo só em variável de ambiente do servidor, com o nome SIR_API_KEY (no .env local e no painel da hospedagem).
+- Eu recebi uma chave de acesso separada deste texto. Não me peça para colar a chave aqui no chat.
+- Crie no .env local a linha SIR_API_KEY= vazia, me diga onde está o arquivo e espere eu preencher. Depois me diga onde cadastrar a mesma variável na hospedagem.
 - Confirme que o .env está no .gitignore. Nunca escreva a chave no código, no GitHub, em logs ou em qualquer arquivo enviado ao navegador (não use prefixos como VITE_ ou NEXT_PUBLIC_).
-SIR_API_KEY=${chave}
 
 2. COMO BUSCAR (somente no servidor)
 GET ${url}/externo/chamados
@@ -20104,7 +20105,7 @@ Resposta (JSON):
   }
   function mostrar(s) {
     el('ax-sit').textContent = s.ativa ? `Acesso ligado desde ${hora(s.at)}. ${s.uso ? 'Última consulta: ' + hora(s.uso) + '.' : 'O portal ainda não consultou.'}` : 'Nenhum portal tem acesso agora.';
-    el('ax-gerar').textContent = s.ativa ? 'Trocar a chave e copiar o texto' : 'Gerar a chave e copiar o texto';
+    el('ax-gerar').textContent = s.ativa ? 'Trocar a chave' : 'Gerar a chave';
     el('ax-cancelar').hidden = !s.ativa;
     el('ax-aviso').hidden = !s.ativa;
   }
@@ -20116,19 +20117,18 @@ Resposta (JSON):
     finally { ocupado = false; ov.querySelectorAll('.ax-btn').forEach(b => { b.disabled = false; }); }
   }
   const gerar = () => agir(async () => {
-    const s = await pedir('gerar'), txt = textoAntigravity(_pushUrl(), s.chave);
+    const s = await pedir('gerar'), chave = s.chave;
     mostrar({ ativa: true, at: Date.now() });
-    el('ax-texto').value = txt; el('ax-bloco').hidden = false;
-    const ok = await _waWrite(txt);
-    showActionToast(ok ? 'Texto copiado. Envie só para o gestor.' : 'Toque em Copiar o texto', ok ? 'success' : 'error');
+    if (!ov.classList.contains('active')) return;   /* fechou antes da resposta: é só gerar outra */
+    el('ax-chave').value = chave; el('ax-bloco').hidden = false; el('ax-cop-chave').focus();
   });
   const cancelar = () => agir(async () => {
     await pedir('cancelar'); mostrar({ ativa: false });
-    el('ax-texto').value = ''; el('ax-bloco').hidden = true;
+    el('ax-chave').value = ''; el('ax-bloco').hidden = true;
     showActionToast('Acesso cancelado. O portal não consegue mais consultar.', 'success');
   });
   function fechar() {
-    ov.classList.remove('active'); el('ax-texto').value = ''; el('ax-bloco').hidden = true;
+    ov.classList.remove('active'); el('ax-chave').value = ''; el('ax-bloco').hidden = true;
     if (foco && document.contains(foco)) foco.focus(); foco = null;
   }
   window.abrirAcessoExterno = function () {
@@ -20141,8 +20141,9 @@ Resposta (JSON):
           <p>Permite que um portal de fora leia as RAL e REC abertas do SIR, com nomes de clientes. Ele não altera nada e não vê notas, escala, endereços nem usuários.</p>
           <p class="ax-sit" id="ax-sit" role="status">Consultando…</p>
           <p class="ax-aviso" id="ax-aviso" hidden>Trocar a chave derruba a anterior: o portal para até receber a nova.</p>
-          <button type="button" class="ax-btn ax-main" id="ax-gerar">Gerar a chave e copiar o texto</button>
-          <div id="ax-bloco" hidden><label for="ax-texto">Texto para colar no Antigravity. A chave está nele e não aparece de novo.</label><textarea id="ax-texto" readonly rows="9"></textarea><button type="button" class="ax-btn" id="ax-copiar">Copiar o texto</button></div>
+          <button type="button" class="ax-btn ax-main" id="ax-gerar">Gerar a chave</button>
+          <div id="ax-bloco" hidden><label for="ax-chave">Chave. Envie só para o gestor, separada do texto. Ela não aparece de novo.</label><input id="ax-chave" readonly><button type="button" class="ax-btn" id="ax-cop-chave">Copiar a chave</button></div>
+          <button type="button" class="ax-btn" id="ax-copiar">Copiar o texto para o Antigravity</button>
           <button type="button" class="ax-btn ax-perigo" id="ax-cancelar" hidden>Cancelar acesso</button>
         </div></div>`;
       document.body.appendChild(ov);
@@ -20150,7 +20151,9 @@ Resposta (JSON):
       el('ax-x').addEventListener('click', fechar);
       el('ax-gerar').addEventListener('click', gerar);
       el('ax-cancelar').addEventListener('click', cancelar);
-      el('ax-copiar').addEventListener('click', async () => { const ok = await _waWrite(el('ax-texto').value); showActionToast(ok ? 'Texto copiado' : 'Não consegui copiar. Selecione o texto e copie.', ok ? 'success' : 'error'); });
+      const copiar = (id, pega, msg) => el(id).addEventListener('click', async () => { const ok = await _waWrite(pega()); showActionToast(ok ? msg : 'Não consegui copiar. Tente de novo.', ok ? 'success' : 'error'); });
+      copiar('ax-copiar', () => textoAntigravity(_pushUrl()), 'Texto copiado');
+      copiar('ax-cop-chave', () => el('ax-chave').value, 'Chave copiada. Envie só para o gestor.');
       document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('active')) fechar(); });
     }
     foco = document.activeElement instanceof HTMLElement ? document.activeElement : null;
