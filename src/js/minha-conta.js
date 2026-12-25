@@ -272,10 +272,10 @@ function _mcRenderReact(ov, d) {
 }
 
 /* v253 — Avisos: nota nova na área (Gestor para cima) e ticket em VALIDAR (Cop Rede).
-   Cada um pode ser desligado; "Silenciar" pausa os dois até a hora escolhida. */
+   Cada um pode ser desligado; "Silenciar" pausa todos até a hora escolhida. */
 function _mcAvisos(u) {
   const a = (u && u.avisos) || {};
-  return { notas: a.notas !== false, validar: a.validar !== false, silencioAte: a.silencioAte > Date.now() ? a.silencioAte : 0 };
+  return { notas: a.notas !== false, validar: a.validar !== false, equipe: a.equipe !== false, silencioAte: a.silencioAte > Date.now() ? a.silencioAte : 0 };
 }
 function _mcAvisosHTML(u, quando) {
   const gestor = ['gestor', 'gmaster', 'gerencia', 'dev'].includes(u.nivel), cr = u.nivel === 'coprede' || u.nivel === 'dev';
@@ -287,6 +287,7 @@ function _mcAvisosHTML(u, quando) {
     <h3 class="md-h">Avisos</h3>
     ${gestor ? chk('notas', 'Nota nova nas minhas áreas', 'Quando alguém insere uma nota em ticket da sua área') : ''}
     ${cr ? chk('validar', 'Ticket marcado VALIDAR', 'Quando um ticket das áreas que você monitora passa para VALIDAR') : ''}
+    ${chk('equipe', 'Equipe acionada', 'Quando um ticket da sua área, ou de área que você monitora, passa para EQUIPE ACIONADA')}
     ${a.silencioAte
       ? `<p class="md-nota" role="status">🔕 Silenciado até ${quando(a.silencioAte)}</p>
          <div class="md-inline"><button type="button" class="md-btn md-pri" data-silenciar="0">Retomar avisos agora</button></div>`

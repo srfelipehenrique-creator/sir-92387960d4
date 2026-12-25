@@ -29,6 +29,7 @@ function Avisos({ gestor, cr, a, quando }) {
       <h3 className="md-h">Avisos</h3>
       {gestor ? <Chk k="notas" rot="Nota nova nas minhas áreas" dica="Quando alguém insere uma nota em ticket da sua área" /> : null}
       {cr ? <Chk k="validar" rot="Ticket marcado VALIDAR" dica="Quando um ticket das áreas que você monitora passa para VALIDAR" /> : null}
+      <Chk k="equipe" rot="Equipe acionada" dica="Quando um ticket da sua área, ou de área que você monitora, passa para EQUIPE ACIONADA" />
       {a.silencioAte ? (
         <>
           <p className="md-nota" role="status">🔕 Silenciado até {quando(a.silencioAte)}</p>

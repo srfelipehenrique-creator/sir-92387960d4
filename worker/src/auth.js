@@ -34,9 +34,9 @@ const statusDe = u => (u && u.status === 'bloqueado') ? 'suspenso' : (u ? u.stat
    cada pessoa pode desligar cada um ou silenciar tudo até uma hora. */
 export const avisosDe = u => {
   const a = (u && u.avisos) || {};
-  return { notas: a.notas !== 'off', validar: a.validar !== 'off', silencioAte: a.silencioAte > Date.now() ? a.silencioAte : 0 };
+  return { notas: a.notas !== 'off', validar: a.validar !== 'off', equipe: a.equipe !== 'off', silencioAte: a.silencioAte > Date.now() ? a.silencioAte : 0 };
 };
-/* tipo: 'notas' | 'validar' */
+/* tipo: 'notas' | 'validar' | 'equipe' (v363: equipe acionada) */
 export const avisoLiberado = (u, tipo) => { const a = avisosDe(u); return !!a[tipo] && !a.silencioAte; };
 /* v346: só conta o uso de quem aceitou a versão atual dos termos */
 export const termosEmDia = u => !!(u && u.termos && u.termos.v === TERMOS_VERSAO);
@@ -780,6 +780,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     const novo = {
       notas: a.notas === false ? 'off' : 'on',
       validar: a.validar === false ? 'off' : 'on',
+      equipe: (typeof a.equipe === 'boolean' ? a.equipe : avisosDe(eu).equipe) ? 'on' : 'off',   /* v363: tela antiga não manda este campo → mantém */
       silencioAte: ate > now() ? Math.min(ate, now() + 7 * 86400000) : 0,
     };
     if (JSON.stringify(eu.avisos || null) !== JSON.stringify(novo)) { eu.avisos = novo; await putU(env, eu); }

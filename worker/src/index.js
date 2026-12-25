@@ -1683,6 +1683,30 @@ async function avisarValidar(env, autor, id) {
   return _pushPara(env, quem, payload, rec => rec.enabled !== false && Array.isArray(rec.areas) && rec.areas.includes(cf));
 }
 
+/* v363 — classificação passou para EQUIPE ACIONADA: espera 5 s (se desfizerem nesse tempo, não avisa) e
+   notifica o Gestor/Gestor Master da área e o Cop Rede que monitora o CF. soGestor: ticket que o Cop Rede não vê. */
+const ESPERA_EQUIPE_MS = 5000;
+async function avisarEquipeAcionada(env, autor, idNota, soGestor) {
+  await new Promise(ok => setTimeout(ok, ESPERA_EQUIPE_MS));
+  const r = await env.NOTES.get(env.NOTES.idFromName('notes')).fetch('https://notes/notes', { method: 'POST', body: '{}' });
+  const nota = ((await r.json()).notes || {})[idNota];
+  if (!nota || nota.tag !== 'tratativa') return 0;
+  const id = await idComArea(env, idNota);
+  const p = id.split('::'), tk = String(p[0] || 'ral').toLowerCase(), ticket = p[1] || '', cf = p[2] || '';
+  if (!cf) return 0;
+  if (!(await umaVez(env, 'equipe|' + id, 60))) return 0;
+  const gestores = new Set(), cop = new Set();
+  for (const [e, u] of await usuariosAtivos(env)) {
+    if (e === autor.email || !avisoLiberado(u, 'equipe')) continue;
+    const areas = (u.areas || []).map(String);
+    if ((u.nivel === 'gestor' && areas.includes(cf)) || (u.nivel === 'gmaster' && (!areas.length || areas.includes(cf)))) gestores.add(e);
+    else if (u.nivel === 'coprede' && !soGestor) cop.add(e);
+  }
+  const payload = { title: `Equipe acionada · ${cf}`, body: `${tk.toUpperCase()} ${ticket} tem equipe acionada.`, data: { cf, tk, ticket, equipe: true } };
+  return _pushPara(env, new Set([...gestores, ...cop]), payload,
+    rec => gestores.has(rec.email) || (rec.enabled !== false && Array.isArray(rec.areas) && rec.areas.includes(cf)));
+}
+
 /* v145 — avisa a pessoa (no aparelho em que fez o cadastro) que o acesso foi aprovado ou recusado */
 async function avisarDecisao(env, alvo, decisao) {
   const payload = decisao === 'autenticador'
@@ -2242,6 +2266,13 @@ function mergeCsvFeeds(feedsList, field) {
       /* v251: nota nova de outra pessoa → Gestor/Gestor Master da área (nota em lote: só o 1º pedido avisa) */
       if (sess && !body._cr && body.op === 'add' && r.status === 200 && String(body.text || '').trim() && !body.semAviso)
         ctx.waitUntil(avisarNotaGestor(env, sess, await idComArea(env, body.id), String(body.text).trim(), Math.min(200, Number(body.lote) || 0)).catch(() => {}));
+      /* v363: classificação mudou para EQUIPE ACIONADA → gestor da área e Cop Rede que monitora o CF (5 s depois) */
+      if (sess && (body.op === 'meta' || !body.op) && body.tag === 'tratativa' && r.status === 200) {
+        const txt = await r.text();
+        let j = {}; try { j = JSON.parse(txt); } catch (e) {}
+        if (j.ok && j.tagAntes !== 'tratativa') ctx.waitUntil(avisarEquipeAcionada(env, sess, String(body.id || '').slice(0, 300), !!body.semAviso).catch(() => {}));
+        return new Response(txt, { status: r.status, headers: { 'Content-Type': 'application/json', ...h } });
+      }
       /* v251: classificação mudou para VALIDAR → Cop Rede que monitora o CF */
       if (sess && (body.op === 'meta' || !body.op) && body.tag === 'validacao' && !body.semAviso && r.status === 200) {
         const txt = await r.text();

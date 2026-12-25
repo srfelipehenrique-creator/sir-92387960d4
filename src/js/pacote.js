@@ -6876,7 +6876,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v362';
+const SIR_APP_VERSION = 'v363';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -10437,6 +10437,35 @@ function parseNodesSheet(XLSX, wb) {
   }
   return null;
 }
+/* v363 — a planilha é a fonte: compara com a base atual e só mexe no que está diferente.
+   Igual ou repetido: fica como está. Node que não está na planilha: fica. Célula vazia, "0" ou "-": não apaga o que já existe. */
+function mesclarNodes(base, planilha) {
+  const vazio = v => ['', '0', '-'].includes(String(v ?? '').trim());
+  const igual = (b, p) => p.every((v, c) => vazio(v) || _ndNorm(v) === _ndNorm(b[c]));
+  const rows = base.map(r => r.slice()), porNode = new Map(), vistos = new Set();
+  rows.forEach((r, i) => { const k = _ndNorm(r[0]); if (!porNode.has(k)) porNode.set(k, []); porNode.get(k).push(i); });
+  const grupos = new Map();
+  for (const p of planilha) {
+    const id = p.map(_ndNorm).join('|');
+    if (vistos.has(id)) continue;   /* linha repetida na planilha */
+    vistos.add(id);
+    const k = _ndNorm(p[0]);
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(p);
+  }
+  let novos = 0, alterados = 0, iguais = 0;
+  for (const [k, linhas] of grupos) {
+    const livres = (porNode.get(k) || []).slice();
+    const pega = cond => { const j = livres.findIndex(cond); return j < 0 ? -1 : livres.splice(j, 1)[0]; };
+    /* 1º as iguais, depois as do mesmo hub, por último a que sobrar com o mesmo nome */
+    const faltam = linhas.filter(p => { if (pega(i => igual(rows[i], p)) < 0) return true; iguais++; return false; });
+    const resto = [];
+    const troca = (i, p) => { rows[i] = rows[i].map((v, c) => (vazio(p[c]) || _ndNorm(p[c]) === _ndNorm(v) ? v : p[c])); alterados++; };
+    for (const p of faltam) { const i = pega(x => _ndNorm(rows[x][1]) === _ndNorm(p[1])); if (i < 0) resto.push(p); else troca(i, p); }
+    for (const p of resto) { const i = pega(() => true); if (i < 0) { rows.push(p.slice()); novos++; } else troca(i, p); }
+  }
+  return { rows, novos, alterados, iguais };
+}
 async function uploadNodesXlsx(file) {
   if (!_ndReady()) { if (typeof showActionToast === 'function') showActionToast('Use o SIR publicado (site) para atualizar a base', 'error'); return; }
   const key = _ndKey();
@@ -10448,14 +10477,22 @@ async function uploadNodesXlsx(file) {
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
     const parsed = parseNodesSheet(XLSX, wb);
     if (!parsed) throw new Error('não achei as colunas NODES e ENDEREÇO na planilha');
-    if (btn) btn.textContent = `Enviando ${parsed.rows.length}…`;
+    if (btn) btn.textContent = 'Comparando…';
+    const atual = await _ndPost('/nodes', { key });   /* sempre a base do servidor, não a cópia do aparelho */
+    if (atual.status !== 200 || !Array.isArray(atual.body.rows)) throw new Error(atual.status === 403 ? 'chave incorreta' : 'não consegui ler a base atual (' + atual.status + ')');
+    const m = mesclarNodes(atual.body.rows, parsed.rows), nf = n => n.toLocaleString('pt-BR');
+    if (!m.novos && !m.alterados) {
+      if (typeof showActionToast === 'function') showActionToast(`Nada a mudar: os ${nf(m.iguais)} nodes da planilha já estão iguais na base`, 'success');
+      return;
+    }
+    if (btn) btn.textContent = `Enviando ${nf(m.novos + m.alterados)}…`;
     const by = (() => { try { return localStorage.getItem('sir_user_name') || ''; } catch (e) { return ''; } })();
-    const r = await _ndPost('/nodes/set', { key, rows: parsed.rows, by });
+    const r = await _ndPost('/nodes/set', { key, rows: m.rows, by });
     if (r.status !== 200) throw new Error(r.status === 403 ? 'chave incorreta' : 'o servidor recusou (' + r.status + ')');
-    _nodes = { at: r.body.at, rows: parsed.rows, idx: null };
+    _nodes = { at: r.body.at, rows: m.rows, idx: null };
     try { localStorage.setItem(LS_NODES, JSON.stringify({ at: _nodes.at, rows: _nodes.rows })); } catch (e) { window._sirIgnora?.(e, 'nodes:425'); }
     renderNodeResults(); _ndStatus(_ndInfo());
-    if (typeof showActionToast === 'function') showActionToast(`Base atualizada: ${parsed.rows.length.toLocaleString('pt-BR')} nodes (aba ${parsed.sheet})`, 'success');
+    if (typeof showActionToast === 'function') showActionToast(`Base atualizada: ${nf(m.alterados)} alterados, ${nf(m.novos)} novos, ${nf(m.iguais)} já iguais`, 'success');
   } catch (e) {
     if (typeof showActionToast === 'function') showActionToast('Não foi possível atualizar: ' + (e && e.message), 'error');
   } finally {
@@ -15719,10 +15756,10 @@ function _mcRenderReact(ov, d) {
 }
 
 /* v253 — Avisos: nota nova na área (Gestor para cima) e ticket em VALIDAR (Cop Rede).
-   Cada um pode ser desligado; "Silenciar" pausa os dois até a hora escolhida. */
+   Cada um pode ser desligado; "Silenciar" pausa todos até a hora escolhida. */
 function _mcAvisos(u) {
   const a = (u && u.avisos) || {};
-  return { notas: a.notas !== false, validar: a.validar !== false, silencioAte: a.silencioAte > Date.now() ? a.silencioAte : 0 };
+  return { notas: a.notas !== false, validar: a.validar !== false, equipe: a.equipe !== false, silencioAte: a.silencioAte > Date.now() ? a.silencioAte : 0 };
 }
 function _mcAvisosHTML(u, quando) {
   const gestor = ['gestor', 'gmaster', 'gerencia', 'dev'].includes(u.nivel), cr = u.nivel === 'coprede' || u.nivel === 'dev';
@@ -15734,6 +15771,7 @@ function _mcAvisosHTML(u, quando) {
     <h3 class="md-h">Avisos</h3>
     ${gestor ? chk('notas', 'Nota nova nas minhas áreas', 'Quando alguém insere uma nota em ticket da sua área') : ''}
     ${cr ? chk('validar', 'Ticket marcado VALIDAR', 'Quando um ticket das áreas que você monitora passa para VALIDAR') : ''}
+    ${chk('equipe', 'Equipe acionada', 'Quando um ticket da sua área, ou de área que você monitora, passa para EQUIPE ACIONADA')}
     ${a.silencioAte
       ? `<p class="md-nota" role="status">🔕 Silenciado até ${quando(a.silencioAte)}</p>
          <div class="md-inline"><button type="button" class="md-btn md-pri" data-silenciar="0">Retomar avisos agora</button></div>`
