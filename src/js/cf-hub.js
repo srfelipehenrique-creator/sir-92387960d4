@@ -28,7 +28,7 @@
     BP:  { nome: 'Base parceira', curto: 'BP', trab: true  },
     F:   { nome: 'Folga',         curto: 'F',  trab: false },
     FE:  { nome: 'Férias',        curto: 'FÉ', trab: false },
-    A:   { nome: 'Atestado',      curto: 'A',  trab: false },
+    A:   { nome: 'Atestado médico', curto: 'A',  trab: false },
     AJ:  { nome: 'Aus. just.',    curto: 'AJ', trab: false },
     ANJ: { nome: 'Aus. inj.',     curto: 'ANJ', trab: false }
   };
@@ -242,7 +242,17 @@
     return h;
   }
 
-  function statusAoVivo(h, agoraMin) {
+  /* v371: ausência temporária do dia, gravada pela Escala na observação ("Ausente 14:00–16:00"), depois do empréstimo */
+  function _ausencia(cel) {
+    const x = /^(?:Emprestado [A-Z0-9_-]{1,8} → [A-Z0-9_-]{1,8} · )?Ausente ([01]\d:[0-5]\d|2[0-3]:[0-5]\d)–([01]\d:[0-5]\d|2[0-3]:[0-5]\d)(?: · |$)/.exec((cel && cel.ob) || '');
+    return x ? { ini: x[1], fim: x[2] } : null;
+  }
+  function statusAoVivo(h, agoraMin, aus) {
+    if (aus) {
+      const i = _min(aus.ini), f = _min(aus.fim), hi = h ? _min(h.hi) : null, hf = h ? _min(h.hf) : null;
+      const madrugada = hi !== null && hf !== null && hf <= hi && i < hf;   /* turno que vira a noite: a hora é do dia seguinte */
+      if (!madrugada && agoraMin >= i && (f <= i || agoraMin < f)) return { k: 'ausente', prio: 2, cls: 'is-ausente', txt: 'AUSENTE ATÉ ' + aus.fim };
+    }
     if (!h) return { k: 'entra', prio: 2, cls: 'is-entra', txt: 'ESCALADO' };
     const a = _min(h.hi), b = _min(h.hf);
     if (a === null || b === null) return { k: 'entra', prio: 2, cls: 'is-entra', txt: 'ESCALADO' };
@@ -302,7 +312,7 @@
       const para = _destinoEmp(cel), onde = para || t.cf;
       if (t.cf !== cf && onde !== cf) continue;
       const fora = onde !== cf, h = horarioEscala(cel, t);
-      const st = fora ? { k: 'fora', prio: 9, cls: 'is-fim', txt: 'EMPRESTADO' } : statusAoVivo(h, agoraMin);
+      const st = fora ? { k: 'fora', prio: 9, cls: 'is-fim', txt: 'EMPRESTADO' } : statusAoVivo(h, agoraMin, _ausencia(cel));
       const emp = fora ? `Emprestado para ${_nomeArea(para)}` : t.cf !== cf ? `Emprestado de ${_nomeArea(t.cf)}` : '';
       list.push({ t, cel, tp, h, st, fora, emp, fav: favSet.has(t.id) });
     }
@@ -312,7 +322,7 @@
       || ((_min(a.h && a.h.hi) ?? 0) - (_min(b.h && b.h.hi) ?? 0))
       || String(a.t.nome || '').localeCompare(String(b.t.nome || ''), 'pt-BR')
     );
-    return { list, n: list.filter(x => !x.fora).length, emCampo: list.filter(x => x.st.k === 'campo').length, agora };
+    return { list, n: list.filter(x => !x.fora && x.st.k !== 'ausente').length, emCampo: list.filter(x => x.st.k === 'campo').length, agora };
   }
 
   async function loadEscalaHoje() {
@@ -381,8 +391,8 @@
         String(a.t.nome || '').localeCompare(String(b.t.nome || ''), 'pt-BR')
       );
       linhas.push('', `*${tp.nome.toUpperCase()} (${grp.length})*`);
-      grp.forEach(({ t, h, emp }) => {
-        linhas.push(`• [${t.cf}] ${t.nome}${emp ? ` (*${emp.replace(/^E/, 'e')}*)` : ''}${h && h.hi && h.hf ? ` · ${h.hi}–${h.hf}` : ''}`);
+      grp.forEach(({ t, h, emp, st }) => {
+        linhas.push(`• [${t.cf}] ${t.nome}${emp ? ` (*${emp.replace(/^E/, 'e')}*)` : ''}${h && h.hi && h.hf ? ` · ${h.hi}–${h.hf}` : ''}${st.k === 'ausente' ? ` · *${st.txt.toLowerCase()}*` : ''}`);
       });
     }
     if (fora.length) {
@@ -681,11 +691,12 @@
         <div class="cfh-id cfh-switcher" title="Toque para trocar de CF">
           <div class="cfh-cf-badge">
             <span class="cfh-cf-pre">CF</span>
-            <h1 id="cfh-title" class="cfh-cf-code">${esc(cf)}</h1>
+            <h1 id="cfh-title" class="cfh-cf-code">${esc((fullName || cf).replace(/ - RJ$/, ''))}</h1>
           </div>
           <div class="cfh-id-meta">
-            <div class="cfh-cf-name">${esc(fullName || ('Área ' + cf))}</div>
+            <div class="cfh-cf-name" id="cfh-gestor"></div>
             <div class="cfh-cf-sub">
+              <b class="cfh-sigla">${esc(cf)}</b>
               ${rn ? `<span class="cfh-reg-pill">${esc(rn)}</span>` : ''}
               <span class="cfh-live-tag"><i aria-hidden="true"></i><span class="cfh-live-txt">Painel ao vivo do CF</span></span>
             </div>
@@ -801,7 +812,15 @@
   }
 
   /* ── Seção 1: Técnicos de Plantão no Dia (EM CAMPO AGORA — padrão Imagem 1) ── */
+  /* v371: gestor(es) da área em destaque no título, pelos técnicos ativos da escala */
+  function renderGestor() {
+    const el = document.getElementById('cfh-gestor'); if (!el) return;
+    const g = global.sirGestoresDaArea(Object.values(S.escala.tec).filter(t => t.cf === S.cf && t.ativo !== false).map(gestorNomeEscala));
+    el.innerHTML = g ? `<span class="sr-only">Gestor: </span>${esc(g)}` : '';
+    el.title = g ? 'Gestor: ' + g : ''; el.hidden = !g;
+  }
   function renderPlantao() {
+    renderGestor();
     const slot = document.getElementById('cfh-plantao-slot');
     if (!slot) return;
     const cf = S.cf;
@@ -841,9 +860,9 @@
       const ax = cel.ax || t.aux;
       const solo = String(cel.ax || '').trim().toUpperCase() === 'TÉCNICO SOLO';   /* v250: falta do auxiliar */
       const wa = waUrl(t.tel);
-      const gn = gestorNomeEscala(t);
+      const gn = t.cf === cf ? '' : gestorNomeEscala(t);   /* v371: o gestor da área fica no título */
       const btnFav = `<button type="button" class="esc-fav-btn${fav ? ' on' : ''}" data-cfh="fav-tec" data-id="${esc(t.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Desafixar' : 'Fixar'} técnico ${esc(t.nome)}" title="${fav ? 'Desafixar técnico' : 'Fixar técnico'}"><span aria-hidden="true">★</span></button>`;
-      return `<article class="esc-live-card esc-c-${esc(cel.c)}${fav ? ' is-fav' : ''}${fora ? ' cfh-fora' : ''}">
+      return `<article class="esc-live-card esc-c-${esc(cel.c)}${fav ? ' is-fav' : ''}${fora || st.k === 'ausente' ? ' cfh-fora' : ''}">
         <div class="esc-live-top">
           <span class="esc-avatar" aria-hidden="true">${esc(iniciais(t.nome))}</span>
           <span class="esc-live-st ${st.cls}">${st.k === 'campo' ? '<i></i>' : ''}${esc(st.txt)}</span>

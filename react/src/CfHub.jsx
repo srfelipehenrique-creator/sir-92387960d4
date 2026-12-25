@@ -48,9 +48,9 @@ function Plantao({ cf, pode, carregando, pl, erro, podeEscala, aux }) {
   const Solo = () => <span className="esc-solo-chip" title="Falta do auxiliar neste dia">{ic(UserX, 'user-x')}Técnico solo</span>;
   const Card = ({ v }) => {
     const { t, cel, h, st, fav, fora, emp } = v, tp = aux.TIPO_ESC[cel.c], ax = cel.ax || t.aux;
-    const solo = String(cel.ax || '').trim().toUpperCase() === 'TÉCNICO SOLO', wa = aux.waUrl(t.tel), gn = aux.gestorNomeEscala(t);
+    const solo = String(cel.ax || '').trim().toUpperCase() === 'TÉCNICO SOLO', wa = aux.waUrl(t.tel), gn = t.cf === cf ? '' : aux.gestorNomeEscala(t);   /* v371: o gestor da área fica no título */
     return (
-      <article className={`esc-live-card esc-c-${cel.c}${fav ? ' is-fav' : ''}${fora ? ' cfh-fora' : ''}`}>
+      <article className={`esc-live-card esc-c-${cel.c}${fav ? ' is-fav' : ''}${fora || st.k === 'ausente' ? ' cfh-fora' : ''}`}>
         <div className="esc-live-top">
           <span className="esc-avatar" aria-hidden="true">{aux.iniciais(t.nome)}</span>
           <span className={`esc-live-st ${st.cls}`}>{st.k === 'campo' ? <i /> : null}{st.txt}</span>

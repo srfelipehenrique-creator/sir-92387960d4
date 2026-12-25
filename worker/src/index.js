@@ -271,7 +271,7 @@ const HB_EVERY_MS  = 8 * 60000;    /* grava o "sinal de vida" no máximo a cada 
    o coletor e os avisos gastavam esse limite e o LOGIN parava de
    funcionar até as 21h. Estas chaves agora ficam num Durable Object
    (SQLite, limite muito maior). Leitura cai no KV antigo se ainda não existir. */
-const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok', 'ingest_tok_gest', 'hist_ext', 'ingest_feeds', 'col_vers', 'ext_chave', 'ext_uso']);
+const HOT_KEYS = new Set(['data', 'state', 'data_hb', 'pushlog', 'lasterr', 'lasterr_auth', 'ingest_tok', 'ingest_tok_gest', 'hist_ext', 'ingest_feeds', 'col_vers', 'ext_chave', 'ext_uso', 'desig_hist']);
 const _hotStub = env => env.NOTES.get(env.NOTES.idFromName('hot'));
 async function hotGet(env, k) {
   try {
@@ -283,6 +283,32 @@ async function hotGet(env, k) {
 async function hotPut(env, k, v) {
   const r = await _hotStub(env).fetch('https://notes/hot', { method: 'POST', body: JSON.stringify({ op: 'put', k, v }) });
   if (!r.ok) throw new Error('hot put ' + r.status);
+}
+
+/* v371 — Tickets de cada designação nos últimos 60 dias, iguais para todos ("2ª RAL em 60 dias nesta designação").
+   Antes a conta usava só a Lixeira de cada pessoa. Guarda número e quando apareceu; { 'ral|DESIGNAÇÃO': { '123456/2026': ms } } */
+const REINC_MS = 60 * 86400000, REINC_MAX = 10000;
+const RX_REINC_CH = /^(ral|rec)\|.{5,80}$/, RX_REINC_N = /^\d{1,8}\/20\d\d$/;
+const reincChave = d => { const k = String(d || '').toUpperCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().slice(0, 80); return k.length >= 5 && k !== 'N/D' ? k : ''; };   /* igual a localChave no painel */
+const reincNum = t => { const m = String(t || '').match(/(\d{4,8})\s*\/\s*(20\d\d)/); return m ? +m[1] + '/' + m[2] : ''; };
+async function reincGravar(env, itens) {   /* itens: [chave, número, ms] */
+  const agora = Date.now(), m = (await hotGet(env, 'desig_hist')) || {};
+  let novos = 0;
+  for (const [k, n, at] of itens) {
+    if (!RX_REINC_CH.test(k) || !RX_REINC_N.test(n) || !(at > agora - REINC_MS && at <= agora + 60000)) continue;
+    const row = Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null;
+    if (row && row[n]) continue;
+    if (row) row[n] = at; else m[k] = { [n]: at };
+    novos++;
+  }
+  if (!novos) return 0;
+  let todos = [];
+  for (const [k, row] of Object.entries(m)) for (const [n, at] of Object.entries(row)) if (at > agora - REINC_MS) todos.push([k, n, at]);
+  if (todos.length > REINC_MAX) todos = todos.sort((a, b) => b[2] - a[2]).slice(0, REINC_MAX);
+  const limpo = {};
+  for (const [k, n, at] of todos) (limpo[k] = limpo[k] || {})[n] = at;
+  await hotPut(env, 'desig_hist', limpo);
+  return novos;
 }
 
 async function processData(env, ralTxt, recTxt, src) {
@@ -300,6 +326,8 @@ async function processData(env, ralTxt, recTxt, src) {
     try { await hotPut(env, 'data', { ral: ralTxt, rec: recTxt, at: ts, src, fp }); }
     catch (e) { return { changed: true, erro: 'kv-data' }; }
   }
+
+  try { await reincGravar(env, tickets.map(t => [t.tk + '|' + reincChave(t.designacao), reincNum(t.ticket), ts])); } catch (e) { console.log('reinc', e && e.message); }   /* extra: não derruba o envio */
 
   const ids = tickets.map(idOf);
   const TTL_SEEN = 24 * 60 * 60 * 1000;   /* 24 h: não renotifica ticket já visto ao alternar coletores */
@@ -546,6 +574,21 @@ export class NotesStore {
     if (b.op === 'get') {
       if (!mesOk(b.mes)) return err('mes');
       return jsonPlain({ tec: tecs, dias: (await st.get('esc:m:' + b.mes)) || {}, just: justExtra, rev: await revAtual() }, 200);
+    }
+    if (b.op === 'plantao') {   /* v371: plantão do dia de todas as áreas para o resumo dos cards, sem nome nem contato */
+      const dia = +b.dia;
+      if (!mesOk(b.mes)) return err('mes');
+      if (!Number.isInteger(dia) || dia < 1 || dia > diasNoMes(b.mes)) return err('dia');
+      const mes = (await st.get('esc:m:' + b.mes)) || {}, itens = [];
+      const PADRAO = { M: ['07:00', '16:00'], T: ['13:00', '22:00'], N: ['22:00', '07:00'], P: ['08:00', '20:00'], TR: ['08:00', '17:00'], BP: ['', ''] };
+      for (const t of Object.values(tecs)) {
+        const c = t && t.ativo !== false && (mes[t.id] || {})[dia];
+        if (!c || !PADRAO[c.c]) continue;
+        const base = t.hi && t.hf ? [t.hi, t.hf] : PADRAO[c.c];
+        const x = /^(?:Emprestado [A-Z0-9_-]{1,8} → ([A-Z0-9_-]{1,8})(?: · |$))?(?:Ausente ([0-2]\d:[0-5]\d)–([0-2]\d:[0-5]\d)(?: · |$))?/.exec(c.ob || '') || [];
+        itens.push({ cf: String(t.cf || '').toUpperCase(), c: c.c, hi: hora(c.hi || base[0]), hf: hora(c.hf || base[1]), ...(x[1] ? { para: x[1] } : {}), ...(x[2] ? { aus: [x[2], x[3]] } : {}) });
+      }
+      return jsonPlain({ itens }, 200);
     }
     if (b.op === 'hoje') {
       /* v235: só os técnicos ativos de UM CF e só a célula do dia pedido (sem matrícula, sem outros dias) */
@@ -2146,6 +2189,25 @@ function mergeCsvFeeds(feedsList, field) {
       return json({ ...r, ext: s ? { v: s.v, ativo: Date.now() - s.at < OWN_FRESH_MS } : null }, 200, h);
     }
 
+    /* v371 — reincidência por designação, para qualquer pessoa com acesso ao painel.
+       {key, chaves:['ral|DESIG'…]} → {m:{chave:[[número, ms]…]}} · {key, op:'semear', itens} → só o Desenvolvedor (aproveita a Lixeira dele) */
+    if (req.method === 'POST' && url.pathname === '/reincidencia') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
+      if (body.op === 'semear') {
+        if (!(await authorizedNivel(env, body.key, ['dev']))) return json({ error: 'permissao' }, 403, h);
+        const itens = (Array.isArray(body.itens) ? body.itens : []).slice(0, 8000).filter(Array.isArray).map(x => [String(x[0] || ''), String(x[1] || ''), Number(x[2]) || 0]);
+        return json({ ok: true, novos: await reincGravar(env, itens) }, 200, h);
+      }
+      const t = (await hotGet(env, 'desig_hist')) || {}, m = {}, lim = Date.now() - REINC_MS;
+      for (const k of (Array.isArray(body.chaves) ? body.chaves : []).slice(0, 1500)) {
+        if (typeof k !== 'string' || !Object.prototype.hasOwnProperty.call(t, k)) continue;
+        const l = Object.entries(t[k]).filter(([, at]) => at > lim);
+        if (l.length) m[k] = l;
+      }
+      return json({ m }, 200, h);
+    }
+
     /* v320 — últimas recuperações de uma REC (lidas na Ficha Técnica pela extensão) */
     if (req.method === 'POST' && url.pathname === '/historico') {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
@@ -2417,6 +2479,11 @@ function mergeCsvFeeds(feedsList, field) {
       if (!sess) return json({ error: 'sessao' }, 401, h);
       /* v235: "Em campo agora" de UM CF, só o dia de hoje e só leitura — Apoio técnico e Cop Rede para cima.
          A escala completa (op get/ano e edições) continua restrita a Gestor para cima. */
+      if (body.op === 'plantao') {   /* v371: só números para o resumo dos cards */
+        if (!['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'].includes(sess.nivel)) return json({ error: 'nivel' }, 403, h);
+        const r = await env.NOTES.get(env.NOTES.idFromName('escala')).fetch('https://notes/escala', { method: 'POST', body: JSON.stringify({ op: 'plantao', mes: body.mes, dia: body.dia }) });
+        return json(await r.json(), r.status, h);
+      }
       if (body.op === 'hoje') {
         if (!['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'].includes(sess.nivel)) return json({ error: 'nivel' }, 403, h);
         const [r, listaGestores] = await Promise.all([

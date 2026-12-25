@@ -161,6 +161,7 @@ function Gerenciar({ x, d, eu, busca, fNivel, fArea }) {
         <div className="us-g-form">
           <label className="us-g-nivel">Nível <SelNivel x={x} atual={u.nivel} data-campo="nivel" /></label>
           <details className="us-g-areas" hidden={x.semAreas(u.nivel)}><summary>Áreas: {(u.areas || []).join(', ') || 'nenhuma'}</summary><Areas x={x} marcadas={u.areas} nome="g" /></details>
+          <label className="us-g-nivel us-g-origem" hidden={!['gestor', 'gmaster'].includes(u.nivel)}>Área de origem <select className="mpe-input us-sel" data-campo="origem" defaultValue={u.areaOrigem || ''}><option value="">Sem área de origem</option>{x.areasDisponiveis.map((a) => <option key={a.cf} value={a.cf}>{a.cf}{a.nome ? ` · ${a.nome}` : ''}</option>)}</select></label>
           <button type="button" className="mpe-btn mpe-btn-pri us-g-salvar" data-act="salvar">Salvar</button>
         </div>
       ) : <div className="us-linha us-meta">{NIVEIS[u.nivel] || u.nivel} · áreas {(u.areas || []).join(', ') || (x.semAreas(u.nivel) ? 'todas' : '—')}{u.email === eu.email ? ' · você' : ' · acima do seu nível'}</div>}

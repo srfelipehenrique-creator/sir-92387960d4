@@ -2,7 +2,9 @@
    v325 — Reincidência e causa provável
    Junta duas fontes da mesma designação:
      - "Últimas recuperações" do SIR (rota /historico, com a causa);
-     - Lixeira (chamados que já saíram da tela; dá a contagem, sem a causa).
+     - Lixeira (chamados que já saíram da tela; dá a contagem, sem a causa);
+     - v371: lista do servidor (rota /reincidencia), igual para todos. Sem ela, quem não tinha
+       o ticket antigo na própria Lixeira não via o aviso.
    ══════════════════════════════════════════════════════════════ */
 const CAUSA_DIA = 86400000, CAUSA_JANELA = 60;
 let _causaHist = {}, _causaLido = 0, _causaRecs = '', _causaBuscando = false, _causaTent = 0;
@@ -41,12 +43,46 @@ function _causaLixeira() {
   }
   return _causaIdx;
 }
+let _causaSrv = {}, _causaSrvSig = '', _causaSrvAt = 0, _causaSrvTent = 0, _causaTela = null, _causaTelaAt = 0;
+const _causaEmTela = () => ['ral', 'rec'].flatMap(tk => ((typeof modalData !== 'undefined' && modalData[tk] && modalData[tk].ALL) || []).map(i => ({ tk, i })));
+/* números abertos agora: não contam como "anteriores" */
+function _causaAbertos() {
+  if (!_causaTela || Date.now() - _causaTelaAt > 5000) { _causaTelaAt = Date.now(); _causaTela = new Set(_causaEmTela().map(x => _causaNum(x.i.ticket))); }
+  return _causaTela;
+}
+async function reincPuxar() {
+  if (typeof modalData === 'undefined' || !_snUrl() || !_snKey()) return;
+  const chaves = [...new Set(_causaEmTela().map(x => { const d = localChave(x.i.designacao); return d ? x.tk + '|' + d : ''; }).filter(Boolean))].slice(0, 1500), sig = chaves.join();
+  if (!chaves.length || (sig === _causaSrvSig && Date.now() - _causaSrvAt < 10 * 60000) || Date.now() - _causaSrvTent < 60000) return;
+  _causaSrvTent = Date.now();
+  try {
+    await _reincSemear();
+    const r = await _snPost('/reincidencia', { key: _snKey(), chaves });
+    if (r.status !== 200 || !r.body.m) return;
+    const mudou = JSON.stringify(r.body.m) !== JSON.stringify(_causaSrv);
+    _causaSrv = r.body.m; _causaSrvSig = sig; _causaSrvAt = Date.now();
+    if (!mudou) return;
+    document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(tr => renderNotesCell(tr));
+    document.dispatchEvent(new CustomEvent('sir-causa'));
+  } catch (e) { window._sirIgnora?.(e, 'causa:reinc'); }   /* sem rede: vale a Lixeira */
+}
+/* uma vez só: a Lixeira do Desenvolvedor (últimos 60 dias) completa a lista de todos */
+const LS_REINC = 'sir_reinc_semeada_v1';
+async function _reincSemear() {
+  if (typeof sirNivel !== 'function' || sirNivel() !== 'dev' || localStorage.getItem(LS_REINC)) return;
+  const itens = [], lim = Date.now() - CAUSA_JANELA * CAUSA_DIA;
+  _causaLixeira().forEach((l, k) => l.forEach(x => { if (x.at > lim) itens.push([k, x.n, x.at]); }));
+  if (!itens.length) return;
+  const r = await _snPost('/reincidencia', { key: _snKey(), op: 'semear', itens: itens.slice(0, 8000) });
+  if (r.status === 200) localStorage.setItem(LS_REINC, String(Date.now()));
+}
 /* → { n60, ordem, causa, vezes, total, provavel, ultima } ou null se é a primeira vez */
 function causaDe(tk, ticket, desig) {
   const d = _causaOn() ? localChave(desig) : '';
   if (!d) return null;
   const eu = _causaNum(ticket), porNum = new Map();
   for (const x of _causaLixeira().get(tk + '|' + d) || []) if (x.n !== eu) porNum.set(x.n, { at: x.at, c: '' });
+  for (const [n, at] of _causaSrv[tk + '|' + d] || []) if (n !== eu && !porNum.has(n) && !_causaAbertos().has(n)) porNum.set(n, { at, c: '' });
   if (tk === 'rec' && eu) {
     const h = _causaHistDe(eu);
     for (const r of (h && h.l) || []) {

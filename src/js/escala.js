@@ -18,30 +18,39 @@
     { c: 'M',   nome: 'Manhã',              curto: 'M',   trab: true  },
     { c: 'T',   nome: 'Tarde',              curto: 'T',   trab: true  },
     { c: 'N',   nome: 'Noite',              curto: 'N',   trab: true  },
-    { c: 'P',   nome: 'Plantão',            curto: 'P',   trab: true  },
+    { c: 'P',   nome: 'Plantão',            curto: 'P',   trab: true,  antigo: true },   /* v371: antigo = saiu das opções; dias já marcados continuam aparecendo */
     { c: 'TR',  nome: 'Treinamento',        curto: 'TR',  trab: true  },
-    { c: 'BP',  nome: 'Base parceira',      curto: 'BP',  trab: true  },
+    { c: 'BP',  nome: 'Base parceira',      curto: 'BP',  trab: true,  antigo: true },
     { c: 'F',   nome: 'Folga',              curto: 'F',   trab: false },
     { c: 'FE',  nome: 'Férias',             curto: 'FÉ',  trab: false },
-    { c: 'A',   nome: 'Atestado',           curto: 'A',   trab: false },
+    { c: 'A',   nome: 'Atestado médico',    curto: 'A',   trab: false },
     { c: 'AJ',  nome: 'Aus. justificada',   curto: 'AJ',  trab: false },
     { c: 'ANJ', nome: 'Aus. injustificada', curto: 'ANJ', trab: false }
   ];
+  const TIPOS_ATIVOS = TIPOS.filter(t => !t.antigo);
   /* v250: falta do auxiliar no dia = técnico trabalha sozinho (gravado no campo auxiliar do dia) */
   const SOLO = 'TÉCNICO SOLO';
   const ehSolo = v => String(v || '').trim().toUpperCase() === SOLO;
   const axTxt = ax => ehSolo(ax) ? 'técnico solo' : ax;
   /* ocorrência = atestado, ausência (justificada ou não, pelo tipo do dia ou pela justificativa),
      base parceira e falta do auxiliar (técnico solo). Um dia conta uma vez só. */
-  const OCORR_TIPO = { A: 'atestado', AJ: 'ausência justificada', ANJ: 'ausência injustificada', BP: 'base parceira' };
+  const OCORR_TIPO = { A: 'atestado médico', AJ: 'ausência justificada', ANJ: 'ausência injustificada', BP: 'base parceira' };
   const OCORR_JUST = { aj: 'ausência justificada', anj: 'ausência injustificada' };
-  const ocorrencia = cel => !cel ? '' : OCORR_TIPO[cel.c] || OCORR_JUST[cel.j] || (ehSolo(cel.ax) ? 'técnico solo' : '');
+  const ocorrencia = cel => !cel ? '' : OCORR_TIPO[cel.c] || OCORR_JUST[cel.j] || (ausCel(cel) ? 'ausência temporária' : '') || (ehSolo(cel.ax) ? 'técnico solo' : '');
   /* Empréstimo de técnico para outra área. Fica no começo da observação do dia ("Emprestado NO2 → SUF · texto"):
      não muda o formato do servidor, e versões antigas do painel mostram como observação comum. */
   const RE_EMP = /^Emprestado ([A-Z0-9_-]{1,8}) → ([A-Z0-9_-]{1,8})(?: · (.*))?$/;
-  const EMP_OB_MAX = 110;
+  const OB_MAX = 140;
   const empCel = cel => { const x = RE_EMP.exec((cel && cel.ob) || ''); return x ? { de: x[1], para: x[2], ob: x[3] || '' } : null; };
-  const obCel = cel => { const x = empCel(cel); return x ? x.ob : (cel && cel.ob) || ''; };
+  /* v371 — ausência temporária: o dia continua de trabalho e a hora de saída e de volta fica na observação, depois do
+     empréstimo se houver ("Ausente 14:00–16:00 · texto"). Fora desse horário o técnico conta normalmente. */
+  const RE_AUS = /^Ausente ([01]\d|2[0-3]):([0-5]\d)–([01]\d|2[0-3]):([0-5]\d)(?: · (.*))?$/;
+  const obSemEmp = cel => { const x = empCel(cel); return x ? x.ob : (cel && cel.ob) || ''; };
+  const ausOb = ob => { const x = RE_AUS.exec(ob || ''); return x ? { ini: `${x[1]}:${x[2]}`, fim: `${x[3]}:${x[4]}`, ob: x[5] || '' } : null; };
+  const ausCel = cel => (cel && TIPO[cel.c] && TIPO[cel.c].trab ? ausOb(obSemEmp(cel)) : null);
+  const obCel = cel => { const ob = obSemEmp(cel), x = ausOb(ob); return x ? x.ob : ob; };
+  const obComAus = (a, ob) => a ? `Ausente ${a.ini}–${a.fim}${ob ? ' · ' + ob : ''}` : ob;
+  const ausRot = cel => { const x = ausCel(cel); return x ? `Ausente ${x.ini}–${x.fim}` : ''; };
   const obComEmp = (de, para, ob) => para ? `Emprestado ${de} → ${para}${ob ? ' · ' + ob : ''}` : ob;
   /* v364: nome curto da área ("Norte 1"); as do ES continuam com o estado */
   const nomeArea = cf => nomeCf(cf).replace(/ - RJ$/, '') || cf;
@@ -264,6 +273,11 @@
     const k = chaveMes(a, m), mes = E.cache[k] || (E.cache[k] = {});
     const row = mes[id] || (mes[id] = {});
     const c = campos.c || '';
+    /* v371: trocar o tipo pelo pincel ou pelo preencher mês encerra a ausência temporária do dia (o resto da observação fica) */
+    if (c && row[d] && row[d].c !== c && campos.ob === undefined && ausOb(obSemEmp(row[d]))) {
+      const ob = row[d].ob, sem = obSemEmp(row[d]);
+      campos = { ...campos, ob: (ob.slice(0, ob.length - sem.length) + ausOb(sem).ob).replace(/ · $/, '') };
+    }
     /* troca de turno sem horário: manda o horário vazio explícito (tela e servidor ficam iguais) */
     if (c && row[d] && row[d].c !== c) ['hi', 'hf', 'ai', 'af'].forEach(f => { if (campos[f] === undefined) campos = { ...campos, [f]: '' }; });
     if (!c) delete row[d];
@@ -440,7 +454,12 @@
     if (!p.length) return '?';
     return ((p[0][0] || '') + (p.length > 1 ? p[p.length - 1][0] || '' : '')).toUpperCase();
   }
-  function statusAoVivo(h, agoraMin) {
+  function statusAoVivo(h, agoraMin, aus) {
+    if (aus) {
+      const i = min(aus.ini), f = min(aus.fim), hi = h ? min(h.hi) : null, hf = h ? min(h.hf) : null;
+      const madrugada = hi !== null && hf !== null && hf <= hi && i < hf;   /* turno que vira a noite: a hora é do dia seguinte */
+      if (!madrugada && agoraMin >= i && (f <= i || agoraMin < f)) return { k: 'ausente', prio: 2, cls: 'is-ausente', txt: 'AUSENTE ATÉ ' + aus.fim };
+    }
     if (!h) return { k: 'entra', prio: 2, cls: 'is-entra', txt: 'ESCALADO' };
     const a = min(h.hi), b = min(h.hf);
     if (a === null || b === null) return { k: 'entra', prio: 2, cls: 'is-entra', txt: 'ESCALADO' };
@@ -479,7 +498,7 @@
       grp.sort((a, b) => ordTipo.indexOf(a.tp.c) - ordTipo.indexOf(b.tp.c) || a.t.nome.localeCompare(b.t.nome, 'pt-BR'));
       linhas.push('', `*EQUIPE ${nomeArea(cf).toUpperCase()} (${grp.length})*`);
       grp.forEach(({ t, cel, tp, h }) => {
-        const jn = rotCel(cel), emp = empRot(cel);
+        const jn = [ausRot(cel), rotCel(cel)].filter(Boolean).join(' · '), emp = empRot(cel);
         linhas.push(`• ${t.nome}${emp ? ` (*${emp.replace(/^E/, 'e')}*)` : ''} · ${tp.nome}${h ? ` ${h.hi}–${h.hf}` : ''}${jn ? ` · ${jn}` : ''}${ehSolo(cel.ax) ? ' · *TÉCNICO SOLO*' : ''}`);
       });
     });
@@ -503,6 +522,18 @@
       if (g && g.nome) return g.nome;
     }
     return String(t.gestor || '').trim();
+  }
+  /* v371: com uma área só na tela, a área e o gestor vão para o título e saem da linha de cada técnico */
+  function areaUnica() {
+    if (E.filtro.startsWith('cf:')) return E.filtro.slice(3);
+    const m = E.filtro === 'minhas' ? areasEditaveis() : [];
+    return m.length === 1 ? m[0] : '';
+  }
+  const gestorLinha = t => (areaUnica() ? '' : gestorNome(t));
+  function titulo() {
+    const el = document.getElementById('esc-t-txt'); if (!el) return;
+    const cf = areaUnica(), gs = cf ? window.sirGestoresDaArea(Object.values(E.tec).filter(t => t.cf === cf && t.ativo).map(gestorNome)) : '';
+    el.innerHTML = `<span>Escala${cf ? ' ' + esc(nomeArea(cf)) : ''}</span>${gs ? `<small><span class="sr-only">Gestor: </span>${esc(gs)}</small>` : ''}`;
   }
   function ehMeuTecnico(t) {
     const u = usuario(); if (!u || !t) return false;
@@ -712,9 +743,9 @@
     return _escX || (_escX = {
       E, TIPO, TIPOS, MESES, SEM, SEM_LONGO, hoje, pad, min, fmtH, chaveMes, diasNoMes, celEm, diasDaSemana, diasSemanaVista,
       tecnicosVisiveis, ocorrencia, porCf, nomeCf, porGestorCf, getTurnoTec, escFavLoad, ordenarPorTurno,
-      podeEditar, gestorNome, horario, justNome, ehSolo, feriado, feriadosAno, resumoCoberturaMes,
+      podeEditar, gestorNome, gestorLinha, horario, justNome, ehSolo, feriado, feriadosAno, resumoCoberturaMes,
       statusAoVivo, waUrl, iniciais, areasEditaveis, justLista,
-      empCel, obCel, rotCel, destinosEmp, empDia, empRot, nomeArea
+      empCel, obCel, rotCel, destinosEmp, empDia, empRot, nomeArea, ausCel, ausRot
     });
   }
   let _escRev = 0;
@@ -813,7 +844,7 @@
     return `
       <div class="esc-paleta" role="toolbar" aria-label="Pincel da escala">
         <span class="esc-pal-rot">${E.pincel ? 'Clique ou arraste nos dias para marcar:' : 'Escolha um tipo e clique nos dias. Sem tipo, clique num dia para ver detalhes.'}</span>
-        ${TIPOS.map(chip).join('')}
+        ${TIPOS_ATIVOS.map(chip).join('')}
         <button type="button" class="esc-chip esc-c-X${E.pincel === 'X' ? ' on' : ''}" data-esc="pincel" data-c="X" aria-pressed="${E.pincel === 'X'}" title="Apagar"><b aria-hidden="true">⌫</b><span class="esc-chip-n">Apagar</span></button>
         <button type="button" class="esc-chip esc-sair" data-esc="pincel" data-c="">✓ Concluir</button>
         <span class="esc-pal-esp"></span>
@@ -823,7 +854,7 @@
   }
 
   function legenda(marcas) {
-    return `<div class="esc-legenda" aria-label="Legenda">${TIPOS.map(t => `<span class="esc-leg"><i class="esc-c-${t.c}">${t.curto}</i>${t.nome}</span>`).join('')}${marcas === false ? '' : `<span class="esc-leg"><i class="esc-leg-ax">•</i>Auxiliar trocado no dia</span><span class="esc-leg"><i class="esc-leg-jm"></i>Com justificativa</span><span class="esc-leg"><i class="esc-leg-hm"></i>Horário diferente do turno</span><span class="esc-leg"><i class="esc-leg-emp">↗</i>Emprestado para outra área</span>`}</div>`;
+    return `<div class="esc-legenda" aria-label="Legenda">${TIPOS_ATIVOS.map(t => `<span class="esc-leg"><i class="esc-c-${t.c}">${t.curto}</i>${t.nome}</span>`).join('')}${marcas === false ? '' : `<span class="esc-leg"><i class="esc-leg-ax">•</i>Auxiliar trocado no dia</span><span class="esc-leg"><i class="esc-leg-jm"></i>Com justificativa</span><span class="esc-leg"><i class="esc-leg-hm"></i>Horário diferente do turno</span><span class="esc-leg"><i class="esc-leg-emp">↗</i>Emprestado para outra área</span><span class="esc-leg"><i class="esc-leg-at">◷</i>Ausência temporária</span>`}</div>`;
   }
 
   function legendaCompleta() {
@@ -946,7 +977,7 @@
         : '';
       corpo += `<tr class="esc-grupo esc-grupo-turno"><th colspan="${nd + 2}" scope="rowgroup"><span class="esc-grupo-rot${rotCls}">${badgeHd}<b>${esc(grp.titulo)}</b>${grp.subtitulo ? ` <small>${esc(grp.subtitulo)}</small>` : ''} <span>${ts.length} técnico${ts.length > 1 ? 's' : ''}</span>${btnTrocar}</span></th></tr>`;
       ts.forEach(t => {
-        const ed = podeEditar(t.cf), row = E.dias[t.id] || {}, gn = gestorNome(t);
+        const ed = podeEditar(t.cf), row = E.dias[t.id] || {}, gn = gestorLinha(t);
         let tds = '', trab = 0, minTot = 0;
         for (let d = 1; d <= nd; d++) {
           const cel = row[d], tp = cel && TIPO[cel.c], w = semana(d);
@@ -955,7 +986,7 @@
           if (hr) minTot += hr.min;
           const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? (ehSolo(cel.ax) ? ' · técnico solo (falta do auxiliar)' : ` · auxiliar ${cel.ax}`) : ''}${cel.ob ? ` · ${cel.ob}` : ''}${ocorrencia(cel) ? ' · OCORRÊNCIA' : ''}` : `${d}: sem marcação`;
           const oc = ocorrencia(cel);
-          tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${feriado(E.ano, E.mes, d) ? ' esc-fer' : ''}${oc ? ' esc-tem-oc' : ''}${empDia(cel) ? ' esc-tem-emp' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${tp && tp.trab && empCel(cel) ? '<i class="esc-emp" aria-hidden="true">↗</i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}</td>`;
+          tds += `<td class="esc-cel${w === 0 || w === 6 ? ' esc-fds' : ''}${feriado(E.ano, E.mes, d) ? ' esc-fer' : ''}${oc ? ' esc-tem-oc' : ''}${empDia(cel) ? ' esc-tem-emp' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}" data-id="${esc(t.id)}" data-d="${d}" title="${esc(rot2)}" tabindex="-1"${ed ? ` role="button" aria-label="${esc(t.nome + ', dia ' + rot2)}"` : ` aria-label="${esc(t.nome + ', dia ' + rot2 + ' (somente leitura)')}"`}>${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${tp && tp.trab && empCel(cel) ? '<i class="esc-emp" aria-hidden="true">↗</i>' : ''}${ausCel(cel) ? '<i class="esc-at" aria-hidden="true">◷</i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}</td>`;
         }
         const subPartes = [];
         if (E.agrupar !== 'cf' && E.agrupar !== 'gestor') subPartes.push(`<em>${esc(t.cf)}</em>`);
@@ -996,12 +1027,12 @@
     const favSet = new Set(escFavLoad());
     const btnFav = id => `<button type="button" class="esc-fav-btn${favSet.has(id) ? ' on' : ''}" data-esc="fav-tec" data-id="${esc(id)}" aria-pressed="${favSet.has(id)}" title="${favSet.has(id) ? 'Desafixar técnico' : 'Fixar técnico'}">★</button>`;
     const aoVivo = ehHoje
-      ? trab.map(x => ({ ...x, st: statusAoVivo(x.h, agoraMin), fav: favSet.has(x.t.id) }))
+      ? trab.map(x => ({ ...x, st: statusAoVivo(x.h, agoraMin, ausCel(x.cel)), fav: favSet.has(x.t.id) }))
             .sort((a, b) => a.st.prio - b.st.prio || (b.fav - a.fav) || ((min(a.h.hi) ?? 0) - (min(b.h.hi) ?? 0)) || a.t.nome.localeCompare(b.t.nome, 'pt-BR'))
       : [];
     const emCampo = aoVivo.filter(x => x.st.k === 'campo').length;
     const liveCard = ({ t, cel, h, st, fav }) => {
-      const ed = podeEditar(t.cf), tp = TIPO[cel.c], ax = cel.ax || t.aux, wa = waUrl(t.tel), gn = gestorNome(t);
+      const ed = podeEditar(t.cf), tp = TIPO[cel.c], ax = cel.ax || t.aux, wa = waUrl(t.tel), gn = gestorLinha(t);
       const edAttrs = ed ? `role="button" tabindex="0" data-esc="dia-ed" data-id="${esc(t.id)}" data-a="${E.ano}" data-m="${E.mes}" data-d="${E.dia}"` : '';
       return `<div class="esc-live-card esc-c-${cel.c}${fav ? ' is-fav' : ''}" ${edAttrs}>
         <div class="esc-live-top">
@@ -1024,7 +1055,7 @@
     const liveHtml = ehHoje && aoVivo.length ? `
       <section class="esc-live-sec" aria-label="Em Campo Agora">
         <div class="esc-live-head">
-          <div class="esc-live-title"><span class="esc-live-dot" aria-hidden="true"></span>Em Campo Agora<b>${emCampo}/${aoVivo.length}</b></div>
+          <div class="esc-live-title"><span class="esc-live-dot" aria-hidden="true"></span>Em Campo Agora<b>${emCampo}/${aoVivo.filter(x => x.st.k !== 'ausente').length}</b></div>
           <span class="esc-live-sub">Atualizado às ${pad(agora.getHours())}:${pad(agora.getMinutes())} · ★ fixados aparecem primeiro</span>
         </div>
         <div class="esc-live-stage">
@@ -1040,7 +1071,7 @@
       const a = min(h.hi), b = min(h.hf), vira = b <= a, fim = vira ? 1440 : b;
       const al = h.ai && h.af ? [min(h.ai), min(h.af)] : null;
       const alv = al && al[0] >= a && al[1] <= fim && al[1] > al[0];
-      const ed = podeEditar(t.cf), jn = rotCel(cel), ax = cel.ax || t.aux, gn = gestorNome(t);
+      const ed = podeEditar(t.cf), jn = rotCel(cel), ax = cel.ax || t.aux, gn = gestorLinha(t);
       const tp = TIPO[cel.c];
       const curta = (fim - a) < 200;   /* barra curta (ex.: noite que vira o dia): horário do lado de fora */
       const txt = `<span class="esc-tl-txt" aria-hidden="true">${h.hi}–${h.hf}${vira ? '⁺¹' : ''}</span>`;
@@ -1191,7 +1222,7 @@
           const tit = `${MESES[i]}: ${tr} trabalho, ${f} folga, ${fe} férias, ${a} atestado`;
           return `<td class="esc-ano-cel" title="${tit}">${tr + f + fe + a ? `<span class="esc-barra-mes" aria-hidden="true"><i class="esc-bt" style="width:${w(tr)}"></i><i class="esc-bf" style="width:${w(f)}"></i><i class="esc-bfe" style="width:${w(fe)}"></i><i class="esc-ba" style="width:${w(a)}"></i></span><small>${tr} trab. · ${f} folga${fe ? ` · ${fe} férias` : ''}</small>` : '<small class="esc-ano-vazio">—</small>'}<span class="sr-only">${tit}</span></td>`;
         }).join('');
-        const gn = gestorNome(t);
+        const gn = gestorLinha(t);
         corpo += `<tr><th scope="row" class="esc-nome"><button type="button" class="esc-tec" data-esc="tec" data-id="${esc(t.id)}"><span class="esc-tec-n">${esc(t.nome)}</span><span class="esc-tec-a">${E.agrupar !== 'gestor' && gn ? esc(gn) + (t.aux ? ' · ' : '') : ''}${t.aux ? '↳ ' + esc(t.aux) : ''}</span></button></th>${cels}<td class="esc-tot"><b>${totT}</b> trab.<br><small>${totF} F · ${totFE} FÉ</small></td></tr>`;
       });
     });
@@ -1211,6 +1242,7 @@
   function desenhar() {
     const ov = document.getElementById('escala-modal');
     if (!ov || !ov.classList.contains('active')) return;
+    titulo();
     const corpo = ov.querySelector('.esc-corpo');
     /* v270: só guarda a rolagem se a visão for a mesma (trocar Mês → Semana volta para hoje) */
     const chaveVista = E.vista === 'semana' ? 'semana|' + semChave() : E.vista + '|' + E.ano + '|' + E.mes;
@@ -1226,7 +1258,7 @@
       const h = _escCorpoReact(corpo);
       window.SirReact.montarEscala({ barra: h.barra, paleta: h.paleta }, {
         barra: _escPropsBarra(),
-        paleta: { mostrar: !(E.carregando || E.erro) && E.vista === 'mes' && areasEditaveis().length > 0 && !!(E.pincelAberto || E.pincel), tipos: TIPOS, pincel: E.pincel },
+        paleta: { mostrar: !(E.carregando || E.erro) && E.vista === 'mes' && areasEditaveis().length > 0 && !!(E.pincelAberto || E.pincel), tipos: TIPOS_ATIVOS, pincel: E.pincel },
       });
       h.barra.querySelector('details.esc-exp')?.removeAttribute('open');   /* como antes: redesenhar fecha o menu Exportar */
       _escGrades(h.conteudo);   /* v295 (parte 10b): grades (mês, dia, semana, ano) pelo React */
@@ -1355,7 +1387,7 @@
     const cfAtual = (t && t.cf) || cfs[0] || '';
     const cfOpt = cfLista.map(cf => `<option value="${esc(cf)}"${cfAtual === cf ? ' selected' : ''}>${esc(cf)} · ${esc(nomeCf(cf))}</option>`).join('');
     const turnoAtual = t ? getTurnoTec(t.id) : '';
-    const turnoOpt = [['', 'Sem turno'], ['M', 'Manhã (M)'], ['T', 'Tarde (T)'], ['N', 'Noite (N)'], ['P', 'Plantão (P)']]
+    const turnoOpt = [['', 'Sem turno'], ['M', 'Manhã (M)'], ['T', 'Tarde (T)'], ['N', 'Noite (N)'], ...(t && getTurnoTec(t.id) === 'P' ? [['P', 'Plantão (P)']] : [])]
       .map(([v, rot]) => `<option value="${v}"${turnoAtual === v ? ' selected' : ''}>${rot}</option>`).join('');
     const uAtual = usuario();
     const gEmailInit = t ? (t.gestorEmail || '') : (uAtual && uAtual.email) || '';
@@ -1879,9 +1911,18 @@
     else dlg.innerHTML = `<form class="esc-dlg esc-dlg-dia" novalidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
       <div class="esc-dia-cab"><h3 id="esc-dlg-t">${esc(t.nome)} <small>${SEM_LONGO[w]}, ${d} de ${MESES[m].toLowerCase()} de ${a}</small></h3>${botaoEmp(t, cel)}</div>
       <div class="esc-opcoes" role="radiogroup" aria-label="Tipo do dia">
-        ${TIPOS.map(tp => `<label class="esc-chip esc-c-${tp.c}"><input type="radio" name="c" value="${tp.c}" ${cel && cel.c === tp.c ? 'checked' : ''}><b aria-hidden="true">${tp.curto}</b>${tp.nome}</label>`).join('')}
+        ${TIPOS.filter(tp => !tp.antigo || (cel && cel.c === tp.c)).map(tp => `<label class="esc-chip esc-c-${tp.c}"><input type="radio" name="c" value="${tp.c}" ${cel && cel.c === tp.c && !ausCel(cel) ? 'checked' : ''}><b aria-hidden="true">${tp.curto}</b>${tp.nome}</label>`).join('')}
+        <label class="esc-chip esc-c-AT"><input type="radio" name="c" value="AT" ${ausCel(cel) ? 'checked' : ''}><b aria-hidden="true">◷</b>Ausência temporária</label>
         <label class="esc-chip esc-c-X"><input type="radio" name="c" value="" ${cel ? '' : 'checked'}><b aria-hidden="true">—</b>Sem marcação</label>
       </div>
+      <fieldset class="esc-fs esc-aus-campos" hidden><legend>Ausência temporária</legend>
+        <div class="esc-aus-lin">
+          <label class="esc-campo"><span>A partir de</span><input type="time" name="ausIni"></label>
+          <div class="esc-campo"><span id="esc-aus-l">Duração</span><div class="esc-aus-passo" role="group" aria-labelledby="esc-aus-l">
+            <button type="button" data-aus="-1" aria-label="Diminuir 1 hora">−</button><output id="esc-aus-h" aria-live="polite">1 hora</output><button type="button" data-aus="1" aria-label="Aumentar 1 hora">+</button></div></div>
+        </div>
+        <p class="esc-dica" id="esc-aus-txt" aria-live="polite"></p>
+      </fieldset>
       <fieldset class="esc-fs esc-horas"><legend>Horário</legend>
         <div class="esc-4col">
           <label class="esc-campo"><span>Início</span><input type="time" name="hi" value="${hv('hi')}"></label>
@@ -1917,11 +1958,29 @@
     const form = dlg.querySelector('form');
     const btnLimparDiaHor = form.querySelector('[data-a="limpar-dia-hor"]');
     /* campos de horário só para dias de trabalho; o fixo do técnico (ou padrão do turno) aparece como sugestão */
+    const aus0 = ausCel(cel), ehHojeDia = a === hoje.getFullYear() && m === hoje.getMonth() && d === hoje.getDate();
+    const baseTipo = () => (cel ? (TIPO[cel.c] && TIPO[cel.c].trab ? cel.c : '') : getTurnoTec(id) || 'M');   /* '' = folga, férias…: não há de onde se ausentar */
+    let ausH = aus0 ? Math.max(1, Math.round(dur(aus0.ini, aus0.fim) / 60)) : 1;
+    const agoraHM = () => { const n = new Date(); return `${pad(n.getHours())}:${pad(n.getMinutes())}`; };
+    form.ausIni.value = aus0 ? aus0.ini : ehHojeDia ? agoraHM() : (horario({ ...(cel || {}), c: baseTipo() || 'M' }, t) || {}).hi || '08:00';
+    const ausForm = () => { const i = min(form.ausIni.value); if (i === null) return null; const f = (i + ausH * 60) % 1440; return { ini: form.ausIni.value, fim: `${pad(Math.floor(f / 60))}:${pad(f % 60)}` }; };
+    form.querySelector('.esc-aus-campos').addEventListener('click', e => {
+      const b = e.target.closest('[data-aus]'); if (!b) return;
+      ausH = Math.min(12, Math.max(1, ausH + +b.dataset.aus)); atualizar();
+    });
     const atualizar = () => {
-      const c = (form.querySelector('input[name=c]:checked') || {}).value || '';
+      const at = (form.querySelector('input[name=c]:checked') || {}).value === 'AT', x = at && ausForm();
+      form.querySelector('.esc-aus-campos').hidden = !at;
+      form.ate.closest('.esc-campo').hidden = at;   /* vale só neste dia */
+      if (at) {
+        form.querySelector('#esc-aus-h').textContent = ausH === 1 ? '1 hora' : ausH + ' horas';
+        form.querySelector('[data-aus="-1"]').disabled = ausH <= 1; form.querySelector('[data-aus="1"]').disabled = ausH >= 12;
+        form.querySelector('#esc-aus-txt').textContent = !baseTipo() ? `O dia está como ${TIPO[cel.c].nome}. A ausência temporária vale só em dia de trabalho.` : x ? `Fica indisponível das ${x.ini} às ${x.fim}${min(x.fim) <= min(x.ini) ? ' do dia seguinte' : ''} e volta sozinho para a escala.` : 'Informe a hora de início.';
+      }
+      const c = at ? (baseTipo() || 'F') : (form.querySelector('input[name=c]:checked') || {}).value || '';
       const trab = !!(TIPO[c] && TIPO[c].trab), p = TURNO_PADRAO[c] || {};
       const temFixo = !!(t.hi && t.hf), baseH = temFixo ? t : p;
-      form.querySelector('.esc-horas').hidden = !trab;
+      form.querySelector('.esc-horas').hidden = !trab || at;
       form.querySelector('.esc-campo-ax').hidden = !trab;
       form.querySelector('.esc-emp-box').hidden = !!c && !trab;   /* folga, férias, ausência: não empresta */
       ['hi', 'hf', 'ai', 'af'].forEach(f => { form[f].placeholder = baseH[f] || ''; });
@@ -1994,9 +2053,12 @@
         const r = fm.querySelector(`input[name=c][value="${getTurnoTec(id) || 'M'}"]`); if (r) r.checked = true;
       }
       const f = new FormData(fm);
-      const c = String(f.get('c') || ''), trab = !!(TIPO[c] && TIPO[c].trab);
+      const at = f.get('c') === 'AT', aus = at ? ausForm() : null;
+      if (at && !baseTipo()) { toast(`O dia está como ${TIPO[cel.c].nome}. Marque um turno antes de lançar a ausência temporária.`, 'error'); return false; }
+      if (at && !aus) { toast('Informe a hora de início da ausência', 'error'); fm.ausIni.focus(); return false; }
+      const c = at ? baseTipo() : String(f.get('c') || ''), trab = !!(TIPO[c] && TIPO[c].trab);
       let j = String(f.get('j') || ''); if (j === '__nova') j = '';
-      const campos = { c, j, ob: String(f.get('ob') || '').trim() };
+      const campos = { c, j, ob: obComAus(aus, String(f.get('ob') || '').trim()) };
       if (trab) {
         ['hi', 'hf', 'ai', 'af'].forEach(k => campos[k] = String(f.get(k) || ''));
         if ((campos.hi && !campos.hf) || (!campos.hi && campos.hf)) { toast('Informe início e fim (ou deixe os dois vazios para usar o horário fixo/padrão)', 'error'); fm.hi.focus(); return false; }
@@ -2004,16 +2066,16 @@
         campos.ax = String(f.get('ax') || '').trim();
         const para = toque ? acao.slice(4) : (empCel(cel) || {}).para || '';
         if (para) {
-          if (campos.ob.length > EMP_OB_MAX) { toast(`Com empréstimo, a observação vai até ${EMP_OB_MAX} letras`, 'error'); fm.ob.focus(); return false; }
           const ant = empCel(cel);
           campos.ob = obComEmp(ant && ant.para === para ? ant.de : t.cf, para, campos.ob);
         }
+        if (campos.ob.length > OB_MAX) { toast(`Encurte a observação em ${campos.ob.length - OB_MAX} letra(s) para caber o empréstimo ou a ausência`, 'error'); fm.ob.focus(); return false; }
       }
       if (toque) {
         const para = acao.slice(4), fim = Math.max(d, +f.get('ate') || d);
         for (let y = d + 1; para && y <= fim; y++) {   /* confere antes de gravar: não corta observação de ninguém */
           const cx = celEm(id, a, m, y);
-          if (cx && TIPO[cx.c] && TIPO[cx.c].trab && obCel(cx).length > EMP_OB_MAX) { toast(`A observação do dia ${pad(y)}/${pad(m + 1)} passa de ${EMP_OB_MAX} letras. Encurte antes de emprestar.`, 'error'); return false; }
+          if (cx && TIPO[cx.c] && TIPO[cx.c].trab && obComEmp(t.cf, para, obSemEmp(cx)).length > OB_MAX) { toast(`A observação do dia ${pad(y)}/${pad(m + 1)} é longa demais. Encurte antes de emprestar.`, 'error'); return false; }
         }
         marcarEm(a, m, id, d, campos);
         let n = 1;
@@ -2021,16 +2083,18 @@
         for (let y = d + 1; y <= fim; y++) {
           const cx = celEm(id, a, m, y); if (!cx || !TIPO[cx.c] || !TIPO[cx.c].trab) continue;
           const ex = empCel(cx); if (!para && !ex) continue;
-          marcarEm(a, m, id, y, { c: cx.c, ob: obComEmp(ex && ex.para === para ? ex.de : t.cf, para, obCel(cx)) });
+          marcarEm(a, m, id, y, { c: cx.c, ob: obComEmp(ex && ex.para === para ? ex.de : t.cf, para, obSemEmp(cx)) });
           n++;
         }
         desenhar();
         toast(`${t.nome} ${para ? 'emprestado para ' + nomeArea(para) : 'de volta para ' + nomeArea(t.cf)}: ${n > 1 ? n + ' dias' : pad(d) + '/' + pad(m + 1)}`, 'success');
         return true;
       }
-      const ateD = Math.max(d, +f.get('ate') || d);
+      const ateD = at ? d : Math.max(d, +f.get('ate') || d);
       for (let x = d; x <= ateD; x++) marcarEm(a, m, id, x, { ...campos });
-      desenhar(); return true;
+      desenhar();
+      if (at) toast(`${t.nome} ausente das ${aus.ini} às ${aus.fim}`, 'success');
+      return true;
     });
   }
 
@@ -2084,7 +2148,7 @@
     ov.setAttribute('role', 'dialog');
     ov.setAttribute('aria-modal', 'true');
     ov.setAttribute('aria-labelledby', 'esc-pm-tit');
-    if (_escReact()) window.SirReact.montarEscala({ janela: ov }, { janela: { tipo: 'preencher', nomeMes, nAlvo: alvo.length, tipos: TIPOS, ciclos: CICLOS } });   /* v298 (parte 10c) */
+    if (_escReact()) window.SirReact.montarEscala({ janela: ov }, { janela: { tipo: 'preencher', nomeMes, nAlvo: alvo.length, tipos: TIPOS_ATIVOS, ciclos: CICLOS } });   /* v298 (parte 10c) */
     else ov.innerHTML = `
       <div class="modal-content esc-preencher-dlg">
         <h3 id="esc-pm-tit" class="esc-dlg-h">Preencher mês — ${escapeHtml(nomeMes)}</h3>
@@ -2092,7 +2156,7 @@
         <div class="esc-campo">
           <span class="esc-label" id="esc-pm-grupo-lbl">Turno</span>
           <div class="esc-pm-chips" role="group" aria-labelledby="esc-pm-grupo-lbl">
-            ${TIPOS.map(t => `<button type="button" class="esc-chip esc-c-${t.c}" data-pm="tipo" data-c="${t.c}" aria-pressed="false"><b aria-hidden="true">${t.curto}</b> ${escapeHtml(t.nome)}</button>`).join('')}
+            ${TIPOS_ATIVOS.map(t => `<button type="button" class="esc-chip esc-c-${t.c}" data-pm="tipo" data-c="${t.c}" aria-pressed="false"><b aria-hidden="true">${t.curto}</b> ${escapeHtml(t.nome)}</button>`).join('')}
           </div>
         </div>
         <div class="esc-campo esc-pm-ciclo-box" hidden>
@@ -2397,7 +2461,7 @@
       const t = tec[id]; if (!t) continue;
       for (const [d, cel] of Object.entries(dias || {})) {
         const x = TIPO[cel.c] && TIPO[cel.c].trab ? empCel(cel) : null;
-        if (x) out.push({ id, nome: t.nome, aux: ehSolo(cel.ax) ? 'Técnico solo' : cel.ax || t.aux || '', de: x.de, para: x.para, ob: x.ob, data: `${k}-${pad(d)}` });
+        if (x) out.push({ id, nome: t.nome, aux: ehSolo(cel.ax) ? 'Técnico solo' : cel.ax || t.aux || '', de: x.de, para: x.para, ob: obCel(cel), data: `${k}-${pad(d)}` });
       }
     }
     return out.sort((p, q) => q.data.localeCompare(p.data) || p.nome.localeCompare(q.nome, 'pt-BR'));
@@ -2539,7 +2603,7 @@
     const { cab, linhas, dias } = linhasExport();
     if (!linhas.length) { toast('Nenhum técnico neste filtro para exportar', 'info'); return; }
     const titulo = `Escala ${MESES[E.mes]} ${E.ano}`;
-    const legenda = 'Legenda: ' + TIPOS.map(t => `${t.curto}=${t.nome}`).join(', ') + ' · * = ocorrência (atestado, ausência, base parceira ou técnico solo)' + (linhas.some(l => l.emp) && f === 'pdf' ? ' · contorno laranja = emprestado para outra área' : '');
+    const legenda = 'Legenda: ' + TIPOS.filter(t => !t.antigo || linhas.some(l => l.cels.some(v => v.replace('*', '') === t.curto))).map(t => `${t.curto}=${t.nome}`).join(', ') + ' · * = ocorrência (atestado médico, ausência ou técnico solo)' + (linhas.some(l => l.emp) && f === 'pdf' ? ' · contorno laranja = emprestado para outra área' : '');
     const fers = dias.filter(d => feriado(E.ano, E.mes, d)).map(d => `${d} ${feriado(E.ano, E.mes, d)}`);
     try {
       if (f === 'csv') {
@@ -2984,7 +3048,7 @@
         <div class="esc-hud-bg" aria-hidden="true"></div>
         <div class="modal-header">
           <button type="button" class="esc-back-btn" data-esc-fechar aria-label="Voltar ao SIR"><i data-lucide="arrow-left"></i><span>Voltar</span></button>
-          <div class="modal-title" id="esc-t"><i data-lucide="calendar-clock"></i><span>Escala</span></div>
+          <div class="modal-title" id="esc-t"><i data-lucide="calendar-clock"></i><span id="esc-t-txt"><span>Escala</span></span></div>
           <span class="esc-status" id="esc-status" aria-live="polite"></span>
           <button type="button" class="esc-hud-btn" data-esc="legenda" aria-expanded="false" aria-controls="esc-leg-pop" title="Mostrar legenda"><i data-lucide="help-circle"></i><span>Legenda</span></button>
         </div>
@@ -2995,6 +3059,8 @@
       document.body.appendChild(ov);
       if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(ov.querySelectorAll('[data-lucide]')) });
     }
+    const origem = (usuario() || {}).areaOrigem;   /* v371: o gestor abre a Escala já na área de origem dele */
+    if (E.filtro === 'todas' && origem) E.filtro = 'cf:' + origem;
     if (E.filtro === 'todas' && areasEditaveis().length && !['dev', 'gerencia'].includes((usuario() || {}).nivel)) E.filtro = 'minhas';
     /* sempre abre na linha do tempo de hoje: prévia de quem está escalado */
     E.vista = 'dia'; E.pincel = null; E.pincelAberto = false; E.legendaAberta = false;

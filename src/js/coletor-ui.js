@@ -449,9 +449,9 @@ function _colAvisarParada(s) {
   });
 }
 /* v369: a extensão DESTA pessoa está ligada e é mais antiga que a do painel → aviso temporário (uma vez por dia)
-   e o convite fixo no rodapé e no menu, até ela enviar com a versão nova */
+   o convite por 1 minuto no rodapé e o do menu, até ela enviar com a versão nova */
 const COL_LS_VERSAO = 'sir_col_versao_v1';
-let _colVersaoNova = '';
+let _colVersaoNova = '', _colConviteVisto = false;
 window._sirColVelho = false;
 const _colMaisAntiga = (a, b) => {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
@@ -477,8 +477,10 @@ async function _colConferirVersao(s) {
   }
   let b = document.getElementById('col-atualize');
   if (!velho) { b?.remove(); return; }
-  if (!b) {
+  if (!b && !_colConviteVisto) {   /* v371: fica 1 minuto no rodapé, uma vez a cada abertura do painel */
+    _colConviteVisto = true;
     b = document.createElement('button');
+    setTimeout(() => document.getElementById('col-atualize')?.remove(), 60000);
     b.type = 'button'; b.id = 'col-atualize'; b.className = 'col-atualize'; b.textContent = 'Atualize seu coletor aqui';
     b.addEventListener('click', () => abrirGuiaColetor('atualizar'));
     (document.getElementById('dev-feed-pill') || document.querySelector('.page-footer .footer-brand'))?.after(b);

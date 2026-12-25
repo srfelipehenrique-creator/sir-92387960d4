@@ -80,6 +80,7 @@
   "js/componentes/grupo.js",
   "js/layout-v2.js",
   "js/cf-bolha.js",
+    "js/plantao-card.js",
   "js/charts-v2.js",
   "js/timeline.js",
   "js/odometro.js",

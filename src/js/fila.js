@@ -98,11 +98,11 @@
   const seguro = () => { try { desenhar(); } catch (e) { console.warn('fila', e); } };
   if (typeof renderDashboardV2 === 'function') {
     const _o = renderDashboardV2;
-    renderDashboardV2 = function () { const r = _o.apply(this, arguments); if (on()) { seguro(); causaPuxar(); } return r; };
+    renderDashboardV2 = function () { const r = _o.apply(this, arguments); if (on()) seguro(); causaPuxar(); reincPuxar(); return r; };
   }
   /* ao fechar a lista, mostra logo as classificações que mudaram */
-  document.addEventListener('click', e => { if (on() && e.target.closest?.('.modal-close-btn')) setTimeout(seguro, 300); }, true);
-  document.addEventListener('sir-causa', seguro);
+  document.addEventListener('click', e => { if (on() && e.target.closest?.('.modal-close-btn, .tk-voltar')) setTimeout(seguro, 300); }, true);
+  document.addEventListener('sir-causa', () => { if (on()) seguro(); });
   document.addEventListener('sir-locais', seguro);
   window.addEventListener('sir:trash-ready', seguro);
   document.addEventListener('DOMContentLoaded', () => {

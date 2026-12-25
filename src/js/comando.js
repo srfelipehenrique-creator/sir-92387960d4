@@ -255,17 +255,38 @@ const SirComando = (function () {
     }
   });
 
-  /* Botão de lupa no cabeçalho */
+  /* v371 — Lupa do cabeçalho, ao lado de Atualizar: a que ficava no destaque veio para cá, no lugar da antiga.
+     Toque na lupa → estica num campo. Enter ou a lupa de novo → abre a Busca rápida com o texto digitado.
+     X, Esc ou tocar fora com o campo vazio → volta a ser só a lupa. */
+  function esticar(b, on, semFoco) {
+    const lupa = b.querySelector('.nf-busca-lupa'), inp = b.querySelector('.nf-busca-inp'), x = b.querySelector('.nf-busca-x');
+    b.classList.toggle('is-on', on);
+    lupa.setAttribute('aria-expanded', String(on));
+    lupa.setAttribute('aria-label', on ? 'Buscar' : 'Abrir busca');
+    [inp, x].forEach(n => { if (on) { n.removeAttribute('tabindex'); n.removeAttribute('aria-hidden'); } else { n.setAttribute('tabindex', '-1'); n.setAttribute('aria-hidden', 'true'); } });
+    if (on) { inp.focus({ preventScroll: true }); return; }
+    inp.value = '';
+    if (!semFoco) lupa.focus({ preventScroll: true });
+  }
   function botao() {
     const quick = document.getElementById('hdr-quick');
     let b = document.getElementById('btn-cmd');
     if (!quick) return;
     if (!b) {
-      b = document.createElement('button');
-      b.type = 'button'; b.id = 'btn-cmd'; b.className = 'btn-settings btn-icon btn-cmd';
-      b.title = 'Buscar (Ctrl K)'; b.setAttribute('aria-label', 'Buscar área, ticket ou comando');
-      b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
-      b.addEventListener('click', abre);
+      b = document.createElement('div');
+      b.id = 'btn-cmd'; b.className = 'btn-cmd nf-busca'; b.setAttribute('role', 'search');
+      b.innerHTML = `<button type="button" class="nf-busca-lupa" aria-expanded="false" aria-controls="hdr-busca-inp" aria-label="Abrir busca" title="Buscar área, ticket ou comando (Ctrl K)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg></button>
+        <input id="hdr-busca-inp" class="nf-busca-inp" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Área, ticket ou comando" aria-label="Buscar área, ticket ou comando" tabindex="-1" aria-hidden="true">
+        <button type="button" class="nf-busca-x" aria-label="Fechar busca" tabindex="-1" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+      const inp = b.querySelector('.nf-busca-inp'), on = () => b.classList.contains('is-on');
+      const ir = () => { const q = inp.value.trim(); esticar(b, false); abre(q); };   /* recolhe antes: ao fechar a Busca rápida o foco volta para a lupa */
+      b.querySelector('.nf-busca-lupa').addEventListener('click', () => { if (!on()) esticar(b, true); else if (inp.value.trim()) ir(); else inp.focus({ preventScroll: true }); });
+      b.querySelector('.nf-busca-x').addEventListener('click', () => esticar(b, false));
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); ir(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); esticar(b, false); }
+      });
+      b.addEventListener('focusout', () => setTimeout(() => { if (on() && !inp.value.trim() && !b.contains(document.activeElement)) esticar(b, false, true); }, 120));
       quick.insertBefore(b, quick.firstChild);
     }
     b.hidden = !ligado();

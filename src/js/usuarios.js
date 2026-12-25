@@ -18,7 +18,7 @@ const _US_NIVEIS = ['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'];
 
 function _usTodasAreas() {
   const out = [];
-  if (typeof REGIONS !== 'undefined') for (const [rn, cfs] of Object.entries(REGIONS)) for (const cf of Object.keys(cfs)) out.push({ cf, rn });
+  if (typeof REGIONS !== 'undefined') for (const [rn, cfs] of Object.entries(REGIONS)) for (const cf of Object.keys(cfs)) out.push({ cf, rn, nome: ((typeof CF_NAMES !== 'undefined' && CF_NAMES[cf]) || '').replace(/ - RJ$/, '') });
   return out;
 }
 function _usAreasDisponiveis() {
@@ -106,7 +106,7 @@ function _usJanela() {
     if (item) {
       item.classList.add('us-alterado');
       const sel = item.querySelector('[data-campo="nivel"]');
-      if (sel) item.querySelector('.us-g-areas').hidden = _usSemAreas(sel.value);
+      if (sel) { item.querySelector('.us-g-areas').hidden = _usSemAreas(sel.value); item.querySelector('.us-g-origem').hidden = !['gestor', 'gmaster'].includes(sel.value); }
     }
   });
   document.body.appendChild(ov);
@@ -218,6 +218,7 @@ function _usRender() {
         ${u.podeGerir ? `<div class="us-g-form">
             <label class="us-g-nivel">Nível ${_usSelNivel(u.nivel, 'data-campo="nivel"')}</label>
             <details class="us-g-areas"${_usSemAreas(u.nivel) ? ' hidden' : ''}><summary>Áreas: ${escapeHtml((u.areas || []).join(', ') || 'nenhuma')}</summary>${_usChipsAreas(u.areas, 'g')}</details>
+            <label class="us-g-nivel us-g-origem"${['gestor', 'gmaster'].includes(u.nivel) ? '' : ' hidden'}>Área de origem <select class="mpe-input us-sel" data-campo="origem"><option value="">Sem área de origem</option>${_usTodasAreas().map(a => `<option value="${a.cf}"${a.cf === u.areaOrigem ? ' selected' : ''}>${a.cf}${a.nome ? ' · ' + escapeHtml(a.nome) : ''}</option>`).join('')}</select></label>
             <button type="button" class="mpe-btn mpe-btn-pri us-g-salvar" data-act="salvar">Salvar</button>
           </div>`
         : `<div class="us-linha us-meta">${escapeHtml(SIR_NIVEIS[u.nivel] || u.nivel)} · áreas ${escapeHtml((u.areas || []).join(', ') || (_usSemAreas(u.nivel) ? 'todas' : '—'))}${u.email === eu.email ? ' · você' : ' · acima do seu nível'}</div>`}
@@ -292,11 +293,13 @@ async function _usAcao(e) {
     else if (act === 'ir-gerenciar') { _us.aba = 'gerenciar'; _us.busca = email; _usRender(); document.getElementById('us-g-busca')?.focus(); return; }
     else if (act === 'salvar') {
       const u = (_us.dados.usuarios || []).find(x => x.email === email) || {};
-      const nv = nivel(), ars = _usSemAreas(nv) ? [] : areas();
+      const nv = nivel(), org = ['gestor', 'gmaster'].includes(nv) ? (box.querySelector('[data-campo="origem"]') || {}).value : undefined;
+      const ars = _usSemAreas(nv) ? [] : areas();
+      if (org && nv === 'gestor' && !ars.includes(org)) ars.unshift(org);
       if (!_usSemAreas(nv) && !ars.length && !confirm(`${u.nome || email} vai ficar sem nenhuma área e não verá chamados. Continuar?`)) return;
       if (nv !== u.nivel && !confirm(`Mudar ${u.nome || email} de ${SIR_NIVEIS[u.nivel] || u.nivel} para ${SIR_NIVEIS[nv] || nv}?`)) return;
-      await _usApi('alterar', { email, nivel: nv, areas: ars });
-      _usToast(`${u.nome || 'Usuário'}: ${SIR_NIVEIS[nv] || nv}${ars.length ? ' · ' + ars.join(', ') : ''}`);
+      await _usApi('alterar', { email, nivel: nv, areas: ars, areaOrigem: org });
+      _usToast(`${u.nome || 'Usuário'}: ${SIR_NIVEIS[nv] || nv}${ars.length ? ' · ' + ars.join(', ') : ''}${org ? ' · origem ' + org : ''}`);
     }
     else if (act === 'suspender' || act === 'banir' || act === 'reativar') {
       const txt = { suspender: `Suspender o acesso de ${email}? A pessoa sai na hora e só volta se um Gestor Master, a Gerência ou o Desenvolvedor reativar.`,

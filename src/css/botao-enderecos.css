@@ -2,16 +2,17 @@
    O botão tem uma base fixa (a espessura) e uma face que inclina com o mouse,
    levanta ao passar por cima e afunda ao apertar. Movimento em js/enderecos-gota.js. */
 html.rec-netflix .nf-btn-end {
-  --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 0%; --alt: 5px;
+  --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 0%; --alt: 0px;
   position: relative; isolation: isolate; padding: 0 !important; border: 0; background: none !important; box-shadow: none !important;
-  min-height: 48px !important; min-width: 148px; margin-bottom: 3px; border-radius: 13px; perspective: 480px;
-  color: #fff !important; font: 700 14px/1 var(--font-sans); cursor: pointer; overflow: visible !important;
+  display: inline-flex; align-items: stretch; height: 42px; min-height: 42px !important; border-radius: 9px; perspective: 480px;   /* mesma altura do "Abrir": a espessura fica dentro dos 42px */
+  color: #fff !important; font: 700 13.5px/1 var(--font-sans); cursor: pointer; overflow: visible !important;
   transform: none !important; scale: none !important; translate: none !important; -webkit-tap-highlight-color: transparent;
 }
-.nf-end-base, .nf-end-face { position: absolute; inset: 0; border-radius: 13px; }
-.nf-end-base { background: linear-gradient(180deg, #0f3d94, #08245c); box-shadow: 0 10px 20px -6px rgba(8, 36, 92, .75), 0 3px 6px rgba(0, 0, 0, .4); z-index: -1; }
+.nf-end-base { position: absolute; inset: 4px 0 0; border-radius: 9px; }
+.nf-end-face { position: relative; width: 100%; margin-bottom: 4px; border-radius: 9px; }
+.nf-end-base { background: linear-gradient(180deg, #0f3d94, #08245c); box-shadow: 0 6px 14px -6px rgba(8, 36, 92, .7), 0 2px 4px rgba(0, 0, 0, .35); z-index: -1; }
 .nf-end-face {
-  display: flex; align-items: center; justify-content: center; gap: 9px; padding: 0 16px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 15px 0 12px; overflow: hidden;
   background:
     radial-gradient(120px 70px at var(--mx) var(--my), rgba(255, 255, 255, .34), transparent 70%),
     linear-gradient(180deg, #2470e6 0%, #1759c6 55%, #124aa8 100%);
@@ -24,31 +25,60 @@ html.rec-netflix .nf-btn-end {
   background: linear-gradient(24deg, transparent 47%, #fff 48% 51%, transparent 52%) 0 0 / 58px 40px, linear-gradient(-58deg, transparent 47%, #fff 48% 50%, transparent 51%) 12px 0 / 44px 48px;
 }
 .nf-end-face > * { position: relative; }
-.nf-end-pino { width: 21px; height: 27px; flex: none; overflow: visible; transition: transform .32s cubic-bezier(.3, 1.7, .5, 1); transform-origin: 50% 92%; }
+.nf-end-pino { width: 17px; height: 22px; flex: none; overflow: visible; transition: transform .32s cubic-bezier(.3, 1.7, .5, 1); transform-origin: 50% 92%; }
 .nf-end-txt { text-shadow: 0 1px 2px rgba(4, 22, 66, .55); letter-spacing: .1px; }
 @media (hover: hover) and (pointer: fine) {
-  html.rec-netflix .nf-btn-end:hover { --alt: 8px; }
-  .nf-btn-end:hover .nf-end-pino { transform: translateY(-3px) scale(1.12); }
+  html.rec-netflix .nf-btn-end:hover { --alt: 2px; }
+  .nf-btn-end:hover .nf-end-pino { transform: translateY(-2px) scale(1.1); }
 }
-html.rec-netflix .nf-btn-end:active, html.rec-netflix .nf-btn-end.is-pressed { --alt: 0px; }
+html.rec-netflix .nf-btn-end:active, html.rec-netflix .nf-btn-end.is-pressed { --alt: -3px; }
 .nf-btn-end:is(:active, .is-pressed) .nf-end-face { transition-duration: .06s; }
 .nf-btn-end:is(:active, .is-pressed) .nf-end-pino { transform: translateY(1px) scale(1.08, .86); }
 html.rec-netflix .nf-btn-end:focus-visible { outline: 2px solid #fff !important; outline-offset: 4px; }
 html.rec-netflix[data-mode="light"] .nf-btn-end:focus-visible { outline-color: #0b2f78 !important; }
-@media (max-width: 640px) { html.rec-netflix .nf-btn-end { min-width: 0; min-height: 48px !important; margin-top: 5px; } }
+@media (max-width: 640px) { html.rec-netflix .nf-btn-end { height: 44px; min-height: 44px !important; } }
+
+/* v371 — Minhas Áreas: o mesmo botão em verde-petróleo; as camadas se separam ao passar o mouse */
+.nf-end-txt { white-space: nowrap; }
+.nf-btn-areas .nf-end-base { background: linear-gradient(180deg, #0a4a43, #052b27); box-shadow: 0 6px 14px -6px rgba(5, 43, 39, .75), 0 2px 4px rgba(0, 0, 0, .35); }
+.nf-btn-areas .nf-end-face {
+  background:
+    radial-gradient(120px 70px at var(--mx) var(--my), rgba(255, 255, 255, .3), transparent 70%),
+    linear-gradient(180deg, #0f7f76 0%, #0f6f67 55%, #0b5a53 100%);
+}
+.nf-btn-areas .nf-end-face::before { opacity: .13; background: repeating-linear-gradient(30deg, #fff 0 1px, transparent 1px 13px), repeating-linear-gradient(-30deg, #fff 0 1px, transparent 1px 13px); }
+.nf-end-camadas { width: 21px; height: 21px; transform-origin: 50% 60%; }
+.nf-end-camadas path { transition: transform .32s cubic-bezier(.3, 1.7, .5, 1); }
+@media (hover: hover) and (pointer: fine) {
+  .nf-btn-areas:hover .nf-end-pino { transform: none; }
+  .nf-btn-areas:hover .c1 { transform: translateY(-3px); }
+  .nf-btn-areas:hover .c3 { transform: translateY(2px); }
+}
+.nf-btn-areas:is(:active, .is-pressed) :is(.c1, .c2) { transform: translateY(3px); }
+@media (max-width: 640px) {
+  .nf-btn-areas .nf-end-face { padding: 0 8px; gap: 7px; }
+  html.rec-netflix .nf-hero-primary .nf-btn-play { grid-column: 1 / -1; }   /* Abrir na linha de cima; os dois botões 3D lado a lado */
+}
+@media (max-width: 1100px) and (min-width: 641px) { html.rec-netflix .nf-hero-primary { flex-wrap: wrap; } }
 
 /* ── Gota: sai do botão, incha e vira a janela ── */
 .end-gota {
-  position: fixed; inset: 0; z-index: 1001; pointer-events: none; will-change: clip-path, opacity;
+  position: fixed; inset: 0; z-index: 10061; pointer-events: none; will-change: clip-path, opacity;
   background:
     radial-gradient(34px 15px at calc(var(--gx, 50%) - 10px) calc(var(--gy, 40%) - 20px), rgba(255, 255, 255, .85), transparent),
     radial-gradient(220px 110px at calc(var(--gx, 50%) + 40px) calc(var(--gy, 40%) - 10px), rgba(160, 205, 255, .55), transparent),
     radial-gradient(60vmax 40vmax at var(--gx, 50%) var(--gy, 40%), #3a84f5, #1759c6 45%, #0d3885);
 }
-#nodes-modal.em-gota .modal-content { animation: none !important; transition: none !important; transform: none !important; }
+.end-gota.de-areas {
+  background:
+    radial-gradient(34px 15px at calc(var(--gx, 50%) - 10px) calc(var(--gy, 40%) - 20px), rgba(255, 255, 255, .85), transparent),
+    radial-gradient(220px 110px at calc(var(--gx, 50%) + 40px) calc(var(--gy, 40%) - 10px), rgba(153, 246, 228, .5), transparent),
+    radial-gradient(60vmax 40vmax at var(--gx, 50%) var(--gy, 40%), #14958a, #0f6f67 45%, #0a4a43);
+}
+#settings-modal.em-gota .modal-content, #nodes-modal.em-gota .modal-content { animation: none !important; transition: none !important; transform: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  .nf-end-face, .nf-end-pino { transition: none; }
+  .nf-end-face, .nf-end-pino, .nf-end-camadas path { transition: none; }
   html.rec-netflix .nf-btn-end { --rx: 0deg !important; --ry: 0deg !important; }
 }
 

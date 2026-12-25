@@ -169,7 +169,10 @@ export async function auditar(env, quem, acao, alvo, extra) {
     await KV(env).put('audit', JSON.stringify(log.slice(0, 500)));
   } catch (e) {}
 }
-const publico = u => ({ email: u.email, nome: u.nome, chamado: u.chamado || '', nomesAnt: u.nomesAnt || [], nivel: u.nivel, nomeNivel: NOME_NIVEL[u.nivel], areas: u.areas || [],
+/* v371: área de origem do Gestor e do Gestor Master, definida só pela Gerência ou pelo Desenvolvedor (rota 'alterar').
+   Sem definição, quem cuida de uma área só tem essa como origem */
+const areaOrigemDe = u => !['gestor', 'gmaster'].includes(u.nivel) ? '' : u.areaOrigem || ((u.areas || []).length === 1 ? u.areas[0] : '');
+const publico = u => ({ areaOrigem: areaOrigemDe(u), email: u.email, nome: u.nome, chamado: u.chamado || '', nomesAnt: u.nomesAnt || [], nivel: u.nivel, nomeNivel: NOME_NIVEL[u.nivel], areas: u.areas || [],
   status: statusDe(u), criado: u.criado, aprovadoPor: u.aprovadoPor || '', ultimoAcesso: u.ultimoAcesso || 0, totpAtivo: !!u.totpAtivo,
   ipsAtivos: ipsAtivos(u).map(mascaraIp), maxRedes: maxRedesDe(u), restricao: u.restricao || null, termos: u.termos || null,
   codigosRecup: (u.recup || []).length, totpTrocado: u.totpTrocado || 0, restrito2fa: restrito2fa(u) ? u.restrito2fa + RESTRITO_MS : 0,
@@ -479,6 +482,7 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
     /* Só o necessário para o painel funcionar: nome, e-mail, nível, área, senha cifrada, 2º fator e o aceite dos termos */
     const u = { email, nome, nivel, areas, status, origem, aprovadoPor: status === 'ativo' ? por : '', termos: telaAntiga ? null : { v: b.termos, at: now() },
       sal, senha: await pbkdf2(senha, sal), totp: b32enc(rand(20)), totpAtivo: false, criado: now(), regToken: await sha256Hex(regToken) };
+    if (ja && ja.areaOrigem) u.areaOrigem = ja.areaOrigem;
     await putU(env, u);
     return J({ ok: true, regToken, segredo: u.totp, otpauth: `otpauth://totp/SIR:${encodeURIComponent(email)}?secret=${u.totp}&issuer=SIR&digits=6&period=30` });
   }
@@ -905,8 +909,11 @@ export async function rotasAuth(req, env, h, url, chaveValida, ip, aoPendente, a
       alvo.nivel = b.nivel;
     }
     if (Array.isArray(b.areas)) alvo.areas = mesclarAreas(eu, alvo.areas, areasOk(b.areas));
+    if (typeof b.areaOrigem === 'string') alvo.areaOrigem = areasOk([b.areaOrigem])[0] || '';
+    /* a origem faz parte das áreas da pessoa (Gestor Master sem áreas cuida de todas: continua assim) */
+    if (['gestor', 'gmaster'].includes(alvo.nivel) && alvo.areaOrigem && !(alvo.areas || []).includes(alvo.areaOrigem) && !(alvo.nivel === 'gmaster' && !(alvo.areas || []).length)) alvo.areas = [alvo.areaOrigem, ...(alvo.areas || [])];
     await putU(env, alvo);
-    await auditar(env, eu.email, 'alterou', alvo.email, [b.nivel && NOME_NIVEL[b.nivel], Array.isArray(b.areas) && 'áreas'].filter(Boolean).join(' · '));
+    await auditar(env, eu.email, 'alterou', alvo.email, [b.nivel && NOME_NIVEL[b.nivel], Array.isArray(b.areas) && 'áreas', typeof b.areaOrigem === 'string' && 'origem ' + (alvo.areaOrigem || '—')].filter(Boolean).join(' · '));
     return J({ ok: true });
   }
 

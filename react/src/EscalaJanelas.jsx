@@ -25,7 +25,7 @@ export function FormTecnico({ t, ed, cfLista, cfAtual, nomeCf, turnoAtual, gOptH
             <select name="cf" disabled={dis} defaultValue={cfAtual}>{cfLista.map((cf) => <option key={cf} value={cf}>{cf} · {nomeCf(cf)}</option>)}</select></label>
           <label className="esc-campo"><span>Turno padrão</span>
             <select name="turno" disabled={dis} defaultValue={turnoAtual}>
-              {[['', 'Sem turno'], ['M', 'Manhã (M)'], ['T', 'Tarde (T)'], ['N', 'Noite (N)'], ['P', 'Plantão (P)']].map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+              {[['', 'Sem turno'], ['M', 'Manhã (M)'], ['T', 'Tarde (T)'], ['N', 'Noite (N)'], ...(turnoAtual === 'P' ? [['P', 'Plantão (P)']] : [])].map(([v, r]) => <option key={v} value={v}>{r}</option>)}
             </select></label>
         </div>
         <label className="esc-campo"><span>Gestor responsável</span><select name="gestorSel" disabled={dis} dangerouslySetInnerHTML={{ __html: gOptHtml }} /></label>

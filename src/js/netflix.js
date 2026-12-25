@@ -222,7 +222,6 @@
     el.appendChild(kpiSlot);
     el.appendChild(ticker);
 
-    buscaLigar(el);
     /* Delegação única de cliques no Hero (sem duplicar ouvintes a cada atualização) */
     el.addEventListener('click', e => {
       const btn = e.target.closest('[data-nf-act]');
@@ -256,16 +255,10 @@
         else if (act === 'mascaras' && typeof openMascaras === 'function') openMascaras();
         else if (act === 'scripts' && typeof openScripts === 'function') openScripts();
         else if (act === 'siglas' && typeof openSiglas === 'function') openSiglas();
-        else if (act === 'areas' && typeof openSettings === 'function') openSettings();
+        else if (act === 'areas' && typeof openSettings === 'function') openSettings(btn);
         else if (act === 'inbox') {
           abrirEntradas(btn);
         }
-        else if (act === 'buscar') {
-          if (!_nfBusca.on) buscaSet(true);
-          else if (_nfBusca.q.trim()) buscaIr();
-          else el.querySelector('.nf-busca-inp')?.focus({ preventScroll: true });
-        }
-        else if (act === 'busca-fechar') buscaSet(false);
         else if (act === 'clima' && typeof SirClima !== 'undefined') {
           SirClima.atualizar();
         }
@@ -288,70 +281,6 @@
       const regs = grid.querySelector(':scope > .v2-regions');
       if (kpis.parentNode !== grid) grid.insertBefore(kpis, regs || grid.firstChild);
     }
-  }
-
-  /* ── v317: lupa expansível no lugar do botão "Buscar" do Hero ──
-     Toque na lupa → ela se abre num campo de busca (o "Minhas Áreas" recolhe).
-     Enter ou a seta → abre a Busca rápida (Ctrl K) já com o texto digitado.
-     X, Esc ou tocar fora com o campo vazio → volta a ser só a lupa. */
-  const _nfBusca = { on: false, q: '' };
-  const LUPA_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>';
-  function buscaHTML() {
-    const on = _nfBusca.on;
-    return `<div class="nf-chip nf-busca${on ? ' is-on' : ''}" role="search">
-      <button type="button" class="nf-busca-lupa" data-nf-act="buscar" aria-expanded="${on}" aria-controls="nf-busca-inp"
-        aria-label="${on ? 'Buscar' : 'Abrir busca'}" title="Buscar área, ticket ou comando">${LUPA_SVG}</button>
-      <input id="nf-busca-inp" class="nf-busca-inp" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false"
-        placeholder="Área, ticket ou comando" aria-label="Buscar área, ticket ou comando"
-        value="${esc(_nfBusca.q)}"${on ? '' : ' tabindex="-1" aria-hidden="true"'}>
-      <button type="button" class="nf-busca-x" data-nf-act="busca-fechar" aria-label="Fechar busca"${on ? '' : ' tabindex="-1" aria-hidden="true"'}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>`;
-  }
-  function buscaSet(on, root) {
-    _nfBusca.on = on;
-    if (!on) _nfBusca.q = '';
-    const chips = (root || document).querySelector('#nf-hero .nf-hero-chips');
-    const box = chips && chips.querySelector('.nf-busca');
-    if (!box) return;
-    chips.classList.toggle('nf-hc-busca', on);
-    const areas = chips.querySelector('[data-nf-act="areas"]');
-    if (areas) { if (on) { areas.setAttribute('tabindex', '-1'); areas.setAttribute('aria-hidden', 'true'); } else { areas.removeAttribute('tabindex'); areas.removeAttribute('aria-hidden'); } }
-    box.classList.toggle('is-on', on);
-    const lupa = box.querySelector('.nf-busca-lupa'), inp = box.querySelector('.nf-busca-inp'), x = box.querySelector('.nf-busca-x');
-    lupa.setAttribute('aria-expanded', String(on));
-    lupa.setAttribute('aria-label', on ? 'Buscar' : 'Abrir busca');
-    [inp, x].forEach(n => { if (on) { n.removeAttribute('tabindex'); n.removeAttribute('aria-hidden'); } else { n.setAttribute('tabindex', '-1'); n.setAttribute('aria-hidden', 'true'); } });
-    if (on) inp.focus({ preventScroll: true });
-    else { inp.value = ''; inp.blur(); lupa.focus({ preventScroll: true }); }
-  }
-  function buscaIr() {
-    const q = _nfBusca.q.trim();
-    buscaSet(false);   /* recolhe antes: ao fechar a Busca rápida o foco volta para a lupa */
-    if (typeof SirComando !== 'undefined' && SirComando.abre) SirComando.abre(q);
-    else {
-      const cmdBtn = document.getElementById('btn-cmd');
-      if (cmdBtn) cmdBtn.click();
-      else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
-    }
-  }
-  function buscaLigar(el) {
-    el.addEventListener('input', e => {
-      if (e.target.classList?.contains('nf-busca-inp')) _nfBusca.q = e.target.value;
-    });
-    el.addEventListener('keydown', e => {
-      if (!e.target.classList?.contains('nf-busca-inp')) return;
-      if (e.key === 'Enter') { e.preventDefault(); buscaIr(); }
-      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); buscaSet(false); }
-    });
-    el.addEventListener('focusout', e => {
-      if (!_nfBusca.on || !e.target.closest?.('.nf-busca')) return;
-      setTimeout(() => {
-        const box = el.querySelector('.nf-busca');
-        if (_nfBusca.on && !_nfBusca.q.trim() && box && !box.contains(document.activeElement)) buscaSet(false);
-      }, 120);
-    });
   }
 
   /* v324: o destaque nunca diz "estável"/"ao vivo" sem dados recentes.
@@ -449,14 +378,6 @@
     const climaHTML = typeof SirClima !== 'undefined' ? SirClima.renderPillHTML() : '';
 
     const gridWrap = document.getElementById('nf-hero-grid') || el;
-    /* v317: enquanto a pessoa digita na lupa, o destaque não é redesenhado (o iPhone fecharia o teclado);
-       o redesenho acontece na próxima atualização, depois que o campo perder o foco */
-    const buscaFocada = document.activeElement?.classList?.contains('nf-busca-inp') && gridWrap.contains(document.activeElement);
-    if (buscaFocada) {
-      renderTicker(d.entradas, { fallback: d.emTela, totalAbertos: d.ral + d.rec, playKey, playIsRal, playTitle });
-      integrarKpis(el);
-      return;
-    }
     gridWrap.innerHTML = `
       <div class="nf-hero-main">
         <div class="nf-eyebrow">
@@ -486,10 +407,10 @@
               <span class="nf-end-base" aria-hidden="true"></span>
               <span class="nf-end-face"><svg class="nf-end-pino" viewBox="0 0 24 31" aria-hidden="true"><defs><radialGradient id="nf-pino-g" cx="35%" cy="24%" r="80%"><stop offset="0" stop-color="#FFC9B0"/><stop offset=".38" stop-color="#FF6B45"/><stop offset="1" stop-color="#B3261A"/></radialGradient></defs><ellipse cx="12" cy="29" rx="5.5" ry="1.7" fill="#04163F" opacity=".5"/><path d="M12 28C8.6 21.6 2.8 17.4 2.8 11a9.2 9.2 0 0 1 18.4 0c0 6.4-5.8 10.6-9.2 17Z" fill="url(#nf-pino-g)"/><circle cx="12" cy="11" r="3.7" fill="#fff"/></svg><span class="nf-end-txt">Endereços</span></span>
             </button>
-          </div>
-          <div class="nf-hero-chips${_nfBusca.on ? ' nf-hc-busca' : ''}" aria-label="Atalhos rápidos">
-            <button type="button" class="nf-chip" data-nf-act="areas"${_nfBusca.on ? ' tabindex="-1" aria-hidden="true"' : ''}>Minhas Áreas</button>
-            ${buscaHTML()}
+            <button type="button" class="nf-btn-end nf-btn-areas" data-nf-act="areas" title="Escolher as áreas que você monitora">
+              <span class="nf-end-base" aria-hidden="true"></span>
+              <span class="nf-end-face"><svg class="nf-end-pino nf-end-camadas" viewBox="0 0 28 28" aria-hidden="true"><path class="c3" d="M14 25.5 2.5 19.6 14 13.7l11.5 5.9Z" fill="#0B4F47"/><path class="c2" d="M14 20.2 2.5 14.3 14 8.4l11.5 5.9Z" fill="#5EEAD4"/><path class="c1" d="M14 14.6 2.5 8.7 14 2.8l11.5 5.9Z" fill="#FFFFFF"/><path class="c1" d="m9.6 8.7 3.2 1.8 5.6-3.3" fill="none" stroke="#0F766E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="nf-end-txt">Minhas Áreas</span></span>
+            </button>
           </div>
         </div>
       </div>

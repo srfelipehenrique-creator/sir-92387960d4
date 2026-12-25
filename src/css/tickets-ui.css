@@ -464,6 +464,8 @@ html:not([data-papel="dev"]) .cfg-action-btn[onclick*="openColetor"] { display: 
 .us-g-n { font: 600 11px/1 var(--font-mono, monospace); }
 .us-g-form { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; }
 .us-g-nivel { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.us-g-form [hidden] { display: none; }
+.us-g-origem { flex-wrap: wrap; }
 .us-g-areas { flex: 1 1 240px; border: 1px dashed var(--line-strong); border-radius: 8px; padding: 6px 10px; }
 .us-g-areas summary { cursor: pointer; font-size: 12.5px; color: var(--text-soft); min-height: 28px; display: list-item; }
 .us-g-areas[open] summary { margin-bottom: 6px; }
@@ -732,3 +734,31 @@ html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] 
 .qr-lista li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
 .qr-lista li > div { display: grid; gap: 1px; min-width: 0; } .qr-nome { flex: 1 1 180px; } .qr-sit { flex: 1 1 200px; font-size: 13px; }
 .qr-nome b { font-size: 14px; } .qr-lista span { font-size: 12px; opacity: .85; overflow-wrap: anywhere; }
+
+/* ══ v371 — Janela de tickets em tela cheia, com Voltar ══ */
+#modal-overlay .tk-voltar {
+  order: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 14px 0 11px;
+  border: 1px solid var(--line-strong); border-radius: 999px; background: color-mix(in srgb, var(--text-main) 7%, transparent); color: var(--text-main);
+  font: 700 13px/1 var(--font-sans); cursor: pointer; transition: transform .16s ease, background .16s ease;
+}
+#modal-overlay .tk-voltar:hover { background: color-mix(in srgb, var(--text-main) 14%, transparent); transform: translateX(-2px); }
+#modal-overlay .tk-voltar:focus-visible { outline: 2px solid var(--accent, #e50914); outline-offset: 2px; }
+@media (min-width: 641px) {
+  #modal-overlay { padding: 0 !important; align-items: stretch !important; justify-content: stretch !important; }
+  #modal-overlay .modal-content {
+    width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; margin: 0 !important;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  }
+}
+@media (max-width: 640px) {
+  #modal-overlay .tk-voltar { width: 44px; min-height: 44px; padding: 0; }
+  #modal-overlay .tk-voltar span { display: none; }
+  #modal-overlay .modal-title-group::before { display: none !important; }
+  /* Voltar já fecha: o X sai para o título e os botões caberem sem um cobrir o outro */
+  #modal-overlay .modal-header .modal-close-btn { display: none !important; }
+  #modal-overlay .modal-title-group { overflow: hidden; }
+  #modal-overlay .modal-title-group .modal-title { flex: 1 1 0 !important; min-width: 0 !important; }
+  #modal-overlay .modal-title-group #copy-desig-btn { flex: none; position: relative; width: 38px; height: 38px; min-height: 38px !important; padding: 0 !important; margin: 0 !important; border-radius: 11px; font-size: 0; }
+  #modal-overlay .modal-title-group #copy-desig-btn::before { content: '#'; font: 800 17px/1 var(--font-mono, monospace); }
+}
+@media (prefers-reduced-motion: reduce) { #modal-overlay .tk-voltar { transition: none; } }

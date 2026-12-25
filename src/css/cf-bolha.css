@@ -18,3 +18,21 @@
 @media (prefers-reduced-motion: reduce) { .v2-mais-seta { transition: none; } }
 /* a seta do título aponta para a tela do CF: não vira quando o card abre */
 html body .v2-tile[data-cf-expande].v2-open .v2-chev-hub { transform: rotate(-45deg); }
+
+/* v371 — Plantão de hoje no resumo (js/plantao-card.js) */
+.v2-pl { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--bg-panel-2, rgba(127,127,127,.06)); --c-campo: #22c55e; --c-entra: #60a5fa; --c-ausente: #f59e0b; --c-fim: #8b93a1; }
+.v2-pl-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.v2-pl-top .v2-sum-h { margin: 0; }
+.v2-pl-tot { font-size: 11.5px; color: var(--text-main); }
+.v2-pl-tot b { font-size: 15px; font-weight: 800; }
+.v2-pl-barra { display: flex; gap: 3px; }
+.v2-pl-barra i { flex: 1 1 0; max-width: 46px; height: 6px; border-radius: 3px; background: var(--c); }
+.v2-pl-barra i.is-de-fora { background: repeating-linear-gradient(115deg, var(--c) 0 4px, color-mix(in srgb, var(--c) 45%, transparent) 4px 7px); }
+.v2-pl .is-campo { --c: var(--c-campo); } .v2-pl .is-entra { --c: var(--c-entra); } .v2-pl .is-ausente { --c: var(--c-ausente); } .v2-pl .is-fim { --c: var(--c-fim); }
+.v2-pl-sts { display: flex; flex-wrap: wrap; gap: 3px 12px; }
+.v2-pl-st { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; line-height: 1.4; color: var(--text-main); }
+.v2-pl-st i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.v2-pl-st b { font-weight: 800; }
+.v2-pl-emp { display: flex; gap: 6px; padding: 4px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 600; line-height: 1.4; color: var(--text-main); }
+.v2-pl-emp.is-foi { background: color-mix(in srgb, #eab308 20%, transparent); }
+.v2-pl-emp.is-veio { background: color-mix(in srgb, #14b8a6 18%, transparent); }

@@ -193,3 +193,14 @@ function posicionarMenu(menu, ancora, { direita = false, folga = 6 } = {}) {
   if (b.height > alt) { st.maxHeight = alt / k + 'px'; st.overflowX = 'hidden'; st.overflowY = 'auto'; st.boxSizing = 'border-box'; }
   st.animation = '';
 }
+
+/* v371: gestor(es) de uma área para os títulos da Escala e da CF, do que tem mais técnicos para o que tem menos */
+window.sirGestoresDaArea = nomes => {
+  const n = new Map();
+  nomes.forEach(x => {
+    const nome = String(x || '').trim().replace(/\s+/g, ' '); if (!nome) return;
+    const k = nome.toLocaleLowerCase('pt-BR'); n.set(k, (n.get(k) || 0) + 1);
+  });
+  const l = [...n].sort((a, b) => b[1] - a[1]).map(([k]) => k.split(' ').map((w, i) => (i && /^(d[aeo]s?|e)$/.test(w) ? w : w.charAt(0).toLocaleUpperCase('pt-BR') + w.slice(1))).join(' '));
+  return l.slice(0, 2).join(' e ') + (l.length > 2 ? ` +${l.length - 2}` : '');
+};

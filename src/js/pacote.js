@@ -719,6 +719,17 @@ function posicionarMenu(menu, ancora, { direita = false, folga = 6 } = {}) {
   if (b.height > alt) { st.maxHeight = alt / k + 'px'; st.overflowX = 'hidden'; st.overflowY = 'auto'; st.boxSizing = 'border-box'; }
   st.animation = '';
 }
+
+/* v371: gestor(es) de uma área para os títulos da Escala e da CF, do que tem mais técnicos para o que tem menos */
+window.sirGestoresDaArea = nomes => {
+  const n = new Map();
+  nomes.forEach(x => {
+    const nome = String(x || '').trim().replace(/\s+/g, ' '); if (!nome) return;
+    const k = nome.toLocaleLowerCase('pt-BR'); n.set(k, (n.get(k) || 0) + 1);
+  });
+  const l = [...n].sort((a, b) => b[1] - a[1]).map(([k]) => k.split(' ').map((w, i) => (i && /^(d[aeo]s?|e)$/.test(w) ? w : w.charAt(0).toLocaleUpperCase('pt-BR') + w.slice(1))).join(' '));
+  return l.slice(0, 2).join(' e ') + (l.length > 2 ? ` +${l.length - 2}` : '');
+};
 ;/* ── js/db.js ── */
 ﻿const DB_NAME    = 'sir-dashboard';
 const DB_VERSION = 1;
@@ -4208,7 +4219,9 @@ document.addEventListener('DOMContentLoaded', () => {
    v325 — Reincidência e causa provável
    Junta duas fontes da mesma designação:
      - "Últimas recuperações" do SIR (rota /historico, com a causa);
-     - Lixeira (chamados que já saíram da tela; dá a contagem, sem a causa).
+     - Lixeira (chamados que já saíram da tela; dá a contagem, sem a causa);
+     - v371: lista do servidor (rota /reincidencia), igual para todos. Sem ela, quem não tinha
+       o ticket antigo na própria Lixeira não via o aviso.
    ══════════════════════════════════════════════════════════════ */
 const CAUSA_DIA = 86400000, CAUSA_JANELA = 60;
 let _causaHist = {}, _causaLido = 0, _causaRecs = '', _causaBuscando = false, _causaTent = 0;
@@ -4247,12 +4260,46 @@ function _causaLixeira() {
   }
   return _causaIdx;
 }
+let _causaSrv = {}, _causaSrvSig = '', _causaSrvAt = 0, _causaSrvTent = 0, _causaTela = null, _causaTelaAt = 0;
+const _causaEmTela = () => ['ral', 'rec'].flatMap(tk => ((typeof modalData !== 'undefined' && modalData[tk] && modalData[tk].ALL) || []).map(i => ({ tk, i })));
+/* números abertos agora: não contam como "anteriores" */
+function _causaAbertos() {
+  if (!_causaTela || Date.now() - _causaTelaAt > 5000) { _causaTelaAt = Date.now(); _causaTela = new Set(_causaEmTela().map(x => _causaNum(x.i.ticket))); }
+  return _causaTela;
+}
+async function reincPuxar() {
+  if (typeof modalData === 'undefined' || !_snUrl() || !_snKey()) return;
+  const chaves = [...new Set(_causaEmTela().map(x => { const d = localChave(x.i.designacao); return d ? x.tk + '|' + d : ''; }).filter(Boolean))].slice(0, 1500), sig = chaves.join();
+  if (!chaves.length || (sig === _causaSrvSig && Date.now() - _causaSrvAt < 10 * 60000) || Date.now() - _causaSrvTent < 60000) return;
+  _causaSrvTent = Date.now();
+  try {
+    await _reincSemear();
+    const r = await _snPost('/reincidencia', { key: _snKey(), chaves });
+    if (r.status !== 200 || !r.body.m) return;
+    const mudou = JSON.stringify(r.body.m) !== JSON.stringify(_causaSrv);
+    _causaSrv = r.body.m; _causaSrvSig = sig; _causaSrvAt = Date.now();
+    if (!mudou) return;
+    document.querySelectorAll('#modal-tbody tr.ticket-row').forEach(tr => renderNotesCell(tr));
+    document.dispatchEvent(new CustomEvent('sir-causa'));
+  } catch (e) { window._sirIgnora?.(e, 'causa:reinc'); }   /* sem rede: vale a Lixeira */
+}
+/* uma vez só: a Lixeira do Desenvolvedor (últimos 60 dias) completa a lista de todos */
+const LS_REINC = 'sir_reinc_semeada_v1';
+async function _reincSemear() {
+  if (typeof sirNivel !== 'function' || sirNivel() !== 'dev' || localStorage.getItem(LS_REINC)) return;
+  const itens = [], lim = Date.now() - CAUSA_JANELA * CAUSA_DIA;
+  _causaLixeira().forEach((l, k) => l.forEach(x => { if (x.at > lim) itens.push([k, x.n, x.at]); }));
+  if (!itens.length) return;
+  const r = await _snPost('/reincidencia', { key: _snKey(), op: 'semear', itens: itens.slice(0, 8000) });
+  if (r.status === 200) localStorage.setItem(LS_REINC, String(Date.now()));
+}
 /* → { n60, ordem, causa, vezes, total, provavel, ultima } ou null se é a primeira vez */
 function causaDe(tk, ticket, desig) {
   const d = _causaOn() ? localChave(desig) : '';
   if (!d) return null;
   const eu = _causaNum(ticket), porNum = new Map();
   for (const x of _causaLixeira().get(tk + '|' + d) || []) if (x.n !== eu) porNum.set(x.n, { at: x.at, c: '' });
+  for (const [n, at] of _causaSrv[tk + '|' + d] || []) if (n !== eu && !porNum.has(n) && !_causaAbertos().has(n)) porNum.set(n, { at, c: '' });
   if (tk === 'rec' && eu) {
     const h = _causaHistDe(eu);
     for (const r of (h && h.l) || []) {
@@ -4313,17 +4360,24 @@ async function causaPuxar() {
 let userSavedAreas = (JSON.parse(localStorage.getItem('sir_minhas_areas')) || []).filter(cf => cf !== 'ESRC');   /* v123: ESRC saiu do grupo ES */
 let userPresets    = (JSON.parse(localStorage.getItem('sir_presets')) || []).map(p => (p && Array.isArray(p.areas) ? { ...p, areas: p.areas.filter(cf => cf !== 'ESRC') } : p));
 
-function getUserSavedAreas() { return userSavedAreas; }
+/* v371: a área de origem do gestor (definida pela Gerência ou pelo Desenvolvedor) está sempre nas áreas dele */
+function sirAreaOrigem() {
+  const u = typeof sirUsuario === 'function' ? sirUsuario() : null, o = (u && u.areaOrigem) || '';
+  return o && Object.values(REGIONS).some(cfs => o in cfs) ? o : '';
+}
+function getUserSavedAreas() { const o = sirAreaOrigem(); return o ? [o, ...userSavedAreas.filter(cf => cf !== o)] : userSavedAreas; }
 function getUserPresets()    { return userPresets; }
 
-function openSettings() {
+function openSettings(origem) {   /* origem: botão que abriu (v371: a janela nasce dele) */
   renderPresetsRow();
   renderAreasList();
-  document.getElementById('settings-modal').classList.add('active');
+  const ov = document.getElementById('settings-modal'), mostrar = () => ov.classList.add('active');
+  if (typeof SirGota !== 'undefined') SirGota.abrir(origem instanceof Element ? origem : null, ov, mostrar); else mostrar();
 }
 
 function closeSettings() {
-  document.getElementById('settings-modal').classList.remove('active');
+  const ov = document.getElementById('settings-modal'), esconder = () => ov.classList.remove('active');
+  if (typeof SirGota !== 'undefined') SirGota.fechar(ov, esconder); else esconder();
 }
 
 function renderPresetsRow() {
@@ -4342,10 +4396,11 @@ function renderPresetsRow() {
 function renderAreasList() {
   const container = document.getElementById('settings-cf-list');
   if (!container) return;
+  const origem = sirAreaOrigem(), minhas = getUserSavedAreas();
   let html = '';
   for (const reg in REGIONS) {
     const cfs = Object.keys(REGIONS[reg]);
-    const allSel = cfs.every(cf => userSavedAreas.includes(cf));
+    const allSel = cfs.every(cf => minhas.includes(cf));
     html += `
       <div class="region-block">
         <div class="region-block-hd">
@@ -4356,14 +4411,15 @@ function renderAreasList() {
         </div>
         <div class="region-cfs-grid">`;
     for (const cf in REGIONS[reg]) {
-      const checked = userSavedAreas.includes(cf) ? 'checked' : '';
+      const checked = minhas.includes(cf) ? 'checked' : '';
       const name = (typeof CF_NAMES !== 'undefined' && CF_NAMES[cf]) ? CF_NAMES[cf] : '';
       html += `
-          <label class="cf-checkbox-label cf-checkbox-rich">
-            <input type="checkbox" class="cf-checkbox" value="${cf}" ${checked}>
+          <label class="cf-checkbox-label cf-checkbox-rich${cf === origem ? ' is-origem' : ''}"${cf === origem ? ' title="Sua área de origem. Só a Gerência ou o Desenvolvedor altera."' : ''}>
+            <input type="checkbox" class="cf-checkbox" value="${cf}" ${checked}${cf === origem ? ' disabled' : ''}>
             <div class="cf-check-info">
               <span class="cf-check-code">${cf}</span>
               ${name ? `<span class="cf-check-name">${escapeHtml(name)}</span>` : ''}
+              ${cf === origem ? '<span class="cf-check-origem">Área de origem</span>' : ''}
             </div>
           </label>`;
     }
@@ -4376,14 +4432,14 @@ function toggleAllInRegion(reg, btn) {
   const cfs = Object.keys(REGIONS[reg] || {});
   const checkboxes = cfs.map(cf => document.querySelector(`.cf-checkbox[value="${cf}"]`)).filter(Boolean);
   const allChecked = checkboxes.every(cb => cb.checked);
-  checkboxes.forEach(cb => { cb.checked = !allChecked; });
+  checkboxes.forEach(cb => { cb.checked = cb.disabled || !allChecked; });
   if (btn) btn.textContent = allChecked ? 'Selecionar todos' : 'Desmarcar todos';
 }
 
 function applyPreset(idx) {
   const preset = userPresets[idx];
   if (!preset) return;
-  document.querySelectorAll('.cf-checkbox').forEach(cb => { cb.checked = preset.areas.includes(cb.value); });
+  document.querySelectorAll('.cf-checkbox').forEach(cb => { cb.checked = cb.disabled || preset.areas.includes(cb.value); });
 }
 
 function deletePreset(e, idx) {
@@ -4428,11 +4484,11 @@ function cancelSavePreset() {
 }
 
 function deselectAll() {
-  document.querySelectorAll('.cf-checkbox').forEach(cb => { cb.checked = false; });
+  document.querySelectorAll('.cf-checkbox').forEach(cb => { cb.checked = cb.disabled; });
 }
 
 function saveSettings(onSaved) {
-  userSavedAreas = Array.from(document.querySelectorAll('.cf-checkbox:checked')).map(cb => cb.value);
+  userSavedAreas = Array.from(document.querySelectorAll('.cf-checkbox:checked:not(:disabled)')).map(cb => cb.value);
   localStorage.setItem('sir_minhas_areas', JSON.stringify(userSavedAreas));
   closeSettings();
   renderSelectedCfTags();
@@ -4442,11 +4498,21 @@ function saveSettings(onSaved) {
 function renderSelectedCfTags() {
   const container = document.getElementById('selected-cfs');
   if (!container) return;
-  if (!userSavedAreas.length) { container.innerHTML = ''; return; }
-  container.innerHTML = userSavedAreas
+  const minhas = getUserSavedAreas();
+  if (!minhas.length) { container.innerHTML = ''; return; }
+  container.innerHTML = minhas
     .map(cf => `<span class="selected-cf-tag" title="Área monitorada">${escapeHtml(cf)}</span>`)
     .join('');
 }
+
+/* v371: origem definida ou trocada enquanto o painel está aberto → redesenha já com ela */
+let _origemNaTela = null;
+document.addEventListener('sir-nivel-aplicado', () => {
+  const o = sirAreaOrigem(), antes = _origemNaTela; _origemNaTela = o;
+  if (antes === null || antes === o) return;
+  renderSelectedCfTags();
+  if (typeof reprocessarLocal === 'function') reprocessarLocal(getUserSavedAreas());
+});
 ;/* ── js/torpedos.js ── */
 ﻿const TORPEDO_KEY    = 'cop_rede_premium_data';
 const TORPEDO_CAMPOS = ['rec','ral','cluster','cidade','ref','desig','hab','hrec','haci','motivo','status','prev','causa','e4','e6','hf'];
@@ -6473,7 +6539,7 @@ function _v2SumCol(tk, cf) {
     : '<div class="v2-sum-empty">Sem classificação</div>';
   return `<div class="v2-sum-col"><div class="v2-sum-h">${tk.toUpperCase()}</div>${body}</div>`;
 }
-function _v2SumHTML(cf) { return _v2SumCol('ral', cf) + _v2SumCol('rec', cf); }
+function _v2SumHTML(cf) { return _v2SumCol('ral', cf) + _v2SumCol('rec', cf) + (cf !== V2_MY && window.sirPlantaoHTML ? sirPlantaoHTML(cf) : ''); }
 
 function _v2CopyBtn() { return SirUI.botaoCopiar(); }
 
@@ -6491,7 +6557,7 @@ function v2SummaryText(cf) {
   if (cf !== V2_MY) {
     const name = CF_NAMES[cf] || '';
     return [`📊 *RESUMO ${cf}*${name ? ` — ${name}` : ''}`, `🕒 ${now}`, '',
-    ..._v2SumLines('ral', cf), '', ..._v2SumLines('rec', cf)].join('\n');
+    ..._v2SumLines('ral', cf), '', ..._v2SumLines('rec', cf), ...(window.sirPlantaoLinhas ? sirPlantaoLinhas(cf) : [])].join('\n');
   }
   /* Minhas áreas: 1 mensagem com o total e cada área separada */
   const areas = getUserSavedAreas();
@@ -6708,8 +6774,12 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
   /* ── Regiões ── */
   let regions = '';
   const tilesReact = {};
-  for (const [rn, cfs] of Object.entries(REGIONS)) {
+  /* v371: a área de origem do gestor vem primeiro */
+  const origem = typeof sirAreaOrigem === 'function' ? sirAreaOrigem() : '', lista = Object.entries(REGIONS);
+  if (origem) lista.sort((a, b) => (origem in b[1]) - (origem in a[1]));
+  for (const [rn, cfs] of lista) {
     let cfKeys = Object.keys(cfs);
+    if (origem in cfs) cfKeys = [origem, ...cfKeys.filter(cf => cf !== origem)];
     if (scope === 'mine') cfKeys = cfKeys.filter(cf => areas.includes(cf));
     if (!cfKeys.length) continue;
     /* v281: na BACKUP com o React pronto, os cards de CF vão como dados (React desenha dentro de .v2-tiles) */
@@ -6871,7 +6941,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v370';
+const SIR_APP_VERSION = 'v371';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -7073,6 +7143,90 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     abrirAgora ? abrir(cf, el) : fechar(cf, el);
+  };
+})();
+;/* ── js/plantao-card.js ── */
+/* v371 — Plantão de hoje no resumo do card de CF: quantas equipes, a situação de cada uma e os empréstimos.
+   Sem nomes: o servidor (op 'plantao') manda só área, turno, horário, destino do empréstimo e ausência. */
+(function () {
+  'use strict';
+  const VALE_MS = 120000, NIVEIS = ['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'];
+  const TURNO = { M: 'da manhã', T: 'da tarde', N: 'da noite', P: 'de plantão', TR: 'em treinamento', BP: 'da base parceira' };
+  const P = { dia: '', at: 0, itens: null, erro: false, indo: false };
+  const min = h => { const m = /^(\d\d):(\d\d)$/.exec(h || ''); return m ? +m[1] * 60 + +m[2] : null; };
+  const area = cf => String((typeof CF_NAMES !== 'undefined' && CF_NAMES[cf]) || cf).replace(/ - RJ$/, '');
+  const eq = n => `${n} equipe${n === 1 ? '' : 's'}`;
+  const pode = () => typeof sirUsuario === 'function' && NIVEIS.includes((sirUsuario() || {}).nivel);
+  const chaveDia = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}|${d.getDate()}`;
+
+  async function buscar() {
+    const s = typeof sirSessao === 'function' ? sirSessao() : null, d = new Date(), k = chaveDia(d);
+    if (P.indo || !s || !s.token || typeof SIR_PUSH_URL !== 'string' || (P.dia === k && Date.now() - P.at < VALE_MS)) return;
+    P.indo = true;
+    try {
+      const r = await fetch(SIR_PUSH_URL.replace(/\/+$/, '') + '/escala', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: s.token, op: 'plantao', mes: k.split('|')[0], dia: d.getDate() }) });
+      if (!r.ok) throw new Error('http ' + r.status);
+      P.itens = (await r.json()).itens || []; P.erro = false;
+    } catch (e) {
+      window._sirIgnora?.(e, 'plantao-card'); P.erro = true;
+      if (P.dia !== k) P.itens = null;   /* virou o dia: não mostra o plantão de ontem */
+    }
+    P.dia = k; P.at = Date.now(); P.indo = false;
+    if (typeof refreshV2Summaries === 'function') refreshV2Summaries();
+  }
+
+  function situacao(x, agora) {
+    const a = min(x.hi), b = min(x.hf), vira = a !== null && b !== null && b <= a;
+    if (x.aus) {
+      const i = min(x.aus[0]), f = min(x.aus[1]);
+      if (!(vira && i < b) && agora >= i && (f <= i || agora < f)) return 'ausente';
+    }
+    if (a === null || b === null || agora < a) return 'entra';
+    return vira || agora < b ? 'campo' : 'fim';
+  }
+  /* agrupa os empréstimos por área e turno: "2 equipes da manhã emprestadas para Norte 1" */
+  function emprestimos(l, outra) {
+    const g = new Map();
+    l.forEach(x => { const k = x[outra] + '|' + x.c; g.set(k, (g.get(k) || 0) + 1); });
+    return [...g].map(([k, n]) => { const [cf, c] = k.split('|'); return { cf, n, turno: TURNO[c] || '' }; }).sort((a, b) => b.n - a.n);
+  }
+  function resumo(cf) {
+    const d = new Date(), agora = d.getHours() * 60 + d.getMinutes();
+    const meus = P.itens.filter(x => (x.para || x.cf) === cf).map(x => ({ ...x, st: situacao(x, agora) }));
+    const n = k => meus.filter(x => x.st === k).length;
+    const menor = (k, f) => meus.filter(x => x.st === k).map(f).filter(Boolean).sort()[0] || '';
+    return { total: meus.length, campo: n('campo'), entra: n('entra'), ausente: n('ausente'), fim: n('fim'), ordem: ['campo', 'entra', 'ausente', 'fim'].flatMap(k => meus.filter(x => x.st === k)),
+      proxima: menor('entra', x => x.hi), volta: menor('ausente', x => x.aus && x.aus[1]),
+      foram: emprestimos(P.itens.filter(x => x.cf === cf && x.para && x.para !== cf), 'para'), vieram: emprestimos(meus.filter(x => x.cf !== cf), 'cf') };
+  }
+  const fraseFoi = e => `${eq(e.n)} ${e.turno} emprestada${e.n === 1 ? '' : 's'} para ${area(e.cf)}`;
+  const fraseVeio = e => `${eq(e.n)} ${e.turno} ${e.n === 1 ? 'veio' : 'vieram'} de ${area(e.cf)}`;
+
+  window.sirPlantaoHTML = function (cf) {
+    if (!pode()) return '';
+    buscar();
+    const cx = (corpo, extra) => `<div class="v2-pl"><div class="v2-pl-top"><span class="v2-sum-h">PLANTÃO HOJE</span>${extra || ''}</div>${corpo}</div>`;
+    if (!P.itens) return cx(`<div class="v2-sum-empty">${P.erro ? 'Escala indisponível agora' : 'Carregando a escala…'}</div>`);
+    const r = resumo(cf);
+    const st = (k, n, txt) => (n ? `<span class="v2-pl-st is-${k}"><i></i><b>${n}</b> ${txt}</span>` : '');
+    const linha = [st('campo', r.campo, 'em campo'), st('entra', r.entra, r.entra === 1 ? `entra às ${escapeHtml(r.proxima)}` : `entram, a próxima às ${escapeHtml(r.proxima)}`),
+      st('ausente', r.ausente, `ausente${r.ausente === 1 ? '' : 's'}${r.volta ? `, volta às ${escapeHtml(r.volta)}` : ''}`), st('fim', r.fim, `encerr${r.fim === 1 ? 'ou' : 'aram'} o turno`)].join('');
+    const emp = r.foram.map(e => `<div class="v2-pl-emp is-foi"><span aria-hidden="true">↗</span>${escapeHtml(fraseFoi(e))}</div>`).join('')
+      + r.vieram.map(e => `<div class="v2-pl-emp is-veio"><span aria-hidden="true">↙</span>${escapeHtml(fraseVeio(e))}</div>`).join('');
+    return cx((r.total ? `<div class="v2-pl-barra" aria-hidden="true">${r.ordem.map(x => `<i class="is-${x.st}${x.cf !== cf ? ' is-de-fora' : ''}"></i>`).join('')}</div><div class="v2-pl-sts">${linha}</div>`
+      : '<div class="v2-sum-empty">Nenhuma equipe disponível na escala de hoje</div>') + emp, r.total ? `<span class="v2-pl-tot"><b>${r.total}</b> equipe${r.total === 1 ? '' : 's'}</span>` : '');
+  };
+  /* o mesmo resumo na mensagem copiada do card */
+  window.sirPlantaoLinhas = function (cf) {
+    if (!pode() || !P.itens || P.dia !== chaveDia(new Date())) return [];
+    const r = resumo(cf), L = ['', `👷 *PLANTÃO HOJE* (${eq(r.total)})`];
+    if (r.campo) L.push(`🟢 Em campo: *${r.campo}*`);
+    if (r.entra) L.push(`🔵 ${r.entra === 1 ? 'Entra' : 'Entram'} depois: *${r.entra}*${r.proxima ? ` (${r.proxima})` : ''}`);
+    if (r.ausente) L.push(`🟠 Ausente: *${r.ausente}*${r.volta ? ` (volta às ${r.volta})` : ''}`);
+    if (r.fim) L.push(`⚪ Turno encerrado: *${r.fim}*`);
+    r.foram.forEach(e => L.push('↗️ ' + fraseFoi(e))); r.vieram.forEach(e => L.push('↙️ ' + fraseVeio(e)));
+    return L;
   };
 })();
 ;/* ── js/charts-v2.js ── */
@@ -8762,7 +8916,6 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     el.appendChild(kpiSlot);
     el.appendChild(ticker);
 
-    buscaLigar(el);
     /* Delegação única de cliques no Hero (sem duplicar ouvintes a cada atualização) */
     el.addEventListener('click', e => {
       const btn = e.target.closest('[data-nf-act]');
@@ -8796,16 +8949,10 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
         else if (act === 'mascaras' && typeof openMascaras === 'function') openMascaras();
         else if (act === 'scripts' && typeof openScripts === 'function') openScripts();
         else if (act === 'siglas' && typeof openSiglas === 'function') openSiglas();
-        else if (act === 'areas' && typeof openSettings === 'function') openSettings();
+        else if (act === 'areas' && typeof openSettings === 'function') openSettings(btn);
         else if (act === 'inbox') {
           abrirEntradas(btn);
         }
-        else if (act === 'buscar') {
-          if (!_nfBusca.on) buscaSet(true);
-          else if (_nfBusca.q.trim()) buscaIr();
-          else el.querySelector('.nf-busca-inp')?.focus({ preventScroll: true });
-        }
-        else if (act === 'busca-fechar') buscaSet(false);
         else if (act === 'clima' && typeof SirClima !== 'undefined') {
           SirClima.atualizar();
         }
@@ -8828,70 +8975,6 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
       const regs = grid.querySelector(':scope > .v2-regions');
       if (kpis.parentNode !== grid) grid.insertBefore(kpis, regs || grid.firstChild);
     }
-  }
-
-  /* ── v317: lupa expansível no lugar do botão "Buscar" do Hero ──
-     Toque na lupa → ela se abre num campo de busca (o "Minhas Áreas" recolhe).
-     Enter ou a seta → abre a Busca rápida (Ctrl K) já com o texto digitado.
-     X, Esc ou tocar fora com o campo vazio → volta a ser só a lupa. */
-  const _nfBusca = { on: false, q: '' };
-  const LUPA_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>';
-  function buscaHTML() {
-    const on = _nfBusca.on;
-    return `<div class="nf-chip nf-busca${on ? ' is-on' : ''}" role="search">
-      <button type="button" class="nf-busca-lupa" data-nf-act="buscar" aria-expanded="${on}" aria-controls="nf-busca-inp"
-        aria-label="${on ? 'Buscar' : 'Abrir busca'}" title="Buscar área, ticket ou comando">${LUPA_SVG}</button>
-      <input id="nf-busca-inp" class="nf-busca-inp" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false"
-        placeholder="Área, ticket ou comando" aria-label="Buscar área, ticket ou comando"
-        value="${esc(_nfBusca.q)}"${on ? '' : ' tabindex="-1" aria-hidden="true"'}>
-      <button type="button" class="nf-busca-x" data-nf-act="busca-fechar" aria-label="Fechar busca"${on ? '' : ' tabindex="-1" aria-hidden="true"'}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>`;
-  }
-  function buscaSet(on, root) {
-    _nfBusca.on = on;
-    if (!on) _nfBusca.q = '';
-    const chips = (root || document).querySelector('#nf-hero .nf-hero-chips');
-    const box = chips && chips.querySelector('.nf-busca');
-    if (!box) return;
-    chips.classList.toggle('nf-hc-busca', on);
-    const areas = chips.querySelector('[data-nf-act="areas"]');
-    if (areas) { if (on) { areas.setAttribute('tabindex', '-1'); areas.setAttribute('aria-hidden', 'true'); } else { areas.removeAttribute('tabindex'); areas.removeAttribute('aria-hidden'); } }
-    box.classList.toggle('is-on', on);
-    const lupa = box.querySelector('.nf-busca-lupa'), inp = box.querySelector('.nf-busca-inp'), x = box.querySelector('.nf-busca-x');
-    lupa.setAttribute('aria-expanded', String(on));
-    lupa.setAttribute('aria-label', on ? 'Buscar' : 'Abrir busca');
-    [inp, x].forEach(n => { if (on) { n.removeAttribute('tabindex'); n.removeAttribute('aria-hidden'); } else { n.setAttribute('tabindex', '-1'); n.setAttribute('aria-hidden', 'true'); } });
-    if (on) inp.focus({ preventScroll: true });
-    else { inp.value = ''; inp.blur(); lupa.focus({ preventScroll: true }); }
-  }
-  function buscaIr() {
-    const q = _nfBusca.q.trim();
-    buscaSet(false);   /* recolhe antes: ao fechar a Busca rápida o foco volta para a lupa */
-    if (typeof SirComando !== 'undefined' && SirComando.abre) SirComando.abre(q);
-    else {
-      const cmdBtn = document.getElementById('btn-cmd');
-      if (cmdBtn) cmdBtn.click();
-      else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
-    }
-  }
-  function buscaLigar(el) {
-    el.addEventListener('input', e => {
-      if (e.target.classList?.contains('nf-busca-inp')) _nfBusca.q = e.target.value;
-    });
-    el.addEventListener('keydown', e => {
-      if (!e.target.classList?.contains('nf-busca-inp')) return;
-      if (e.key === 'Enter') { e.preventDefault(); buscaIr(); }
-      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); buscaSet(false); }
-    });
-    el.addEventListener('focusout', e => {
-      if (!_nfBusca.on || !e.target.closest?.('.nf-busca')) return;
-      setTimeout(() => {
-        const box = el.querySelector('.nf-busca');
-        if (_nfBusca.on && !_nfBusca.q.trim() && box && !box.contains(document.activeElement)) buscaSet(false);
-      }, 120);
-    });
   }
 
   /* v324: o destaque nunca diz "estável"/"ao vivo" sem dados recentes.
@@ -8989,14 +9072,6 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
     const climaHTML = typeof SirClima !== 'undefined' ? SirClima.renderPillHTML() : '';
 
     const gridWrap = document.getElementById('nf-hero-grid') || el;
-    /* v317: enquanto a pessoa digita na lupa, o destaque não é redesenhado (o iPhone fecharia o teclado);
-       o redesenho acontece na próxima atualização, depois que o campo perder o foco */
-    const buscaFocada = document.activeElement?.classList?.contains('nf-busca-inp') && gridWrap.contains(document.activeElement);
-    if (buscaFocada) {
-      renderTicker(d.entradas, { fallback: d.emTela, totalAbertos: d.ral + d.rec, playKey, playIsRal, playTitle });
-      integrarKpis(el);
-      return;
-    }
     gridWrap.innerHTML = `
       <div class="nf-hero-main">
         <div class="nf-eyebrow">
@@ -9026,10 +9101,10 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
               <span class="nf-end-base" aria-hidden="true"></span>
               <span class="nf-end-face"><svg class="nf-end-pino" viewBox="0 0 24 31" aria-hidden="true"><defs><radialGradient id="nf-pino-g" cx="35%" cy="24%" r="80%"><stop offset="0" stop-color="#FFC9B0"/><stop offset=".38" stop-color="#FF6B45"/><stop offset="1" stop-color="#B3261A"/></radialGradient></defs><ellipse cx="12" cy="29" rx="5.5" ry="1.7" fill="#04163F" opacity=".5"/><path d="M12 28C8.6 21.6 2.8 17.4 2.8 11a9.2 9.2 0 0 1 18.4 0c0 6.4-5.8 10.6-9.2 17Z" fill="url(#nf-pino-g)"/><circle cx="12" cy="11" r="3.7" fill="#fff"/></svg><span class="nf-end-txt">Endereços</span></span>
             </button>
-          </div>
-          <div class="nf-hero-chips${_nfBusca.on ? ' nf-hc-busca' : ''}" aria-label="Atalhos rápidos">
-            <button type="button" class="nf-chip" data-nf-act="areas"${_nfBusca.on ? ' tabindex="-1" aria-hidden="true"' : ''}>Minhas Áreas</button>
-            ${buscaHTML()}
+            <button type="button" class="nf-btn-end nf-btn-areas" data-nf-act="areas" title="Escolher as áreas que você monitora">
+              <span class="nf-end-base" aria-hidden="true"></span>
+              <span class="nf-end-face"><svg class="nf-end-pino nf-end-camadas" viewBox="0 0 28 28" aria-hidden="true"><path class="c3" d="M14 25.5 2.5 19.6 14 13.7l11.5 5.9Z" fill="#0B4F47"/><path class="c2" d="M14 20.2 2.5 14.3 14 8.4l11.5 5.9Z" fill="#5EEAD4"/><path class="c1" d="M14 14.6 2.5 8.7 14 2.8l11.5 5.9Z" fill="#FFFFFF"/><path class="c1" d="m9.6 8.7 3.2 1.8 5.6-3.3" fill="none" stroke="#0F766E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="nf-end-txt">Minhas Áreas</span></span>
+            </button>
           </div>
         </div>
       </div>
@@ -9558,17 +9633,38 @@ const SirComando = (function () {
     }
   });
 
-  /* Botão de lupa no cabeçalho */
+  /* v371 — Lupa do cabeçalho, ao lado de Atualizar: a que ficava no destaque veio para cá, no lugar da antiga.
+     Toque na lupa → estica num campo. Enter ou a lupa de novo → abre a Busca rápida com o texto digitado.
+     X, Esc ou tocar fora com o campo vazio → volta a ser só a lupa. */
+  function esticar(b, on, semFoco) {
+    const lupa = b.querySelector('.nf-busca-lupa'), inp = b.querySelector('.nf-busca-inp'), x = b.querySelector('.nf-busca-x');
+    b.classList.toggle('is-on', on);
+    lupa.setAttribute('aria-expanded', String(on));
+    lupa.setAttribute('aria-label', on ? 'Buscar' : 'Abrir busca');
+    [inp, x].forEach(n => { if (on) { n.removeAttribute('tabindex'); n.removeAttribute('aria-hidden'); } else { n.setAttribute('tabindex', '-1'); n.setAttribute('aria-hidden', 'true'); } });
+    if (on) { inp.focus({ preventScroll: true }); return; }
+    inp.value = '';
+    if (!semFoco) lupa.focus({ preventScroll: true });
+  }
   function botao() {
     const quick = document.getElementById('hdr-quick');
     let b = document.getElementById('btn-cmd');
     if (!quick) return;
     if (!b) {
-      b = document.createElement('button');
-      b.type = 'button'; b.id = 'btn-cmd'; b.className = 'btn-settings btn-icon btn-cmd';
-      b.title = 'Buscar (Ctrl K)'; b.setAttribute('aria-label', 'Buscar área, ticket ou comando');
-      b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
-      b.addEventListener('click', abre);
+      b = document.createElement('div');
+      b.id = 'btn-cmd'; b.className = 'btn-cmd nf-busca'; b.setAttribute('role', 'search');
+      b.innerHTML = `<button type="button" class="nf-busca-lupa" aria-expanded="false" aria-controls="hdr-busca-inp" aria-label="Abrir busca" title="Buscar área, ticket ou comando (Ctrl K)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg></button>
+        <input id="hdr-busca-inp" class="nf-busca-inp" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Área, ticket ou comando" aria-label="Buscar área, ticket ou comando" tabindex="-1" aria-hidden="true">
+        <button type="button" class="nf-busca-x" aria-label="Fechar busca" tabindex="-1" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+      const inp = b.querySelector('.nf-busca-inp'), on = () => b.classList.contains('is-on');
+      const ir = () => { const q = inp.value.trim(); esticar(b, false); abre(q); };   /* recolhe antes: ao fechar a Busca rápida o foco volta para a lupa */
+      b.querySelector('.nf-busca-lupa').addEventListener('click', () => { if (!on()) esticar(b, true); else if (inp.value.trim()) ir(); else inp.focus({ preventScroll: true }); });
+      b.querySelector('.nf-busca-x').addEventListener('click', () => esticar(b, false));
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); ir(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); esticar(b, false); }
+      });
+      b.addEventListener('focusout', () => setTimeout(() => { if (on() && !inp.value.trim() && !b.contains(document.activeElement)) esticar(b, false, true); }, 120));
       quick.insertBefore(b, quick.firstChild);
     }
     b.hidden = !ligado();
@@ -10026,16 +10122,16 @@ var SiglasBusca = (function () {
 })();
 ;/* ── js/enderecos-gota.js ── */
 /* ══════════════════════════════════════════════════════════════
-   v370 — Endereços: botão 3D que reage ao mouse e janela que nasce dele
+   v370 — Endereços e Minhas Áreas (v371): botões 3D que reagem ao mouse e janela que nasce deles
    - A face do botão inclina na direção do mouse (só mouse; no toque ela afunda).
-   - Ao clicar, uma gota sai do botão, incha e vira a janela de busca (~0,5 s).
+   - Ao clicar, uma gota sai do botão, incha e vira a janela (~0,5 s).
      Ao fechar, a janela volta para o botão (~0,26 s).
    - Com "reduzir movimento" ligado no aparelho, abre e fecha direto.
    ══════════════════════════════════════════════════════════════ */
 const SirGota = (function () {
   const parado = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const seletor = '.nf-btn-end';
-  let gota = null, animJan = null, origem = null;
+  let gota = null, animJan = null, origem = null, dona = null, ato = '';   /* dona = janela que nasceu do botão */
 
   /* ── inclinação com o mouse ── */
   let raf = 0;
@@ -10068,10 +10164,10 @@ const SirGota = (function () {
     if (gota) { gota.remove(); gota = null; }
     if (animJan) { animJan.cancel(); animJan = null; }
   }
-  function criar(cx, cy) {
+  function criar(cx, cy, botao) {
     limpar();
     gota = document.createElement('div');
-    gota.className = 'end-gota'; gota.setAttribute('aria-hidden', 'true');
+    gota.className = 'end-gota' + (botao && botao.classList.contains('nf-btn-areas') ? ' de-areas' : ''); gota.setAttribute('aria-hidden', 'true');
     gota.style.setProperty('--gx', cx + 'px'); gota.style.setProperty('--gy', cy + 'px');
     document.body.appendChild(gota);
     return gota;
@@ -10079,17 +10175,17 @@ const SirGota = (function () {
   /* Abre: mostrar() deixa a janela pronta na tela; a gota cresce por cima e entrega para ela */
   function abrir(botao, janela, mostrar) {
     const b = botao && botao.isConnected ? botao.getBoundingClientRect() : null;
-    if (!b || !naTela(b) || parado() || !janela.animate) { origem = null; mostrar(); return; }
-    origem = botao;
+    if (!b || !naTela(b) || parado() || !janela.animate) { origem = dona = null; mostrar(); return; }
+    origem = botao; dona = janela; ato = botao.dataset.nfAct || '';
     janela.classList.add('em-gota');
     mostrar();
     const cont = janela.querySelector('.modal-content'), m = cont.getBoundingClientRect();
     const cx = b.left + b.width / 2, cy = b.top + b.height / 2, mx = m.left + m.width / 2, my = m.top + m.height / 2;
     const d = Math.max(58, b.height * 1.25);
     const meio = caixa(cx + (mx - cx) * .42, cy + (my - cy) * .42, Math.max(d * 2.2, m.width * .46), Math.max(d * 2, m.height * .5));
-    const g = criar(cx, cy);
+    const g = criar(cx, cy, botao);
     g.animate([
-      { clipPath: recorte(b, '13px 13px 13px 13px / 13px 13px 13px 13px'), offset: 0, easing: 'cubic-bezier(.3,0,.6,1)' },
+      { clipPath: recorte(b, '9px 9px 9px 9px / 9px 9px 9px 9px'), offset: 0, easing: 'cubic-bezier(.3,0,.6,1)' },
       { clipPath: recorte(caixa(cx, cy - 5, d, d * 1.16), '50% 50% 50% 50% / 62% 62% 38% 38%'), offset: .22, easing: 'cubic-bezier(.5,0,.8,.5)' },
       { clipPath: recorte(meio, '58% 42% 46% 54% / 46% 56% 44% 54%'), offset: .55, easing: 'cubic-bezier(.15,.7,.3,1)' },
       { clipPath: recorte({ left: m.left - 7, right: m.right + 7, top: m.top - 7, bottom: m.bottom + 7 }, '30px 30px 30px 30px / 30px 30px 30px 30px'), offset: .82, easing: 'ease-out' },
@@ -10100,19 +10196,20 @@ const SirGota = (function () {
   }
   /* Fecha: a janela encolhe de volta para o botão que a abriu */
   function fechar(janela, esconder) {
-    if (origem && !origem.isConnected) origem = document.querySelector(seletor);   /* o painel redesenhou com a janela aberta */
+    if (janela !== dona) { esconder(); return; }   /* não nasceu de um botão: fecha direto */
+    if (origem && !origem.isConnected) origem = document.querySelector(`${seletor}[data-nf-act="${ato}"]`);   /* o painel redesenhou com a janela aberta */
     const b = origem ? origem.getBoundingClientRect() : null, volta = origem;
-    origem = null;
+    origem = dona = null;
     const cont = janela.querySelector('.modal-content');
     if (!janela.classList.contains('active') || !b || !naTela(b) || parado()) { limpar(); janela.classList.remove('em-gota'); esconder(); return; }
     const m = cont.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2, d = Math.max(58, b.height * 1.25);
-    const g = criar(cx, cy);
+    const g = criar(cx, cy, volta);
     janela.classList.remove('em-gota');
     esconder();
     g.animate([
       { clipPath: recorte(m, '12px 12px 12px 12px / 12px 12px 12px 12px'), opacity: .95, offset: 0, easing: 'cubic-bezier(.5,0,.75,.4)' },
       { clipPath: recorte(caixa(cx, cy, d, d), '50% 50% 50% 50% / 50% 50% 50% 50%'), opacity: 1, offset: .8, easing: 'ease-out' },
-      { clipPath: recorte(b, '13px 13px 13px 13px / 13px 13px 13px 13px'), opacity: 0, offset: 1 }
+      { clipPath: recorte(b, '9px 9px 9px 9px / 9px 9px 9px 9px'), opacity: 0, offset: 1 }
     ], { duration: 260, fill: 'forwards' }).onfinish = () => { if (gota === g) limpar(); };
     if (volta && volta.isConnected) volta.focus({ preventScroll: true });
   }
@@ -11166,9 +11263,9 @@ function _colAvisarParada(s) {
   });
 }
 /* v369: a extensão DESTA pessoa está ligada e é mais antiga que a do painel → aviso temporário (uma vez por dia)
-   e o convite fixo no rodapé e no menu, até ela enviar com a versão nova */
+   o convite por 1 minuto no rodapé e o do menu, até ela enviar com a versão nova */
 const COL_LS_VERSAO = 'sir_col_versao_v1';
-let _colVersaoNova = '';
+let _colVersaoNova = '', _colConviteVisto = false;
 window._sirColVelho = false;
 const _colMaisAntiga = (a, b) => {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
@@ -11194,8 +11291,10 @@ async function _colConferirVersao(s) {
   }
   let b = document.getElementById('col-atualize');
   if (!velho) { b?.remove(); return; }
-  if (!b) {
+  if (!b && !_colConviteVisto) {   /* v371: fica 1 minuto no rodapé, uma vez a cada abertura do painel */
+    _colConviteVisto = true;
     b = document.createElement('button');
+    setTimeout(() => document.getElementById('col-atualize')?.remove(), 60000);
     b.type = 'button'; b.id = 'col-atualize'; b.className = 'col-atualize'; b.textContent = 'Atualize seu coletor aqui';
     b.addEventListener('click', () => abrirGuiaColetor('atualizar'));
     (document.getElementById('dev-feed-pill') || document.querySelector('.page-footer .footer-brand'))?.after(b);
@@ -16391,7 +16490,7 @@ const _US_NIVEIS = ['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'];
 
 function _usTodasAreas() {
   const out = [];
-  if (typeof REGIONS !== 'undefined') for (const [rn, cfs] of Object.entries(REGIONS)) for (const cf of Object.keys(cfs)) out.push({ cf, rn });
+  if (typeof REGIONS !== 'undefined') for (const [rn, cfs] of Object.entries(REGIONS)) for (const cf of Object.keys(cfs)) out.push({ cf, rn, nome: ((typeof CF_NAMES !== 'undefined' && CF_NAMES[cf]) || '').replace(/ - RJ$/, '') });
   return out;
 }
 function _usAreasDisponiveis() {
@@ -16479,7 +16578,7 @@ function _usJanela() {
     if (item) {
       item.classList.add('us-alterado');
       const sel = item.querySelector('[data-campo="nivel"]');
-      if (sel) item.querySelector('.us-g-areas').hidden = _usSemAreas(sel.value);
+      if (sel) { item.querySelector('.us-g-areas').hidden = _usSemAreas(sel.value); item.querySelector('.us-g-origem').hidden = !['gestor', 'gmaster'].includes(sel.value); }
     }
   });
   document.body.appendChild(ov);
@@ -16591,6 +16690,7 @@ function _usRender() {
         ${u.podeGerir ? `<div class="us-g-form">
             <label class="us-g-nivel">Nível ${_usSelNivel(u.nivel, 'data-campo="nivel"')}</label>
             <details class="us-g-areas"${_usSemAreas(u.nivel) ? ' hidden' : ''}><summary>Áreas: ${escapeHtml((u.areas || []).join(', ') || 'nenhuma')}</summary>${_usChipsAreas(u.areas, 'g')}</details>
+            <label class="us-g-nivel us-g-origem"${['gestor', 'gmaster'].includes(u.nivel) ? '' : ' hidden'}>Área de origem <select class="mpe-input us-sel" data-campo="origem"><option value="">Sem área de origem</option>${_usTodasAreas().map(a => `<option value="${a.cf}"${a.cf === u.areaOrigem ? ' selected' : ''}>${a.cf}${a.nome ? ' · ' + escapeHtml(a.nome) : ''}</option>`).join('')}</select></label>
             <button type="button" class="mpe-btn mpe-btn-pri us-g-salvar" data-act="salvar">Salvar</button>
           </div>`
         : `<div class="us-linha us-meta">${escapeHtml(SIR_NIVEIS[u.nivel] || u.nivel)} · áreas ${escapeHtml((u.areas || []).join(', ') || (_usSemAreas(u.nivel) ? 'todas' : '—'))}${u.email === eu.email ? ' · você' : ' · acima do seu nível'}</div>`}
@@ -16665,11 +16765,13 @@ async function _usAcao(e) {
     else if (act === 'ir-gerenciar') { _us.aba = 'gerenciar'; _us.busca = email; _usRender(); document.getElementById('us-g-busca')?.focus(); return; }
     else if (act === 'salvar') {
       const u = (_us.dados.usuarios || []).find(x => x.email === email) || {};
-      const nv = nivel(), ars = _usSemAreas(nv) ? [] : areas();
+      const nv = nivel(), org = ['gestor', 'gmaster'].includes(nv) ? (box.querySelector('[data-campo="origem"]') || {}).value : undefined;
+      const ars = _usSemAreas(nv) ? [] : areas();
+      if (org && nv === 'gestor' && !ars.includes(org)) ars.unshift(org);
       if (!_usSemAreas(nv) && !ars.length && !confirm(`${u.nome || email} vai ficar sem nenhuma área e não verá chamados. Continuar?`)) return;
       if (nv !== u.nivel && !confirm(`Mudar ${u.nome || email} de ${SIR_NIVEIS[u.nivel] || u.nivel} para ${SIR_NIVEIS[nv] || nv}?`)) return;
-      await _usApi('alterar', { email, nivel: nv, areas: ars });
-      _usToast(`${u.nome || 'Usuário'}: ${SIR_NIVEIS[nv] || nv}${ars.length ? ' · ' + ars.join(', ') : ''}`);
+      await _usApi('alterar', { email, nivel: nv, areas: ars, areaOrigem: org });
+      _usToast(`${u.nome || 'Usuário'}: ${SIR_NIVEIS[nv] || nv}${ars.length ? ' · ' + ars.join(', ') : ''}${org ? ' · origem ' + org : ''}`);
     }
     else if (act === 'suspender' || act === 'banir' || act === 'reativar') {
       const txt = { suspender: `Suspender o acesso de ${email}? A pessoa sai na hora e só volta se um Gestor Master, a Gerência ou o Desenvolvedor reativar.`,
@@ -19845,11 +19947,11 @@ setInterval(() => fecBuscar(false), 20000);
   const seguro = () => { try { desenhar(); } catch (e) { console.warn('fila', e); } };
   if (typeof renderDashboardV2 === 'function') {
     const _o = renderDashboardV2;
-    renderDashboardV2 = function () { const r = _o.apply(this, arguments); if (on()) { seguro(); causaPuxar(); } return r; };
+    renderDashboardV2 = function () { const r = _o.apply(this, arguments); if (on()) seguro(); causaPuxar(); reincPuxar(); return r; };
   }
   /* ao fechar a lista, mostra logo as classificações que mudaram */
-  document.addEventListener('click', e => { if (on() && e.target.closest?.('.modal-close-btn')) setTimeout(seguro, 300); }, true);
-  document.addEventListener('sir-causa', seguro);
+  document.addEventListener('click', e => { if (on() && e.target.closest?.('.modal-close-btn, .tk-voltar')) setTimeout(seguro, 300); }, true);
+  document.addEventListener('sir-causa', () => { if (on()) seguro(); });
   document.addEventListener('sir-locais', seguro);
   window.addEventListener('sir:trash-ready', seguro);
   document.addEventListener('DOMContentLoaded', () => {
@@ -22329,7 +22431,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /* ── 3. Botão ímã (só com mouse) ── */
-  const IMA = '.nf-btn-play, #btn-cmd';
+  const IMA = '.nf-btn-play, #btn-cmd:not(.is-on)';
   let imaAtual = null;
   function ligarIma() {
     if (!window.matchMedia || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;

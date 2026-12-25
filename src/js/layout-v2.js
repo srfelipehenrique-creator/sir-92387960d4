@@ -126,7 +126,7 @@ function _v2SumCol(tk, cf) {
     : '<div class="v2-sum-empty">Sem classificação</div>';
   return `<div class="v2-sum-col"><div class="v2-sum-h">${tk.toUpperCase()}</div>${body}</div>`;
 }
-function _v2SumHTML(cf) { return _v2SumCol('ral', cf) + _v2SumCol('rec', cf); }
+function _v2SumHTML(cf) { return _v2SumCol('ral', cf) + _v2SumCol('rec', cf) + (cf !== V2_MY && window.sirPlantaoHTML ? sirPlantaoHTML(cf) : ''); }
 
 function _v2CopyBtn() { return SirUI.botaoCopiar(); }
 
@@ -144,7 +144,7 @@ function v2SummaryText(cf) {
   if (cf !== V2_MY) {
     const name = CF_NAMES[cf] || '';
     return [`📊 *RESUMO ${cf}*${name ? ` — ${name}` : ''}`, `🕒 ${now}`, '',
-    ..._v2SumLines('ral', cf), '', ..._v2SumLines('rec', cf)].join('\n');
+    ..._v2SumLines('ral', cf), '', ..._v2SumLines('rec', cf), ...(window.sirPlantaoLinhas ? sirPlantaoLinhas(cf) : [])].join('\n');
   }
   /* Minhas áreas: 1 mensagem com o total e cada área separada */
   const areas = getUserSavedAreas();
@@ -361,8 +361,12 @@ function renderDashboardV2(ralRes, ralR, recRes, recR, userSavedAreas) {
   /* ── Regiões ── */
   let regions = '';
   const tilesReact = {};
-  for (const [rn, cfs] of Object.entries(REGIONS)) {
+  /* v371: a área de origem do gestor vem primeiro */
+  const origem = typeof sirAreaOrigem === 'function' ? sirAreaOrigem() : '', lista = Object.entries(REGIONS);
+  if (origem) lista.sort((a, b) => (origem in b[1]) - (origem in a[1]));
+  for (const [rn, cfs] of lista) {
     let cfKeys = Object.keys(cfs);
+    if (origem in cfs) cfKeys = [origem, ...cfKeys.filter(cf => cf !== origem)];
     if (scope === 'mine') cfKeys = cfKeys.filter(cf => areas.includes(cf));
     if (!cfKeys.length) continue;
     /* v281: na BACKUP com o React pronto, os cards de CF vão como dados (React desenha dentro de .v2-tiles) */
@@ -524,7 +528,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v370';
+const SIR_APP_VERSION = 'v371';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */

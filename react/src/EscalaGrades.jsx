@@ -135,7 +135,7 @@ export function Mes({ x }) {
       </th></tr>,
     );
     ts.forEach((t) => {
-      const ed = x.podeEditar(t.cf), row = E.dias[t.id] || {}, gn = x.gestorNome(t), turno = x.getTurnoTec(t.id);
+      const ed = x.podeEditar(t.cf), row = E.dias[t.id] || {}, gn = x.gestorLinha(t), turno = x.getTurnoTec(t.id);
       let trab = 0, minTot = 0;
       const tds = [];
       for (let d = 1; d <= nd; d++) {
@@ -145,7 +145,7 @@ export function Mes({ x }) {
         if (hr) minTot += hr.min;
         const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${x.fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? (x.ehSolo(cel.ax) ? ' · técnico solo (falta do auxiliar)' : ` · auxiliar ${cel.ax}`) : ''}${cel.ob ? ` · ${cel.ob}` : ''}${x.ocorrencia(cel) ? ' · OCORRÊNCIA' : ''}` : `${d}: sem marcação`;
         const oc = x.ocorrencia(cel);
-        const html = `${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${tp && tp.trab && x.empCel(cel) ? '<i class="esc-emp" aria-hidden="true">↗</i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}`;
+        const html = `${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${tp && tp.trab && x.empCel(cel) ? '<i class="esc-emp" aria-hidden="true">↗</i>' : ''}${x.ausCel(cel) ? '<i class="esc-at" aria-hidden="true">◷</i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}`;
         tds.push(
           <td key={d} className={`esc-cel${fds(w) ? ' esc-fds' : ''}${x.feriado(E.ano, E.mes, d) ? ' esc-fer' : ''}${oc ? ' esc-tem-oc' : ''}${x.empDia(cel) ? ' esc-tem-emp' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}`}
             data-id={t.id} data-d={d} title={rot2} tabIndex={tabDe(t.id, d, ed)} {...(ed ? { role: 'button', 'aria-label': `${t.nome}, dia ${rot2}` } : { 'aria-label': `${t.nome}, dia ${rot2} (somente leitura)` })}
@@ -221,7 +221,7 @@ export function Dia({ x, agora }) {
   const ag = new Date(agora), agoraMin = ag.getHours() * 60 + ag.getMinutes();
   const favSet = new Set(x.escFavLoad());
   const aoVivo = ehHoje
-    ? trab.map((v) => ({ ...v, st: x.statusAoVivo(v.h, agoraMin), fav: favSet.has(v.t.id) }))
+    ? trab.map((v) => ({ ...v, st: x.statusAoVivo(v.h, agoraMin, x.ausCel(v.cel)), fav: favSet.has(v.t.id) }))
       .sort((a, b) => a.st.prio - b.st.prio || (b.fav - a.fav) || ((x.min(a.h.hi) ?? 0) - (x.min(b.h.hi) ?? 0)) || a.t.nome.localeCompare(b.t.nome, 'pt-BR'))
     : [];
   const emCampo = aoVivo.filter((v) => v.st.k === 'campo').length;
@@ -230,9 +230,9 @@ export function Dia({ x, agora }) {
 
   const LiveCard = ({ v }) => {
     const { t, cel, h, st, fav } = v;
-    const ed = x.podeEditar(t.cf), tp = TIPO[cel.c], ax = cel.ax || t.aux, wa = x.waUrl(t.tel), gn = x.gestorNome(t);
+    const ed = x.podeEditar(t.cf), tp = TIPO[cel.c], ax = cel.ax || t.aux, wa = x.waUrl(t.tel), gn = x.gestorLinha(t);
     return (
-      <div className={`esc-live-card esc-c-${cel.c}${fav ? ' is-fav' : ''}`} {...(ed ? { role: 'button', tabIndex: 0, ...edAttrs(t, E.ano, E.mes, E.dia) } : {})}>
+      <div className={`esc-live-card esc-c-${cel.c}${fav ? ' is-fav' : ''}${st.k === 'ausente' ? ' cfh-fora' : ''}`} {...(ed ? { role: 'button', tabIndex: 0, ...edAttrs(t, E.ano, E.mes, E.dia) } : {})}>
         <div className="esc-live-top">
           <span className="esc-avatar" aria-hidden="true">{x.iniciais(t.nome)}</span>
           <span className={`esc-live-st ${st.cls}`}>{st.k === 'campo' ? <i /> : null}{st.txt}</span>
@@ -263,10 +263,13 @@ export function Dia({ x, agora }) {
     const a = x.min(h.hi), b = x.min(h.hf), vira = b <= a, fim = vira ? 1440 : b;
     const al = h.ai && h.af ? [x.min(h.ai), x.min(h.af)] : null;
     const alv = al && al[0] >= a && al[1] <= fim && al[1] > al[0];
-    const ed = x.podeEditar(t.cf), jn = x.rotCel(cel), ax = cel.ax || t.aux, gn = x.gestorNome(t), tp = TIPO[cel.c], emp = x.empRot(cel);
+    const ed = x.podeEditar(t.cf), jn = x.rotCel(cel), ax = cel.ax || t.aux, gn = x.gestorLinha(t), tp = TIPO[cel.c], emp = x.empRot(cel), ausTxt = x.ausRot(cel);
+    let aus = x.ausCel(cel);
+    if (aus && vira && x.min(aus.ini) < b) aus = null;   /* madrugada do dia seguinte: fora desta linha, segue no texto */
+    const ai = aus ? Math.max(a, x.min(aus.ini)) : 0, af = aus ? Math.min(fim, x.min(aus.fim) <= x.min(aus.ini) ? 1440 : x.min(aus.fim)) : 0;
     const curta = (fim - a) < 200;
     const txt = <span className="esc-tl-txt" aria-hidden="true">{`${h.hi}–${h.hf}${vira ? '⁺¹' : ''}`}</span>;
-    const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}${emp ? ', ' + emp : ''}${jn ? ', ' + jn : ''}${ax ? (x.ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
+    const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}${emp ? ', ' + emp : ''}${ausTxt ? ', ' + ausTxt : ''}${jn ? ', ' + jn : ''}${ax ? (x.ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
     const Tag = ed ? 'button' : 'div';
     return (
       <div className="esc-tl-linha" role="listitem">
@@ -277,11 +280,13 @@ export function Dia({ x, agora }) {
             {x.ehSolo(ax) ? <> · <b className="esc-solo-txt">Técnico solo</b></> : <>{ax ? ' ↳ ' + ax : ''}{cel.ax ? <> <em>(troca)</em></> : null}</>}
           </small>
           {emp ? <span className="esc-emp-tag">↗ {emp}</span> : null}
+          {ausTxt ? <span className="esc-aus-tag">◷ {ausTxt}</span> : null}
         </div>
         <div className="esc-tl-trilha">
           <Tag {...(ed ? { type: 'button', ...edAttrs(t, E.ano, E.mes, E.dia) } : {})} className={`esc-tl-barra esc-c-${cel.c}${vira ? ' esc-tl-vira' : ''}`}
             style={{ left: pct(a), width: pct(fim - a) }} title={desc} aria-label={`${desc}${ed ? '. Editar' : ''}`}>
             {alv ? <i className="esc-tl-almoco" style={{ left: `${((al[0] - a) / (fim - a) * 100).toFixed(2)}%`, width: `${((al[1] - al[0]) / (fim - a) * 100).toFixed(2)}%` }} aria-hidden="true" /> : null}
+            {af > ai ? <i className="esc-tl-aus" style={{ left: `${((ai - a) / (fim - a) * 100).toFixed(2)}%`, width: `${((af - ai) / (fim - a) * 100).toFixed(2)}%` }} aria-hidden="true" /> : null}
             {curta ? null : txt}
           </Tag>
           {curta ? <span className="esc-tl-fora" style={{ right: `calc(100% - ${pct(a)} + 6px)` }} aria-hidden="true">{jn ? <span className="esc-tl-just esc-tl-just-in">{jn}</span> : null}{txt}</span> : null}
@@ -328,7 +333,7 @@ export function Dia({ x, agora }) {
       {ehHoje && aoVivo.length ? (
         <section className="esc-live-sec" aria-label="Em Campo Agora">
           <div className="esc-live-head">
-            <div className="esc-live-title"><span className="esc-live-dot" aria-hidden="true" />Em Campo Agora<b>{emCampo}/{aoVivo.length}</b></div>
+            <div className="esc-live-title"><span className="esc-live-dot" aria-hidden="true" />Em Campo Agora<b>{emCampo}/{aoVivo.filter((v) => v.st.k !== 'ausente').length}</b></div>
             <span className="esc-live-sub">Atualizado às {x.pad(ag.getHours())}:{x.pad(ag.getMinutes())} · ★ fixados aparecem primeiro</span>
           </div>
           <div className="esc-live-stage">
@@ -396,6 +401,7 @@ export function Semana({ x }) {
               <b>{t.nome}</b>
               <small>{t.cf}{h && ax ? (x.ehSolo(ax) ? ' · técnico solo' : ' ↳ ' + ax) : ''}</small>
               {x.empRot(cel) ? <span className="esc-emp-tag">↗ {x.empRot(cel)}</span> : null}
+              {x.ausRot(cel) ? <span className="esc-aus-tag">◷ {x.ausRot(cel)}</span> : null}
               {jn ? <span className="esc-ag-just">{jn}</span> : null}
             </Tag>
           );
@@ -451,8 +457,8 @@ export function SemanaGrade({ x }) {
                 {dias.map((dt) => {
                   const a = dt.getFullYear(), m = dt.getMonth(), d = dt.getDate(), w = dt.getDay();
                   const cel = x.celEm(t.id, a, m, d), tp = cel && TIPO[cel.c], hr = tp ? x.horario(cel, t) : null;
-                  const txt = tp ? <><b>{tp.curto}</b><small>{hr ? `${hr.hi}–${hr.hf}` : tp.nome}</small>{x.empDia(cel) ? <span className="esc-emp-tag">↗ {x.nomeArea(x.empDia(cel).para)}</span> : null}</> : <small>—</small>;
-                  const rot = `${t.nome}, ${x.SEM_LONGO[w]} ${d}: ${tp ? tp.nome + (hr ? ` ${hr.hi} às ${hr.hf}` : '') + (x.empDia(cel) ? ', ' + x.empRot(cel) : '') : 'sem marcação'}`;
+                  const txt = tp ? <><b>{tp.curto}</b><small>{hr ? `${hr.hi}–${hr.hf}` : tp.nome}</small>{x.empDia(cel) ? <span className="esc-emp-tag">↗ {x.nomeArea(x.empDia(cel).para)}</span> : null}{x.ausCel(cel) ? <span className="esc-aus-tag">◷ {x.ausCel(cel).ini}–{x.ausCel(cel).fim}</span> : null}</> : <small>—</small>;
+                  const rot = `${t.nome}, ${x.SEM_LONGO[w]} ${d}: ${tp ? tp.nome + (hr ? ` ${hr.hi} às ${hr.hf}` : '') + (x.empDia(cel) ? ', ' + x.empRot(cel) : '') + (x.ausRot(cel) ? ', ' + x.ausRot(cel) : '') : 'sem marcação'}`;
                   const cls = `esc-sc${fds(w) ? ' esc-fds' : ''}${ehH(dt) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}`;
                   return (
                     <td key={dt.getTime()} className={cls}>
@@ -511,7 +517,7 @@ export function Ano({ x }) {
                   </td>
                 );
               });
-              const gn = x.gestorNome(t);
+              const gn = x.gestorLinha(t);
               return (
                 <tr key={'t:' + t.id}>
                   <th scope="row" className="esc-nome"><button type="button" className="esc-tec" data-esc="tec" data-id={t.id}>
@@ -566,11 +572,20 @@ export function FormDia({ x, t, a, m, d, cel }) {
     <form className="esc-dlg esc-dlg-dia" noValidate role="dialog" aria-modal="true" aria-labelledby="esc-dlg-t">
       <div className="esc-dia-cab"><h3 id="esc-dlg-t">{t.nome} <small>{x.SEM_LONGO[w]}, {d} de {x.MESES[m].toLowerCase()} de {a}</small></h3><BotaoEmp x={x} t={t} cel={cel} /></div>
       <div className="esc-opcoes" role="radiogroup" aria-label="Tipo do dia">
-        {TIPOS.map((tp) => (
-          <label key={tp.c} className={`esc-chip esc-c-${tp.c}`}><input type="radio" name="c" value={tp.c} defaultChecked={!!cel && cel.c === tp.c} /><b aria-hidden="true">{tp.curto}</b>{tp.nome}</label>
+        {TIPOS.filter((tp) => !tp.antigo || (cel && cel.c === tp.c)).map((tp) => (
+          <label key={tp.c} className={`esc-chip esc-c-${tp.c}`}><input type="radio" name="c" value={tp.c} defaultChecked={!!cel && cel.c === tp.c && !x.ausCel(cel)} /><b aria-hidden="true">{tp.curto}</b>{tp.nome}</label>
         ))}
+        <label className="esc-chip esc-c-AT"><input type="radio" name="c" value="AT" defaultChecked={!!x.ausCel(cel)} /><b aria-hidden="true">◷</b>Ausência temporária</label>
         <label className="esc-chip esc-c-X"><input type="radio" name="c" value="" defaultChecked={!cel} /><b aria-hidden="true">—</b>Sem marcação</label>
       </div>
+      <fieldset className="esc-fs esc-aus-campos" hidden><legend>Ausência temporária</legend>
+        <div className="esc-aus-lin">
+          <label className="esc-campo"><span>A partir de</span><input type="time" name="ausIni" /></label>
+          <div className="esc-campo"><span id="esc-aus-l">Duração</span><div className="esc-aus-passo" role="group" aria-labelledby="esc-aus-l">
+            <button type="button" data-aus="-1" aria-label="Diminuir 1 hora">−</button><output id="esc-aus-h" aria-live="polite">1 hora</output><button type="button" data-aus="1" aria-label="Aumentar 1 hora">+</button></div></div>
+        </div>
+        <p className="esc-dica" id="esc-aus-txt" aria-live="polite" />
+      </fieldset>
       <fieldset className="esc-fs esc-horas"><legend>Horário</legend>
         <div className="esc-4col">
           {[['hi', 'Início'], ['ai', 'Almoço de'], ['af', 'Almoço até'], ['hf', 'Fim']].map(([k, r]) => (

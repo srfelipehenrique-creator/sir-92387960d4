@@ -317,25 +317,20 @@ html.rec-netflix .nf-hero-meta .nf-clima-city { max-width: 120px; }
 }
 @media (prefers-reduced-motion: reduce) { .us-box.us-atualizando::after { animation: none; width: 100%; } }
 
-/* ── v317: lupa expansível no Hero (no lugar do botão "Buscar") ──
-   Fechada: círculo com a lupa ao lado de "Minhas Áreas".
-   Aberta: ocupa a linha toda como campo de busca; "Minhas Áreas" recolhe. */
+/* v371: a lupa que estica fica no cabeçalho, ao lado de Atualizar (js/comando.js) */
 html.rec-netflix .nf-hero-actions .nf-hero-chips { display: flex; flex-wrap: nowrap; align-items: center; overflow: visible; }
-html.rec-netflix .nf-hero-chips > .nf-chip[data-nf-act="areas"] {
-  flex: 0 1 auto; min-width: 0; overflow: hidden;
-  transition: flex-basis .34s cubic-bezier(.2,.8,.2,1), flex-grow .34s cubic-bezier(.2,.8,.2,1), padding .34s ease, opacity .2s ease, margin .34s ease, border-width .34s ease, background 160ms ease, border-color 160ms ease !important;
+.nf-busca {
+  position: relative; display: flex; align-items: center; flex: none; width: 36px; height: 36px; overflow: hidden;
+  border: 1px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--text-main) 8%, transparent); color: var(--text-main);
+  transition: width .34s cubic-bezier(.2,.8,.2,1), background .16s ease, border-color .16s ease;
 }
-html.rec-netflix .nf-chip.nf-busca {
-  position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 0;
-  flex: 0 0 40px; width: 40px; height: 40px; min-height: 40px; padding: 0 !important;
-  border-radius: 999px !important; overflow: hidden; cursor: default;
-  transition: flex-basis .34s cubic-bezier(.2,.8,.2,1), width .34s cubic-bezier(.2,.8,.2,1), background 160ms ease, border-color 160ms ease !important;
-}
-html.rec-netflix .nf-chip.nf-busca.is-on { flex-basis: 280px; width: 280px; max-width: 100%; }
-html.rec-netflix .nf-busca:focus-within { outline: 2px solid color-mix(in srgb, var(--accent, #e50914) 75%, transparent); outline-offset: 1px; }
+.nf-busca:hover { background: color-mix(in srgb, var(--text-main) 14%, transparent); }
+.nf-busca.is-on { width: min(280px, 34vw); border-color: var(--line-strong); }
+.nf-busca:focus-within { outline: 2px solid color-mix(in srgb, var(--accent, #e50914) 75%, transparent); outline-offset: 1px; }
+.nf-busca:not(.is-on):focus-within:not(:has(:focus-visible)) { outline: none; }
 .nf-busca-lupa, .nf-busca-x {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 38px; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer;
+  width: 34px; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; outline: none;
   -webkit-tap-highlight-color: transparent;
 }
 .nf-busca-lupa svg { transition: transform .34s cubic-bezier(.2,.8,.2,1); }
@@ -348,30 +343,26 @@ html.rec-netflix .nf-busca:focus-within { outline: 2px solid color-mix(in srgb, 
   -webkit-appearance: none; appearance: none;
 }
 .nf-busca-inp::-webkit-search-cancel-button, .nf-busca-inp::-webkit-search-decoration { -webkit-appearance: none; }
-.nf-busca-inp::placeholder { color: currentColor; opacity: .6; }
+.nf-busca-inp::placeholder { color: currentColor; opacity: .7; }
 .nf-busca.is-on .nf-busca-inp { opacity: 1; transition-delay: .12s; }
 .nf-busca-x { width: 0; opacity: 0; overflow: hidden; pointer-events: none; transition: width .3s ease, opacity .18s ease; }
-.nf-busca.is-on .nf-busca-x { width: 38px; opacity: .75; pointer-events: auto; }
+.nf-busca.is-on .nf-busca-x { width: 34px; opacity: .8; pointer-events: auto; }
 .nf-busca.is-on .nf-busca-x:hover { opacity: 1; }
-
 @media (max-width: 760px) {
-  /* celular: "Minhas Áreas" ocupa a linha; a lupa é um círculo de 44px que cresce até a linha toda */
   html.rec-netflix .nf-hero-actions .nf-hero-chips { gap: 6px; }
   html.rec-netflix .nf-hero-chips > .nf-chip[data-nf-act="areas"] { flex: 1 1 0; }
-  html.rec-netflix .nf-chip.nf-busca { flex: 0 0 44px; width: auto; height: 44px; min-height: 44px; }
-  html.rec-netflix .nf-chip.nf-busca.is-on { flex: 1 1 100%; width: auto; }
-  .nf-busca-lupa, .nf-busca-x { width: 44px; }
-  .nf-busca.is-on .nf-busca-x { width: 44px; }
+  .nf-busca { width: 44px; height: 44px; }
+  .nf-busca:not(.is-on) .nf-busca-lupa { width: 42px; }
+  .nf-busca.is-on { position: absolute; z-index: 3; left: 8px; right: 8px; width: auto; height: 44px; background: var(--bg-panel); }   /* só sem a barra de baixo: com ela, a busca é o botão Buscar */
+  .nf-busca.is-on :is(.nf-busca-lupa, .nf-busca-x) { width: 44px; }
 }
-html.rec-netflix .nf-hero-chips.nf-hc-busca > .nf-chip[data-nf-act="areas"] {
-  flex: 0 0 0 !important; padding-left: 0 !important; padding-right: 0 !important;
-  border-width: 0 !important; opacity: 0; margin-right: -6px; pointer-events: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  html.rec-netflix .nf-hero-chips > .nf-chip[data-nf-act="areas"], html.rec-netflix .nf-chip.nf-busca,
-  .nf-busca-lupa svg, .nf-busca-inp, .nf-busca-x { transition: none !important; }
-}
+@media (prefers-reduced-motion: reduce) { .nf-busca, .nf-busca-lupa svg, .nf-busca-inp, .nf-busca-x { transition: none !important; } }
 /* o anel de foco fica na cápsula inteira, não no campo de dentro */
 html .nf-busca .nf-busca-inp, html .nf-busca .nf-busca-inp:focus, html .nf-busca .nf-busca-inp:focus-visible {
   outline: none !important; box-shadow: none !important; border: 0 !important; background: transparent !important; border-radius: 0 !important;
 }
+
+/* v371: área de origem do gestor em Minhas Áreas */
+.cf-checkbox-label.cf-checkbox-rich.is-origem { border-color: color-mix(in srgb, #14b8a6 60%, var(--line)); background: color-mix(in srgb, #14b8a6 12%, transparent) !important; cursor: default; }
+.cf-check-origem { font: 700 11px/1.3 var(--font-sans); color: #5eead4; }
+[data-mode="light"] .cf-check-origem { color: #0f5f57; }

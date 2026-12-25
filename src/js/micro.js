@@ -95,7 +95,7 @@
   }
 
   /* ── 3. Botão ímã (só com mouse) ── */
-  const IMA = '.nf-btn-play, #btn-cmd';
+  const IMA = '.nf-btn-play, #btn-cmd:not(.is-on)';
   let imaAtual = null;
   function ligarIma() {
     if (!window.matchMedia || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
