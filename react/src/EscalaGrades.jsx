@@ -145,7 +145,7 @@ export function Mes({ x }) {
         if (hr) minTot += hr.min;
         const rot2 = tp ? `${d}: ${tp.nome}${hr ? ` ${hr.hi}–${hr.hf} (${x.fmtH(hr.min)})` : ''}${jn ? ` · ${jn}` : ''}${cel.ax ? (x.ehSolo(cel.ax) ? ' · técnico solo (falta do auxiliar)' : ` · auxiliar ${cel.ax}`) : ''}${cel.ob ? ` · ${cel.ob}` : ''}${x.ocorrencia(cel) ? ' · OCORRÊNCIA' : ''}` : `${d}: sem marcação`;
         const oc = x.ocorrencia(cel);
-        const html = `${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}`;
+        const html = `${tp ? tp.curto : ''}${cel && cel.ax ? '<i class="esc-ax" aria-hidden="true"></i>' : ''}${jn ? '<i class="esc-jm" aria-hidden="true"></i>' : ''}${tp && tp.trab && x.empCel(cel) ? '<i class="esc-emp" aria-hidden="true">↗</i>' : ''}${hr && hr.proprio ? '<i class="esc-hm" aria-hidden="true"></i>' : ''}${oc ? '<i class="esc-oc" aria-hidden="true"></i>' : ''}`;
         tds.push(
           <td key={d} className={`esc-cel${fds(w) ? ' esc-fds' : ''}${x.feriado(E.ano, E.mes, d) ? ' esc-fer' : ''}${oc ? ' esc-tem-oc' : ''}${ehHoje(d) ? ' esc-hoje-col' : ''}${tp ? ' esc-c-' + tp.c : ''}${ed ? ' esc-ed' : ''}`}
             data-id={t.id} data-d={d} title={rot2} tabIndex={tabDe(t.id, d, ed)} {...(ed ? { role: 'button', 'aria-label': `${t.nome}, dia ${rot2}` } : { 'aria-label': `${t.nome}, dia ${rot2} (somente leitura)` })}
@@ -264,7 +264,7 @@ export function Dia({ x, agora }) {
     const a = x.min(h.hi), b = x.min(h.hf), vira = b <= a, fim = vira ? 1440 : b;
     const al = h.ai && h.af ? [x.min(h.ai), x.min(h.af)] : null;
     const alv = al && al[0] >= a && al[1] <= fim && al[1] > al[0];
-    const ed = x.podeEditar(t.cf), jn = cel.j ? x.justNome(cel.j) : '', ax = cel.ax || t.aux, gn = x.gestorNome(t), tp = TIPO[cel.c];
+    const ed = x.podeEditar(t.cf), jn = x.rotCel(cel), ax = cel.ax || t.aux, gn = x.gestorNome(t), tp = TIPO[cel.c];
     const curta = (fim - a) < 200;
     const txt = <span className="esc-tl-txt" aria-hidden="true">{`${h.hi}–${h.hf}${vira ? '⁺¹' : ''} · ${x.fmtH(h.min)}`}</span>;
     const desc = `${t.nome}: ${tp.nome}, ${h.hi} às ${h.hf}${vira ? ' do dia seguinte' : ''}${al ? `, almoço ${h.ai}–${h.af}` : ''}, ${x.fmtH(h.min)} trabalhadas${jn ? ', ' + jn : ''}${ax ? (x.ehSolo(ax) ? ', técnico solo' : ', auxiliar ' + ax) : ''}`;
@@ -352,7 +352,7 @@ export function Dia({ x, agora }) {
         <>
           <h4 className="esc-sub">Folgas e ausências</h4>
           <div className="esc-aus-lista">{aus.map(({ t, cel }) => {
-            const ed = x.podeEditar(t.cf), jn = cel.j ? x.justNome(cel.j) : '', Tag = ed ? 'button' : 'span';
+            const ed = x.podeEditar(t.cf), jn = x.rotCel(cel), Tag = ed ? 'button' : 'span';
             return (
               <Tag key={t.id} {...(ed ? { type: 'button', ...edAttrs(t, E.ano, E.mes, E.dia) } : {})} className={`esc-aus esc-c-${cel.c}`}>
                 <i aria-hidden="true">{TIPO[cel.c].curto}</i><b>{t.nome}</b><small>{t.cf} · {TIPO[cel.c].nome}{jn ? ' · ' + jn : ''}</small>
@@ -390,7 +390,7 @@ export function Semana({ x }) {
         trab.sort((p, q) => (x.min(p.h.hi) ?? 0) - (x.min(q.h.hi) ?? 0) || p.t.nome.localeCompare(q.t.nome, 'pt-BR'));
         const Card = ({ v }) => {
           const { t, cel, h } = v;
-          const ed = x.podeEditar(t.cf), jn = cel.j ? x.justNome(cel.j) : '', tp = TIPO[cel.c], ax = cel.ax || t.aux, Tag = ed ? 'button' : 'div';
+          const ed = x.podeEditar(t.cf), jn = x.rotCel(cel), tp = TIPO[cel.c], ax = cel.ax || t.aux, Tag = ed ? 'button' : 'div';
           return (
             <Tag {...(ed ? { type: 'button', 'data-esc': 'dia-ed', 'data-id': t.id, 'data-a': a, 'data-m': m, 'data-d': d } : {})} className={`esc-ag-item esc-c-${cel.c}${h ? '' : ' esc-ag-aus'}`}>
               <span className="esc-ag-hora">{h ? `${h.hi}–${h.hf}` : tp.nome}</span>
@@ -581,7 +581,12 @@ export function FormDia({ x, t, a, m, d, cel }) {
         <label className="esc-campo"><span>Nome da nova classificação</span><input name="jnova" maxLength={40} autoComplete="off" placeholder="Ex.: Licença, Curso externo…" /></label>
         <button type="button" data-a="addjust">Adicionar</button>
       </div>
-      <label className="esc-campo"><span>Observação</span><input name="ob" maxLength={140} defaultValue={hv('ob')} autoComplete="off" placeholder="Opcional" /></label>
+      <label className="esc-campo esc-campo-emp"><span>Emprestado para outra área</span>
+        <select name="emp" defaultValue={(x.empCel(cel) || {}).para || ''}>
+          <option value="">Não, fica em {t.cf}</option>
+          {x.destinosEmp(t.cf).map((g) => <optgroup key={g.g} label={g.g}>{g.cfs.map((c) => <option key={c.c} value={c.c}>{c.c} · {c.nome}</option>)}</optgroup>)}
+        </select></label>
+      <label className="esc-campo"><span>Observação</span><input name="ob" maxLength={140} defaultValue={x.obCel(cel)} autoComplete="off" placeholder="Opcional" /></label>
       <label className="esc-campo esc-campo-ax"><span>Auxiliar neste dia</span>
         <input name="ax" defaultValue={hv('ax')} placeholder={t.aux ? 'Vazio = ' + t.aux : 'Vazio = sem auxiliar'} maxLength={60} autoComplete="off" /></label>
       <fieldset className="esc-fs esc-falta"><legend>Notificar falta neste dia</legend>
