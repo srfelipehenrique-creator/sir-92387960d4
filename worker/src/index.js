@@ -2499,6 +2499,32 @@ function mergeCsvFeeds(feedsList, field) {
 
     /* ── v157: Escala dos técnicos — Gestor para cima vê todas as áreas; edita só as suas
        (Gerência e Desenvolvedor editam todas). Só com conta (sem chave compartilhada). ── */
+    /* v383: Acionamento — técnico de plantão acionado em cada ticket, igual para toda a equipe (uma chave por ticket) */
+    if (req.method === 'POST' && url.pathname === '/acionamento') {
+      let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
+      if (!(await authorized(env, body.key))) return json({ error: 'chave' }, 403, h);
+      if (body.op === 'todos') {
+        const mapa = {};
+        let c;
+        do {
+          const l = await env.SIR_KV.list({ prefix: 'acion:', cursor: c });
+          await Promise.all(l.keys.map(async k => { const v = await env.SIR_KV.get(k.name, 'json'); if (Array.isArray(v) && v.length) mapa[k.name.slice(6)] = v; }));
+          c = l.list_complete === false ? l.cursor : null;
+        } while (c);
+        return json({ ok: true, mapa }, 200, h);
+      }
+      if (body.op === 'set') {
+        const identity = String(body.identity || '').slice(0, 300);
+        if (!identity) return json({ error: 'identity' }, 400, h);
+        const lista = (Array.isArray(body.lista) ? body.lista : []).slice(0, 10)
+          .map(x => ({ id: String((x && x.id) || '').slice(0, 80), nome: String((x && x.nome) || '').slice(0, 120) }))
+          .filter(x => x.id && x.nome);
+        if (lista.length) await env.SIR_KV.put('acion:' + identity, JSON.stringify(lista));
+        else await env.SIR_KV.delete('acion:' + identity);
+        return json({ ok: true }, 200, h);
+      }
+      return json({ error: 'op' }, 400, h);
+    }
     if (req.method === 'POST' && url.pathname === '/escala') {
       let body; try { body = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); }
       const sess = await usuarioDaSessao(env, String(body.key || '').trim());

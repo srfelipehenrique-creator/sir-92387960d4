@@ -4,20 +4,26 @@
      na área do ticket (escala, op 'hoje'). A ordem da seleção define o papel:
      1º = técnico principal (acionado), 2º em diante = apoio.
    - A marcação aparece no próprio ticket: "TÉCNICO X ACIONADO" e "Y de apoio".
-   - Por enquanto: só Desenvolvedor vê (teste) e a marcação fica neste aparelho.
+   - v383: visível para toda a equipe; a marcação fica salva no servidor (SIR_KV, chave acion:<ticket>).
    ══════════════════════════════════════════════════════════════ */
 (function () {
   const LS_KEY = 'sir_acionamento_v1';
   const TURNOS_PLANTAO = ['M', 'T', 'N', 'P', 'TR'];
 
-  const pode = () => typeof sirNivel === 'function' && sirNivel() === 'dev';
-  const ler = () => { try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; } catch (e) { window._sirIgnora?.(e, 'acion:ler'); return {}; } };
-  const salvar = m => { try { localStorage.setItem(LS_KEY, JSON.stringify(m)); } catch (e) { window._sirIgnora?.(e, 'acion:salvar'); } };
+  const pode = () => true;
+  let mapa = null;            /* cópia do servidor: identidade → [{id,nome}] */
+  let carregado = false, carregando = false;
+  const ler = () => {
+    if (mapa) return mapa;
+    try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; } catch (e) { window._sirIgnora?.(e, 'acion:ler'); return {}; }
+  };
+  const salvarLocal = m => { try { localStorage.setItem(LS_KEY, JSON.stringify(m)); } catch (e) { window._sirIgnora?.(e, 'acion:salvar'); } };
   const esc = s => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s || ''));
   const primeiroNome = n => String(n || '').trim().split(/\s+/).slice(0, 2).join(' ');
 
   /* ── Marcação no ticket ── */
   function marcacaoHTML(identity) {
+    if (!carregado && !carregando) carregarMapa();
     const lista = (ler()[identity] || []).filter(x => x && x.nome);
     if (!lista.length) return '';
     const [p, ...ap] = lista;
@@ -36,6 +42,39 @@
     const base = typeof SIR_PUSH_URL === 'string' && SIR_PUSH_URL ? SIR_PUSH_URL.replace(/\/+$/, '') : '';
     const s = typeof sirSessao === 'function' ? sirSessao() : null;
     return base && s && s.token ? { base, token: s.token } : null;
+  }
+
+  /* ── Servidor: a marcação é a mesma para toda a equipe ── */
+  async function carregarMapa() {
+    const ses = sessaoBase(); if (!ses) return;
+    carregando = true;
+    try {
+      const r = await fetch(ses.base + '/acionamento', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: ses.token, op: 'todos' })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) return;
+      const antes = Object.keys(ler());
+      mapa = j.mapa || {};
+      carregado = true;
+      salvarLocal(mapa);
+      const tocar = new Set([...antes, ...Object.keys(mapa)]);
+      document.querySelectorAll('tr.ticket-row[data-identity]').forEach(row => {
+        if (tocar.has(row.dataset.identity)) refazerTicket(row.dataset.identity);
+      });
+    } catch (e) { window._sirIgnora?.(e, 'acion:carregar'); }
+    finally { carregando = false; }
+  }
+  async function gravarServidor(identity, lista) {
+    const ses = sessaoBase(); if (!ses) return;
+    try {
+      const r = await fetch(ses.base + '/acionamento', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: ses.token, op: 'set', identity, lista })
+      });
+      if (!r.ok) throw new Error('http-' + r.status);
+    } catch (e) { window._sirIgnora?.(e, 'acion:gravar'); }
   }
   async function plantaoDoDia(cf) {
     const ses = sessaoBase(); if (!ses) throw new Error('sessao');
@@ -114,7 +153,9 @@
           const byId = Object.fromEntries(atual.tecs.map(t => [t.id, t]));
           const lista = atual.sel.map(id => byId[id]).filter(Boolean).map(t => ({ id: t.id, nome: t.nome }));
           if (lista.length) m[atual.identity] = lista; else delete m[atual.identity];
-          salvar(m);
+          salvarLocal(m);
+          mapa = m;
+          gravarServidor(atual.identity, lista);
           const identity = atual.identity;
           fechar();
           refazerTicket(identity);
