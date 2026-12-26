@@ -4165,6 +4165,37 @@ window.addEventListener('load', () => {
   window.acionamentoBotaoHTML = botaoHTML;
   window.abrirAcionamento = abrirAcionamento;
 })();
+;/* ── js/nota-dev.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v384 — Visual novo do rodapé do ticket (teste, só Desenvolvedor)
+   - Classe <html class="sir-dev-ui"> liga o visual novo (CSS em acionamento.css).
+   - "+ Nota": a caixa de escrever abre ACIMA dos botões, que descem.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  const ok = () => typeof sirNivel === 'function' && sirNivel() === 'dev';
+  const marca = () => document.documentElement.classList.toggle('sir-dev-ui', ok());
+  marca();
+  document.addEventListener('DOMContentLoaded', marca);
+  setInterval(marca, 2000);
+
+  let celPendente = null;
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('td.obs-cell .tk-rodape .btn-add-obs');
+    celPendente = b && ok() ? b.closest('td.obs-cell') : null;
+  }, true);
+  /* depois que o "+ Nota" abre a caixa, ela vai para cima dos botões e anima */
+  document.addEventListener('click', () => {
+    const cel = celPendente; celPendente = null;
+    if (!cel) return;
+    setTimeout(() => {
+      const w = cel.querySelector('.obs-input-wrap'), rod = cel.querySelector('.tk-rodape');
+      if (!w || !rod) return;
+      rod.before(w);
+      w.classList.add('nota-abrindo');
+      w.querySelector('.obs-input')?.focus({ preventScroll: true });
+    }, 0);
+  });
+})();
 ;/* ── js/historico-rec.js ── */
 /* ══════════════════════════════════════════════════════════════
    v320 — Histórico da REC: últimas recuperações da mesma designação
@@ -7229,7 +7260,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v383';
+const SIR_APP_VERSION = 'v384';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
