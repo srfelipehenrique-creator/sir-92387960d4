@@ -74,6 +74,13 @@
         body: JSON.stringify({ key: ses.token, op: 'set', identity, lista })
       });
       if (!r.ok) throw new Error('http-' + r.status);
+      const j = await r.json().catch(() => ({}));
+      /* a classificação mudou no servidor: atualiza o ticket na tela */
+      if (j.note && typeof _snApplyServer === 'function') {
+        _snApplyServer(identity, j.note);
+        if (typeof _snSaveLocal === 'function') _snSaveLocal();
+        if (typeof _snRefreshOpenModal === 'function') _snRefreshOpenModal();
+      }
     } catch (e) { window._sirIgnora?.(e, 'acion:gravar'); }
   }
   async function plantaoDoDia(cf) {

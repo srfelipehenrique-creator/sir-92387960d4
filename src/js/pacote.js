@@ -4042,6 +4042,13 @@ window.addEventListener('load', () => {
         body: JSON.stringify({ key: ses.token, op: 'set', identity, lista })
       });
       if (!r.ok) throw new Error('http-' + r.status);
+      const j = await r.json().catch(() => ({}));
+      /* a classificação mudou no servidor: atualiza o ticket na tela */
+      if (j.note && typeof _snApplyServer === 'function') {
+        _snApplyServer(identity, j.note);
+        if (typeof _snSaveLocal === 'function') _snSaveLocal();
+        if (typeof _snRefreshOpenModal === 'function') _snRefreshOpenModal();
+      }
     } catch (e) { window._sirIgnora?.(e, 'acion:gravar'); }
   }
   async function plantaoDoDia(cf) {
@@ -7260,7 +7267,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v384';
+const SIR_APP_VERSION = 'v385';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */

@@ -1740,6 +1740,25 @@ async function avisarValidar(env, autor, id) {
 /* v363 — classificação passou para EQUIPE ACIONADA: espera 5 s (se desfizerem nesse tempo, não avisa) e
    notifica o Gestor/Gestor Master da área e o Cop Rede que monitora o CF. soGestor: ticket que o Cop Rede não vê. */
 const ESPERA_EQUIPE_MS = 5000;
+/* v385: técnico acionado salvo → só o Gestor da área e o Cop Rede que monitora o CF (sem apoio, gestor master nem gerente) */
+async function avisarAcionamento(env, autor, identity, lista) {
+  const id = await idComArea(env, identity);
+  const p = id.split('::'), tk = String(p[0] || 'ral').toLowerCase(), ticket = p[1] || '', cf = p[2] || '';
+  if (!cf || !lista.length) return 0;
+  if (!(await umaVez(env, 'acion|' + identity, 60))) return 0;
+  const gestores = new Set(), cop = new Set();
+  for (const [e, u] of await usuariosAtivos(env)) {
+    if (e === autor.email || !avisoLiberado(u, 'equipe')) continue;
+    const areas = (u.areas || []).map(String);
+    if (u.nivel === 'gestor' && areas.includes(cf)) gestores.add(e);
+    else if (u.nivel === 'coprede' && areas.includes(cf)) cop.add(e);
+  }
+  const extra = lista.length - 1;
+  const payload = { title: `Equipe acionada · ${cf}`, body: `${tk.toUpperCase()} ${ticket}: ${lista[0].nome} acionado${extra ? ` + ${extra} de apoio` : ''}.`, data: { cf, tk, ticket, equipe: true } };
+  return _pushPara(env, new Set([...gestores, ...cop]), payload,
+    rec => gestores.has(rec.email) || cop.has(rec.email));
+}
+
 async function avisarEquipeAcionada(env, autor, idNota, soGestor) {
   await new Promise(ok => setTimeout(ok, ESPERA_EQUIPE_MS));
   const r = await env.NOTES.get(env.NOTES.idFromName('notes')).fetch('https://notes/notes', { method: 'POST', body: '{}' });
@@ -2521,7 +2540,20 @@ function mergeCsvFeeds(feedsList, field) {
           .filter(x => x.id && x.nome);
         if (lista.length) await env.SIR_KV.put('acion:' + identity, JSON.stringify(lista));
         else await env.SIR_KV.delete('acion:' + identity);
-        return json({ ok: true }, 200, h);
+        let note = null;
+        if (lista.length) {
+          /* classificação vira "equipe acionada" (se já estiver, mantém) e avisa gestor + Cop Rede da área */
+          const stub = env.NOTES.get(env.NOTES.idFromName('notes'));
+          const sessS = await usuarioDaSessao(env, String(body.key || '').trim());
+          const atual = ((await (await stub.fetch('https://notes/notes', { method: 'POST', body: '{}' })).json()).notes || {})[identity];
+          if (atual && atual.tag === 'tratativa') note = atual;
+          else {
+            const rm = await stub.fetch('https://notes/note', { method: 'POST', body: JSON.stringify({ id: identity, op: 'meta', tag: 'tratativa', by: sessS ? (sessS.chamado || sessS.nome) : '' }) });
+            note = ((await rm.json().catch(() => ({}))).note) || null;
+          }
+          if (sessS) ctx.waitUntil(avisarAcionamento(env, sessS, identity, lista).catch(() => {}));
+        }
+        return json({ ok: true, note }, 200, h);
       }
       return json({ error: 'op' }, 400, h);
     }
