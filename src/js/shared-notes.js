@@ -268,10 +268,10 @@ function _snLogado() { return typeof sirUsuario === 'function' && !!sirUsuario()
 function _snInputHTML(value, withName) {
   const txt = String(value || '');
   return `<div class="obs-input-wrap${withName ? ' with-name' : ''}">
-    <textarea class="obs-input obs-textarea" rows="3" maxlength="300" placeholder="Digite ou cole a nota (Enter quebra linha)..." autocomplete="off">${escapeHtml(txt)}</textarea>
+    <textarea class="obs-input obs-textarea" rows="3" maxlength="500" placeholder="Digite ou cole a nota (Enter quebra linha)..." autocomplete="off">${escapeHtml(txt)}</textarea>
     <div class="obs-input-bar">
       <span class="obs-hint">Enter: nova linha · Ctrl+Enter: salvar</span>
-      <span class="obs-count" aria-live="polite">${txt.length}/300</span>
+      <span class="obs-count" aria-live="polite">${txt.length}/500</span>
       <button type="button" class="btn-obs-cancel" title="Cancelar">Cancelar</button>
       <button type="button" class="btn-obs-confirm" title="Salvar nota (Ctrl+Enter)">✓ Salvar</button>
     </div>
@@ -310,7 +310,7 @@ function _snOpenInput(container, value, onSave, onCancel, withName) {
   const fit = () => {
     inp.style.height = 'auto';
     inp.style.height = Math.min(220, Math.max(68, inp.scrollHeight)) + 'px';
-    if (cnt) cnt.textContent = `${inp.value.length}/300`;
+    if (cnt) cnt.textContent = `${inp.value.length}/500`;
   };
   const save = () => {
     const v = inp.value.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim();

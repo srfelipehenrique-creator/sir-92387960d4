@@ -1019,7 +1019,7 @@ export class NotesStore {
       const by  = String(body.by || '').slice(0, 40);
       const cur = norm(notes[id]) || { list: [], st: 'none', tag: 'none' };
       const nid = String(body.nid || '').replace(/[^a-z0-9]/gi, '').slice(0, 20);
-      const txt = String(body.text || '').trim().slice(0, 300);
+      const txt = String(body.text || '').trim().slice(0, 500);
       const op  = String(body.op || '');
       const tagAntes = cur.tag;   /* v251: para avisar só quando a classificação MUDA para VALIDAR */
 
@@ -1045,7 +1045,7 @@ export class NotesStore {
         if ('tag' in body) cur.tag = String(body.tag || 'none').slice(0, 30);
         /* Versões antigas do app mandavam a nota em "obs" */
         if (!op && body.obs && !cur.list.some(x => x.t === String(body.obs).trim()))
-          cur.list.push({ i: 'n' + now.toString(36), t: String(body.obs).trim().slice(0, 300), by, at: now });
+          cur.list.push({ i: 'n' + now.toString(36), t: String(body.obs).trim().slice(0, 500), by, at: now });
       } else return jsonPlain({ error: 'op' }, 400);
 
       cur.at = now;
