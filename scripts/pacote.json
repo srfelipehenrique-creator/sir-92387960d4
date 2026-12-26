@@ -5,6 +5,7 @@
   "css/layout-v2.css",
   "css/mobile.css",
   "css/tickets-ui.css",
+  "css/acionamento.css",
   "css/theme-neon.css",
   "css/theme-light.css",
   "css/ajustes.css",
@@ -39,7 +40,7 @@
   "css/fechamento-tec.css",
   "css/leve.css",
   "css/natal-plus.css",
-    "css/monitores.css"
+  "css/monitores.css"
  ],
  "js": [
   "js/acoes-index.js",
@@ -63,6 +64,7 @@
   "js/push-config.js",
   "js/notify.js",
   "js/shared-notes.js",
+  "js/acionamento.js",
   "js/historico-rec.js",
   "js/locais.js",
   "js/causa.js",
@@ -80,7 +82,7 @@
   "js/componentes/grupo.js",
   "js/layout-v2.js",
   "js/cf-bolha.js",
-    "js/plantao-card.js",
+  "js/plantao-card.js",
   "js/charts-v2.js",
   "js/timeline.js",
   "js/odometro.js",

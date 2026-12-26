@@ -19,7 +19,7 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-buscador-dev', label: 'Buscador dev', icon: 'search', onclick: 'openBuscadorDev()', visible: true, group: 'consulta', minNivel: 'dev' },  /* v209: réplica do Buscador da Gestão Rede Externa (base importada) — só Desenvolvedor por enquanto */
   { id: 'cfg-estatisticas', label: 'Estatísticas', icon: 'chart-column', onclick: 'openEstatisticas()', visible: true, group: 'consulta', minNivel: 'dev' },  /* v346: uso do painel por semana — só Desenvolvedor */
   { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },
-  { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v157: escala dos técnicos (Gestor para cima) */
+  { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'apoio' },  /* v157: escala dos técnicos; v380: sai da Gestão e vai para o menu (ao lado de Minhas Áreas), Apoio técnico para cima */
   { id: 'cfg-ops',        label: 'Tratamento OPS', icon: 'activity',   onclick: 'openTratamentoOps()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard OPS (Gestor para cima) */
   { id: 'cfg-bfm',        label: 'BFM · Fechamentos', icon: 'bar-chart-3', onclick: 'abrirBfmMenu()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard BFM (Gestor para cima) */
   { id: 'cfg-mapa-calor', label: 'Mapa de Calor', icon: 'flame',       onclick: 'openMapaCalorDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v205: dashboard interativo Mapa de Calor (Gestor para cima) */
@@ -135,12 +135,12 @@ function renderToolbarButtons() {
   if (!config.length) { container.innerHTML = MENU_REDE_HTML; renderMenuRede(); return; }
 
   /* Constrói a barra segmentada agrupada (Minhas Áreas ocupa o lugar de Qualidade em Operação; Qualidade vai para Painel) */
-  const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-escala', 'cfg-ops', 'cfg-bfm', 'cfg-mapa-calor', 'cfg-rede-externa'];
+  const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-ops', 'cfg-bfm', 'cfg-mapa-calor', 'cfg-rede-externa'];
   const gestaoBtns = config
     .filter(b => b.parent === 'gestao')
     .sort((a, b) => gestaoOrdem.indexOf(a.id) - gestaoOrdem.indexOf(b.id));
   const qualBtn = config.find(b => b.id === 'cfg-qualidade');
-  const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-estatisticas', 'cfg-historico', 'cfg-coletor', 'cfg-alimentacao'];   /* v369: Baixar coletor logo acima da Alimentação manual */
+  const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-escala', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-estatisticas', 'cfg-historico', 'cfg-coletor', 'cfg-alimentacao'];   /* v369: Baixar coletor logo acima da Alimentação manual */
   const mainBtns = [
     ...config.filter(b => b.parent !== 'gestao' && b.parent !== 'dados' && b.id !== 'cfg-qualidade'),
     { id: 'cfg-areas', label: 'Minhas Áreas', icon: 'layers', onclick: 'openSettings()' }

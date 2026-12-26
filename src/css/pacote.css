@@ -4319,6 +4319,36 @@ html[data-mode="light"] .hfc-srv-ok { color: #047857; } html[data-mode="light"] 
   }
   .sn-ferr-pop > button { width: 100%; min-height: 44px; }
 }
+/* ── css/acionamento.css ── */
+/* v380 — Acionamento e linha de ações do ticket (Nota · Copiar · Acionamento · ferramenta à direita) */
+#modal-overlay .obs-status-col { display: none !important; }
+#modal-overlay .tk-rodape { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#modal-overlay .tk-rodape .btn-copy-ticket, #modal-overlay .tk-rodape .btn-acionar { height: 32px; padding: 0 14px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
+#modal-overlay .tk-rodape .btn-acionar { border: 1px solid rgba(96,165,250,.55); background: rgba(59,130,246,.14); color: #93c5fd; }
+#modal-overlay .tk-rodape .tk-rodape-ferr { margin-left: auto; }
+.tk-acion { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 8px 12px; border-left: 3px solid #3b82f6; border-radius: 10px; background: rgba(59,130,246,.12); }
+.tk-acion-tit { font-size: 12.5px; font-weight: 700; letter-spacing: .02em; color: #bfdbfe; }
+.tk-acion-apoio { font-size: 12px; color: #93c5fd; }
+.acion-ov { position: fixed; inset: 0; z-index: 9400; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.45); padding: 16px; }
+.acion-ov.on { display: flex; }
+.acion-box { width: min(440px, 100%); max-height: 84vh; display: flex; flex-direction: column; border-radius: 16px; background: #1c1c20; color: #f4f4f5; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+.acion-hd { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.acion-x { background: none; border: 0; color: inherit; font-size: 22px; cursor: pointer; }
+.acion-corpo { padding: 12px 16px; overflow: auto; }
+.acion-dica, .acion-msg { margin: 0 0 10px; font-size: 13px; color: #a1a1aa; }
+.acion-lista { display: grid; gap: 8px; }
+.acion-tec { display: grid; grid-template-columns: 84px 1fr auto; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); color: inherit; text-align: left; cursor: pointer; }
+.acion-tec.on { border-color: #3b82f6; background: rgba(59,130,246,.18); }
+.acion-ord { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #93c5fd; }
+.acion-turno { font-size: 11px; color: #a1a1aa; }
+.acion-ft { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid rgba(255,255,255,.08); }
+.acion-ft button { height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: transparent; color: inherit; font-weight: 600; cursor: pointer; }
+.acion-ft .acion-ok { background: #2563eb; border-color: transparent; color: #fff; }
+@media (max-width: 640px) {
+  #modal-overlay .tk-rodape .btn-copy-ticket, #modal-overlay .tk-rodape .btn-acionar, #modal-overlay .tk-rodape .btn-add-obs { min-height: 40px; }
+  .acion-tec { grid-template-columns: 72px 1fr; }
+  .acion-turno { display: none; }
+}
 /* ── css/theme-neon.css ── */
 /* ══════════════════════════════════════════════════════════════
    Visual "Neon" — painel azul-marinho com bordas iluminadas
@@ -9883,6 +9913,16 @@ html.rec-netflix[data-mode="light"] .nf-btn-end:focus-visible { outline-color: #
 .ax-notas input { flex: none; width: 20px; height: 20px; accent-color: var(--accent, #e50914); }
 .ax-notas b { display: block; font-size: 14px; color: var(--text-main); }
 .ax-notas small { font-size: 12.5px; color: var(--text-muted); }
+
+/* v380: botão Escala ao lado de Minhas Áreas (mesmo desenho 3D, em azul) */
+.nf-btn-escala .nf-end-base { background: linear-gradient(180deg, #1e3a8a, #0f1d4a); box-shadow: 0 6px 14px -6px rgba(15, 29, 74, .75), 0 2px 4px rgba(0, 0, 0, .35); }
+.nf-btn-escala .nf-end-face {
+  background:
+    radial-gradient(120px 70px at var(--mx) var(--my), rgba(255, 255, 255, .3), transparent 70%),
+    linear-gradient(180deg, #2f5fd0 0%, #2550b4 55%, #1c3f91 100%);
+}
+.nf-end-cal { width: 20px; height: 20px; }
+.nf-end-txt { font-weight: 600; }
 /* ── css/tema-natal.css ── */
 /* ══════════════════════════════════════════════════════════════
    v164 — Tema "Natal" (terceiro tema)

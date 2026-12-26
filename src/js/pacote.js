@@ -1529,9 +1529,10 @@ function stopSlaTimer() {
 
 /* ── OBS HTML builders ── */
 function buildObsStatusHTML(status) {
-  if (status === 'none') return `<button class="btn-obs-trigger" onclick="showObsPicker(event,this)" title="Definir status">···</button>`;
+  /* v380: sem botão "···" para definir status — a classificação fica no círculo do topo da lista */
+  if (status === 'none') return '';
   const s = OBS_STATUSES.find(x => x.key === status);
-  if (!s) return `<button class="btn-obs-trigger" onclick="showObsPicker(event,this)" title="Definir status">···</button>`;
+  if (!s) return '';
   return `<button class="btn-obs-trigger" style="background:${s.color}1c;border-color:${s.color}66;color:${s.color};font-size:9px;" onclick="showObsPicker(event,this)" title="${s.label} — clique para alterar">${s.short}</button>`;
 }
 
@@ -1986,7 +1987,6 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
         <td>${escapeHtml(item.extra)}</td>
         <td class="obs-cell">${buildObsHTML('')}${typeof mapaBotaoHTML === 'function' && !item.ftth && !(item.portal && PORTAL_RESTRITO) ? mapaBotaoHTML(tk, item) : ''}</td>
         <td class="obs-status-col">${buildObsStatusHTML('none')}</td>
-        <td class="copy-col"><button class="btn-copy-ticket" onclick="copyTicketWA(this)" title="Copiar para enviar no WhatsApp">Copiar</button></td>
       </tr>`;
     };
 
@@ -3610,6 +3610,7 @@ function _renderNotesCell(row) {
   cell.classList.toggle('has-cr', temCr); row.classList.toggle('row-nota-cr', temCr);
   const aut = noteAutores(list);
   cell.innerHTML =
+    (typeof acionamentoMarcacaoHTML === 'function' ? acionamentoMarcacaoHTML(row.dataset.identity) : '') +   /* v380: técnico acionado */
     (typeof localAlertaHTML === 'function' ? localAlertaHTML(row) : '') + (typeof causaHTML === 'function' ? causaHTML(row) : '') +   /* v324: risco do local, antes das notas */
     (list.length ? `<div class="notes-list">${aut.resumo()}${list.map(n => `
       <div class="note-item${n.cr ? ' note-cr' : ''}${aut.classe(n)}" data-nid="${escapeHtml(n.i)}">
@@ -3621,9 +3622,14 @@ function _renderNotesCell(row) {
           <button type="button" class="note-btn note-del" data-act="del" title="Excluir nota" aria-label="Excluir nota">✕</button>` : `<span class="note-lock" title="Só ${escapeHtml(n.by)} pode editar ou excluir esta nota" aria-label="Nota de outra pessoa">🔒</span>`}
         </div>
       </div>`).join('')}</div>` : '') +
-    `<button type="button" class="btn-add-obs${list.length ? ' btn-add-more' : ''}" onclick="startAddObs(this)" title="Adicionar nota">${list.length ? '+ Nota' : '+'}</button>` +
-    /* v376: Inserir evento, Histórico e Nota fixa ficam na ferramenta do ticket */
-    _snFerramentas(row)
+    /* v380: uma linha só — Nota, Copiar e Acionamento à esquerda; a ferramenta do ticket à direita */
+    `<div class="tk-rodape">` +
+      `<button type="button" class="btn-add-obs${list.length ? ' btn-add-more' : ''}" onclick="startAddObs(this)" title="Adicionar nota">${list.length ? '+ Nota' : '+'}</button>` +
+      `<button type="button" class="btn-copy-ticket" onclick="copyTicketWA(this)" title="Copiar para enviar no WhatsApp">Copiar</button>` +
+      (typeof acionamentoBotaoHTML === 'function' ? acionamentoBotaoHTML(row.dataset.identity) : '') +
+      /* v376: Inserir evento, Histórico e Nota fixa ficam na ferramenta do ticket */
+      `<span class="tk-rodape-ferr">${_snFerramentas(row)}</span>` +
+    `</div>`
 }
 
 /* v376: ferramentas do ticket — Inserir evento, Histórico (REC e RAL) e Nota fixa abrem num painel de vidro */
@@ -3959,6 +3965,148 @@ window.addEventListener('load', () => {
   setInterval(() => { if (document.visibilityState === 'visible') pullSharedNotes(); }, SN_POLL_MS);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullSharedNotes(); });
 });
+;/* ── js/acionamento.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v380 — Acionamento: escolher o técnico de plantão do dia para o ticket
+   - Botão "Acionamento" em cada ticket. Lista os técnicos de plantão de HOJE
+     na área do ticket (escala, op 'hoje'). A ordem da seleção define o papel:
+     1º = técnico principal (acionado), 2º em diante = apoio.
+   - A marcação aparece no próprio ticket: "TÉCNICO X ACIONADO" e "Y de apoio".
+   - Por enquanto: só Desenvolvedor vê (teste) e a marcação fica neste aparelho.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  const LS_KEY = 'sir_acionamento_v1';
+  const TURNOS_PLANTAO = ['M', 'T', 'N', 'P', 'TR'];
+
+  const pode = () => typeof sirNivel === 'function' && sirNivel() === 'dev';
+  const ler = () => { try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; } catch (e) { window._sirIgnora?.(e, 'acion:ler'); return {}; } };
+  const salvar = m => { try { localStorage.setItem(LS_KEY, JSON.stringify(m)); } catch (e) { window._sirIgnora?.(e, 'acion:salvar'); } };
+  const esc = s => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s || ''));
+  const primeiroNome = n => String(n || '').trim().split(/\s+/).slice(0, 2).join(' ');
+
+  /* ── Marcação no ticket ── */
+  function marcacaoHTML(identity) {
+    const lista = (ler()[identity] || []).filter(x => x && x.nome);
+    if (!lista.length) return '';
+    const [p, ...ap] = lista;
+    return `<div class="tk-acion" role="status">
+      <span class="tk-acion-tit">Técnico ${esc(primeiroNome(p.nome))} acionado</span>
+      ${ap.length ? `<span class="tk-acion-apoio">${esc(ap.map(a => primeiroNome(a.nome)).join(', '))} de apoio</span>` : ''}
+    </div>`;
+  }
+  function botaoHTML(identity) {
+    if (!pode()) return '';
+    return `<button type="button" class="btn-acionar" data-acion-id="${esc(identity)}" onclick="abrirAcionamento(this)" title="Acionar técnico de plantão">Acionamento</button>`;
+  }
+
+  /* ── Dados de hoje (escala) ── */
+  function sessaoBase() {
+    const base = typeof SIR_PUSH_URL === 'string' && SIR_PUSH_URL ? SIR_PUSH_URL.replace(/\/+$/, '') : '';
+    const s = typeof sirSessao === 'function' ? sirSessao() : null;
+    return base && s && s.token ? { base, token: s.token } : null;
+  }
+  async function plantaoDoDia(cf) {
+    const ses = sessaoBase(); if (!ses) throw new Error('sessao');
+    const now = new Date(), p2 = n => String(n).padStart(2, '0');
+    const mes = `${now.getFullYear()}-${p2(now.getMonth() + 1)}`, dia = now.getDate();
+    const r = await fetch(ses.base + '/escala', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: ses.token, op: 'hoje', mes, dia, cf })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('http-' + r.status));
+    const out = [];
+    for (const t of Object.values(j.tec || {})) {
+      const c = (j.dias || {})[t.id] && j.dias[t.id][dia];
+      if (c && TURNOS_PLANTAO.includes(c.c)) out.push({ id: t.id, nome: t.nome || '', turno: c.c });
+    }
+    return out;
+  }
+
+  /* ── Janela de escolha ── */
+  let atual = null;   /* { identity, cf, tecs: [], sel: [] } */
+  async function abrirAcionamento(btn) {
+    const row = btn.closest('tr.ticket-row'); if (!row) return;
+    const identity = row.dataset.identity;
+    const cf = (row.querySelector('.cf-tag')?.textContent || '').trim().toUpperCase();
+    const salvos = (ler()[identity] || []).map(x => x.id);
+    atual = { identity, cf, tecs: [], sel: [] };
+    abrirJanela('<p class="acion-msg">Buscando plantão de hoje…</p>', '');
+    try {
+      atual.tecs = await plantaoDoDia(cf);
+      atual.sel = salvos.filter(id => atual.tecs.some(t => t.id === id));
+      desenhar();
+    } catch (e) {
+      window._sirIgnora?.(e, 'acion:busca');
+      abrirJanela(`<p class="acion-msg">Não consegui buscar o plantão de hoje${e && e.message === 'sessao' ? ' (entre com a sua conta)' : ''}.</p>`, '');
+    }
+  }
+  function desenhar() {
+    const lista = atual.tecs.length
+      ? atual.tecs.map(t => {
+          const ordem = atual.sel.indexOf(t.id);
+          return `<button type="button" class="acion-tec${ordem >= 0 ? ' on' : ''}" data-acion-tec="${esc(t.id)}" aria-pressed="${ordem >= 0}">
+            <span class="acion-ord">${ordem >= 0 ? (ordem === 0 ? 'Principal' : 'Apoio') : ''}</span>
+            <span class="acion-nome">${esc(t.nome)}</span>
+            <span class="acion-turno">${esc(t.turno)}</span></button>`;
+        }).join('')
+      : '<p class="acion-msg">Ninguém de plantão hoje nesta área.</p>';
+    abrirJanela(`<p class="acion-dica">A ordem do toque define: 1º = principal, os seguintes = apoio.</p>
+      <div class="acion-lista">${lista}</div>`,
+      `<button type="button" class="acion-limpar" data-acion-act="limpar">Limpar</button>
+       <button type="button" class="acion-ok" data-acion-act="salvar">Salvar</button>`);
+  }
+  function abrirJanela(corpo, acoes) {
+    let ov = document.getElementById('acion-ov');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'acion-ov'; ov.className = 'acion-ov';
+      ov.innerHTML = '<div class="acion-box" role="dialog" aria-modal="true" aria-label="Acionamento"><div class="acion-hd"><b>Acionamento de hoje</b><button type="button" class="acion-x" data-acion-act="fechar" aria-label="Fechar">×</button></div><div class="acion-corpo"></div><div class="acion-ft"></div></div>';
+      document.body.appendChild(ov);
+      ov.addEventListener('click', e => {
+        if (e.target === ov) return fechar();
+        const t = e.target.closest('[data-acion-tec]');
+        if (t && atual) {
+          const id = t.dataset.acionTec, i = atual.sel.indexOf(id);
+          if (i >= 0) atual.sel.splice(i, 1); else atual.sel.push(id);
+          return desenhar();
+        }
+        const a = e.target.closest('[data-acion-act]');
+        if (!a) return;
+        const act = a.dataset.acionAct;
+        if (act === 'fechar') fechar();
+        else if (act === 'limpar' && atual) { atual.sel = []; desenhar(); }
+        else if (act === 'salvar' && atual) {
+          const m = ler();
+          const byId = Object.fromEntries(atual.tecs.map(t => [t.id, t]));
+          const lista = atual.sel.map(id => byId[id]).filter(Boolean).map(t => ({ id: t.id, nome: t.nome }));
+          if (lista.length) m[atual.identity] = lista; else delete m[atual.identity];
+          salvar(m);
+          const identity = atual.identity;
+          fechar();
+          refazerTicket(identity);
+        }
+      });
+    }
+    ov.querySelector('.acion-corpo').innerHTML = corpo;
+    ov.querySelector('.acion-ft').innerHTML = acoes;
+    ov.querySelector('.acion-ft').hidden = !acoes;
+    ov.classList.add('on');
+  }
+  function fechar() {
+    const ov = document.getElementById('acion-ov'); if (ov) ov.classList.remove('on');
+    atual = null;
+  }
+  /* repinta a célula do ticket com a marcação nova */
+  function refazerTicket(identity) {
+    const row = document.querySelector(`tr.ticket-row[data-identity="${CSS.escape(identity)}"]`);
+    if (row && typeof renderNotesCell === 'function') renderNotesCell(row);
+  }
+
+  window.acionamentoMarcacaoHTML = marcacaoHTML;
+  window.acionamentoBotaoHTML = botaoHTML;
+  window.abrirAcionamento = abrirAcionamento;
+})();
 ;/* ── js/historico-rec.js ── */
 /* ══════════════════════════════════════════════════════════════
    v320 — Histórico da REC: últimas recuperações da mesma designação
@@ -7023,7 +7171,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v379';
+const SIR_APP_VERSION = 'v381';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -9042,6 +9190,7 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
         else if (act === 'scripts' && typeof openScripts === 'function') openScripts();
         else if (act === 'siglas' && typeof openSiglas === 'function') openSiglas();
         else if (act === 'areas' && typeof openSettings === 'function') openSettings(btn);
+        else if (act === 'escala' && typeof openEscala === 'function') openEscala();
         else if (act === 'inbox') {
           abrirEntradas(btn);
         }
@@ -9197,6 +9346,10 @@ setInterval(() => { if (!document.hidden) renderTimeline(); }, 60000);
             <button type="button" class="nf-btn-end nf-btn-areas" data-nf-act="areas" title="Escolher as áreas que você monitora">
               <span class="nf-end-base" aria-hidden="true"></span>
               <span class="nf-end-face"><svg class="nf-end-pino nf-end-camadas" viewBox="0 0 28 28" aria-hidden="true"><path class="c3" d="M14 25.5 2.5 19.6 14 13.7l11.5 5.9Z" fill="#0B4F47"/><path class="c2" d="M14 20.2 2.5 14.3 14 8.4l11.5 5.9Z" fill="#5EEAD4"/><path class="c1" d="M14 14.6 2.5 8.7 14 2.8l11.5 5.9Z" fill="#FFFFFF"/><path class="c1" d="m9.6 8.7 3.2 1.8 5.6-3.3" fill="none" stroke="#0F766E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="nf-end-txt">Minhas Áreas</span></span>
+            </button>
+            <button type="button" class="nf-btn-end nf-btn-escala" data-nf-act="escala" title="Escala dos técnicos">
+              <span class="nf-end-base" aria-hidden="true"></span>
+              <span class="nf-end-face"><svg class="nf-end-pino nf-end-cal" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M8 14h2M14 14h2M8 17.5h2" stroke="#5EEAD4"/></svg><span class="nf-end-txt">Escala</span></span>
             </button>
           </div>
         </div>
@@ -11646,7 +11799,7 @@ const TOOLBAR_DEFS_TODOS = [
   { id: 'cfg-buscador-dev', label: 'Buscador dev', icon: 'search', onclick: 'openBuscadorDev()', visible: true, group: 'consulta', minNivel: 'dev' },  /* v209: réplica do Buscador da Gestão Rede Externa (base importada) — só Desenvolvedor por enquanto */
   { id: 'cfg-estatisticas', label: 'Estatísticas', icon: 'chart-column', onclick: 'openEstatisticas()', visible: true, group: 'consulta', minNivel: 'dev' },  /* v346: uso do painel por semana — só Desenvolvedor */
   { id: 'cfg-ots',        label: 'Projeto OTS - FIDERE', icon: 'external-link', onclick: 'openOtsFidere()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },
-  { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v157: escala dos técnicos (Gestor para cima) */
+  { id: 'cfg-escala',     label: 'Escala',     icon: 'calendar-clock', onclick: 'openEscala()', visible: true, group: 'consulta', minNivel: 'apoio' },  /* v157: escala dos técnicos; v380: sai da Gestão e vai para o menu (ao lado de Minhas Áreas), Apoio técnico para cima */
   { id: 'cfg-ops',        label: 'Tratamento OPS', icon: 'activity',   onclick: 'openTratamentoOps()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard OPS (Gestor para cima) */
   { id: 'cfg-bfm',        label: 'BFM · Fechamentos', icon: 'bar-chart-3', onclick: 'abrirBfmMenu()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v203: dashboard BFM (Gestor para cima) */
   { id: 'cfg-mapa-calor', label: 'Mapa de Calor', icon: 'flame',       onclick: 'openMapaCalorDash()', visible: true, group: 'consulta', minNivel: 'gestor', parent: 'gestao' },  /* v205: dashboard interativo Mapa de Calor (Gestor para cima) */
@@ -11762,12 +11915,12 @@ function renderToolbarButtons() {
   if (!config.length) { container.innerHTML = MENU_REDE_HTML; renderMenuRede(); return; }
 
   /* Constrói a barra segmentada agrupada (Minhas Áreas ocupa o lugar de Qualidade em Operação; Qualidade vai para Painel) */
-  const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-escala', 'cfg-ops', 'cfg-bfm', 'cfg-mapa-calor', 'cfg-rede-externa'];
+  const gestaoOrdem = ['cfg-relatorios', 'cfg-ots', 'cfg-ops', 'cfg-bfm', 'cfg-mapa-calor', 'cfg-rede-externa'];
   const gestaoBtns = config
     .filter(b => b.parent === 'gestao')
     .sort((a, b) => gestaoOrdem.indexOf(a.id) - gestaoOrdem.indexOf(b.id));
   const qualBtn = config.find(b => b.id === 'cfg-qualidade');
-  const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-estatisticas', 'cfg-historico', 'cfg-coletor', 'cfg-alimentacao'];   /* v369: Baixar coletor logo acima da Alimentação manual */
+  const opOrdem = ['cfg-apoio-tecnico', 'cfg-areas', 'cfg-escala', 'cfg-nodes', 'cfg-buscador-dev', 'cfg-estatisticas', 'cfg-historico', 'cfg-coletor', 'cfg-alimentacao'];   /* v369: Baixar coletor logo acima da Alimentação manual */
   const mainBtns = [
     ...config.filter(b => b.parent !== 'gestao' && b.parent !== 'dados' && b.id !== 'cfg-qualidade'),
     { id: 'cfg-areas', label: 'Minhas Áreas', icon: 'layers', onclick: 'openSettings()' }

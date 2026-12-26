@@ -205,6 +205,7 @@ function _renderNotesCell(row) {
   cell.classList.toggle('has-cr', temCr); row.classList.toggle('row-nota-cr', temCr);
   const aut = noteAutores(list);
   cell.innerHTML =
+    (typeof acionamentoMarcacaoHTML === 'function' ? acionamentoMarcacaoHTML(row.dataset.identity) : '') +   /* v380: técnico acionado */
     (typeof localAlertaHTML === 'function' ? localAlertaHTML(row) : '') + (typeof causaHTML === 'function' ? causaHTML(row) : '') +   /* v324: risco do local, antes das notas */
     (list.length ? `<div class="notes-list">${aut.resumo()}${list.map(n => `
       <div class="note-item${n.cr ? ' note-cr' : ''}${aut.classe(n)}" data-nid="${escapeHtml(n.i)}">
@@ -216,9 +217,14 @@ function _renderNotesCell(row) {
           <button type="button" class="note-btn note-del" data-act="del" title="Excluir nota" aria-label="Excluir nota">✕</button>` : `<span class="note-lock" title="Só ${escapeHtml(n.by)} pode editar ou excluir esta nota" aria-label="Nota de outra pessoa">🔒</span>`}
         </div>
       </div>`).join('')}</div>` : '') +
-    `<button type="button" class="btn-add-obs${list.length ? ' btn-add-more' : ''}" onclick="startAddObs(this)" title="Adicionar nota">${list.length ? '+ Nota' : '+'}</button>` +
-    /* v376: Inserir evento, Histórico e Nota fixa ficam na ferramenta do ticket */
-    _snFerramentas(row)
+    /* v380: uma linha só — Nota, Copiar e Acionamento à esquerda; a ferramenta do ticket à direita */
+    `<div class="tk-rodape">` +
+      `<button type="button" class="btn-add-obs${list.length ? ' btn-add-more' : ''}" onclick="startAddObs(this)" title="Adicionar nota">${list.length ? '+ Nota' : '+'}</button>` +
+      `<button type="button" class="btn-copy-ticket" onclick="copyTicketWA(this)" title="Copiar para enviar no WhatsApp">Copiar</button>` +
+      (typeof acionamentoBotaoHTML === 'function' ? acionamentoBotaoHTML(row.dataset.identity) : '') +
+      /* v376: Inserir evento, Histórico e Nota fixa ficam na ferramenta do ticket */
+      `<span class="tk-rodape-ferr">${_snFerramentas(row)}</span>` +
+    `</div>`
 }
 
 /* v376: ferramentas do ticket — Inserir evento, Histórico (REC e RAL) e Nota fixa abrem num painel de vidro */

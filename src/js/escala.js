@@ -152,7 +152,7 @@
   const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   const SEM = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
   const SEM_LONGO = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
-  const NIVEIS_VER = ['gestor', 'gmaster', 'gerencia', 'dev'];
+  const NIVEIS_VER = ['apoio', 'coprede', 'gestor', 'gmaster', 'gerencia', 'dev'];   /* v380: Apoio técnico para cima */
 
   const esc = s => typeof escapeHtml === 'function' ? escapeHtml(s)
     : String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -215,7 +215,8 @@
   function podeEditar(cf) {
     const u = usuario(); if (!u) return false;
     if (u.nivel === 'dev' || u.nivel === 'gerencia') return true;
-    return (u.nivel === 'gestor' || u.nivel === 'gmaster') && (u.areas || []).includes(cf);
+    /* v380: Apoio técnico também edita as suas áreas (por enquanto) */
+    return (u.nivel === 'apoio' || u.nivel === 'gestor' || u.nivel === 'gmaster') && (u.areas || []).includes(cf);
   }
   function areasEditaveis() {
     return Object.keys(typeof CF_NAMES === 'object' ? CF_NAMES : {}).filter(podeEditar).sort();

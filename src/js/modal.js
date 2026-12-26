@@ -57,9 +57,10 @@ function stopSlaTimer() {
 
 /* ── OBS HTML builders ── */
 function buildObsStatusHTML(status) {
-  if (status === 'none') return `<button class="btn-obs-trigger" onclick="showObsPicker(event,this)" title="Definir status">···</button>`;
+  /* v380: sem botão "···" para definir status — a classificação fica no círculo do topo da lista */
+  if (status === 'none') return '';
   const s = OBS_STATUSES.find(x => x.key === status);
-  if (!s) return `<button class="btn-obs-trigger" onclick="showObsPicker(event,this)" title="Definir status">···</button>`;
+  if (!s) return '';
   return `<button class="btn-obs-trigger" style="background:${s.color}1c;border-color:${s.color}66;color:${s.color};font-size:9px;" onclick="showObsPicker(event,this)" title="${s.label} — clique para alterar">${s.short}</button>`;
 }
 
@@ -514,7 +515,6 @@ function openModal(dataKey, isRal, titleOverride, highlightTicket = null) {
         <td>${escapeHtml(item.extra)}</td>
         <td class="obs-cell">${buildObsHTML('')}${typeof mapaBotaoHTML === 'function' && !item.ftth && !(item.portal && PORTAL_RESTRITO) ? mapaBotaoHTML(tk, item) : ''}</td>
         <td class="obs-status-col">${buildObsStatusHTML('none')}</td>
-        <td class="copy-col"><button class="btn-copy-ticket" onclick="copyTicketWA(this)" title="Copiar para enviar no WhatsApp">Copiar</button></td>
       </tr>`;
     };
 

@@ -266,6 +266,7 @@
         else if (act === 'scripts' && typeof openScripts === 'function') openScripts();
         else if (act === 'siglas' && typeof openSiglas === 'function') openSiglas();
         else if (act === 'areas' && typeof openSettings === 'function') openSettings(btn);
+        else if (act === 'escala' && typeof openEscala === 'function') openEscala();
         else if (act === 'inbox') {
           abrirEntradas(btn);
         }
@@ -421,6 +422,10 @@
             <button type="button" class="nf-btn-end nf-btn-areas" data-nf-act="areas" title="Escolher as áreas que você monitora">
               <span class="nf-end-base" aria-hidden="true"></span>
               <span class="nf-end-face"><svg class="nf-end-pino nf-end-camadas" viewBox="0 0 28 28" aria-hidden="true"><path class="c3" d="M14 25.5 2.5 19.6 14 13.7l11.5 5.9Z" fill="#0B4F47"/><path class="c2" d="M14 20.2 2.5 14.3 14 8.4l11.5 5.9Z" fill="#5EEAD4"/><path class="c1" d="M14 14.6 2.5 8.7 14 2.8l11.5 5.9Z" fill="#FFFFFF"/><path class="c1" d="m9.6 8.7 3.2 1.8 5.6-3.3" fill="none" stroke="#0F766E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="nf-end-txt">Minhas Áreas</span></span>
+            </button>
+            <button type="button" class="nf-btn-end nf-btn-escala" data-nf-act="escala" title="Escala dos técnicos">
+              <span class="nf-end-base" aria-hidden="true"></span>
+              <span class="nf-end-face"><svg class="nf-end-pino nf-end-cal" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M8 14h2M14 14h2M8 17.5h2" stroke="#5EEAD4"/></svg><span class="nf-end-txt">Escala</span></span>
             </button>
           </div>
         </div>
