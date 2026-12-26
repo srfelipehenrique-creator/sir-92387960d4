@@ -43,6 +43,9 @@ function formatTicketWA(item, isRal, opts) {
     ...(alertaLocal ? [`⚠️ *ALERTA DO LOCAL:* ${alertaLocal.t}`] : []),
     ...(typeof getTicketTag === 'function' && getTicketTag(st.eventColor)
         ? [`${getTicketTag(st.eventColor).emoji} *${getTicketTag(st.eventColor).label}*`] : []),
+    /* v387: técnicos acionados logo abaixo da classificação: 1º = Técnico, os seguintes = Apoio técnico */
+    ...(typeof acionamentoListaDo === 'function'
+        ? acionamentoListaDo(makeIdentity(isRal ? 'ral' : 'rec', item)).map((x, i) => i === 0 ? `Técnico ${x.nome}` : `Apoio técnico ${x.nome}`) : []),
     `🏷️ *${item.ftth ? 'FTTH · ' + item.ticket : item.hfc ? 'HFC · OUTAGE ' + item.ticket : _waTicketLabel(item.ticket, isRal)}* -📍 CF ${item.cfOrigem || 'N/D'}`,
     ...(isHfc ? [`📶 Tipo: ${item.extra}`] : []),
     `📋 ${item.portal ? 'Topologia' : 'Designação'}: ${item.designacao || 'N/D'}`,

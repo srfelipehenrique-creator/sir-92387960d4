@@ -161,3 +161,26 @@ html.sir-dev-ui #modal-overlay td.obs-cell:has(> .obs-input-wrap) > .tk-rodape {
 @media (prefers-reduced-motion: reduce) {
   html.sir-dev-ui #modal-overlay td.obs-cell > .obs-input-wrap, html.sir-dev-ui #modal-overlay td.obs-cell:has(> .obs-input-wrap) > .tk-rodape { animation: none; }
 }
+
+/* ── v387 (só Desenvolvedor): botão + Nota com o mesmo visual do Copiar e do Acionamento ── */
+html.sir-dev-ui[data-mode="light"] #modal-overlay .tk-rodape .btn-add-obs,
+html.sir-dev-ui[data-mode="light"] #modal-overlay.v2-cards .btn-add-obs {
+  position: relative; overflow: hidden; color: #17202c !important; font-weight: 700; text-shadow: 0 1px 0 rgba(255,255,255,.75);
+  background: linear-gradient(105deg, transparent 36%, rgba(255,255,255,.95) 50%, transparent 64%) no-repeat -120% 0 / 220% 100%,
+              linear-gradient(180deg, #ffffff 0%, #e6eaf0 34%, #b8c0cb 52%, #d9dee5 80%, #f8fafc 100%) !important;
+  border: 1px solid #8f99a8 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -2px 3px rgba(80,92,110,.35), 0 4px 10px rgba(0,0,0,.3) !important;
+  transition: transform .18s ease, background-position .6s ease, box-shadow .18s ease;
+}
+html.sir-dev-ui[data-mode="light"] #modal-overlay .tk-rodape .btn-add-obs:hover { background-position: 120% 0, 0 0 !important; transform: translateY(-1px) scale(1.03); }
+html.sir-dev-ui[data-mode="light"] #modal-overlay .tk-rodape .btn-add-obs:active { transform: translateY(1px) scale(.98); }
+html.sir-dev-ui:not([data-mode="light"]) #modal-overlay .tk-rodape .btn-add-obs {
+  position: relative; overflow: hidden; color: #f6e7a8; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,.6);
+  background: linear-gradient(105deg, transparent 36%, rgba(246,231,168,.35) 50%, transparent 64%) no-repeat -120% 0 / 220% 100%,
+              linear-gradient(180deg, #4b5468 0%, #2a3140 44%, #161b26 62%, #2f3748 100%) !important;
+  border: 1px solid rgba(212,175,55,.8) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 -2px 3px rgba(0,0,0,.45), 0 4px 12px rgba(0,0,0,.5), 0 0 14px rgba(212,175,55,.28) !important;
+  transition: transform .18s ease, background-position .6s ease, box-shadow .18s ease;
+}
+html.sir-dev-ui:not([data-mode="light"]) #modal-overlay .tk-rodape .btn-add-obs:hover { background-position: 120% 0, 0 0 !important; transform: translateY(-1px) scale(1.03); }
+html.sir-dev-ui:not([data-mode="light"]) #modal-overlay .tk-rodape .btn-add-obs:active { transform: translateY(1px) scale(.98); }

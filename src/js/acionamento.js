@@ -200,6 +200,7 @@
     if (b && !b.contains(e.relatedTarget)) { b.style.setProperty('--rx', '0deg'); b.style.setProperty('--ry', '0deg'); }
   }, { passive: true });
 
+  window.acionamentoListaDo = identity => (ler()[identity] || []).filter(x => x && x.nome);
   window.acionamentoMarcacaoHTML = marcacaoHTML;
   window.acionamentoBotaoHTML = botaoHTML;
   window.abrirAcionamento = abrirAcionamento;

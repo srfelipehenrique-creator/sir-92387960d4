@@ -2193,6 +2193,9 @@ function formatTicketWA(item, isRal, opts) {
     ...(alertaLocal ? [`⚠️ *ALERTA DO LOCAL:* ${alertaLocal.t}`] : []),
     ...(typeof getTicketTag === 'function' && getTicketTag(st.eventColor)
         ? [`${getTicketTag(st.eventColor).emoji} *${getTicketTag(st.eventColor).label}*`] : []),
+    /* v387: técnicos acionados logo abaixo da classificação: 1º = Técnico, os seguintes = Apoio técnico */
+    ...(typeof acionamentoListaDo === 'function'
+        ? acionamentoListaDo(makeIdentity(isRal ? 'ral' : 'rec', item)).map((x, i) => i === 0 ? `Técnico ${x.nome}` : `Apoio técnico ${x.nome}`) : []),
     `🏷️ *${item.ftth ? 'FTTH · ' + item.ticket : item.hfc ? 'HFC · OUTAGE ' + item.ticket : _waTicketLabel(item.ticket, isRal)}* -📍 CF ${item.cfOrigem || 'N/D'}`,
     ...(isHfc ? [`📶 Tipo: ${item.extra}`] : []),
     `📋 ${item.portal ? 'Topologia' : 'Designação'}: ${item.designacao || 'N/D'}`,
@@ -4168,6 +4171,7 @@ window.addEventListener('load', () => {
     if (b && !b.contains(e.relatedTarget)) { b.style.setProperty('--rx', '0deg'); b.style.setProperty('--ry', '0deg'); }
   }, { passive: true });
 
+  window.acionamentoListaDo = identity => (ler()[identity] || []).filter(x => x && x.nome);
   window.acionamentoMarcacaoHTML = marcacaoHTML;
   window.acionamentoBotaoHTML = botaoHTML;
   window.abrirAcionamento = abrirAcionamento;
@@ -7249,7 +7253,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v386';
+const SIR_APP_VERSION = 'v387';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
