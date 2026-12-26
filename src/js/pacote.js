@@ -3989,7 +3989,7 @@ window.addEventListener('load', () => {
     const lista = (ler()[identity] || []).filter(x => x && x.nome);
     if (!lista.length) return '';
     const [p, ...ap] = lista;
-    return `<div class="tk-acion" role="status">
+    return `<div class="tk-acion">
       <span class="tk-acion-tit">Técnico ${esc(primeiroNome(p.nome))} acionado</span>
       ${ap.length ? `<span class="tk-acion-apoio">${esc(ap.map(a => primeiroNome(a.nome)).join(', '))} de apoio</span>` : ''}
     </div>`;
@@ -4045,9 +4045,10 @@ window.addEventListener('load', () => {
     const lista = atual.tecs.length
       ? atual.tecs.map(t => {
           const ordem = atual.sel.indexOf(t.id);
-          return `<button type="button" class="acion-tec${ordem >= 0 ? ' on' : ''}" data-acion-tec="${esc(t.id)}" aria-pressed="${ordem >= 0}">
-            <span class="acion-ord">${ordem >= 0 ? (ordem === 0 ? 'Principal' : 'Apoio') : ''}</span>
+          return `<button type="button" class="acion-tec${ordem >= 0 ? ' on' : ''}${ordem === 0 ? ' principal' : ''}" data-acion-tec="${esc(t.id)}" aria-pressed="${ordem >= 0}">
+            <span class="acion-bolha" aria-hidden="true">${ordem >= 0 ? ordem + 1 : ''}</span>
             <span class="acion-nome">${esc(t.nome)}</span>
+            <span class="acion-papel">${ordem === 0 ? 'Principal' : ordem > 0 ? 'Apoio' : ''}</span>
             <span class="acion-turno">${esc(t.turno)}</span></button>`;
         }).join('')
       : '<p class="acion-msg">Ninguém de plantão hoje nesta área.</p>';
@@ -4102,6 +4103,22 @@ window.addEventListener('load', () => {
     const row = document.querySelector(`tr.ticket-row[data-identity="${CSS.escape(identity)}"]`);
     if (row && typeof renderNotesCell === 'function') renderNotesCell(row);
   }
+
+  /* efeito 3D: o botão inclina e acende onde o mouse está */
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const b = e.target.closest && e.target.closest('.acion-tec');
+    if (!b) return;
+    const r = b.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+    b.style.setProperty('--mx', (px * 100).toFixed(0) + '%');
+    b.style.setProperty('--my', (py * 100).toFixed(0) + '%');
+    b.style.setProperty('--rx', ((.5 - py) * 10).toFixed(1) + 'deg');
+    b.style.setProperty('--ry', ((px - .5) * 12).toFixed(1) + 'deg');
+  }, { passive: true });
+  document.addEventListener('pointerout', e => {
+    const b = e.target.closest && e.target.closest('.acion-tec');
+    if (b && !b.contains(e.relatedTarget)) { b.style.setProperty('--rx', '0deg'); b.style.setProperty('--ry', '0deg'); }
+  }, { passive: true });
 
   window.acionamentoMarcacaoHTML = marcacaoHTML;
   window.acionamentoBotaoHTML = botaoHTML;
@@ -7171,7 +7188,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v381';
+const SIR_APP_VERSION = 'v382';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
