@@ -7253,7 +7253,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v387';
+const SIR_APP_VERSION = 'v388';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -22263,6 +22263,15 @@ if (typeof module !== 'undefined') module.exports = SirIbge;
 ;/* ── js/app.js ── */
 /* Initialization — all other modules are loaded as globals via <script> tags */
 
+/* v388: uma só recarga por atualização (a versão nova chega por dois caminhos e antes recarregava 2 vezes, tocando o vídeo 2 vezes) */
+function _sirRecarregar() {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('sir_recarga') || 0) < 30000) return;
+    sessionStorage.setItem('sir_recarga', String(Date.now()));
+  } catch (e) { window._sirIgnora?.(e, 'app:recarga'); }
+  location.reload();
+}
+
 /* Register Service Worker (only works on http/https, silently ignored on file://) */
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const _hadSW = !!navigator.serviceWorker.controller;
@@ -22282,9 +22291,9 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const ocupado = () => !!document.querySelector('.modal-overlay.active') ||
       ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName) ||
       (document.activeElement && document.activeElement.isContentEditable);
-    if (!ocupado()) { location.reload(); return; }
+    if (!ocupado()) { _sirRecarregar(); return; }
     if (typeof showActionToast === 'function') showActionToast('Versão nova do SIR disponível — atualiza ao voltar para esta aba', 'success');
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) location.reload(); }, { once: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) _sirRecarregar(); }, { once: true });
   });
 
   /* v181: painel aberto o dia todo também se atualiza. A cada 5 min (aba visível) confere
@@ -22305,7 +22314,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
         _sirVerPend = true;
         try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) { window._sirIgnora?.(e, 'app:versao'); }
       }
-      if (!_sirOcupado()) location.reload();
+      if (!_sirOcupado()) _sirRecarregar();
     } catch (e) { window._sirIgnora?.(e, 'app:versao'); }
   }
   setInterval(_sirConferirVersao, 5 * 60000);

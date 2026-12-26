@@ -3090,9 +3090,13 @@
       document.body.appendChild(ov);
       if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: Array.from(ov.querySelectorAll('[data-lucide]')) });
     }
-    const origem = (usuario() || {}).areaOrigem;   /* v371: o gestor abre a Escala já na área de origem dele */
-    if (E.filtro === 'todas' && origem) E.filtro = 'cf:' + origem;
-    if (E.filtro === 'todas' && areasEditaveis().length && !['dev', 'gerencia'].includes((usuario() || {}).nivel)) E.filtro = 'minhas';
+    /* v388: sempre abre em Mês e na CF de origem de cada pessoa (dev: Norte 2 = NO2); pode mudar pelo menu */
+    const us = usuario() || {};
+    const origem = us.areaOrigem || (us.nivel === 'dev' ? 'NO2' : '');
+    const hojeEsc = new Date();
+    E.vista = 'mes'; E.ano = hojeEsc.getFullYear(); E.mes = hojeEsc.getMonth(); E.dia = hojeEsc.getDate();
+    if (origem && CF_NAMES[origem]) E.filtro = 'cf:' + origem;
+    else if (areasEditaveis().length) E.filtro = 'minhas';
     /* sempre abre na linha do tempo de hoje: prévia de quem está escalado */
     E.vista = 'dia'; E.pincel = null; E.pincelAberto = false; E.legendaAberta = false;
     sincronizarLegenda(ov);

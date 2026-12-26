@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="pt-BR" data-mode="dark">
 <head>
+<script>/* v388: com sessão válida, vai direto ao painel, sem mostrar o formulário vazio */
+(function(){try{var s=JSON.parse(localStorage.getItem('sir_sess_v1')||'null');var p=new URLSearchParams(location.search);if(s&&s.token&&s.expira>Date.now()&&!p.has('sair')){document.documentElement.style.visibility='hidden';location.replace('../index.html');}}catch(e){}})();</script>
 <meta charset="UTF-8">
 <!-- v170: política de segurança (CSP) — só deixa carregar código e dados dos endereços listados -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.sheetjs.com https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://servicodados.ibge.gov.br https://sir-push.srfelipehenrique.workers.dev https://raw.githubusercontent.com https://api.github.com https://nominatim.openstreetmap.org https://api.open-meteo.com https://api.bigdatacloud.net https://cdn.jsdelivr.net https://cdn.sheetjs.com data: blob:; frame-src 'self' http://10.53.224.155; object-src 'none'; base-uri 'self'; form-action 'self'">
