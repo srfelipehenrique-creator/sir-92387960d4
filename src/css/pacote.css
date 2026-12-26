@@ -4506,6 +4506,30 @@ html.sir-dev-ui:not([data-mode="light"]) #modal-overlay .tk-rodape .btn-add-obs 
 }
 html.sir-dev-ui:not([data-mode="light"]) #modal-overlay .tk-rodape .btn-add-obs:hover { background-position: 120% 0, 0 0 !important; transform: translateY(-1px) scale(1.03); }
 html.sir-dev-ui:not([data-mode="light"]) #modal-overlay .tk-rodape .btn-add-obs:active { transform: translateY(1px) scale(.98); }
+
+/* ── v389: plantão clicável e marca "ACIONADO" nos cards de Em campo agora ── */
+#main-grid .v2-pl[data-cf-hub] { cursor: pointer; transition: transform .16s ease, box-shadow .16s ease; }
+#main-grid .v2-pl[data-cf-hub]:hover { transform: translateY(-1px); box-shadow: 0 6px 16px -8px rgba(0,0,0,.45); }
+.acion-campo {
+  display: flex; flex-direction: column; gap: 2px; margin: 6px 0 2px; padding: 6px 10px; border-radius: 10px;
+  font: 700 11px/1.25 var(--font-sans); letter-spacing: .02em; color: #17202c;
+  background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.7) 50%, transparent 60%) no-repeat -120% 0 / 220% 100%,
+              linear-gradient(180deg, #ffffff 0%, #e2e7ee 40%, #b6bec9 60%, #eef1f5 100%);
+  border: 1px solid #8f99a8; box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 3px 8px rgba(0,0,0,.25);
+  animation: acionCampoBrilho 3.2s ease-in-out infinite;
+}
+.acion-campo b { font-weight: 800; color: #9a6b00; letter-spacing: .08em; }
+.acion-campo-l2 { font-weight: 600; opacity: .85; }
+@keyframes acionCampoBrilho { 0%, 100% { background-position: -120% 0, 0 0; } 50% { background-position: 120% 0, 0 0; } }
+[data-mode="light"] .acion-campo { color: #17202c; }
+html:not([data-mode="light"]) .acion-campo {
+  color: #f6e7a8; border-color: rgba(212,175,55,.8);
+  background: linear-gradient(105deg, transparent 40%, rgba(246,231,168,.3) 50%, transparent 60%) no-repeat -120% 0 / 220% 100%,
+              linear-gradient(180deg, #4b5468 0%, #2a3140 50%, #161b26 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 3px 10px rgba(0,0,0,.5), 0 0 12px rgba(212,175,55,.25);
+}
+html:not([data-mode="light"]) .acion-campo b { color: #ffd76a; }
+@media (prefers-reduced-motion: reduce) { .acion-campo { animation: none; } }
 /* ── css/theme-neon.css ── */
 /* ══════════════════════════════════════════════════════════════
    Visual "Neon" — painel azul-marinho com bordas iluminadas

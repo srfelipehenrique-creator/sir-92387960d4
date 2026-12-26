@@ -58,7 +58,7 @@
   window.sirPlantaoHTML = function (cf) {
     if (!pode()) return '';
     buscar();
-    const cx = (corpo, extra) => `<div class="v2-pl"><div class="v2-pl-top"><span class="v2-sum-h">PLANTÃO HOJE</span>${extra || ''}</div>${corpo}</div>`;
+    const cx = (corpo, extra) => `<div class="v2-pl" data-cf-hub="${escapeHtml(cf)}" role="button" tabindex="0" title="Abrir o resumo do CF"><div class="v2-pl-top"><span class="v2-sum-h">PLANTÃO HOJE</span>${extra || ''}</div>${corpo}</div>`;
     if (!P.itens) return cx(`<div class="v2-sum-empty">${P.erro ? 'Escala indisponível agora' : 'Carregando a escala…'}</div>`);
     const r = resumo(cf);
     const st = (k, n, txt) => (n ? `<span class="v2-pl-st is-${k}"><i></i><b>${n}</b> ${txt}</span>` : '');

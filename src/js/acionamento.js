@@ -60,6 +60,7 @@
       carregado = true;
       salvarLocal(mapa);
       const tocar = new Set([...antes, ...Object.keys(mapa)]);
+      if (typeof window.acionadoCampoAtualizar === 'function') window.acionadoCampoAtualizar();
       document.querySelectorAll('tr.ticket-row[data-identity]').forEach(row => {
         if (tocar.has(row.dataset.identity)) refazerTicket(row.dataset.identity);
       });
@@ -76,6 +77,7 @@
       if (!r.ok) throw new Error('http-' + r.status);
       const j = await r.json().catch(() => ({}));
       /* a classificação mudou no servidor: atualiza o ticket na tela */
+      if (typeof window.acionadoCampoAtualizar === 'function') window.acionadoCampoAtualizar();
       if (j.note && typeof _snApplyServer === 'function') {
         _snApplyServer(identity, j.note);
         if (typeof _snSaveLocal === 'function') _snSaveLocal();
@@ -200,6 +202,7 @@
     if (b && !b.contains(e.relatedTarget)) { b.style.setProperty('--rx', '0deg'); b.style.setProperty('--ry', '0deg'); }
   }, { passive: true });
 
+  window.acionamentoMapa = () => ler();
   window.acionamentoListaDo = identity => (ler()[identity] || []).filter(x => x && x.nome);
   window.acionamentoMarcacaoHTML = marcacaoHTML;
   window.acionamentoBotaoHTML = botaoHTML;

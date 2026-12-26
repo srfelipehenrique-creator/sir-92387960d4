@@ -66,6 +66,7 @@
   "js/shared-notes.js",
   "js/acionamento.js",
   "js/nota-dev.js",
+  "js/acionado-campo.js",
   "js/historico-rec.js",
   "js/locais.js",
   "js/causa.js",

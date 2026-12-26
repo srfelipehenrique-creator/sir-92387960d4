@@ -4031,6 +4031,7 @@ window.addEventListener('load', () => {
       carregado = true;
       salvarLocal(mapa);
       const tocar = new Set([...antes, ...Object.keys(mapa)]);
+      if (typeof window.acionadoCampoAtualizar === 'function') window.acionadoCampoAtualizar();
       document.querySelectorAll('tr.ticket-row[data-identity]').forEach(row => {
         if (tocar.has(row.dataset.identity)) refazerTicket(row.dataset.identity);
       });
@@ -4047,6 +4048,7 @@ window.addEventListener('load', () => {
       if (!r.ok) throw new Error('http-' + r.status);
       const j = await r.json().catch(() => ({}));
       /* a classificação mudou no servidor: atualiza o ticket na tela */
+      if (typeof window.acionadoCampoAtualizar === 'function') window.acionadoCampoAtualizar();
       if (j.note && typeof _snApplyServer === 'function') {
         _snApplyServer(identity, j.note);
         if (typeof _snSaveLocal === 'function') _snSaveLocal();
@@ -4171,6 +4173,7 @@ window.addEventListener('load', () => {
     if (b && !b.contains(e.relatedTarget)) { b.style.setProperty('--rx', '0deg'); b.style.setProperty('--ry', '0deg'); }
   }, { passive: true });
 
+  window.acionamentoMapa = () => ler();
   window.acionamentoListaDo = identity => (ler()[identity] || []).filter(x => x && x.nome);
   window.acionamentoMarcacaoHTML = marcacaoHTML;
   window.acionamentoBotaoHTML = botaoHTML;
@@ -4188,6 +4191,60 @@ window.addEventListener('load', () => {
   marca();
   document.addEventListener('DOMContentLoaded', marca);
   setInterval(marca, 2000);
+})();
+;/* ── js/acionado-campo.js ── */
+/* ══════════════════════════════════════════════════════════════
+   v389 — "Acionado" nos cards de Em campo agora
+   - Quando um técnico foi acionado (botão Acionamento), o card dele mostra
+     "Acionado RAL 828870/2026" e, se houver mais, uma segunda linha.
+   - Marca no DOM (funciona com o painel comum e com o React); repete quando o painel redesenha.
+   ══════════════════════════════════════════════════════════════ */
+(function () {
+  const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const esc = s => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+
+  function porNome() {
+    const m = typeof window.acionamentoMapa === 'function' ? window.acionamentoMapa() : {};
+    const out = new Map();
+    for (const [identity, lista] of Object.entries(m || {})) {
+      const p = String(identity).split('::');
+      const rotulo = `${String(p[0] || '').toUpperCase()} ${p[1] || ''}`.trim();
+      for (const x of (Array.isArray(lista) ? lista : [])) {
+        if (!x || !x.nome) continue;
+        const k = norm(x.nome);
+        if (!out.has(k)) out.set(k, []);
+        out.get(k).push(rotulo);
+      }
+    }
+    return out;
+  }
+
+  function montar(rotulos) {
+    const [a, ...resto] = rotulos;
+    const l2 = resto.length ? `<span class="acion-campo-l2">+ ${esc(resto.slice(0, 2).join(' · '))}${resto.length > 2 ? ` · +${resto.length - 2}` : ''}</span>` : '';
+    return `<div class="acion-campo" data-acion-k="${esc(rotulos.join('|'))}"><span class="acion-campo-l1"><b>ACIONADO</b> ${esc(a)}</span>${l2}</div>`;
+  }
+
+  function decorar() {
+    const mapa = porNome();
+    document.querySelectorAll('.esc-live-card').forEach(card => {
+      const txt = norm(card.textContent);
+      let achados = [];
+      for (const [k, rot] of mapa) if (k && txt.includes(k)) achados = achados.concat(rot);
+      achados = [...new Set(achados)];
+      const tag = card.querySelector(':scope > .acion-campo');
+      if (!achados.length) { if (tag) tag.remove(); return; }
+      if (tag && tag.dataset.acionK === achados.join('|')) return;   /* já está certo: não mexe (evita laço) */
+      if (tag) tag.remove();
+      card.insertAdjacentHTML('beforeend', montar(achados));
+    });
+  }
+
+  let t = 0;
+  const agendar = () => { clearTimeout(t); t = setTimeout(decorar, 80); };
+  window.acionadoCampoAtualizar = agendar;
+  new MutationObserver(agendar).observe(document.body || document.documentElement, { childList: true, subtree: true });
+  if (document.readyState !== 'loading') agendar(); else document.addEventListener('DOMContentLoaded', agendar, { once: true });
 })();
 ;/* ── js/historico-rec.js ── */
 /* ══════════════════════════════════════════════════════════════
@@ -7253,7 +7310,7 @@ function applyLayoutClass() {
 }
 
 /* Versão do app (aparece no rodapé — útil para conferir se o celular atualizou) */
-const SIR_APP_VERSION = 'v388';
+const SIR_APP_VERSION = 'v389';
 /* v70: mesma base de código nas duas versões; a de testes fica na pasta /backup/ */
 const SIR_IS_BACKUP = /\/backup\//.test(location.pathname);
 /* v296: os recursos novos (React e efeitos) testados na BACKUP passam a valer também na principal */
@@ -7518,7 +7575,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.sirPlantaoHTML = function (cf) {
     if (!pode()) return '';
     buscar();
-    const cx = (corpo, extra) => `<div class="v2-pl"><div class="v2-pl-top"><span class="v2-sum-h">PLANTÃO HOJE</span>${extra || ''}</div>${corpo}</div>`;
+    const cx = (corpo, extra) => `<div class="v2-pl" data-cf-hub="${escapeHtml(cf)}" role="button" tabindex="0" title="Abrir o resumo do CF"><div class="v2-pl-top"><span class="v2-sum-h">PLANTÃO HOJE</span>${extra || ''}</div>${corpo}</div>`;
     if (!P.itens) return cx(`<div class="v2-sum-empty">${P.erro ? 'Escala indisponível agora' : 'Carregando a escala…'}</div>`);
     const r = resumo(cf);
     const st = (k, n, txt) => (n ? `<span class="v2-pl-st is-${k}"><i></i><b>${n}</b> ${txt}</span>` : '');
