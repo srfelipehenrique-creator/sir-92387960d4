@@ -20,7 +20,7 @@
 
 const MAPA_DIAS = 60;
 /* v135 — classificação do evento (ordem alfabética; o servidor aceita só estes valores) */
-const MAPA_CLASSES = ['ÁREA DE RISCO', 'CABO QUEIMADO', 'CAIXA BOMBA', 'CARGA ALTA', 'CURTO NA REDE', 'DAF', 'DANO PARCIAL', 'DESVIO DE FIBRA', 'FIBRA DESVIADA', 'FIBRA MAL ACOMODADA', 'FIBRA QUEBRADA NA CAIXA', 'FURTO DE RTO', 'LINHA DE PIPA', 'SABOTAGEM', 'SEM ENERGIA', 'TERCEIRA BANDOLADA', 'TROCA DE POSTE', 'VANDALISMO'];
+const MAPA_CLASSES = ['ÁREA DE RISCO', 'CABO QUEIMADO', 'CAIXA BOMBA', 'CARGA ALTA', 'CURTO NA REDE', 'DAF', 'DANO PARCIAL', 'DESVIO DE FIBRA', 'FIBRA DESVIADA', 'FIBRA MAL ACOMODADA', 'FIBRA QUEBRADA NA CAIXA', 'FURTO DE RTO', 'LINHA DE PIPA', 'QUEDA DE ÁRVORE', 'SABOTAGEM', 'SEM ENERGIA', 'TERCEIRA BANDOLADA', 'TROCA DE POSTE', 'VANDALISMO'];
 const MAPA_POLL_MS = 120000;
 const MAPA_CALOR_MAX = 5;   /* v75: com 5 ou mais eventos no mesmo local o calor fica vermelho completo */
 const MAPA_LIBS = {
@@ -206,7 +206,8 @@ function _mpJanela() {
   if (ov) return ov;
   ov = document.createElement('div');
   ov.className = 'modal-overlay mpe-overlay'; ov.id = 'mapa-end-modal';
-  if (typeof SIR_RECURSOS !== 'undefined' && SIR_RECURSOS && window.SirReact && typeof window.SirReact.montarJanelaEndereco === 'function') {
+  /* v392: a janela do endereço usa a versão normal, que salva no mapa e fecha ao terminar */
+  if (false) {
     /* v304 (parte 13c da migração React): a janela pelo React; fecha só com toque fora da caixa */
     window.SirReact.montarJanelaEndereco(ov, { regioes: Object.entries(REGIONS).map(([rn, cfs]) => [rn, Object.keys(cfs)]), classes: MAPA_CLASSES });
     ov.addEventListener('click', e => { if (e.target === ov) fecharEnderecoEvento(); });
